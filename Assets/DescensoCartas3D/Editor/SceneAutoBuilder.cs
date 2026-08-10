@@ -29,7 +29,7 @@ namespace DescensoCartas3D.EditorTools
         public static void Build()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            Debug.Log("[Descenso] SceneAutoBuilder v2: generando todo...");
+            Debug.Log("[Descenso] Generar todo (v3 - side por seccion)");
             EnsureFolders();
 
             Shader lit = GraphicsSettings.defaultRenderPipeline != null
@@ -64,7 +64,6 @@ namespace DescensoCartas3D.EditorTools
                 Debug.LogError("[Descenso] No se pudieron cargar los prefabs generados.");
                 return;
             }
-            Debug.Log($"[Descenso] Prefabs OK. Casilla={slotPrefabGO.name} (BoardSlot={slotPrefabGO.GetComponent<BoardSlot>() != null}), Carta={cardPrefab.name}");
 
             BuildScene(slotPrefabGO, cardPrefab, cardMats, tableMat, bossMat);
 
@@ -106,7 +105,7 @@ namespace DescensoCartas3D.EditorTools
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Casilla";
-            go.transform.localScale = new Vector3(1.2f, 0.05f, 1.6f);
+            go.transform.localScale = new Vector3(1.0f, 0.05f, 1.0f);
             go.GetComponent<MeshRenderer>().sharedMaterial = slotMat;   // BoxCollider (no-trigger) para el raycast
             go.AddComponent<BoardSlot>();
 
@@ -118,7 +117,7 @@ namespace DescensoCartas3D.EditorTools
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Carta";
-            go.transform.localScale = new Vector3(1.1f, 0.06f, 1.5f);
+            go.transform.localScale = new Vector3(0.85f, 0.06f, 0.85f);
             go.GetComponent<MeshRenderer>().sharedMaterial = cardMat;
             go.AddComponent<Card3D>();   // sin Rigidbody: la mueve el controlador
 
@@ -139,7 +138,7 @@ namespace DescensoCartas3D.EditorTools
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.05f, 0.05f, 0.07f);
             cam.fieldOfView = 55f;
-            camGO.transform.SetPositionAndRotation(new Vector3(0f, 11f, -11f), Quaternion.Euler(46f, 0f, 0f));
+            camGO.transform.SetPositionAndRotation(new Vector3(0f, 12.5f, -12.5f), Quaternion.Euler(47f, 0f, 0f));
 
             // Luz.
             var lightGO = new GameObject("Directional Light");
@@ -158,21 +157,21 @@ namespace DescensoCartas3D.EditorTools
             // Jefe central (placeholder; sin collider para no estorbar el raycast).
             var boss = GameObject.CreatePrimitive(PrimitiveType.Cube);
             boss.name = "Jefe";
-            boss.transform.localScale = new Vector3(2.2f, 0.12f, 3.0f);
-            boss.transform.position = new Vector3(0f, 0.06f, 0.5f);
+            boss.transform.localScale = new Vector3(1.6f, 0.12f, 2.2f);
+            boss.transform.position = new Vector3(0f, 0.06f, 0f);
             boss.GetComponent<MeshRenderer>().sharedMaterial = bossMat;
             Object.DestroyImmediate(boss.GetComponent<Collider>());
 
             // Tablero + secciones (izquierda, derecha, abajo del jefe).
             var boardGO = new GameObject("Tablero");
             var board = boardGO.AddComponent<BoardManager3D>();
-            CreateSection("Seccion_Izquierda", new Vector3(-5.5f, 0f, 0.5f), boardGO.transform, slotPrefab, boss.transform, board);
-            CreateSection("Seccion_Derecha", new Vector3(5.5f, 0f, 0.5f), boardGO.transform, slotPrefab, boss.transform, board);
-            CreateSection("Seccion_Abajo", new Vector3(0f, 0f, -3.5f), boardGO.transform, slotPrefab, boss.transform, board);
+            CreateSection("Seccion_Izquierda", BoardSection.Side.Left, boardGO.transform, slotPrefab, boss.transform, board);
+            CreateSection("Seccion_Derecha", BoardSection.Side.Right, boardGO.transform, slotPrefab, boss.transform, board);
+            CreateSection("Seccion_Abajo", BoardSection.Side.Down, boardGO.transform, slotPrefab, boss.transform, board);
 
             // Mano.
             var handGO = new GameObject("Mano");
-            handGO.transform.position = new Vector3(0f, 0.06f, -6.5f);
+            handGO.transform.position = new Vector3(0f, 0.06f, -7.2f);
             const float gap = 1.4f;
             float startX = -(HandCards - 1) * gap * 0.5f;
             for (int i = 0; i < HandCards; i++)
@@ -196,13 +195,21 @@ namespace DescensoCartas3D.EditorTools
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
 
-        private static void CreateSection(string name, Vector3 pos, Transform parent, GameObject slotPrefab, Transform boss, BoardManager3D board)
+        private static void CreateSection(string name, BoardSection.Side side, Transform parent, GameObject slotPrefab, Transform boss, BoardManager3D board)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            go.transform.position = pos;
             var section = go.AddComponent<BoardSection>();
-            Wire(section, ("slotPrefab", slotPrefab), ("boss", boss), ("board", board));
+
+            var so = new SerializedObject(section);
+            so.FindProperty("slotPrefab").objectReferenceValue = slotPrefab;
+            so.FindProperty("boss").objectReferenceValue = boss;
+            so.FindProperty("board").objectReferenceValue = board;
+            so.FindProperty("side").enumValueIndex = (int)side;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var check = new SerializedObject(section);
+            Debug.Log($"[Descenso] {name}: side={(BoardSection.Side)check.FindProperty("side").enumValueIndex}");
         }
 
         // ---------------------------------------------------------------- UI
@@ -280,14 +287,6 @@ namespace DescensoCartas3D.EditorTools
                 p.objectReferenceValue = value;
             }
             so.ApplyModifiedPropertiesWithoutUndo();
-
-            var check = new SerializedObject(target);
-            foreach (var (prop, _) in fields)
-            {
-                var p = check.FindProperty(prop);
-                var val = p != null && p.objectReferenceValue != null ? p.objectReferenceValue.name : "NULL";
-                Debug.Log($"[Descenso] wired {target.name}.{prop} = {val}");
-            }
         }
     }
 }

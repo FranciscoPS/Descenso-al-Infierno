@@ -4,83 +4,99 @@ using UnityEngine;
 namespace DescensoCartas3D
 {
     /// <summary>
-    /// Genera al iniciar un cluster aleatorio (poliominó tipo Tetris) de casillas dentro
-    /// de una rejilla acotada. La sección se orienta para que su FRENTE (la fila más
-    /// cercana) mire hacia 'boss', y el cluster crece desde esa fila frontal.
-    /// Coloca 3 de estos (izquierda, derecha, abajo) alrededor del jefe.
+    /// Genera al iniciar un cluster aleatorio (poliominó tipo Tetris) a un lado del jefe.
+    /// Las casillas se colocan en MUNDO respecto al jefe: la fila frontal queda a
+    /// 'bossClearance' del centro del jefe y el cluster crece hacia afuera, así las 3
+    /// secciones (izquierda/derecha/abajo) no se enciman.
     /// </summary>
     public class BoardSection : MonoBehaviour
     {
+        public enum Side { Left, Right, Down, Up }
+
         [Header("Referencias")]
         [SerializeField] private GameObject slotPrefab;
         [SerializeField] private Transform boss;
         [SerializeField] private BoardManager3D board;
 
-        [Header("Rejilla")]
-        [Tooltip("Columnas (X) x filas (Z). La última fila es el frente, hacia el jefe.")]
-        [SerializeField] private Vector2Int gridSize = new Vector2Int(4, 4);
-        [SerializeField] private Vector2 cellSize = new Vector2(1.2f, 1.6f);
-        [SerializeField] private float spacing = 0.15f;
+        [Header("Colocación")]
+        [SerializeField] private Side side = Side.Down;
+        [Tooltip("Distancia del centro del jefe a la fila frontal de la sección.")]
+        [SerializeField] private float bossClearance = 3.0f;
+
+        [Header("Rejilla (ancho perpendicular x profundidad)")]
+        [SerializeField] private Vector2Int gridSize = new Vector2Int(3, 3);
+        [SerializeField] private Vector2 cellSize = new Vector2(1.0f, 1.0f);
+        [SerializeField] private float spacing = 0.2f;
 
         [Header("Aleatoriedad")]
         [SerializeField] private int minCells = 4;
-        [SerializeField] private int maxCells = 7;
+        [SerializeField] private int maxCells = 6;
         [Tooltip("0 = semilla aleatoria por partida; otro valor = patrón reproducible.")]
         [SerializeField] private int seed = 0;
 
         private void Awake()
         {
             if (board == null) board = FindAnyObjectByType<BoardManager3D>();
-            Debug.Log($"[BoardSection] {name} Awake -> slotPrefab={(slotPrefab ? slotPrefab.name : "NULL")}, boss={(boss ? boss.name : "NULL")}, board={(board ? board.name : "NULL")}");
-            OrientTowardBoss();
             Generate();
-        }
-
-        private void OrientTowardBoss()
-        {
-            if (boss == null) return;
-            Vector3 dir = boss.position - transform.position;
-            dir.y = 0f;
-            if (dir.sqrMagnitude > 0.0001f)
-                transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
         }
 
         private void Generate()
         {
             if (slotPrefab == null) { Debug.LogWarning($"[BoardSection] {name}: asigna 'slotPrefab'."); return; }
 
+            Vector3 bossPos = boss != null ? boss.position : Vector3.zero;
+            Vector3 outward = SideToDir(side);                        // desde el jefe hacia afuera
+            Vector3 perp = new Vector3(-outward.z, 0f, outward.x);    // perpendicular horizontal
+            Quaternion facing = Quaternion.LookRotation(-outward, Vector3.up);   // frente hacia el jefe
+            float y = transform.position.y;
+
             var rng = seed == 0 ? new System.Random() : new System.Random(seed);
             List<Vector2Int> cells = GrowPolyomino(rng);
 
-            float stepX = cellSize.x + spacing;
-            float stepZ = cellSize.y + spacing;
-            float originX = -(gridSize.x - 1) * stepX * 0.5f;
-            float originZ = -(gridSize.y - 1) * stepZ * 0.5f;
+            float stepPerp = cellSize.x + spacing;
+            float stepOut = cellSize.y + spacing;
+            float perpOrigin = -(gridSize.x - 1) * stepPerp * 0.5f;
 
             foreach (var c in cells)
             {
-                var go = Instantiate(slotPrefab, transform);
-                go.transform.localPosition = new Vector3(originX + c.x * stepX, 0f, originZ + c.y * stepZ);
-                go.transform.localRotation = Quaternion.identity;
+                float outDist = bossClearance + c.y * stepOut;       // c.y = 0 -> fila frontal (junto al jefe)
+                float perpDist = perpOrigin + c.x * stepPerp;
+                Vector3 pos = bossPos + outward * outDist + perp * perpDist;
+                pos.y = y;
+
+                var go = Instantiate(slotPrefab);
+                go.transform.SetParent(transform, true);
+                go.transform.SetPositionAndRotation(pos, facing);
                 go.name = $"Slot_{c.x}_{c.y}";
+
                 var slot = go.GetComponent<BoardSlot>();
                 if (slot != null && board != null) board.Register(slot);
             }
 
-            Debug.Log($"[BoardSection] {name}: generadas {cells.Count} casillas.");
+            Debug.Log($"[BoardSection] {name} ({side}): {cells.Count} casillas.");
         }
 
-        // Cluster conectado que siempre toca la fila frontal (la más cercana al jefe).
+        private static Vector3 SideToDir(Side s)
+        {
+            switch (s)
+            {
+                case Side.Left: return Vector3.left;
+                case Side.Right: return Vector3.right;
+                case Side.Up: return Vector3.forward;
+                default: return Vector3.back;   // Down
+            }
+        }
+
+        // Cluster conectado que arranca de la fila frontal (y = 0, la más cercana al jefe).
         private List<Vector2Int> GrowPolyomino(System.Random rng)
         {
             int cap = Mathf.Max(1, gridSize.x * gridSize.y);
             int target = Mathf.Clamp(rng.Next(minCells, maxCells + 1), 1, cap);
-            int frontZ = gridSize.y - 1;
 
             var filled = new HashSet<Vector2Int>();
             var frontier = new List<Vector2Int>();
 
-            var seedCell = new Vector2Int(rng.Next(gridSize.x), frontZ);
+            var seedCell = new Vector2Int(rng.Next(gridSize.x), 0);
             filled.Add(seedCell);
             AddNeighbors(seedCell, filled, frontier);
 
