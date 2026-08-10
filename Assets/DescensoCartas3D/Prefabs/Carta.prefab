@@ -12,7 +12,6 @@ GameObject:
   - component: {fileID: 805084932929246354}
   - component: {fileID: 1425091104004965824}
   - component: {fileID: 7560468481696536397}
-  - component: {fileID: 5722881518565996867}
   - component: {fileID: 924271342670667851}
   m_Layer: 0
   m_Name: Carta
@@ -114,33 +113,6 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!54 &5722881518565996867
-Rigidbody:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7745119466016146231}
-  serializedVersion: 5
-  m_Mass: 1
-  m_LinearDamping: 0.2
-  m_AngularDamping: 0.6
-  m_CenterOfMass: {x: 0, y: 0, z: 0}
-  m_InertiaTensor: {x: 1, y: 1, z: 1}
-  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ImplicitCom: 1
-  m_ImplicitTensor: 1
-  m_UseGravity: 1
-  m_IsKinematic: 1
-  m_Interpolate: 1
-  m_Constraints: 0
-  m_CollisionDetection: 1
 --- !u!114 &924271342670667851
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -153,9 +125,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5da13c7db854a49ebbe74d4e881b4e51, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Card3D
-  followLerp: 0.25
-  snapLerp: 0.35
-  rotationLerp: 0.3
-  returnToHandWhenMissed: 0
-  throwScale: 1
-  maxThrowSpeed: 12
+  moveSpeed: 30
+  rotateSpeed: 22
+  restThreshold: 0.02

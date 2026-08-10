@@ -4,10 +4,10 @@ using UnityEngine.EventSystems;
 namespace DescensoCartas3D
 {
     /// <summary>
-    /// Máquina de estados de interacción híbrida para colocar cartas:
+    /// Máquina de estados de interacción híbrida:
     ///  - Arrastrar: presiona y mueve; suelta sobre una casilla válida para colocar.
     ///  - Click-para-colocar: click en la carta (se alza), luego click en una casilla válida.
-    /// Si sueltas o eliges un sitio inválido, la carta regresa a su origen (mano o casilla).
+    /// Si sueltas/eliges un sitio inválido, la carta regresa a su origen (mano o casilla).
     /// Cancela con ESC o click derecho. Solo se resaltan las casillas válidas y el input
     /// se ignora mientras una carta anima su colocación o regreso.
     /// </summary>
@@ -19,27 +19,25 @@ namespace DescensoCartas3D
         [SerializeField] private BoardManager3D _board;
 
         [Header("Ajustes")]
-        [Tooltip("Altura a la que se alza la carta al tomarla.")]
-        [SerializeField] private float liftHeight = 0.55f;
-        [Tooltip("Altura a la que flota la carta mientras se arrastra.")]
-        [SerializeField] private float dragHeight = 1.0f;
+        [Tooltip("Cuánto se alza la carta al tomarla / arrastrarla.")]
+        [SerializeField] private float hoverHeight = 0.35f;
         [Tooltip("Píxeles de movimiento para pasar de click a arrastre.")]
         [SerializeField] private float dragThreshold = 8f;
         [SerializeField] private float maxPickDistance = 2000f;
 
         private State _state = State.Idle;
         private Card3D _active;
-        private BoardSlot _originSlot;      // de dónde salió la carta (para revertir)
-        private Vector3 _grabAnchor;        // punto sobre el que se alza
+        private BoardSlot _originSlot;
+        private Vector3 _grabAnchor;
         private Vector2 _pressPos;
-        private bool _toggleCandidate;      // se volvió a presionar la carta ya seleccionada
-        private Plane _dragPlane;
+        private bool _toggleCandidate;
+        private Plane _tablePlane;
 
         private void Awake()
         {
             if (_camera == null) _camera = Camera.main;
             if (_board == null) _board = FindAnyObjectByType<BoardManager3D>();
-            _dragPlane = new Plane(Vector3.up, new Vector3(0f, dragHeight, 0f));
+            _tablePlane = new Plane(Vector3.up, Vector3.zero);
         }
 
         private void Update()
@@ -55,12 +53,11 @@ namespace DescensoCartas3D
             }
         }
 
-        // ---------------------------------------------------------------- estados
         private void UpdateIdle()
         {
             if (!PressedDown()) return;
             Classify(out Card3D card, out _);
-            if (card != null) GrabPreview(card, toggleCandidate: false);
+            if (card != null) GrabPreview(card, false);
         }
 
         private void UpdateMaybeDrag()
@@ -69,14 +66,14 @@ namespace DescensoCartas3D
 
             if (Input.GetMouseButtonUp(0))
             {
-                if (_toggleCandidate) CancelActive();   // volver a clicar la carta seleccionada la baja
-                else _state = State.Selected;           // fue un click: queda seleccionada
+                if (_toggleCandidate) CancelActive();
+                else _state = State.Selected;
                 return;
             }
 
             if (((Vector2)Input.mousePosition - _pressPos).magnitude > dragThreshold)
             {
-                _active.SetColliderEnabled(false);      // deja ver la casilla bajo el cursor
+                _active.SetColliderEnabled(false);
                 _state = State.Dragging;
             }
         }
@@ -85,12 +82,7 @@ namespace DescensoCartas3D
         {
             if (Canceled()) { CancelActive(); return; }
 
-            Ray ray = _camera.ScreenPointToRay(Input.mousePosition);
-            if (_dragPlane.Raycast(ray, out float enter))
-                _active.SetTarget(ray.GetPoint(enter), _active.HomeRot);
-
-            Classify(out _, out BoardSlot slot);
-            BoardSlot valid = (slot != null && slot.CanAccept(_active)) ? slot : null;
+            BoardSlot valid = FollowAndFindSlot();
             if (_board != null) _board.SetHover(valid);
 
             if (Input.GetMouseButtonUp(0))
@@ -106,12 +98,11 @@ namespace DescensoCartas3D
             if (!PressedDown()) return;
 
             Classify(out Card3D card, out BoardSlot slot);
-
             if (slot != null && slot.CanAccept(_active)) { Commit(slot); return; }
             if (card == _active) { _pressPos = Input.mousePosition; _toggleCandidate = true; _state = State.MaybeDrag; return; }
-            if (card != null) { RestoreActive(); if (_board != null) _board.ClearHighlights(); GrabPreview(card, toggleCandidate: false); return; }
+            if (card != null) { RestoreActive(); if (_board != null) _board.ClearHighlights(); GrabPreview(card, false); return; }
 
-            CancelActive();   // click en vacío: la carta regresa
+            CancelActive();
         }
 
         private void UpdateBusy()
@@ -119,7 +110,32 @@ namespace DescensoCartas3D
             if (_active == null || _active.IsResting) { _active = null; _originSlot = null; _state = State.Idle; }
         }
 
-        // ---------------------------------------------------------------- acciones
+        // Sigue el cursor sobre la mesa e imanta la carta a la casilla válida bajo él.
+        private BoardSlot FollowAndFindSlot()
+        {
+            Ray ray = _camera.ScreenPointToRay(Input.mousePosition);
+            BoardSlot slot = null;
+            Vector3 point;
+            if (Physics.Raycast(ray, out RaycastHit hit, maxPickDistance))
+            {
+                point = hit.point;
+                slot = hit.collider.GetComponentInParent<BoardSlot>();
+            }
+            else if (_tablePlane.Raycast(ray, out float enter))
+            {
+                point = ray.GetPoint(enter);
+            }
+            else
+            {
+                return null;
+            }
+
+            BoardSlot valid = (slot != null && slot.CanAccept(_active)) ? slot : null;
+            Vector3 target = (valid != null ? valid.PlacePoint : point) + Vector3.up * hoverHeight;
+            _active.SetTargetImmediate(target, _active.HomeRot);
+            return valid;
+        }
+
         private void GrabPreview(Card3D card, bool toggleCandidate)
         {
             _active = card;
@@ -128,7 +144,7 @@ namespace DescensoCartas3D
             if (_originSlot != null) { _originSlot.SetOccupant(null); card.Slot = null; }
 
             if (_board != null) _board.HighlightValidFor(card, true);
-            card.SetTarget(_grabAnchor + Vector3.up * liftHeight, card.HomeRot);
+            card.SetTarget(_grabAnchor + Vector3.up * hoverHeight, card.HomeRot);
 
             _pressPos = Input.mousePosition;
             _toggleCandidate = toggleCandidate;
@@ -168,7 +184,6 @@ namespace DescensoCartas3D
             _state = State.Busy;
         }
 
-        // ---------------------------------------------------------------- utilidades
         private bool PressedDown() => Input.GetMouseButtonDown(0) && !IsPointerOverUI();
 
         private static bool Canceled() => Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1);

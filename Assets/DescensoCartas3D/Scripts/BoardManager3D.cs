@@ -4,9 +4,9 @@ using UnityEngine;
 namespace DescensoCartas3D
 {
     /// <summary>
-    /// Recolecta las casillas hijas y coordina el resaltado: solo las VÁLIDAS para la
-    /// carta activa pulsan, y la que está bajo el cursor se marca como hover.
-    /// Añade o quita casillas hijas en el editor sin recablear nada.
+    /// Reúne las casillas (hijas y las generadas por las secciones) y coordina el
+    /// resaltado: solo las VÁLIDAS para la carta activa pulsan, y la que está bajo el
+    /// cursor se marca como hover.
     /// </summary>
     public class BoardManager3D : MonoBehaviour
     {
@@ -15,9 +15,16 @@ namespace DescensoCartas3D
 
         private Card3D _highlightCard;
 
-        private void Awake()
+        private void Start()
         {
-            GetComponentsInChildren(true, _slots);
+            // Las secciones generan sus casillas en Awake; aquí ya existen.
+            var found = GetComponentsInChildren<BoardSlot>(true);
+            for (int i = 0; i < found.Length; i++) Register(found[i]);
+        }
+
+        public void Register(BoardSlot slot)
+        {
+            if (slot != null && !_slots.Contains(slot)) _slots.Add(slot);
         }
 
         public void HighlightValidFor(Card3D card, bool on)
