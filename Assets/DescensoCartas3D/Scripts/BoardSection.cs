@@ -24,7 +24,7 @@ namespace DescensoCartas3D
         [SerializeField] private float bossClearance = 3.0f;
 
         [Header("Rejilla (ancho perpendicular x profundidad)")]
-        [SerializeField] private Vector2Int gridSize = new Vector2Int(3, 3);
+        [SerializeField] private Vector2Int gridSize = new Vector2Int(3, 2);
         [SerializeField] private Vector2 cellSize = new Vector2(1.0f, 1.0f);
         [SerializeField] private float spacing = 0.2f;
 

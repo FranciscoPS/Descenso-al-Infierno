@@ -17,6 +17,7 @@ namespace DescensoCartas3D
 
         private void Start()
         {
+            Debug.Log($"[BoardManager3D] {name}: {_slots.Count} casillas registradas.");
             // Las secciones generan sus casillas en Awake; aquí ya existen.
             var found = GetComponentsInChildren<BoardSlot>(true);
             for (int i = 0; i < found.Length; i++) Register(found[i]);
