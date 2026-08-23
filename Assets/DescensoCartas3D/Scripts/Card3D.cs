@@ -2,49 +2,125 @@ using UnityEngine;
 
 namespace DescensoCartas3D
 {
-    /// <summary>
-    /// Carta controlada por TableInteractionController (sin física). Se desliza
-    /// suavemente hacia una pose objetivo: mano, alzada o casilla.
-    /// </summary>
     [RequireComponent(typeof(Collider))]
     public class Card3D : MonoBehaviour
     {
-        [SerializeField] private float moveSpeed = 30f;
-        [SerializeField] private float rotateSpeed = 22f;
-        [SerializeField] private float restThreshold = 0.02f;
+        [SerializeField, Min(0.01f)] private float moveSpeed = 30f;
+        [SerializeField, Min(0.01f)] private float rotateSpeed = 22f;
+        [SerializeField, Min(0.0001f)] private float restThreshold = 0.02f;
 
-        public BoardSlot Slot { get; set; }
+        public BoardSlot Slot { get; internal set; }
         public Vector3 HomePos { get; private set; }
         public Quaternion HomeRot { get; private set; }
-        public bool IsResting => (transform.position - _targetPos).sqrMagnitude < restThreshold * restThreshold;
+        public bool IsResting => !_isMoving;
 
-        private Collider _collider;
+        private Transform _cachedTransform;
+        private Collider[] _colliders;
+        private bool[] _colliderStates;
         private Vector3 _targetPos;
         private Quaternion _targetRot;
+        private bool _isMoving;
+        private bool _collidersDisabled;
+
+        private const float RotationRestThreshold = 0.1f;
 
         private void Awake()
         {
-            _collider = GetComponent<Collider>();
-            if (TryGetComponent(out Rigidbody rb)) rb.isKinematic = true;   // por si quedó de la versión con física
-            HomePos = _targetPos = transform.position;
-            HomeRot = _targetRot = transform.rotation;
+            _cachedTransform = transform;
+            _colliders = GetComponentsInChildren<Collider>(true);
+            _colliderStates = new bool[_colliders.Length];
+            if (TryGetComponent(out Rigidbody rb)) rb.isKinematic = true;
+            HomePos = _targetPos = _cachedTransform.position;
+            HomeRot = _targetRot = _cachedTransform.rotation;
+            _isMoving = false;
+            if (enabled) enabled = false;
+        }
+
+        private void OnValidate()
+        {
+            moveSpeed = Mathf.Max(0.01f, moveSpeed);
+            rotateSpeed = Mathf.Max(0.01f, rotateSpeed);
+            restThreshold = Mathf.Max(0.0001f, restThreshold);
+        }
+
+        private void OnDestroy()
+        {
+            BoardSlot slot = Slot;
+            if (slot != null && slot.Board != null) slot.Board.Remove(this);
+        }
+
+        private void OnDisable()
+        {
+            if (!_isMoving || _cachedTransform == null) return;
+            _cachedTransform.SetPositionAndRotation(_targetPos, _targetRot);
+            _isMoving = false;
         }
 
         private void Update()
         {
-            transform.position = Vector3.Lerp(transform.position, _targetPos, Time.deltaTime * moveSpeed);
-            transform.rotation = Quaternion.Slerp(transform.rotation, _targetRot, Time.deltaTime * rotateSpeed);
+            _cachedTransform.position = Vector3.Lerp(_cachedTransform.position, _targetPos, Time.deltaTime * moveSpeed);
+            _cachedTransform.rotation = Quaternion.Slerp(_cachedTransform.rotation, _targetRot, Time.deltaTime * rotateSpeed);
+
+            if (HasReachedTarget() || !gameObject.activeInHierarchy) FinishMovement();
         }
 
-        public void SetTarget(Vector3 pos, Quaternion rot) { _targetPos = pos; _targetRot = rot; }
+        public void SetTarget(Vector3 pos, Quaternion rot)
+        {
+            _targetPos = pos;
+            _targetRot = rot;
+
+            if (HasReachedTarget() || !gameObject.activeInHierarchy) FinishMovement();
+            else
+            {
+                _isMoving = true;
+                if (!enabled) enabled = true;
+            }
+        }
 
         public void SetTargetImmediate(Vector3 pos, Quaternion rot)
         {
             _targetPos = pos; _targetRot = rot;
-            transform.SetPositionAndRotation(pos, rot);
+            _cachedTransform.SetPositionAndRotation(pos, rot);
+            _isMoving = false;
+            if (enabled) enabled = false;
         }
 
-        // Se desactiva mientras se arrastra para que el raycast "vea" la casilla debajo.
-        public void SetColliderEnabled(bool on) { if (_collider != null) _collider.enabled = on; }
+        private bool HasReachedTarget()
+            => (_cachedTransform.position - _targetPos).sqrMagnitude <= restThreshold * restThreshold
+               && Quaternion.Angle(_cachedTransform.rotation, _targetRot) <= RotationRestThreshold;
+
+        private void FinishMovement()
+        {
+            _cachedTransform.SetPositionAndRotation(_targetPos, _targetRot);
+            _isMoving = false;
+            if (enabled) enabled = false;
+        }
+
+        public void SetColliderEnabled(bool on)
+        {
+            if (on)
+            {
+                if (!_collidersDisabled) return;
+                for (int i = 0; i < _colliders.Length; i++)
+                {
+                    Collider collider = _colliders[i];
+                    if (collider != null) collider.enabled = _colliderStates[i];
+                }
+
+                _collidersDisabled = false;
+                return;
+            }
+
+            if (_collidersDisabled) return;
+            for (int i = 0; i < _colliders.Length; i++)
+            {
+                Collider collider = _colliders[i];
+                if (collider == null) continue;
+                _colliderStates[i] = collider.enabled;
+                collider.enabled = false;
+            }
+
+            _collidersDisabled = true;
+        }
     }
 }

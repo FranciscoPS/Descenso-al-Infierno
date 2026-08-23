@@ -129,5 +129,4 @@ MonoBehaviour:
   validLow: {r: 0.15, g: 0.5, b: 0.28, a: 1}
   validHigh: {r: 0.3, g: 0.95, b: 0.5, a: 1}
   hoverColor: {r: 0.95, g: 0.85, b: 0.25, a: 1}
-  pulseSpeed: 4
   restHeight: 0.06

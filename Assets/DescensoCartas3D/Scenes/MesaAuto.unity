@@ -210,6 +210,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bdc5579ea9973499bba28df481995dcb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.BoardManager3D
+  pulseSpeed: 4
 --- !u!4 &502048927
 Transform:
   m_ObjectHideFlags: 0
@@ -575,6 +576,9 @@ MonoBehaviour:
   hoverHeight: 0.35
   dragThreshold: 8
   maxPickDistance: 2000
+  interactionMask:
+    serializedVersion: 2
+    m_Bits: 4294967291
 --- !u!4 &1176043780
 Transform:
   m_ObjectHideFlags: 0
@@ -1224,7 +1228,7 @@ GameObject:
   - component: {fileID: 1681361182}
   - component: {fileID: 1681361181}
   - component: {fileID: 1681361180}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Mesa
   m_TagString: Untagged
   m_Icon: {fileID: 0}

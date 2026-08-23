@@ -3,14 +3,6 @@ using UnityEngine.EventSystems;
 
 namespace DescensoCartas3D
 {
-    /// <summary>
-    /// Máquina de estados de interacción híbrida:
-    ///  - Arrastrar: presiona y mueve; suelta sobre una casilla válida para colocar.
-    ///  - Click-para-colocar: click en la carta (se alza), luego click en una casilla válida.
-    /// Si sueltas/eliges un sitio inválido, la carta regresa a su origen (mano o casilla).
-    /// Cancela con ESC o click derecho. Solo se resaltan las casillas válidas y el input
-    /// se ignora mientras una carta anima su colocación o regreso.
-    /// </summary>
     public class TableInteractionController : MonoBehaviour
     {
         private enum State { Idle, MaybeDrag, Dragging, Selected, Busy }
@@ -20,15 +12,17 @@ namespace DescensoCartas3D
 
         [Header("Ajustes")]
         [Tooltip("Cuánto se alza la carta al tomarla / arrastrarla.")]
-        [SerializeField] private float hoverHeight = 0.35f;
+        [SerializeField, Min(0f)] private float hoverHeight = 0.35f;
         [Tooltip("Píxeles de movimiento para pasar de click a arrastre.")]
-        [SerializeField] private float dragThreshold = 8f;
-        [SerializeField] private float maxPickDistance = 2000f;
+        [SerializeField, Min(0f)] private float dragThreshold = 8f;
+        [SerializeField, Min(0.01f)] private float maxPickDistance = 2000f;
+        [SerializeField] private LayerMask interactionMask = Physics.DefaultRaycastLayers;
 
-        private State _state = State.Idle;
+        private State _state;
         private Card3D _active;
         private BoardSlot _originSlot;
         private Vector3 _grabAnchor;
+        private Quaternion _grabRotation;
         private Vector2 _pressPos;
         private bool _toggleCandidate;
         private Plane _tablePlane;
@@ -40,17 +34,58 @@ namespace DescensoCartas3D
             _tablePlane = new Plane(Vector3.up, Vector3.zero);
         }
 
+        private void OnDisable()
+        {
+            if (_active != null)
+            {
+                _active.SetColliderEnabled(true);
+                if (_state == State.MaybeDrag || _state == State.Dragging || _state == State.Selected)
+                    RestoreActive();
+            }
+
+            ResetInteraction();
+        }
+
+        private void OnValidate()
+        {
+            hoverHeight = Mathf.Max(0f, hoverHeight);
+            dragThreshold = Mathf.Max(0f, dragThreshold);
+            maxPickDistance = Mathf.Max(0.01f, maxPickDistance);
+        }
+
         private void Update()
         {
-            if (_camera == null) return;
+            if (_state == State.Busy)
+            {
+                UpdateBusy();
+                return;
+            }
+
+            if (_state != State.Idle && _active == null)
+            {
+                ResetInteraction();
+                return;
+            }
+
+            if (_camera == null)
+            {
+                if (_state != State.Idle) CancelActive();
+                return;
+            }
+
             switch (_state)
             {
                 case State.Idle: UpdateIdle(); break;
                 case State.MaybeDrag: UpdateMaybeDrag(); break;
                 case State.Dragging: UpdateDragging(); break;
                 case State.Selected: UpdateSelected(); break;
-                case State.Busy: UpdateBusy(); break;
             }
+        }
+
+        public void Configure(Camera interactionCamera, BoardManager3D boardManager)
+        {
+            _camera = interactionCamera;
+            _board = boardManager;
         }
 
         private void UpdateIdle()
@@ -62,7 +97,11 @@ namespace DescensoCartas3D
 
         private void UpdateMaybeDrag()
         {
-            if (Canceled()) { CancelActive(); return; }
+            if (Canceled())
+            {
+                CancelActive();
+                return;
+            }
 
             if (Input.GetMouseButtonUp(0))
             {
@@ -71,52 +110,80 @@ namespace DescensoCartas3D
                 return;
             }
 
-            if (((Vector2)Input.mousePosition - _pressPos).magnitude > dragThreshold)
-            {
-                _active.SetColliderEnabled(false);
-                _state = State.Dragging;
-            }
+            Vector2 pointerDelta = (Vector2)Input.mousePosition - _pressPos;
+            if (pointerDelta.sqrMagnitude <= dragThreshold * dragThreshold) return;
+
+            _active.SetColliderEnabled(false);
+            _state = State.Dragging;
         }
 
         private void UpdateDragging()
         {
-            if (Canceled()) { CancelActive(); return; }
+            if (Canceled())
+            {
+                CancelActive();
+                return;
+            }
 
             BoardSlot valid = FollowAndFindSlot();
             if (_board != null) _board.SetHover(valid);
 
-            if (Input.GetMouseButtonUp(0))
-            {
-                if (valid != null) Commit(valid);
-                else CancelActive();
-            }
+            if (!Input.GetMouseButtonUp(0)) return;
+            if (valid != null) Commit(valid);
+            else CancelActive();
         }
 
         private void UpdateSelected()
         {
-            if (Canceled()) { CancelActive(); return; }
+            if (Canceled())
+            {
+                CancelActive();
+                return;
+            }
+
             if (!PressedDown()) return;
 
             Classify(out Card3D card, out BoardSlot slot);
-            if (slot != null && slot.CanAccept(_active)) { Commit(slot); return; }
-            if (card == _active) { _pressPos = Input.mousePosition; _toggleCandidate = true; _state = State.MaybeDrag; return; }
-            if (card != null) { RestoreActive(); if (_board != null) _board.ClearHighlights(); GrabPreview(card, false); return; }
+            if (slot != null && slot.CanAccept(_active))
+            {
+                Commit(slot);
+                return;
+            }
+
+            if (card == _active)
+            {
+                _pressPos = Input.mousePosition;
+                _toggleCandidate = true;
+                _state = State.MaybeDrag;
+                return;
+            }
+
+            if (card != null)
+            {
+                RestoreActive();
+                if (_board != null) _board.ClearHighlights();
+                GrabPreview(card, false);
+                return;
+            }
 
             CancelActive();
         }
 
         private void UpdateBusy()
         {
-            if (_active == null || _active.IsResting) { _active = null; _originSlot = null; _state = State.Idle; }
+            if (_active != null && !_active.IsResting) return;
+            _active = null;
+            _originSlot = null;
+            _state = State.Idle;
         }
 
-        // Sigue el cursor sobre la mesa e imanta la carta a la casilla válida bajo él.
         private BoardSlot FollowAndFindSlot()
         {
             Ray ray = _camera.ScreenPointToRay(Input.mousePosition);
             BoardSlot slot = null;
             Vector3 point;
-            if (Physics.Raycast(ray, out RaycastHit hit, maxPickDistance))
+
+            if (Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore))
             {
                 point = hit.point;
                 slot = hit.collider.GetComponentInParent<BoardSlot>();
@@ -130,9 +197,10 @@ namespace DescensoCartas3D
                 return null;
             }
 
-            BoardSlot valid = (slot != null && slot.CanAccept(_active)) ? slot : null;
-            Vector3 target = (valid != null ? valid.PlacePoint : point) + Vector3.up * hoverHeight;
-            _active.SetTargetImmediate(target, _active.HomeRot);
+            BoardSlot valid = slot != null && slot.CanAccept(_active) ? slot : null;
+            Vector3 targetPosition = (valid != null ? valid.PlacePoint : point) + Vector3.up * hoverHeight;
+            Quaternion targetRotation = valid != null ? valid.PlaceRotation : _grabRotation;
+            _active.SetTargetImmediate(targetPosition, targetRotation);
             return valid;
         }
 
@@ -141,10 +209,10 @@ namespace DescensoCartas3D
             _active = card;
             _originSlot = card.Slot;
             _grabAnchor = _originSlot != null ? _originSlot.PlacePoint : card.HomePos;
-            if (_originSlot != null) { _originSlot.SetOccupant(null); card.Slot = null; }
+            _grabRotation = _originSlot != null ? _originSlot.PlaceRotation : card.HomeRot;
 
             if (_board != null) _board.HighlightValidFor(card, true);
-            card.SetTarget(_grabAnchor + Vector3.up * hoverHeight, card.HomeRot);
+            card.SetTarget(_grabAnchor + Vector3.up * hoverHeight, _grabRotation);
 
             _pressPos = Input.mousePosition;
             _toggleCandidate = toggleCandidate;
@@ -153,27 +221,32 @@ namespace DescensoCartas3D
 
         private void Commit(BoardSlot slot)
         {
-            slot.SetOccupant(_active);
-            _active.Slot = slot;
-            _active.SetTarget(slot.PlacePoint, _active.HomeRot);
-            _active.SetColliderEnabled(true);
             if (_board != null) _board.ClearHighlights();
+
+            if (!TryPlace(_active, slot))
+            {
+                CancelActive();
+                return;
+            }
+
+            _active.SetTarget(slot.PlacePoint, slot.PlaceRotation);
+            _active.SetColliderEnabled(true);
             _state = State.Busy;
         }
 
         private void RestoreActive()
         {
-            if (_originSlot != null)
+            if (_active == null) return;
+
+            if (_originSlot != null && _originSlot.Occupant == _active)
             {
-                _originSlot.SetOccupant(_active);
-                _active.Slot = _originSlot;
-                _active.SetTarget(_originSlot.PlacePoint, _active.HomeRot);
+                _active.SetTarget(_originSlot.PlacePoint, _originSlot.PlaceRotation);
             }
             else
             {
-                _active.Slot = null;
                 _active.SetTarget(_active.HomePos, _active.HomeRot);
             }
+
             _active.SetColliderEnabled(true);
         }
 
@@ -184,19 +257,48 @@ namespace DescensoCartas3D
             _state = State.Busy;
         }
 
+        private bool TryPlace(Card3D card, BoardSlot slot)
+        {
+            BoardManager3D owner = _board != null ? _board : slot != null ? slot.Board : null;
+            if (owner != null)
+            {
+                _board = owner;
+                return owner.TryPlace(card, slot);
+            }
+
+            if (card == null || slot == null || !slot.CanAccept(card)) return false;
+
+            BoardSlot origin = card.Slot;
+            if (origin != null && origin != slot && origin.Occupant == card) origin.SetOccupant(null);
+            slot.SetOccupant(card);
+            card.Slot = slot;
+            return true;
+        }
+
+        private void ResetInteraction()
+        {
+            if (_board != null) _board.ClearHighlights();
+            _active = null;
+            _originSlot = null;
+            _toggleCandidate = false;
+            _state = State.Idle;
+        }
+
         private bool PressedDown() => Input.GetMouseButtonDown(0) && !IsPointerOverUI();
 
         private static bool Canceled() => Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1);
 
         private void Classify(out Card3D card, out BoardSlot slot)
         {
-            card = null; slot = null;
+            card = null;
+            slot = null;
             Ray ray = _camera.ScreenPointToRay(Input.mousePosition);
-            if (Physics.Raycast(ray, out RaycastHit hit, maxPickDistance))
-            {
-                card = hit.collider.GetComponentInParent<Card3D>();
-                if (card == null) slot = hit.collider.GetComponentInParent<BoardSlot>();
-            }
+
+            if (!Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore))
+                return;
+
+            card = hit.collider.GetComponentInParent<Card3D>();
+            if (card == null) slot = hit.collider.GetComponentInParent<BoardSlot>();
         }
 
         private static bool IsPointerOverUI()

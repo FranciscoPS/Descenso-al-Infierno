@@ -8,13 +8,6 @@ using UnityEngine.UI;
 
 namespace DescensoCartas3D.EditorTools
 {
-    /// <summary>
-    /// Genera TODO de una vez: materiales, prefabs (Carta, Casilla) y una escena con
-    /// cámara, luz, mesa, jefe central, las 3 secciones tipo Tetris (izq/der/abajo),
-    /// la mano de cartas, el controlador FSM y el botón Ready.
-    /// Menú: Tools > Descenso al Infierno > Generar todo (escena + prefabs).
-    /// Las casillas de cada sección se generan aleatorias al darle Play.
-    /// </summary>
     public static class SceneAutoBuilder
     {
         private const string Root = "Assets/DescensoCartas3D";
@@ -52,8 +45,6 @@ namespace DescensoCartas3D.EditorTools
             BuildSlotPrefab(slotMat);
             BuildCardPrefab(cardMats[0]);
 
-            // Importa los prefabs ANTES de referenciarlos en la escena; si no, la
-            // referencia guardada queda nula y las secciones no generan casillas.
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
@@ -100,13 +91,12 @@ namespace DescensoCartas3D.EditorTools
             if (m.HasProperty("_Color")) m.SetColor("_Color", c);
         }
 
-        // ---------------------------------------------------------------- prefabs
         private static void BuildSlotPrefab(Material slotMat)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Casilla";
             go.transform.localScale = new Vector3(1.0f, 0.05f, 1.0f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = slotMat;   // BoxCollider (no-trigger) para el raycast
+            go.GetComponent<MeshRenderer>().sharedMaterial = slotMat;
             go.AddComponent<BoardSlot>();
 
             PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/Casilla.prefab");
@@ -119,18 +109,16 @@ namespace DescensoCartas3D.EditorTools
             go.name = "Carta";
             go.transform.localScale = new Vector3(0.85f, 0.06f, 0.85f);
             go.GetComponent<MeshRenderer>().sharedMaterial = cardMat;
-            go.AddComponent<Card3D>();   // sin Rigidbody: la mueve el controlador
+            go.AddComponent<Card3D>();
 
             PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/Carta.prefab");
             Object.DestroyImmediate(go);
         }
 
-        // ---------------------------------------------------------------- escena
         private static void BuildScene(GameObject slotPrefab, GameObject cardPrefab, Material[] cardMats, Material tableMat, Material bossMat)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Cámara cenital inclinada.
             var camGO = new GameObject("Main Camera");
             camGO.tag = "MainCamera";
             var cam = camGO.AddComponent<Camera>();
@@ -140,21 +128,19 @@ namespace DescensoCartas3D.EditorTools
             cam.fieldOfView = 55f;
             camGO.transform.SetPositionAndRotation(new Vector3(0f, 12.5f, -12.5f), Quaternion.Euler(47f, 0f, 0f));
 
-            // Luz.
             var lightGO = new GameObject("Directional Light");
             var light = lightGO.AddComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = 1.1f;
             lightGO.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
 
-            // Mesa (piso con collider para el arrastre).
             var table = GameObject.CreatePrimitive(PrimitiveType.Cube);
             table.name = "Mesa";
+            table.layer = LayerMask.NameToLayer("Ignore Raycast");
             table.transform.localScale = new Vector3(20f, 0.4f, 18f);
             table.transform.position = new Vector3(0f, -0.2f, 0f);
             table.GetComponent<MeshRenderer>().sharedMaterial = tableMat;
 
-            // Jefe central (placeholder; sin collider para no estorbar el raycast).
             var boss = GameObject.CreatePrimitive(PrimitiveType.Cube);
             boss.name = "Jefe";
             boss.transform.localScale = new Vector3(1.6f, 0.12f, 2.2f);
@@ -162,14 +148,12 @@ namespace DescensoCartas3D.EditorTools
             boss.GetComponent<MeshRenderer>().sharedMaterial = bossMat;
             Object.DestroyImmediate(boss.GetComponent<Collider>());
 
-            // Tablero + secciones (izquierda, derecha, abajo del jefe).
             var boardGO = new GameObject("Tablero");
             var board = boardGO.AddComponent<BoardManager3D>();
             CreateSection("Seccion_Izquierda", BoardSection.Side.Left, boardGO.transform, slotPrefab, boss.transform, board);
             CreateSection("Seccion_Derecha", BoardSection.Side.Right, boardGO.transform, slotPrefab, boss.transform, board);
             CreateSection("Seccion_Abajo", BoardSection.Side.Down, boardGO.transform, slotPrefab, boss.transform, board);
 
-            // Mano.
             var handGO = new GameObject("Mano");
             handGO.transform.position = new Vector3(0f, 0.06f, -7.2f);
             const float gap = 1.4f;
@@ -183,12 +167,10 @@ namespace DescensoCartas3D.EditorTools
                 cardGO.GetComponent<MeshRenderer>().sharedMaterial = cardMats[i % cardMats.Length];
             }
 
-            // Controlador FSM.
             var controllerGO = new GameObject("TableController");
             var controller = controllerGO.AddComponent<TableInteractionController>();
-            Wire(controller, ("_camera", cam), ("_board", board));
+            controller.Configure(cam, board);
 
-            // UI Ready.
             BuildReadyUI(board);
 
             EditorSceneManager.MarkSceneDirty(scene);
@@ -200,19 +182,9 @@ namespace DescensoCartas3D.EditorTools
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             var section = go.AddComponent<BoardSection>();
-
-            var so = new SerializedObject(section);
-            so.FindProperty("slotPrefab").objectReferenceValue = slotPrefab;
-            so.FindProperty("boss").objectReferenceValue = boss;
-            so.FindProperty("board").objectReferenceValue = board;
-            so.FindProperty("side").enumValueIndex = (int)side;
-            so.ApplyModifiedPropertiesWithoutUndo();
-
-            var check = new SerializedObject(section);
-            Debug.Log($"[Descenso] {name}: side={(BoardSection.Side)check.FindProperty("side").enumValueIndex}");
+            section.Configure(slotPrefab, boss, board, side);
         }
 
-        // ---------------------------------------------------------------- UI
         private static void BuildReadyUI(BoardManager3D board)
         {
             if (Object.FindAnyObjectByType<EventSystem>() == null)
@@ -261,7 +233,7 @@ namespace DescensoCartas3D.EditorTools
             label.fontStyle = FontStyle.Bold;
 
             var rc = new GameObject("ReadyController").AddComponent<ReadyController>();
-            Wire(rc, ("board", board), ("readyButton", button), ("counterLabel", counter));
+            rc.Configure(board, button, counter);
         }
 
         private static Text CreateText(string name, Transform parent, Font font, string text)
@@ -276,17 +248,5 @@ namespace DescensoCartas3D.EditorTools
             return t;
         }
 
-        // Asigna campos [SerializeField] privados por reflexión de serialización.
-        private static void Wire(Object target, params (string prop, Object value)[] fields)
-        {
-            var so = new SerializedObject(target);
-            foreach (var (prop, value) in fields)
-            {
-                var p = so.FindProperty(prop);
-                if (p == null) { Debug.LogError($"[Descenso] {target.name}: falta la propiedad '{prop}'."); continue; }
-                p.objectReferenceValue = value;
-            }
-            so.ApplyModifiedPropertiesWithoutUndo();
-        }
     }
 }
