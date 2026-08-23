@@ -193,6 +193,15 @@ namespace DescensoCartas3D.EditorTools
             var canvasGO = new GameObject("UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = canvasGO.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var canvasRect = canvasGO.GetComponent<RectTransform>();
+            canvasRect.localPosition = Vector3.zero;
+            canvasRect.localRotation = Quaternion.identity;
+            canvasRect.localScale = Vector3.one;
+            canvasRect.anchorMin = Vector2.zero;
+            canvasRect.anchorMax = Vector2.zero;
+            canvasRect.anchoredPosition = Vector2.zero;
+            canvasRect.sizeDelta = Vector2.zero;
+            canvasRect.pivot = new Vector2(0.5f, 0.5f);
             var scaler = canvasGO.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);

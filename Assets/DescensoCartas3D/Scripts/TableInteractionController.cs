@@ -105,7 +105,7 @@ namespace DescensoCartas3D
 
             if (Input.GetMouseButtonUp(0))
             {
-                if (_toggleCandidate) CancelActive();
+                if (_toggleCandidate) ReturnActiveToHand();
                 else _state = State.Selected;
                 return;
             }
@@ -130,7 +130,7 @@ namespace DescensoCartas3D
 
             if (!Input.GetMouseButtonUp(0)) return;
             if (valid != null) Commit(valid);
-            else CancelActive();
+            else ReturnActiveToHand();
         }
 
         private void UpdateSelected()
@@ -166,7 +166,7 @@ namespace DescensoCartas3D
                 return;
             }
 
-            CancelActive();
+            ReturnActiveToHand();
         }
 
         private void UpdateBusy()
@@ -257,6 +257,30 @@ namespace DescensoCartas3D
             _state = State.Busy;
         }
 
+        private void ReturnActiveToHand()
+        {
+            if (_active == null)
+            {
+                ResetInteraction();
+                return;
+            }
+
+            BoardManager3D owner = _active.Slot != null ? _active.Slot.Board : _board;
+            if (_board != null) _board.ClearHighlights();
+            if (owner != null && owner != _board) owner.ClearHighlights();
+
+            if (!TryRemove(_active))
+            {
+                RestoreActive();
+                _state = State.Busy;
+                return;
+            }
+
+            _active.SetTarget(_active.HomePos, _active.HomeRot);
+            _active.SetColliderEnabled(true);
+            _state = State.Busy;
+        }
+
         private bool TryPlace(Card3D card, BoardSlot slot)
         {
             BoardManager3D owner = _board != null ? _board : slot != null ? slot.Board : null;
@@ -272,6 +296,26 @@ namespace DescensoCartas3D
             if (origin != null && origin != slot && origin.Occupant == card) origin.SetOccupant(null);
             slot.SetOccupant(card);
             card.Slot = slot;
+            return true;
+        }
+
+        private bool TryRemove(Card3D card)
+        {
+            if (card == null) return false;
+
+            BoardSlot slot = card.Slot;
+            if (slot == null) return true;
+
+            BoardManager3D owner = slot.Board != null ? slot.Board : _board;
+            if (owner != null)
+            {
+                _board = owner;
+                return owner.Remove(card);
+            }
+
+            if (slot.Occupant != card) return false;
+            slot.SetOccupant(null);
+            card.Slot = null;
             return true;
         }
 
