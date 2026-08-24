@@ -13,6 +13,7 @@ namespace DescensoCartas3D.Combat
         Movement,
         PostAction,
         ItemTargeting,
+        ItemReward,
         BossTurn,
         Victory,
         Defeat
@@ -31,6 +32,7 @@ namespace DescensoCartas3D.Combat
         Shield,
         Ability,
         Item,
+        ItemReward,
         Movement,
         SlotEffect,
         PhaseChange,

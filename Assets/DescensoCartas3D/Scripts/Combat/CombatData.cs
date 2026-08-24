@@ -383,14 +383,94 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Min(1)] private int startingUses;
 
         public CombatItemKind Kind => kind;
-        public string DisplayName => displayName;
+        public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? DefaultDisplayName(kind) : displayName;
         public int StartingUses => Mathf.Max(1, startingUses);
+        public string Description
+        {
+            get
+            {
+                switch (kind)
+                {
+                    case CombatItemKind.Rewinder:
+                        return "Vuelve a tirar la tirada pendiente.";
+                    case CombatItemKind.DarkSeal:
+                        return "Duplica el resultado total de la tirada pendiente.";
+                    case CombatItemKind.LoadedDie:
+                        return "Agrega +4 al resultado de la tirada pendiente.";
+                    case CombatItemKind.Poison:
+                        return "La próxima tirada del jefe recibe -5.";
+                    case CombatItemKind.StepBack:
+                        return "Resta 10 a la tirada pendiente, con mínimo 1, y después cura 10 PV al usuario.";
+                    case CombatItemKind.LightFragment:
+                        return "Un héroe sobrevive al próximo golpe letal de este turno con 1 PV y queda inmune el resto del turno.";
+                    case CombatItemKind.LightBoots:
+                        return "El héroe activo obtiene un movimiento adicional durante este turno.";
+                    case CombatItemKind.GlassCannon:
+                        return "Tira 10d10. Un resultado alto daña mucho al jefe; 50 o menos provoca retroceso a todos los héroes.";
+                    default:
+                        return "Objeto de un solo uso.";
+                }
+            }
+        }
 
-        public CombatItemDefinition(CombatItemKind kind, string displayName, int startingUses = 1)
+        public Color AccentColor
+        {
+            get
+            {
+                switch (kind)
+                {
+                    case CombatItemKind.Rewinder:
+                        return new Color(0.25f, 0.72f, 0.92f);
+                    case CombatItemKind.DarkSeal:
+                        return new Color(0.58f, 0.27f, 0.82f);
+                    case CombatItemKind.LoadedDie:
+                        return new Color(0.92f, 0.67f, 0.18f);
+                    case CombatItemKind.Poison:
+                        return new Color(0.35f, 0.78f, 0.3f);
+                    case CombatItemKind.StepBack:
+                        return new Color(0.25f, 0.56f, 0.76f);
+                    case CombatItemKind.LightFragment:
+                        return new Color(0.98f, 0.9f, 0.48f);
+                    case CombatItemKind.LightBoots:
+                        return new Color(0.36f, 0.82f, 0.76f);
+                    case CombatItemKind.GlassCannon:
+                        return new Color(0.88f, 0.28f, 0.32f);
+                    default:
+                        return Color.gray;
+                }
+            }
+        }
+
+        public CombatItemDefinition(CombatItemKind kind, string displayName = null, int startingUses = 1)
         {
             this.kind = kind;
             this.displayName = displayName;
             this.startingUses = Mathf.Max(1, startingUses);
+        }
+
+        public static string DefaultDisplayName(CombatItemKind itemKind)
+        {
+            switch (itemKind)
+            {
+                case CombatItemKind.Rewinder:
+                    return "Rebobinador temporal";
+                case CombatItemKind.DarkSeal:
+                    return "Sello del oscuro";
+                case CombatItemKind.LoadedDie:
+                    return "Dado trucado";
+                case CombatItemKind.Poison:
+                    return "Una pizca de veneno";
+                case CombatItemKind.StepBack:
+                    return "Un paso atrás";
+                case CombatItemKind.LightFragment:
+                    return "Fragmento de luz";
+                case CombatItemKind.LightBoots:
+                    return "Botas ligeras";
+                case CombatItemKind.GlassCannon:
+                    return "Cañón de cristal";
+                default:
+                    return itemKind.ToString();
+            }
         }
     }
 

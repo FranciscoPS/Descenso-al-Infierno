@@ -48,9 +48,12 @@ namespace DescensoCartas3D.Combat
         private readonly List<HeroCombatantState> _heroes = new List<HeroCombatantState>();
         private readonly List<HeroCombatantState> _turnOrder = new List<HeroCombatantState>();
         private readonly List<BossPhaseDefinition> _bossPhases = new List<BossPhaseDefinition>();
-        private readonly Dictionary<CombatItemKind, int> _inventory = new Dictionary<CombatItemKind, int>();
+        private readonly CombatInventory _inventory = new CombatInventory();
         private readonly Dictionary<CombatItemKind, ICombatItemBehavior> _itemBehaviors;
         private readonly Dictionary<CombatPhase, ICombatState> _states;
+        private readonly Queue<int> _pendingRewardMilestones = new Queue<int>();
+        private readonly BossRewardMilestoneTracker _rewardMilestones = new BossRewardMilestoneTracker();
+        private readonly ItemRewardOfferGenerator _rewardOffers;
 
         private ICombatState _state;
         private IBossAbilityBehavior _bossAbilityBehavior;
@@ -59,26 +62,31 @@ namespace DescensoCartas3D.Combat
         private int _bossActionsExecuted;
         private int _nextBossRollModifier;
         private bool _movementUsesBonus;
+        private CombatPhase _movementReturnPhase;
         private ICombatItemBehavior _pendingTargetItem;
         private CombatPhase _itemTargetReturnPhase;
+        private CombatPhase _rewardReturnPhase;
+        private bool _finishHeroAfterReward;
         private bool _firstRoundEffectPrepared;
 
         public event Action<CombatEvent> EventRaised;
         public event Action<CombatPhase> PhaseChanged;
 
         public IReadOnlyList<HeroCombatantState> Heroes => _heroes;
+        public IReadOnlyList<CombatItemKind> Items => _inventory.Items;
         public BossCombatantState Boss { get; private set; }
         public HeroCombatantState CurrentHero { get; private set; }
         public HeroCombatantState MovementHero { get; private set; }
         public PendingRoll PendingRoll { get; private set; }
         public CombatItemKind? PendingTargetItem => _pendingTargetItem?.Kind;
+        public ItemRewardOffer ActiveRewardOffer { get; private set; }
         public CombatPhase Phase => _state.Phase;
         public int Round { get; private set; }
         public int BossActionBudget => _bossActionBudget;
         public int BossActionsExecuted => _bossActionsExecuted;
         public bool IsTerminal => Phase == CombatPhase.Victory || Phase == CombatPhase.Defeat;
         public bool CanCurrentHeroMove
-            => Phase == CombatPhase.PlayerAction
+            => (Phase == CombatPhase.PlayerAction || Phase == CombatPhase.PostAction)
                && CurrentHero != null
                && CurrentHero.IsAlive
                && CurrentHero.CanMoveThisTurn;
@@ -89,7 +97,8 @@ namespace DescensoCartas3D.Combat
             IRandomSource random,
             IDiceRoller diceRoller = null,
             IRandomSource spatialRandom = null,
-            bool firstRoundEffectPrepared = false)
+            bool firstRoundEffectPrepared = false,
+            IRandomSource rewardRandom = null)
         {
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             _spatial = spatial ?? throw new ArgumentNullException(nameof(spatial));
@@ -98,6 +107,7 @@ namespace DescensoCartas3D.Combat
             _dice = diceRoller ?? new SeededDiceRoller(random);
             _firstRoundEffectPrepared = firstRoundEffectPrepared;
             _itemBehaviors = CombatItemBehaviorFactory.Create();
+            _rewardOffers = new ItemRewardOfferGenerator(_catalog.StartingItems, rewardRandom ?? random);
             _states = new Dictionary<CombatPhase, ICombatState>
             {
                 { CombatPhase.Preparation, new PreparationCombatState() },
@@ -106,6 +116,7 @@ namespace DescensoCartas3D.Combat
                 { CombatPhase.Movement, new MovementCombatState() },
                 { CombatPhase.PostAction, new PostActionCombatState() },
                 { CombatPhase.ItemTargeting, new ItemTargetingCombatState() },
+                { CombatPhase.ItemReward, new ItemRewardCombatState() },
                 { CombatPhase.BossTurn, new BossTurnCombatState() },
                 { CombatPhase.Victory, new VictoryCombatState() },
                 { CombatPhase.Defeat, new DefeatCombatState() }
@@ -141,7 +152,10 @@ namespace DescensoCartas3D.Combat
             Boss = boss;
             _bossAbilityBehavior = BossAbilityBehaviorFactory.Create(Boss.Definition.TimedAbilityKind);
             BuildBossPhases();
-            BuildInventory();
+            _inventory.Clear();
+            _pendingRewardMilestones.Clear();
+            _rewardMilestones.Reset();
+            ActiveRewardOffer = null;
             Publish(CombatEventType.Session, $"Comienza el combate contra {Boss.DisplayName} ({Boss.Health} PV).", target: Boss);
             for (int i = 0; i < _heroes.Count; i++)
             {
@@ -152,7 +166,7 @@ namespace DescensoCartas3D.Combat
                     hero);
             }
 
-            BeginRound();
+            OpenInitialReward();
             return CombatCommandResult.Success();
         }
 
@@ -178,6 +192,15 @@ namespace DescensoCartas3D.Combat
                 ApplyHealing(pending.Actor, pending.Actor, pending.HealAfterResolution);
 
             if (IsTerminal) return CombatCommandResult.Success();
+
+            if (_pendingRewardMilestones.Count > 0)
+            {
+                _rewardReturnPhase = pending.ConsumesPrimaryAction ? CombatPhase.PostAction : pending.ReturnPhase;
+                _finishHeroAfterReward = !pending.Actor.IsAlive;
+                OpenNextMilestoneReward();
+                return CombatCommandResult.Success();
+            }
+
             if (!pending.Actor.IsAlive)
             {
                 FinishHeroTurn();
@@ -225,7 +248,7 @@ namespace DescensoCartas3D.Combat
                 return CombatCommandResult.Success();
             }
 
-            TransitionTo(CombatPhase.PlayerAction);
+            TransitionTo(_movementReturnPhase);
 
             return CombatCommandResult.Success();
         }
@@ -241,7 +264,7 @@ namespace DescensoCartas3D.Combat
                 MovementHero);
             MovementHero = null;
             _movementUsesBonus = false;
-            TransitionTo(CombatPhase.PlayerAction);
+            TransitionTo(_movementReturnPhase);
             return CombatCommandResult.Success();
         }
 
@@ -291,7 +314,88 @@ namespace DescensoCartas3D.Combat
         }
 
         public int GetItemUses(CombatItemKind item)
-            => _inventory.TryGetValue(item, out int count) ? count : 0;
+            => _inventory.GetUses(item);
+
+        public bool CanUseItem(CombatItemKind item, out string reason)
+        {
+            if (IsTerminal
+                || (Phase != CombatPhase.PlayerAction
+                    && Phase != CombatPhase.RollDecision
+                    && Phase != CombatPhase.PostAction))
+            {
+                reason = "Los ítems solo pueden usarse durante el turno de un héroe.";
+                return false;
+            }
+
+            if (CurrentHero == null || !CurrentHero.IsAlive)
+            {
+                reason = "No hay un héroe activo.";
+                return false;
+            }
+
+            if (GetItemUses(item) <= 0)
+            {
+                reason = $"Ya no quedan usos de {GetItemName(item)}.";
+                return false;
+            }
+
+            if (!_itemBehaviors.TryGetValue(item, out ICombatItemBehavior behavior))
+            {
+                reason = "Ese ítem no tiene un comportamiento configurado.";
+                return false;
+            }
+
+            reason = behavior.Validate(this);
+            return string.IsNullOrEmpty(reason);
+        }
+
+        public CombatCommandResult AcceptItemReward(int optionIndex)
+        {
+            if (Phase != CombatPhase.ItemReward || ActiveRewardOffer == null)
+                return CombatCommandResult.Failure("No hay una recompensa esperando confirmación.");
+
+            ItemRewardOffer offer = ActiveRewardOffer;
+            if (offer.Options.Count == 0)
+                return CombatCommandResult.Failure("La recompensa no contiene objetos.");
+
+            if (offer.Rule == ItemRewardSelectionRule.GrantAll)
+            {
+                for (int i = 0; i < offer.Options.Count; i++) GrantRewardItem(offer.Options[i]);
+            }
+            else
+            {
+                if (optionIndex < 0 || optionIndex >= offer.Options.Count)
+                    return CombatCommandResult.Failure("Selecciona uno de los tres objetos.");
+                GrantRewardItem(offer.Options[optionIndex]);
+            }
+
+            ItemRewardSource source = offer.Source;
+            ActiveRewardOffer = null;
+            if (source == ItemRewardSource.CombatStart)
+            {
+                Publish(CombatEventType.ItemReward, "Los objetos iniciales pasan a tu mano.");
+                BeginRound();
+                return CombatCommandResult.Success();
+            }
+
+            if (_pendingRewardMilestones.Count > 0)
+            {
+                OpenNextMilestoneReward();
+                return CombatCommandResult.Success();
+            }
+
+            if (_finishHeroAfterReward)
+            {
+                _finishHeroAfterReward = false;
+                FinishHeroTurn();
+            }
+            else
+            {
+                TransitionTo(_rewardReturnPhase);
+            }
+
+            return CombatCommandResult.Success();
+        }
 
         internal CombatCommandResult BeginBasicAttack()
         {
@@ -330,12 +434,13 @@ namespace DescensoCartas3D.Combat
         {
             if (CurrentHero == null || !CurrentHero.IsAlive)
                 return CombatCommandResult.Failure("No hay un héroe activo.");
-            if (Phase != CombatPhase.PlayerAction)
+            if (Phase != CombatPhase.PlayerAction && Phase != CombatPhase.PostAction)
                 return CombatCommandResult.Failure("No hay un movimiento disponible en este momento.");
             if (!CurrentHero.CanMoveThisTurn)
                 return CombatCommandResult.Failure("Esta carta ya se movió durante su turno.");
 
             _movementUsesBonus = CurrentHero.HasMovedThisTurn;
+            _movementReturnPhase = Phase;
             MovementHero = CurrentHero;
             TransitionTo(CombatPhase.Movement);
             return CombatCommandResult.Success();
@@ -343,20 +448,8 @@ namespace DescensoCartas3D.Combat
 
         internal CombatCommandResult UseItem(CombatItemKind item)
         {
-            if (IsTerminal
-                || (Phase != CombatPhase.PlayerAction
-                    && Phase != CombatPhase.RollDecision
-                    && Phase != CombatPhase.PostAction))
-                return CombatCommandResult.Failure("Los ítems solo pueden usarse durante el turno de un héroe.");
-            if (CurrentHero == null || !CurrentHero.IsAlive)
-                return CombatCommandResult.Failure("No hay un héroe activo.");
-            if (GetItemUses(item) <= 0)
-                return CombatCommandResult.Failure($"Ya no quedan usos de {GetItemName(item)}.");
-            if (!_itemBehaviors.TryGetValue(item, out ICombatItemBehavior behavior))
-                return CombatCommandResult.Failure("Ese ítem no tiene un comportamiento configurado.");
-
-            string invalidReason = behavior.Validate(this);
-            if (!string.IsNullOrEmpty(invalidReason)) return CombatCommandResult.Failure(invalidReason);
+            if (!CanUseItem(item, out string invalidReason)) return CombatCommandResult.Failure(invalidReason);
+            ICombatItemBehavior behavior = _itemBehaviors[item];
 
             if (behavior.RequiresTarget)
             {
@@ -372,21 +465,8 @@ namespace DescensoCartas3D.Combat
 
         public CombatCommandResult SelectItemTarget(int partyIndex)
         {
-            if (Phase != CombatPhase.ItemTargeting || _pendingTargetItem == null)
-                return CombatCommandResult.Failure("No hay un ítem esperando objetivo.");
-
-            HeroCombatantState target = null;
-            for (int i = 0; i < _heroes.Count; i++)
-            {
-                if (_heroes[i].PartyIndex == partyIndex)
-                {
-                    target = _heroes[i];
-                    break;
-                }
-            }
-
-            if (target == null || !target.IsAlive)
-                return CombatCommandResult.Failure("Ese objetivo no está disponible.");
+            if (!CanSelectItemTarget(partyIndex, out string invalidReason, out HeroCombatantState target))
+                return CombatCommandResult.Failure(invalidReason);
 
             ICombatItemBehavior behavior = _pendingTargetItem;
             CombatPhase returnPhase = _itemTargetReturnPhase;
@@ -395,6 +475,9 @@ namespace DescensoCartas3D.Combat
             if (!IsTerminal && Phase == CombatPhase.ItemTargeting) TransitionTo(returnPhase);
             return CombatCommandResult.Success();
         }
+
+        public bool CanSelectItemTarget(int partyIndex, out string reason)
+            => CanSelectItemTarget(partyIndex, out reason, out _);
 
         public CombatCommandResult CancelItemTargeting()
         {
@@ -406,9 +489,41 @@ namespace DescensoCartas3D.Combat
             return CombatCommandResult.Success();
         }
 
+        private bool CanSelectItemTarget(
+            int partyIndex,
+            out string reason,
+            out HeroCombatantState target)
+        {
+            target = null;
+            if (Phase != CombatPhase.ItemTargeting || _pendingTargetItem == null)
+            {
+                reason = "No hay un ítem esperando objetivo.";
+                return false;
+            }
+
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                if (_heroes[i].PartyIndex == partyIndex)
+                {
+                    target = _heroes[i];
+                    break;
+                }
+            }
+
+            if (target == null || !target.IsAlive)
+            {
+                reason = "Ese objetivo no está disponible.";
+                return false;
+            }
+
+            reason = _pendingTargetItem.ValidateTarget(this, target);
+            return string.IsNullOrEmpty(reason);
+        }
+
         internal void ApplyDamage(CombatantState source, CombatantState target, int amount, DamageType type)
         {
             if (target == null || IsTerminal) return;
+            int previousHealth = target.Health;
             DamageResult result = DamageResolver.Apply(target, Mathf.Max(0, amount), type);
 
             if (result.PreventedByImmunity)
@@ -429,7 +544,15 @@ namespace DescensoCartas3D.Combat
             if (result.Died)
                 Publish(CombatEventType.Death, $"{target.DisplayName} ha caído.", source, target);
 
-            if (target == Boss && Boss.IsAlive) EvaluateBossPhase();
+            if (target == Boss && Boss.IsAlive)
+            {
+                EvaluateBossPhase();
+                IReadOnlyList<int> crossed = _rewardMilestones.CaptureCrossings(
+                    previousHealth,
+                    Boss.Health,
+                    Boss.MaxHealth);
+                for (int i = 0; i < crossed.Count; i++) _pendingRewardMilestones.Enqueue(crossed[i]);
+            }
             CheckTerminalState();
         }
 
@@ -496,8 +619,14 @@ namespace DescensoCartas3D.Combat
                 builder.Append(" [").Append(hero.PartyIndex + 1).Append("] ").Append(hero.DisplayName);
             }
 
-            builder.Append(". Escape cancela.");
+            builder.Append(". Usa CANCELAR para volver.");
             return builder.ToString();
+        }
+
+        internal string BuildItemRewardPrompt()
+        {
+            if (ActiveRewardOffer == null) return string.Empty;
+            return $"{ActiveRewardOffer.Title}: {ActiveRewardOffer.Prompt}";
         }
 
         private CombatCommandResult BeginPendingRoll(string purpose, DiceRoll roll, IRollResolution resolution)
@@ -571,17 +700,73 @@ namespace DescensoCartas3D.Combat
             return CombatCommandResult.Success();
         }
 
-        private void BuildInventory()
+        private void OpenInitialReward()
         {
-            _inventory.Clear();
-            IReadOnlyList<CombatItemDefinition> items = _catalog.StartingItems;
-            for (int i = 0; i < items.Count; i++)
+            ItemRewardOffer offer = _rewardOffers.Create(
+                ItemRewardSource.CombatStart,
+                ItemRewardSelectionRule.GrantAll);
+            if (offer.Options.Count == 0)
             {
-                CombatItemDefinition item = items[i];
-                if (item == null) continue;
-                _inventory.TryGetValue(item.Kind, out int current);
-                _inventory[item.Kind] = current + item.StartingUses;
+                Publish(CombatEventType.Warning, "No hay objetos configurados para la mano inicial.");
+                BeginRound();
+                return;
             }
+
+            ActiveRewardOffer = offer;
+            TransitionTo(CombatPhase.ItemReward);
+        }
+
+        private void OpenNextMilestoneReward()
+        {
+            if (_pendingRewardMilestones.Count == 0) return;
+            int threshold = _pendingRewardMilestones.Dequeue();
+            ItemRewardSource source = threshold == 75
+                ? ItemRewardSource.Boss75
+                : threshold == 50
+                    ? ItemRewardSource.Boss50
+                    : ItemRewardSource.Boss25;
+            ActiveRewardOffer = _rewardOffers.Create(
+                source,
+                ItemRewardSelectionRule.ChooseOne,
+                threshold);
+            if (ActiveRewardOffer.Options.Count == 0)
+            {
+                Publish(CombatEventType.Warning, $"No hay objetos configurados para la recompensa del {threshold}%.");
+                ActiveRewardOffer = null;
+                if (_pendingRewardMilestones.Count > 0)
+                {
+                    OpenNextMilestoneReward();
+                    return;
+                }
+
+                if (_finishHeroAfterReward)
+                {
+                    _finishHeroAfterReward = false;
+                    FinishHeroTurn();
+                }
+                else
+                {
+                    TransitionTo(_rewardReturnPhase);
+                }
+                return;
+            }
+
+            Publish(
+                CombatEventType.ItemReward,
+                $"El jefe llegó al {threshold}% de vida. Elige una recompensa.",
+                CurrentHero,
+                Boss);
+            TransitionTo(CombatPhase.ItemReward);
+        }
+
+        private void GrantRewardItem(CombatItemDefinition definition)
+        {
+            if (definition == null) return;
+            _inventory.Add(definition);
+            Publish(
+                CombatEventType.ItemReward,
+                $"{definition.DisplayName} se agrega a la mano.",
+                CurrentHero);
         }
 
         private string GetItemName(CombatItemKind kind)
@@ -598,7 +783,7 @@ namespace DescensoCartas3D.Combat
 
         private void ApplyItem(ICombatItemBehavior behavior, HeroCombatantState target)
         {
-            _inventory[behavior.Kind]--;
+            if (!_inventory.TryConsume(behavior.Kind)) return;
             string targetText = target != null && target != CurrentHero ? $" sobre {target.DisplayName}" : string.Empty;
             Publish(
                 CombatEventType.Item,
@@ -875,6 +1060,9 @@ namespace DescensoCartas3D.Combat
                 PendingRoll = null;
                 MovementHero = null;
                 _pendingTargetItem = null;
+                ActiveRewardOffer = null;
+                _pendingRewardMilestones.Clear();
+                _finishHeroAfterReward = false;
                 _spatial.ClearEffects();
                 TransitionTo(CombatPhase.Victory);
                 return true;
@@ -885,6 +1073,9 @@ namespace DescensoCartas3D.Combat
                 PendingRoll = null;
                 MovementHero = null;
                 _pendingTargetItem = null;
+                ActiveRewardOffer = null;
+                _pendingRewardMilestones.Clear();
+                _finishHeroAfterReward = false;
                 _spatial.ClearEffects();
                 TransitionTo(CombatPhase.Defeat);
                 return true;
@@ -1005,6 +1196,17 @@ namespace DescensoCartas3D.Combat
         {
             session.Publish(CombatEventType.State, "Selección de objetivo de ítem.", session.CurrentHero);
             session.Publish(CombatEventType.Prompt, session.BuildItemTargetPrompt(), session.CurrentHero);
+        }
+    }
+
+    internal sealed class ItemRewardCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.ItemReward;
+
+        public override void Enter(CombatSession session)
+        {
+            session.Publish(CombatEventType.State, "Selección de objetos.", session.CurrentHero);
+            session.Publish(CombatEventType.Prompt, session.BuildItemRewardPrompt(), session.CurrentHero);
         }
     }
 

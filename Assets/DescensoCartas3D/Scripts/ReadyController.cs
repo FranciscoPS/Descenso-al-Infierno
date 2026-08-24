@@ -61,7 +61,21 @@ namespace DescensoCartas3D
         {
             _confirmed = false;
             _lastCount = -1;
+            if (readyButton != null) readyButton.gameObject.SetActive(true);
+            if (counterLabel != null) counterLabel.gameObject.SetActive(true);
+            if (!enabled)
+            {
+                enabled = true;
+                return;
+            }
             Refresh();
+        }
+
+        public void HidePreparationUI()
+        {
+            if (readyButton != null) readyButton.gameObject.SetActive(false);
+            if (counterLabel != null) counterLabel.gameObject.SetActive(false);
+            enabled = false;
         }
 
         private void Bind()

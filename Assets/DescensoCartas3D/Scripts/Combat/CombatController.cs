@@ -11,7 +11,7 @@ namespace DescensoCartas3D.Combat
         private static readonly ICombatCommand BasicAttack = new BasicAttackCommand();
         private static readonly ICombatCommand Ability = new AbilityCommand();
         private static readonly ICombatCommand Move = new MoveCommand();
-        private static readonly ICombatCommand EndTurn = new EndTurnCommand();
+        private static readonly ICombatCommand EndTurnAction = new EndTurnCommand();
 
         [SerializeField] private BoardManager3D board;
         [SerializeField] private TableInteractionController interaction;
@@ -31,16 +31,20 @@ namespace DescensoCartas3D.Combat
         private Coroutine _bossRoutine;
         private IRandomSource _targetRandom;
         private IRandomSource _spatialRandom;
+        private IRandomSource _rewardRandom;
         private IDiceRoller _diceRoller;
         private bool _sessionEventsBound;
         private bool _ownsCatalog;
         private bool _firstRoundEffectPrepared;
         private CombatActionMenuUI _actionMenu;
         private SpecialSlotTooltipUI _slotTooltip;
+        private CombatItemHandUI _itemHand;
+        private CombatItemOfferUI _itemOffer;
         private Card3D _turnCard;
         private CardTurnIndicator _turnIndicator;
 
         public event Action<CombatEvent> EventRaised;
+        public event Action ViewStateChanged;
 
         public CombatSession Session => _session;
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
@@ -51,6 +55,8 @@ namespace DescensoCartas3D.Combat
             => CanChoosePrimaryAction ? _session.CurrentHero?.AbilityCooldownRemaining ?? 0 : 0;
         public bool CanMoveActiveCard => _session != null && _session.CanCurrentHeroMove;
         public bool HasActiveSlotEffect => _spatial != null && _spatial.HasActiveSlotEffect;
+        public IReadOnlyList<CombatItemDefinition> ItemDefinitions
+            => catalog != null ? catalog.StartingItems : Array.Empty<CombatItemDefinition>();
 
         private void Awake()
         {
@@ -64,6 +70,12 @@ namespace DescensoCartas3D.Combat
             _slotTooltip = GetComponent<SpecialSlotTooltipUI>();
             if (_slotTooltip == null) _slotTooltip = gameObject.AddComponent<SpecialSlotTooltipUI>();
             _slotTooltip.Configure(this);
+            _itemHand = GetComponent<CombatItemHandUI>();
+            if (_itemHand == null) _itemHand = gameObject.AddComponent<CombatItemHandUI>();
+            _itemHand.Configure(this);
+            _itemOffer = GetComponent<CombatItemOfferUI>();
+            if (_itemOffer == null) _itemOffer = gameObject.AddComponent<CombatItemOfferUI>();
+            _itemOffer.Configure(this);
         }
 
         private void OnEnable()
@@ -149,6 +161,42 @@ namespace DescensoCartas3D.Combat
             _session.Execute(Move);
         }
 
+        public void UseItem(CombatItemKind item)
+        {
+            if (_session == null) return;
+            Report(_session.Execute(new UseItemCommand(item)));
+        }
+
+        public void ConfirmRoll()
+        {
+            if (_session == null) return;
+            Report(_session.ConfirmPendingRoll());
+        }
+
+        public void EndTurn()
+        {
+            if (_session == null) return;
+            Report(_session.Execute(EndTurnAction));
+        }
+
+        public void SelectItemTarget(int partyIndex)
+        {
+            if (_session == null) return;
+            Report(_session.SelectItemTarget(partyIndex));
+        }
+
+        public void CancelItemTargeting()
+        {
+            if (_session == null) return;
+            Report(_session.CancelItemTargeting());
+        }
+
+        public void AcceptItemReward(int optionIndex)
+        {
+            if (_session == null) return;
+            Report(_session.AcceptItemReward(optionIndex));
+        }
+
         public bool TryGetSlotEffect(BoardSlot slot, out SlotEffectDefinition effect)
         {
             if (_spatial != null) return _spatial.TryGetSlotEffect(slot, out effect);
@@ -159,18 +207,7 @@ namespace DescensoCartas3D.Combat
         private void ExecuteRollAction(ICombatCommand command)
         {
             if (_session == null) return;
-            CombatCommandResult selection = _session.Execute(command);
-            if (!selection.Succeeded || _session.Phase != CombatPhase.RollDecision) return;
-
-            CombatCommandResult resolution = _session.ConfirmPendingRoll();
-            Report(resolution);
-            if (resolution.Succeeded) FinishPostAction();
-        }
-
-        private void FinishPostAction()
-        {
-            if (_session != null && _session.Phase == CombatPhase.PostAction)
-                _session.Execute(EndTurn);
+            Report(_session.Execute(command));
         }
 
         private void ResolveReferences()
@@ -194,11 +231,12 @@ namespace DescensoCartas3D.Combat
 
         private void EnsureRandomStreams()
         {
-            if (_targetRandom != null && _spatialRandom != null && _diceRoller != null) return;
+            if (_targetRandom != null && _spatialRandom != null && _rewardRandom != null && _diceRoller != null) return;
             int seed = randomSeed == 0 ? Environment.TickCount : randomSeed;
             _targetRandom = new SystemRandomSource(MixSeed(seed, 1));
             _spatialRandom = new SystemRandomSource(MixSeed(seed, 2));
             _diceRoller = new SeededDiceRoller(new SystemRandomSource(MixSeed(seed, 3)));
+            _rewardRandom = new SystemRandomSource(MixSeed(seed, 4));
         }
 
         private void PrepareFirstRoundEffect()
@@ -342,12 +380,19 @@ namespace DescensoCartas3D.Combat
                 _targetRandom,
                 _diceRoller,
                 _spatialRandom,
-                _firstRoundEffectPrepared);
+                _firstRoundEffectPrepared,
+                _rewardRandom);
             BindSessionEvents();
             interaction?.LockInteraction();
 
             CombatCommandResult result = _session.Start(_selectedHeroes, new BossCombatantState(catalog.Boss));
-            if (result.Succeeded) return;
+            if (result.Succeeded)
+            {
+                HidePreparationCards();
+                readyController?.HidePreparationUI();
+                ViewStateChanged?.Invoke();
+                return;
+            }
 
             UnbindSessionEvents();
             _session = null;
@@ -382,6 +427,19 @@ namespace DescensoCartas3D.Combat
             _selectedCards.Sort((left, right) => string.Compare(left.CardKey, right.CardKey, StringComparison.Ordinal));
             error = string.Empty;
             return true;
+        }
+
+        private void HidePreparationCards()
+        {
+            Card3D[] cards = FindObjectsByType<Card3D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < cards.Length; i++)
+            {
+                Card3D card = cards[i];
+                if (card == null || _selectedCards.Contains(card)) continue;
+                if (catalog.ResolveHero(card.CardKey) == null) continue;
+                card.SetColliderEnabled(false);
+                card.gameObject.SetActive(false);
+            }
         }
 
         private void Report(CombatCommandResult result)
@@ -421,6 +479,7 @@ namespace DescensoCartas3D.Combat
                 bossVisual.SetActive(false);
 
             EventRaised?.Invoke(combatEvent);
+            ViewStateChanged?.Invoke();
         }
 
         private void OnPhaseChanged(CombatPhase phase)
@@ -442,6 +501,8 @@ namespace DescensoCartas3D.Combat
                     interaction?.LockInteraction();
                     break;
             }
+
+            ViewStateChanged?.Invoke();
         }
 
         private IEnumerator CancelUnavailableMovement()
@@ -489,6 +550,7 @@ namespace DescensoCartas3D.Combat
                     case CombatPhase.PlayerAction:
                     case CombatPhase.RollDecision:
                     case CombatPhase.PostAction:
+                    case CombatPhase.ItemReward:
                         nextCard = _spatial?.GetCard(_session.CurrentHero);
                         break;
                     case CombatPhase.Movement:
@@ -532,6 +594,7 @@ namespace DescensoCartas3D.Combat
         {
             int round = _session != null ? _session.Round : 0;
             EventRaised?.Invoke(new CombatEvent(type, round, message, source, target, amount));
+            ViewStateChanged?.Invoke();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

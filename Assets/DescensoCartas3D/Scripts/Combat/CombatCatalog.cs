@@ -112,14 +112,14 @@ namespace DescensoCartas3D.Combat
         {
             return new[]
             {
-                new CombatItemDefinition(CombatItemKind.Rewinder, "Rebobinador temporal"),
-                new CombatItemDefinition(CombatItemKind.DarkSeal, "Sello del oscuro"),
-                new CombatItemDefinition(CombatItemKind.LoadedDie, "Dado trucado"),
-                new CombatItemDefinition(CombatItemKind.Poison, "Una pizca de veneno"),
-                new CombatItemDefinition(CombatItemKind.StepBack, "Un paso atrás"),
-                new CombatItemDefinition(CombatItemKind.LightFragment, "Fragmento de luz"),
-                new CombatItemDefinition(CombatItemKind.LightBoots, "Botas ligeras"),
-                new CombatItemDefinition(CombatItemKind.GlassCannon, "Cañón de cristal")
+                new CombatItemDefinition(CombatItemKind.Rewinder),
+                new CombatItemDefinition(CombatItemKind.DarkSeal),
+                new CombatItemDefinition(CombatItemKind.LoadedDie),
+                new CombatItemDefinition(CombatItemKind.Poison),
+                new CombatItemDefinition(CombatItemKind.StepBack),
+                new CombatItemDefinition(CombatItemKind.LightFragment),
+                new CombatItemDefinition(CombatItemKind.LightBoots),
+                new CombatItemDefinition(CombatItemKind.GlassCannon)
             };
         }
     }
