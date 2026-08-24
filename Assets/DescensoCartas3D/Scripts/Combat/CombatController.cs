@@ -36,6 +36,7 @@ namespace DescensoCartas3D.Combat
         private bool _ownsCatalog;
         private bool _firstRoundEffectPrepared;
         private CombatActionMenuUI _actionMenu;
+        private SpecialSlotTooltipUI _slotTooltip;
         private Card3D _turnCard;
         private CardTurnIndicator _turnIndicator;
 
@@ -45,6 +46,7 @@ namespace DescensoCartas3D.Combat
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
         public bool CanChoosePrimaryAction => _session != null && _session.Phase == CombatPhase.PlayerAction;
         public Card3D ActiveCard => CanChoosePrimaryAction ? _spatial?.GetCard(_session.CurrentHero) : null;
+        public bool HasActiveSlotEffect => _spatial != null && _spatial.HasActiveSlotEffect;
 
         private void Awake()
         {
@@ -55,6 +57,9 @@ namespace DescensoCartas3D.Combat
             _actionMenu = GetComponent<CombatActionMenuUI>();
             if (_actionMenu == null) _actionMenu = gameObject.AddComponent<CombatActionMenuUI>();
             _actionMenu.Configure(this);
+            _slotTooltip = GetComponent<SpecialSlotTooltipUI>();
+            if (_slotTooltip == null) _slotTooltip = gameObject.AddComponent<SpecialSlotTooltipUI>();
+            _slotTooltip.Configure(this);
         }
 
         private void OnEnable()
@@ -119,6 +124,7 @@ namespace DescensoCartas3D.Combat
             bossVisual = boss;
             _ownsCatalog = false;
             ResolveReferences();
+            if (_slotTooltip != null) _slotTooltip.Configure(this);
 
             if (rebind) BindHostEvents();
         }
@@ -137,6 +143,13 @@ namespace DescensoCartas3D.Combat
         {
             if (_session == null) return;
             _session.Execute(Move);
+        }
+
+        public bool TryGetSlotEffect(BoardSlot slot, out SlotEffectDefinition effect)
+        {
+            if (_spatial != null) return _spatial.TryGetSlotEffect(slot, out effect);
+            effect = null;
+            return false;
         }
 
         private void ExecuteRollAction(ICombatCommand command)
@@ -194,7 +207,7 @@ namespace DescensoCartas3D.Combat
             if (spawn.IsValid)
                 Emit(
                     CombatEventType.SlotEffect,
-                    $"Casilla inicial: {spawn.Effect.DisplayName} en {spawn.Location}. Puedes posicionarte sobre ella antes de READY.");
+                    $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Description}");
         }
 
         private static int MixSeed(int seed, int stream)

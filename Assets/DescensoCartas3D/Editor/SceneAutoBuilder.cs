@@ -188,9 +188,12 @@ namespace DescensoCartas3D.EditorTools
             if (monitor == null) monitor = combatGO.AddComponent<CombatMonitorUI>();
             var actionMenu = combatGO.GetComponent<CombatActionMenuUI>();
             if (actionMenu == null) actionMenu = combatGO.AddComponent<CombatActionMenuUI>();
+            var slotTooltip = combatGO.GetComponent<SpecialSlotTooltipUI>();
+            if (slotTooltip == null) slotTooltip = combatGO.AddComponent<SpecialSlotTooltipUI>();
             combat.Configure(board, controller, ready, combatCatalog, boss);
             monitor.Configure(combat);
             actionMenu.Configure(combat);
+            slotTooltip.Configure(combat);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);

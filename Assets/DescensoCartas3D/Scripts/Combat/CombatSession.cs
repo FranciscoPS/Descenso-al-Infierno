@@ -630,11 +630,13 @@ namespace DescensoCartas3D.Combat
             {
                 _firstRoundEffectPrepared = false;
             }
-            else
+            else if (!_spatial.HasActiveSlotEffect || !_spatial.HasLivingHeroOnActiveSlot)
             {
                 SlotEffectSpawn spawn = _spatial.SpawnRoundEffect(_catalog.SlotEffects, _spatialRandom);
                 if (spawn.IsValid)
-                    Publish(CombatEventType.SlotEffect, $"Aparece {spawn.Effect.DisplayName} en {spawn.Location}.");
+                    Publish(
+                        CombatEventType.SlotEffect,
+                        $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Description}");
             }
 
             _turnOrder.Clear();
@@ -788,7 +790,7 @@ namespace DescensoCartas3D.Combat
 
             Publish(
                 CombatEventType.SlotEffect,
-                $"{hero.DisplayName} activa {effect.DisplayName}.",
+                $"{hero.DisplayName} activa {effect.DisplayName}. {effect.Description}",
                 hero,
                 hero);
             CombatEffectResolver.Apply(this, hero, hero, effect.Effect.Kind, amount);

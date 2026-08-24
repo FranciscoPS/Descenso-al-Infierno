@@ -259,6 +259,7 @@ namespace DescensoCartas3D.Combat
         public Color Color => color;
         public DiceSpec Dice => dice;
         public CombatEffectDefinition Effect => effect;
+        public string Description => BuildDescription();
 
         public SlotEffectDefinition(
             string id,
@@ -272,6 +273,32 @@ namespace DescensoCartas3D.Combat
             this.color = color;
             this.dice = dice;
             this.effect = effect;
+        }
+
+        private string BuildDescription()
+        {
+            if (effect == null) return "Sin efecto configurado.";
+            string amount = effect.AmountMode == EffectAmountMode.RollTotal
+                ? dice.Notation
+                : effect.ResolveAmount(0).ToString();
+
+            switch (effect.Kind)
+            {
+                case CombatEffectKind.Damage:
+                    return $"Al iniciar el turno aquí, recibe {amount} de daño.";
+                case CombatEffectKind.TrueDamage:
+                    return $"Al iniciar el turno aquí, recibe {amount} de daño que ignora escudo.";
+                case CombatEffectKind.Heal:
+                    return $"Al iniciar el turno aquí, recupera {amount} PV.";
+                case CombatEffectKind.Shield:
+                    return $"Al iniciar el turno aquí, obtiene {amount} de escudo.";
+                case CombatEffectKind.NextAttackBonus:
+                    return $"Al iniciar el turno aquí, obtiene +{amount} en su próximo ataque.";
+                case CombatEffectKind.NextRollBonus:
+                    return $"Al iniciar el turno aquí, obtiene +{amount} en su próxima tirada.";
+                default:
+                    return "Efecto especial al iniciar el turno.";
+            }
         }
     }
 

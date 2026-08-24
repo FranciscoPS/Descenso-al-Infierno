@@ -83,8 +83,8 @@ MonoBehaviour:
         amountMode: 0
         fixedAmount: 0
   - cardKey: Carta_4
-    id: alma_iracunda
-    displayName: Alma Iracunda
+    id: pecador_1
+    displayName: Pecador 1
     role: DPS
     maxHealth: 24
     speed: 4
@@ -105,8 +105,8 @@ MonoBehaviour:
         amountMode: 0
         fixedAmount: 0
   - cardKey: Carta_5
-    id: alma_guardiana
-    displayName: Alma Guardiana
+    id: pecador_2
+    displayName: Pecador 2
     role: Soporte
     maxHealth: 24
     speed: 1

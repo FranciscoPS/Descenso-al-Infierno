@@ -67,12 +67,12 @@ namespace DescensoCartas3D.Combat
                         "Amor Dorado", 2, new DiceSpec(1, 8), CombatTargetPattern.AdjacentAllies,
                         new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal))),
                 new HeroDefinition(
-                    "Carta_4", "alma_iracunda", "Alma Iracunda", "DPS", 24, 4, new DiceSpec(1, 8),
+                    "Carta_4", "pecador_1", "Pecador 1", "DPS", 24, 4, new DiceSpec(1, 8),
                     new AbilityDefinition(
                         "Golpe Condenado", 2, new DiceSpec(2, 6), CombatTargetPattern.Boss,
                         new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.RollTotal))),
                 new HeroDefinition(
-                    "Carta_5", "alma_guardiana", "Alma Guardiana", "Soporte", 24, 1, new DiceSpec(1, 6),
+                    "Carta_5", "pecador_2", "Pecador 2", "Soporte", 24, 1, new DiceSpec(1, 6),
                     new AbilityDefinition(
                         "Pacto de Hierro", 2, new DiceSpec(1, 6), CombatTargetPattern.AdjacentAllies,
                         new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)))

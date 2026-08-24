@@ -43,6 +43,27 @@ namespace DescensoCartas3D.Combat
         public HeroCombatantState GetHero(Card3D card)
             => card != null && _heroesByCard.TryGetValue(card, out HeroCombatantState hero) ? hero : null;
 
+        public bool HasActiveSlotEffect => _effectSlot != null && _activeEffect != null;
+
+        public bool HasLivingHeroOnActiveSlot
+        {
+            get
+            {
+                if (!HasActiveSlotEffect) return false;
+                Card3D occupant = _effectSlot.Occupant;
+                return occupant != null
+                    && _heroesByCard.TryGetValue(occupant, out HeroCombatantState hero)
+                    && hero.IsAlive;
+            }
+        }
+
+        public bool TryGetSlotEffect(BoardSlot slot, out SlotEffectDefinition effect)
+        {
+            bool matches = slot != null && slot == _effectSlot && _activeEffect != null;
+            effect = matches ? _activeEffect : null;
+            return matches;
+        }
+
         public IReadOnlyList<HeroCombatantState> GetAdjacentAllies(HeroCombatantState hero)
         {
             _adjacentHeroes.Clear();
