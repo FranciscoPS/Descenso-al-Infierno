@@ -1,4 +1,5 @@
 using System.IO;
+using DescensoCartas3D.Combat;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -24,6 +25,7 @@ namespace DescensoCartas3D.EditorTools
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             Debug.Log("[Descenso] Generar todo (v3 - side por seccion)");
             EnsureFolders();
+            CombatCatalog combatCatalog = CombatCatalogAssetBuilder.Build();
 
             Shader lit = GraphicsSettings.defaultRenderPipeline != null
                 ? Shader.Find("Universal Render Pipeline/Lit")
@@ -56,7 +58,7 @@ namespace DescensoCartas3D.EditorTools
                 return;
             }
 
-            BuildScene(slotPrefabGO, cardPrefab, cardMats, tableMat, bossMat);
+            BuildScene(slotPrefabGO, cardPrefab, cardMats, tableMat, bossMat, combatCatalog);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -115,7 +117,13 @@ namespace DescensoCartas3D.EditorTools
             Object.DestroyImmediate(go);
         }
 
-        private static void BuildScene(GameObject slotPrefab, GameObject cardPrefab, Material[] cardMats, Material tableMat, Material bossMat)
+        private static void BuildScene(
+            GameObject slotPrefab,
+            GameObject cardPrefab,
+            Material[] cardMats,
+            Material tableMat,
+            Material bossMat,
+            CombatCatalog combatCatalog)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -165,13 +173,21 @@ namespace DescensoCartas3D.EditorTools
                 cardGO.transform.localPosition = new Vector3(startX + i * gap, 0f, 0f);
                 cardGO.name = $"Carta_{i + 1}";
                 cardGO.GetComponent<MeshRenderer>().sharedMaterial = cardMats[i % cardMats.Length];
+                cardGO.GetComponent<Card3D>().ConfigureIdentity($"Carta_{i + 1}");
             }
 
             var controllerGO = new GameObject("TableController");
             var controller = controllerGO.AddComponent<TableInteractionController>();
             controller.Configure(cam, board);
 
-            BuildReadyUI(board);
+            ReadyController ready = BuildReadyUI(board);
+
+            var combatGO = new GameObject("CombatSystem");
+            var combat = combatGO.AddComponent<CombatController>();
+            var monitor = combatGO.GetComponent<CombatMonitorUI>();
+            if (monitor == null) monitor = combatGO.AddComponent<CombatMonitorUI>();
+            combat.Configure(board, controller, ready, combatCatalog, boss);
+            monitor.Configure(combat);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -185,7 +201,7 @@ namespace DescensoCartas3D.EditorTools
             section.Configure(slotPrefab, boss, board, side);
         }
 
-        private static void BuildReadyUI(BoardManager3D board)
+        private static ReadyController BuildReadyUI(BoardManager3D board)
         {
             if (Object.FindAnyObjectByType<EventSystem>() == null)
                 new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
@@ -243,6 +259,7 @@ namespace DescensoCartas3D.EditorTools
 
             var rc = new GameObject("ReadyController").AddComponent<ReadyController>();
             rc.Configure(board, button, counter);
+            return rc;
         }
 
         private static Text CreateText(string name, Transform parent, Font font, string text)

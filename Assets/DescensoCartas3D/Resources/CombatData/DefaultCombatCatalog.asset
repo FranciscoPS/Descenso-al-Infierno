@@ -1,0 +1,207 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 546b3870295f644b9a3834cfca4c1ab9, type: 3}
+  m_Name: DefaultCombatCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCatalog
+  heroes:
+  - cardKey: Carta_1
+    id: filippo
+    displayName: Filippo Argenti
+    role: DPS
+    maxHealth: 22
+    speed: 3
+    basicAttackDice:
+      count: 1
+      sides: 10
+      bonus: 0
+    ability:
+      displayName: Rabia Temeraria
+      cooldown: 2
+      dice:
+        count: 1
+        sides: 6
+        bonus: 0
+      targetPattern: 0
+      effects:
+      - kind: 1
+        amountMode: 0
+        fixedAmount: 0
+      - kind: 4
+        amountMode: 1
+        fixedAmount: 6
+  - cardKey: Carta_2
+    id: nicolas
+    displayName: "Nicol\xE1s III"
+    role: Tanque
+    maxHealth: 26
+    speed: 1
+    basicAttackDice:
+      count: 1
+      sides: 6
+      bonus: 0
+    ability:
+      displayName: Escudo Divino
+      cooldown: 2
+      dice:
+        count: 1
+        sides: 6
+        bonus: 0
+      targetPattern: 2
+      effects:
+      - kind: 3
+        amountMode: 0
+        fixedAmount: 0
+  - cardKey: Carta_3
+    id: cleopatra
+    displayName: Cleopatra
+    role: Curadora
+    maxHealth: 20
+    speed: 2
+    basicAttackDice:
+      count: 1
+      sides: 8
+      bonus: 0
+    ability:
+      displayName: Amor Dorado
+      cooldown: 2
+      dice:
+        count: 1
+        sides: 8
+        bonus: 0
+      targetPattern: 3
+      effects:
+      - kind: 2
+        amountMode: 0
+        fixedAmount: 0
+  - cardKey: Carta_4
+    id: alma_iracunda
+    displayName: Alma Iracunda
+    role: DPS
+    maxHealth: 24
+    speed: 4
+    basicAttackDice:
+      count: 1
+      sides: 8
+      bonus: 0
+    ability:
+      displayName: Golpe Condenado
+      cooldown: 2
+      dice:
+        count: 2
+        sides: 6
+        bonus: 0
+      targetPattern: 1
+      effects:
+      - kind: 0
+        amountMode: 0
+        fixedAmount: 0
+  - cardKey: Carta_5
+    id: alma_guardiana
+    displayName: Alma Guardiana
+    role: Soporte
+    maxHealth: 24
+    speed: 1
+    basicAttackDice:
+      count: 1
+      sides: 6
+      bonus: 0
+    ability:
+      displayName: Pacto de Hierro
+      cooldown: 2
+      dice:
+        count: 1
+        sides: 6
+        bonus: 0
+      targetPattern: 3
+      effects:
+      - kind: 3
+        amountMode: 0
+        fixedAmount: 0
+  boss:
+    id: el_juez
+    displayName: El Juez
+    maxHealth: 50
+    basicAttackDice:
+      count: 2
+      sides: 8
+      bonus: 0
+    timedAbilityName: Juicio Divino
+    timedAbilityKind: 0
+    abilityInterval: 3
+    phases:
+    - displayName: Sentencia creciente
+      healthThreshold: 0.66
+      attackBonus: 2
+      abilityInterval: 3
+    - displayName: Veredicto final
+      healthThreshold: 0.33
+      attackBonus: 4
+      abilityInterval: 2
+  slotEffects:
+  - id: potencia
+    displayName: Potencia
+    color: {r: 0.75, g: 0.25, b: 0.95, a: 1}
+    dice:
+      count: 1
+      sides: 2
+      bonus: 0
+    effect:
+      kind: 5
+      amountMode: 1
+      fixedAmount: 2
+  - id: restauracion
+    displayName: "Restauraci\xF3n"
+    color: {r: 0.2, g: 0.85, b: 0.45, a: 1}
+    dice:
+      count: 1
+      sides: 6
+      bonus: 0
+    effect:
+      kind: 2
+      amountMode: 0
+      fixedAmount: 0
+  - id: baluarte
+    displayName: Baluarte
+    color: {r: 0.2, g: 0.55, b: 1, a: 1}
+    dice:
+      count: 1
+      sides: 6
+      bonus: 0
+    effect:
+      kind: 3
+      amountMode: 0
+      fixedAmount: 0
+  startingItems:
+  - kind: 0
+    displayName: Rebobinador temporal
+    startingUses: 1
+  - kind: 1
+    displayName: Sello del oscuro
+    startingUses: 1
+  - kind: 2
+    displayName: Dado trucado
+    startingUses: 1
+  - kind: 3
+    displayName: Una pizca de veneno
+    startingUses: 1
+  - kind: 4
+    displayName: "Un paso atr\xE1s"
+    startingUses: 1
+  - kind: 5
+    displayName: Fragmento de luz
+    startingUses: 1
+  - kind: 6
+    displayName: Botas ligeras
+    startingUses: 1
+  - kind: 7
+    displayName: "Ca\xF1\xF3n de cristal"
+    startingUses: 1

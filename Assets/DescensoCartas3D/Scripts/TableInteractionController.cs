@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -18,7 +19,12 @@ namespace DescensoCartas3D
         [SerializeField, Min(0.01f)] private float maxPickDistance = 2000f;
         [SerializeField] private LayerMask interactionMask = Physics.DefaultRaycastLayers;
 
+        public CardInteractionMode InteractionMode => _policy.Mode;
+        public event Action<CardPlacementChange> PlacementCommitted;
+        public event Action<Card3D> InteractionCanceled;
+
         private State _state;
+        private ICardInteractionPolicy _policy = PreparationCardInteractionPolicy.Instance;
         private Card3D _active;
         private BoardSlot _originSlot;
         private Vector3 _grabAnchor;
@@ -36,14 +42,19 @@ namespace DescensoCartas3D
 
         private void OnDisable()
         {
+            Card3D canceledCard = null;
             if (_active != null)
             {
                 _active.SetColliderEnabled(true);
                 if (_state == State.MaybeDrag || _state == State.Dragging || _state == State.Selected)
+                {
+                    canceledCard = _active;
                     RestoreActive();
+                }
             }
 
             ResetInteraction();
+            if (canceledCard != null) InteractionCanceled?.Invoke(canceledCard);
         }
 
         private void OnValidate()
@@ -88,11 +99,34 @@ namespace DescensoCartas3D
             _board = boardManager;
         }
 
+        public void LockInteraction()
+        {
+            SetPolicy(LockedCardInteractionPolicy.Instance);
+        }
+
+        public void UsePreparationPolicy()
+        {
+            SetPolicy(PreparationCardInteractionPolicy.Instance);
+        }
+
+        public bool BeginCombatMove(Card3D card)
+        {
+            var policy = new CombatMoveCardInteractionPolicy(card);
+            if (!policy.CanSelect(card))
+            {
+                LockInteraction();
+                return false;
+            }
+
+            SetPolicy(policy);
+            return true;
+        }
+
         private void UpdateIdle()
         {
             if (!PressedDown()) return;
             Classify(out Card3D card, out _);
-            if (card != null) GrabPreview(card, false);
+            if (_policy.CanSelect(card)) GrabPreview(card, false);
         }
 
         private void UpdateMaybeDrag()
@@ -105,7 +139,7 @@ namespace DescensoCartas3D
 
             if (Input.GetMouseButtonUp(0))
             {
-                if (_toggleCandidate) ReturnActiveToHand();
+                if (_toggleCandidate) ResolveWithoutDestination();
                 else _state = State.Selected;
                 return;
             }
@@ -130,7 +164,7 @@ namespace DescensoCartas3D
 
             if (!Input.GetMouseButtonUp(0)) return;
             if (valid != null) Commit(valid);
-            else ReturnActiveToHand();
+            else ResolveWithoutDestination();
         }
 
         private void UpdateSelected()
@@ -144,7 +178,7 @@ namespace DescensoCartas3D
             if (!PressedDown()) return;
 
             Classify(out Card3D card, out BoardSlot slot);
-            if (slot != null && slot.CanAccept(_active))
+            if (_policy.CanPlace(_active, _originSlot, slot))
             {
                 Commit(slot);
                 return;
@@ -158,7 +192,7 @@ namespace DescensoCartas3D
                 return;
             }
 
-            if (card != null)
+            if (_policy.CanSelect(card))
             {
                 RestoreActive();
                 if (_board != null) _board.ClearHighlights();
@@ -166,7 +200,7 @@ namespace DescensoCartas3D
                 return;
             }
 
-            ReturnActiveToHand();
+            if (card == null) ResolveWithoutDestination();
         }
 
         private void UpdateBusy()
@@ -197,7 +231,7 @@ namespace DescensoCartas3D
                 return null;
             }
 
-            BoardSlot valid = slot != null && slot.CanAccept(_active) ? slot : null;
+            BoardSlot valid = _policy.CanPlace(_active, _originSlot, slot) ? slot : null;
             Vector3 targetPosition = (valid != null ? valid.PlacePoint : point) + Vector3.up * hoverHeight;
             Quaternion targetRotation = valid != null ? valid.PlaceRotation : _grabRotation;
             _active.SetTargetImmediate(targetPosition, targetRotation);
@@ -211,7 +245,7 @@ namespace DescensoCartas3D
             _grabAnchor = _originSlot != null ? _originSlot.PlacePoint : card.HomePos;
             _grabRotation = _originSlot != null ? _originSlot.PlaceRotation : card.HomeRot;
 
-            if (_board != null) _board.HighlightValidFor(card, true);
+            if (_board != null) _board.HighlightValidFor(card, true, IsValidDestination);
             card.SetTarget(_grabAnchor + Vector3.up * hoverHeight, _grabRotation);
 
             _pressPos = Input.mousePosition;
@@ -221,17 +255,20 @@ namespace DescensoCartas3D
 
         private void Commit(BoardSlot slot)
         {
+            Card3D card = _active;
+            BoardSlot origin = _originSlot;
             if (_board != null) _board.ClearHighlights();
+            _state = State.Busy;
 
-            if (!TryPlace(_active, slot))
+            if (!TryPlace(card, slot))
             {
                 CancelActive();
                 return;
             }
 
-            _active.SetTarget(slot.PlacePoint, slot.PlaceRotation);
-            _active.SetColliderEnabled(true);
-            _state = State.Busy;
+            card.SetTarget(slot.PlacePoint, slot.PlaceRotation);
+            card.SetColliderEnabled(true);
+            PlacementCommitted?.Invoke(new CardPlacementChange(card, origin, slot));
         }
 
         private void RestoreActive()
@@ -252,9 +289,11 @@ namespace DescensoCartas3D
 
         private void CancelActive()
         {
+            Card3D canceledCard = _active;
             RestoreActive();
             if (_board != null) _board.ClearHighlights();
             _state = State.Busy;
+            if (canceledCard != null) InteractionCanceled?.Invoke(canceledCard);
         }
 
         private void ReturnActiveToHand()
@@ -265,20 +304,35 @@ namespace DescensoCartas3D
                 return;
             }
 
-            BoardManager3D owner = _active.Slot != null ? _active.Slot.Board : _board;
-            if (_board != null) _board.ClearHighlights();
-            if (owner != null && owner != _board) owner.ClearHighlights();
-
-            if (!TryRemove(_active))
+            if (!_policy.CanReturnToHand(_active, _originSlot))
             {
-                RestoreActive();
-                _state = State.Busy;
+                CancelActive();
                 return;
             }
 
-            _active.SetTarget(_active.HomePos, _active.HomeRot);
-            _active.SetColliderEnabled(true);
+            Card3D card = _active;
+            BoardSlot origin = card.Slot;
+            BoardManager3D owner = _active.Slot != null ? _active.Slot.Board : _board;
+            if (_board != null) _board.ClearHighlights();
+            if (owner != null && owner != _board) owner.ClearHighlights();
             _state = State.Busy;
+
+            if (!TryRemove(card))
+            {
+                RestoreActive();
+                InteractionCanceled?.Invoke(card);
+                return;
+            }
+
+            card.SetTarget(card.HomePos, card.HomeRot);
+            card.SetColliderEnabled(true);
+            if (origin != null) PlacementCommitted?.Invoke(new CardPlacementChange(card, origin, null));
+        }
+
+        private void ResolveWithoutDestination()
+        {
+            if (_policy.CanReturnToHand(_active, _originSlot)) ReturnActiveToHand();
+            else CancelActive();
         }
 
         private bool TryPlace(Card3D card, BoardSlot slot)
@@ -327,6 +381,21 @@ namespace DescensoCartas3D
             _toggleCandidate = false;
             _state = State.Idle;
         }
+
+        private void SetPolicy(ICardInteractionPolicy policy)
+        {
+            if (policy == null) policy = LockedCardInteractionPolicy.Instance;
+            _policy = policy;
+
+            if (_active != null
+                && (_state == State.MaybeDrag || _state == State.Dragging || _state == State.Selected))
+                CancelActive();
+            else if (_state == State.Idle)
+                ResetInteraction();
+        }
+
+        private bool IsValidDestination(BoardSlot slot)
+            => _policy.CanPlace(_active, _originSlot, slot);
 
         private bool PressedDown() => Input.GetMouseButtonDown(0) && !IsPointerOverUI();
 

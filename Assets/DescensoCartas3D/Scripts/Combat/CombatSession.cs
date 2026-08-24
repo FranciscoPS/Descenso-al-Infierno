@@ -1,0 +1,1058 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+
+namespace DescensoCartas3D.Combat
+{
+    public sealed class PendingRoll
+    {
+        private readonly IRollResolution _resolution;
+
+        public HeroCombatantState Actor { get; }
+        public string Purpose { get; }
+        public DiceRoll Roll { get; }
+        public bool ConsumesPrimaryAction { get; }
+        public CombatPhase ReturnPhase { get; }
+        public int HealAfterResolution { get; internal set; }
+
+        internal PendingRoll(
+            HeroCombatantState actor,
+            string purpose,
+            DiceRoll roll,
+            IRollResolution resolution,
+            bool consumesPrimaryAction,
+            CombatPhase returnPhase)
+        {
+            Actor = actor;
+            Purpose = purpose;
+            Roll = roll;
+            _resolution = resolution;
+            ConsumesPrimaryAction = consumesPrimaryAction;
+            ReturnPhase = returnPhase;
+        }
+
+        internal void Resolve(CombatSession session)
+        {
+            _resolution.Resolve(session, this);
+        }
+    }
+
+    public sealed class CombatSession
+    {
+        private readonly CombatCatalog _catalog;
+        private readonly ICombatSpatialService _spatial;
+        private readonly IRandomSource _random;
+        private readonly IRandomSource _spatialRandom;
+        private readonly IDiceRoller _dice;
+        private readonly List<HeroCombatantState> _heroes = new List<HeroCombatantState>();
+        private readonly List<HeroCombatantState> _turnOrder = new List<HeroCombatantState>();
+        private readonly List<BossPhaseDefinition> _bossPhases = new List<BossPhaseDefinition>();
+        private readonly Dictionary<CombatItemKind, int> _inventory = new Dictionary<CombatItemKind, int>();
+        private readonly Dictionary<CombatItemKind, ICombatItemBehavior> _itemBehaviors;
+        private readonly Dictionary<CombatPhase, ICombatState> _states;
+
+        private ICombatState _state;
+        private IBossAbilityBehavior _bossAbilityBehavior;
+        private int _heroTurnIndex;
+        private int _bossActionBudget;
+        private int _bossActionsExecuted;
+        private int _nextBossRollModifier;
+        private CombatPhase _movementReturnPhase;
+        private bool _movementUsesBonus;
+        private ICombatItemBehavior _pendingTargetItem;
+        private CombatPhase _itemTargetReturnPhase;
+        private bool _firstRoundEffectPrepared;
+
+        public event Action<CombatEvent> EventRaised;
+        public event Action<CombatPhase> PhaseChanged;
+
+        public IReadOnlyList<HeroCombatantState> Heroes => _heroes;
+        public BossCombatantState Boss { get; private set; }
+        public HeroCombatantState CurrentHero { get; private set; }
+        public HeroCombatantState MovementHero { get; private set; }
+        public PendingRoll PendingRoll { get; private set; }
+        public CombatItemKind? PendingTargetItem => _pendingTargetItem?.Kind;
+        public CombatPhase Phase => _state.Phase;
+        public int Round { get; private set; }
+        public int BossActionBudget => _bossActionBudget;
+        public int BossActionsExecuted => _bossActionsExecuted;
+        public bool IsTerminal => Phase == CombatPhase.Victory || Phase == CombatPhase.Defeat;
+
+        public CombatSession(
+            CombatCatalog catalog,
+            ICombatSpatialService spatial,
+            IRandomSource random,
+            IDiceRoller diceRoller = null,
+            IRandomSource spatialRandom = null,
+            bool firstRoundEffectPrepared = false)
+        {
+            _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+            _spatial = spatial ?? throw new ArgumentNullException(nameof(spatial));
+            _random = random ?? throw new ArgumentNullException(nameof(random));
+            _spatialRandom = spatialRandom ?? random;
+            _dice = diceRoller ?? new SeededDiceRoller(random);
+            _firstRoundEffectPrepared = firstRoundEffectPrepared;
+            _itemBehaviors = CombatItemBehaviorFactory.Create();
+            _states = new Dictionary<CombatPhase, ICombatState>
+            {
+                { CombatPhase.Preparation, new PreparationCombatState() },
+                { CombatPhase.PlayerAction, new PlayerActionCombatState() },
+                { CombatPhase.RollDecision, new RollDecisionCombatState() },
+                { CombatPhase.Movement, new MovementCombatState() },
+                { CombatPhase.PostAction, new PostActionCombatState() },
+                { CombatPhase.ItemTargeting, new ItemTargetingCombatState() },
+                { CombatPhase.BossTurn, new BossTurnCombatState() },
+                { CombatPhase.Victory, new VictoryCombatState() },
+                { CombatPhase.Defeat, new DefeatCombatState() }
+            };
+            _state = _states[CombatPhase.Preparation];
+        }
+
+        public CombatCommandResult Start(IReadOnlyList<HeroCombatantState> heroes, BossCombatantState boss)
+        {
+            if (Phase != CombatPhase.Preparation)
+                return CombatCommandResult.Failure("El combate ya fue iniciado.");
+            if (heroes == null || heroes.Count != 3)
+                return CombatCommandResult.Failure("El combate requiere exactamente 3 héroes.");
+            if (boss == null)
+                return CombatCommandResult.Failure("No existe un jefe configurado.");
+            if (!boss.IsAlive)
+                return CombatCommandResult.Failure("El jefe configurado no está vivo.");
+
+            var uniqueHeroes = new HashSet<HeroCombatantState>();
+            var uniqueHeroIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < heroes.Count; i++)
+            {
+                HeroCombatantState hero = heroes[i];
+                if (hero == null) return CombatCommandResult.Failure("La selección contiene un héroe inválido.");
+                if (!hero.IsAlive) return CombatCommandResult.Failure("La selección contiene un héroe derrotado.");
+                if (!uniqueHeroes.Add(hero)) return CombatCommandResult.Failure("La selección contiene héroes duplicados.");
+                if (!uniqueHeroIds.Add(hero.Id)) return CombatCommandResult.Failure("La selección contiene definiciones de héroe duplicadas.");
+            }
+
+            _heroes.Clear();
+            for (int i = 0; i < heroes.Count; i++) _heroes.Add(heroes[i]);
+
+            Boss = boss;
+            _bossAbilityBehavior = BossAbilityBehaviorFactory.Create(Boss.Definition.TimedAbilityKind);
+            BuildBossPhases();
+            BuildInventory();
+            Publish(CombatEventType.Session, $"Comienza el combate contra {Boss.DisplayName} ({Boss.Health} PV).", target: Boss);
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                HeroCombatantState hero = _heroes[i];
+                Publish(
+                    CombatEventType.Session,
+                    $"{hero.DisplayName}: {hero.Health} PV, {hero.Definition.BasicAttackDice.Notation}, velocidad {hero.Speed}.",
+                    hero);
+            }
+
+            BeginRound();
+            return CombatCommandResult.Success();
+        }
+
+        public CombatCommandResult Execute(ICombatCommand command)
+        {
+            if (command == null) return CombatCommandResult.Failure("Comando inválido.");
+            CombatCommandResult result = command.Execute(this);
+            if (!result.Succeeded) Publish(CombatEventType.Warning, result.Error, CurrentHero);
+            return result;
+        }
+
+        public CombatCommandResult ConfirmPendingRoll()
+        {
+            if (Phase != CombatPhase.RollDecision || PendingRoll == null)
+                return CombatCommandResult.Failure("No hay una tirada pendiente.");
+
+            PendingRoll pending = PendingRoll;
+            PendingRoll = null;
+            Publish(CombatEventType.Roll, $"Resultado aceptado: {pending.Roll.Describe()}.", pending.Actor);
+            pending.Resolve(this);
+
+            if (pending.HealAfterResolution > 0 && pending.Actor.IsAlive)
+                ApplyHealing(pending.Actor, pending.Actor, pending.HealAfterResolution);
+
+            if (IsTerminal) return CombatCommandResult.Success();
+            if (!pending.Actor.IsAlive)
+            {
+                FinishHeroTurn();
+                return CombatCommandResult.Success();
+            }
+
+            if (pending.ConsumesPrimaryAction) CompletePrimaryAction();
+            else TransitionTo(pending.ReturnPhase);
+            return CombatCommandResult.Success();
+        }
+
+        public CombatCommandResult CompleteMovement()
+        {
+            if (Phase != CombatPhase.Movement || CurrentHero == null)
+                return CombatCommandResult.Failure("No hay un movimiento pendiente.");
+
+            HeroCombatantState movingHero = MovementHero;
+            if (movingHero == null || !movingHero.IsAlive)
+                return CombatCommandResult.Failure("La unidad de movimiento ya no está disponible.");
+
+            Publish(
+                CombatEventType.Movement,
+                $"{movingHero.DisplayName} se mueve a {_spatial.GetLocation(movingHero)}.",
+                CurrentHero,
+                movingHero);
+
+            if (_movementUsesBonus)
+            {
+                movingHero.ConsumeBonusMove();
+                Publish(
+                    CombatEventType.Item,
+                    $"El movimiento extra de {movingHero.DisplayName} no consume la acción principal.",
+                    CurrentHero,
+                    movingHero);
+                CombatPhase returnPhase = _movementReturnPhase;
+                MovementHero = null;
+                TransitionTo(returnPhase);
+            }
+            else
+            {
+                MovementHero = null;
+                CompletePrimaryAction();
+            }
+
+            return CombatCommandResult.Success();
+        }
+
+        public CombatCommandResult CancelMovement()
+        {
+            if (Phase != CombatPhase.Movement)
+                return CombatCommandResult.Failure("No hay un movimiento pendiente.");
+            Publish(
+                CombatEventType.Movement,
+                $"Movimiento de {MovementHero?.DisplayName ?? CurrentHero?.DisplayName} cancelado; la acción sigue disponible.",
+                CurrentHero,
+                MovementHero);
+            CombatPhase returnPhase = _movementReturnPhase;
+            MovementHero = null;
+            TransitionTo(returnPhase);
+            return CombatCommandResult.Success();
+        }
+
+        internal CombatCommandResult EndCurrentHeroTurn()
+        {
+            if (Phase != CombatPhase.PostAction)
+                return CombatCommandResult.Failure("Primero debes completar la acción principal.");
+            FinishHeroTurn();
+            return CombatCommandResult.Success();
+        }
+
+        public CombatCommandResult ExecuteNextBossAction()
+        {
+            if (Phase != CombatPhase.BossTurn)
+                return CombatCommandResult.Failure("No es el turno del jefe.");
+            if (_bossActionsExecuted >= _bossActionBudget)
+            {
+                EndBossPhase();
+                return CombatCommandResult.Success();
+            }
+
+            _bossActionsExecuted++;
+            Publish(
+                CombatEventType.Turn,
+                $"Acción del jefe {_bossActionsExecuted}/{_bossActionBudget}.",
+                Boss);
+
+            bool usedAbility = Boss.IsAbilityReady && _bossAbilityBehavior.CanExecute(Boss);
+            if (usedAbility)
+            {
+                _bossAbilityBehavior.Execute(this, Boss);
+            }
+            else
+            {
+                ResolveBossBasicAttack();
+            }
+
+            Boss.CompleteAction(usedAbility);
+            if (!IsTerminal)
+                Publish(
+                    CombatEventType.State,
+                    $"Cooldown de {Boss.Definition.TimedAbilityName}: {Boss.AbilityCountdown} acción(es).",
+                    Boss);
+
+            if (!IsTerminal && _bossActionsExecuted >= _bossActionBudget) EndBossPhase();
+            return CombatCommandResult.Success();
+        }
+
+        public int GetItemUses(CombatItemKind item)
+            => _inventory.TryGetValue(item, out int count) ? count : 0;
+
+        internal CombatCommandResult BeginBasicAttack()
+        {
+            CombatCommandResult validation = ValidatePrimaryAction();
+            if (!validation.Succeeded) return validation;
+
+            DiceRoll roll = _dice.Roll(CurrentHero.Definition.BasicAttackDice);
+            int attackBonus = CurrentHero.ConsumeNextAttackBonus();
+            int rollBonus = CurrentHero.ConsumeNextRollBonus();
+            if (attackBonus != 0) roll.AddModifier("Rabia", attackBonus);
+            if (rollBonus != 0) roll.AddModifier("Casilla", rollBonus);
+            return BeginPendingRoll("Ataque básico", roll, new BasicAttackResolution());
+        }
+
+        internal CombatCommandResult BeginHeroAbility()
+        {
+            CombatCommandResult validation = ValidatePrimaryAction();
+            if (!validation.Succeeded) return validation;
+
+            AbilityDefinition ability = CurrentHero.Definition.Ability;
+            if (ability == null) return CombatCommandResult.Failure("Este héroe no tiene habilidad.");
+            if (CurrentHero.AbilityCooldownRemaining > 0)
+                return CombatCommandResult.Failure($"{ability.DisplayName} estará lista en {CurrentHero.AbilityCooldownRemaining} turno(s).");
+
+            IReadOnlyList<CombatantState> targets = ResolveTargets(CurrentHero, ability.TargetPattern);
+            if (ability.TargetPattern == CombatTargetPattern.AdjacentAllies && targets.Count == 0)
+                return CombatCommandResult.Failure("No hay aliados ortogonalmente adyacentes para la habilidad.");
+
+            DiceRoll roll = _dice.Roll(ability.Dice);
+            int rollBonus = CurrentHero.ConsumeNextRollBonus();
+            if (rollBonus != 0) roll.AddModifier("Casilla", rollBonus);
+            return BeginPendingRoll(ability.DisplayName, roll, new AbilityRollResolution(ability, targets));
+        }
+
+        internal CombatCommandResult BeginMovement()
+        {
+            if (CurrentHero == null || !CurrentHero.IsAlive)
+                return CombatCommandResult.Failure("No hay un héroe activo.");
+            if (Phase != CombatPhase.PlayerAction && Phase != CombatPhase.PostAction)
+                return CombatCommandResult.Failure("No hay un movimiento disponible en este momento.");
+
+            HeroCombatantState bonusHero = FindBonusMovementHero();
+            if (Phase == CombatPhase.PostAction && bonusHero == null)
+                return CombatCommandResult.Failure("No queda un movimiento adicional disponible.");
+
+            _movementReturnPhase = Phase;
+            _movementUsesBonus = bonusHero != null;
+            MovementHero = bonusHero ?? CurrentHero;
+            TransitionTo(CombatPhase.Movement);
+            return CombatCommandResult.Success();
+        }
+
+        internal CombatCommandResult UseItem(CombatItemKind item)
+        {
+            if (IsTerminal
+                || (Phase != CombatPhase.PlayerAction
+                    && Phase != CombatPhase.RollDecision
+                    && Phase != CombatPhase.PostAction))
+                return CombatCommandResult.Failure("Los ítems solo pueden usarse durante el turno de un héroe.");
+            if (CurrentHero == null || !CurrentHero.IsAlive)
+                return CombatCommandResult.Failure("No hay un héroe activo.");
+            if (GetItemUses(item) <= 0)
+                return CombatCommandResult.Failure($"Ya no quedan usos de {GetItemName(item)}.");
+            if (!_itemBehaviors.TryGetValue(item, out ICombatItemBehavior behavior))
+                return CombatCommandResult.Failure("Ese ítem no tiene un comportamiento configurado.");
+
+            string invalidReason = behavior.Validate(this);
+            if (!string.IsNullOrEmpty(invalidReason)) return CombatCommandResult.Failure(invalidReason);
+
+            if (behavior.RequiresTarget)
+            {
+                _pendingTargetItem = behavior;
+                _itemTargetReturnPhase = Phase;
+                TransitionTo(CombatPhase.ItemTargeting);
+                return CombatCommandResult.Success();
+            }
+
+            ApplyItem(behavior, CurrentHero);
+            return CombatCommandResult.Success();
+        }
+
+        public CombatCommandResult SelectItemTarget(int partyIndex)
+        {
+            if (Phase != CombatPhase.ItemTargeting || _pendingTargetItem == null)
+                return CombatCommandResult.Failure("No hay un ítem esperando objetivo.");
+
+            HeroCombatantState target = null;
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                if (_heroes[i].PartyIndex == partyIndex)
+                {
+                    target = _heroes[i];
+                    break;
+                }
+            }
+
+            if (target == null || !target.IsAlive)
+                return CombatCommandResult.Failure("Ese objetivo no está disponible.");
+
+            ICombatItemBehavior behavior = _pendingTargetItem;
+            CombatPhase returnPhase = _itemTargetReturnPhase;
+            _pendingTargetItem = null;
+            ApplyItem(behavior, target);
+            if (!IsTerminal && Phase == CombatPhase.ItemTargeting) TransitionTo(returnPhase);
+            return CombatCommandResult.Success();
+        }
+
+        public CombatCommandResult CancelItemTargeting()
+        {
+            if (Phase != CombatPhase.ItemTargeting || _pendingTargetItem == null)
+                return CombatCommandResult.Failure("No hay una selección de objetivo pendiente.");
+
+            _pendingTargetItem = null;
+            TransitionTo(_itemTargetReturnPhase);
+            return CombatCommandResult.Success();
+        }
+
+        internal void ApplyDamage(CombatantState source, CombatantState target, int amount, DamageType type)
+        {
+            if (target == null || IsTerminal) return;
+            DamageResult result = DamageResolver.Apply(target, Mathf.Max(0, amount), type);
+
+            if (result.PreventedByImmunity)
+            {
+                Publish(CombatEventType.Damage, $"{target.DisplayName} es inmune durante el resto del turno.", source, target);
+                return;
+            }
+
+            var builder = new StringBuilder();
+            builder.Append(source?.DisplayName ?? "El efecto").Append(" inflige ").Append(result.HealthLost).Append(" de daño a ").Append(target.DisplayName);
+            if (result.Absorbed > 0) builder.Append(" (").Append(result.Absorbed).Append(" absorbido por escudo)");
+            builder.Append($". PV {target.Health}/{target.MaxHealth}, escudo {target.Shield}.");
+            Publish(CombatEventType.Damage, builder.ToString(), source, target, result.HealthLost);
+
+            if (result.DeathPrevented)
+                Publish(CombatEventType.Item, $"Fragmento de luz salva a {target.DisplayName} con 1 PV.", target, target, 1);
+
+            if (result.Died)
+                Publish(CombatEventType.Death, $"{target.DisplayName} ha caído.", source, target);
+
+            if (target == Boss && Boss.IsAlive) EvaluateBossPhase();
+            CheckTerminalState();
+        }
+
+        internal void ApplyHealing(CombatantState source, CombatantState target, int amount)
+        {
+            int healed = DamageResolver.Heal(target, amount);
+            Publish(
+                CombatEventType.Heal,
+                $"{target.DisplayName} recupera {healed} PV. PV {target.Health}/{target.MaxHealth}.",
+                source,
+                target,
+                healed);
+        }
+
+        internal void ApplyShield(CombatantState source, CombatantState target, int amount)
+        {
+            int applied = DamageResolver.AddShield(target, amount);
+            Publish(
+                CombatEventType.Shield,
+                $"{target.DisplayName} obtiene {applied} de escudo. Escudo total {target.Shield}.",
+                source,
+                target,
+                applied);
+        }
+
+        internal void Publish(
+            CombatEventType type,
+            string message,
+            CombatantState source = null,
+            CombatantState target = null,
+            int amount = 0)
+        {
+            EventRaised?.Invoke(new CombatEvent(type, Round, message, source, target, amount));
+        }
+
+        internal string BuildPlayerPrompt()
+        {
+            if (CurrentHero == null) return string.Empty;
+            AbilityDefinition ability = CurrentHero.Definition.Ability;
+            string abilityName = ability != null ? ability.DisplayName : "Sin habilidad";
+            string cooldown = ability == null
+                ? "no disponible"
+                : CurrentHero.AbilityCooldownRemaining == 0
+                    ? "lista"
+                    : $"CD {CurrentHero.AbilityCooldownRemaining}";
+            HeroCombatantState bonusHero = FindBonusMovementHero();
+            string movement = bonusHero != null
+                ? $"Movimiento extra de {bonusHero.DisplayName}"
+                : "Mover";
+            return $"{CurrentHero.DisplayName}: [1/A] Ataque, [2/H] {abilityName} ({cooldown}), [3/M] {movement}. Ítems: [R][X][F][V][T][L][B][C].";
+        }
+
+        internal string BuildRollPrompt()
+        {
+            return PendingRoll == null
+                ? string.Empty
+                : $"{PendingRoll.Purpose}: {PendingRoll.Roll.Describe()}. [Enter/Espacio] aceptar; [R] reroll, [X] x2, [F] +4, [T] -10 y curar.";
+        }
+
+        internal string BuildPostActionPrompt()
+        {
+            if (CurrentHero == null) return string.Empty;
+            HeroCombatantState bonusHero = FindBonusMovementHero();
+            string movement = bonusHero != null ? $" [3/M] Movimiento extra de {bonusHero.DisplayName}." : string.Empty;
+            return $"{CurrentHero.DisplayName} completó su acción.{movement} Puedes usar ítems; [Enter/Espacio] termina el turno.";
+        }
+
+        internal string BuildItemTargetPrompt()
+        {
+            if (_pendingTargetItem == null) return string.Empty;
+            var builder = new StringBuilder();
+            builder.Append("Selecciona objetivo para ").Append(GetItemName(_pendingTargetItem.Kind)).Append(':');
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                HeroCombatantState hero = _heroes[i];
+                if (!hero.IsAlive) continue;
+                builder.Append(" [").Append(hero.PartyIndex + 1).Append("] ").Append(hero.DisplayName);
+            }
+
+            builder.Append(". Escape cancela.");
+            return builder.ToString();
+        }
+
+        private CombatCommandResult BeginPendingRoll(string purpose, DiceRoll roll, IRollResolution resolution)
+        {
+            PendingRoll = new PendingRoll(
+                CurrentHero,
+                purpose,
+                roll,
+                resolution,
+                true,
+                CombatPhase.PostAction);
+            Publish(CombatEventType.Roll, $"{CurrentHero.DisplayName} tira {roll.Describe()}.", CurrentHero);
+            TransitionTo(CombatPhase.RollDecision);
+            return CombatCommandResult.Success();
+        }
+
+        internal void BeginGlassCannonRoll()
+        {
+            CombatPhase returnPhase = Phase;
+            DiceRoll roll = _dice.Roll(new DiceSpec(10, 10));
+            PendingRoll = new PendingRoll(
+                CurrentHero,
+                "Cañón de cristal",
+                roll,
+                new GlassCannonResolution(),
+                false,
+                returnPhase);
+            Publish(CombatEventType.Roll, $"Cañón de cristal: {roll.Describe()}.", CurrentHero);
+            TransitionTo(CombatPhase.RollDecision);
+        }
+
+        internal void RerollPending()
+        {
+            _dice.Reroll(PendingRoll.Roll);
+            Publish(CombatEventType.Roll, $"Nueva tirada: {PendingRoll.Roll.Describe()}.", CurrentHero);
+        }
+
+        internal void MultiplyPendingRoll(int multiplier)
+        {
+            PendingRoll.Roll.Multiply(multiplier);
+            Publish(CombatEventType.Roll, $"Tirada modificada: {PendingRoll.Roll.Describe()}.", CurrentHero);
+        }
+
+        internal void AddPendingRollModifier(string label, int amount)
+        {
+            PendingRoll.Roll.AddModifier(label, amount);
+            Publish(CombatEventType.Roll, $"Tirada modificada: {PendingRoll.Roll.Describe()}.", CurrentHero);
+        }
+
+        internal void ConfigurePendingRoll(string label, int modifier, int minimum, int healing)
+        {
+            PendingRoll.Roll.AddModifier(label, modifier);
+            PendingRoll.Roll.SetMinimum(minimum);
+            PendingRoll.HealAfterResolution += Mathf.Max(0, healing);
+            Publish(CombatEventType.Roll, $"Tirada modificada: {PendingRoll.Roll.Describe()}.", CurrentHero);
+        }
+
+        internal void AddNextBossRollModifier(int amount)
+        {
+            _nextBossRollModifier += amount;
+        }
+
+        private CombatCommandResult ValidatePrimaryAction()
+        {
+            if (Phase != CombatPhase.PlayerAction)
+                return CombatCommandResult.Failure("Ahora no puede elegirse una acción de héroe.");
+            if (CurrentHero == null || !CurrentHero.IsAlive)
+                return CombatCommandResult.Failure("No hay un héroe activo.");
+            if (Boss == null || !Boss.IsAlive)
+                return CombatCommandResult.Failure("El jefe ya fue derrotado.");
+            return CombatCommandResult.Success();
+        }
+
+        private void BuildInventory()
+        {
+            _inventory.Clear();
+            IReadOnlyList<CombatItemDefinition> items = _catalog.StartingItems;
+            for (int i = 0; i < items.Count; i++)
+            {
+                CombatItemDefinition item = items[i];
+                if (item == null) continue;
+                _inventory.TryGetValue(item.Kind, out int current);
+                _inventory[item.Kind] = current + item.StartingUses;
+            }
+        }
+
+        private string GetItemName(CombatItemKind kind)
+        {
+            IReadOnlyList<CombatItemDefinition> items = _catalog.StartingItems;
+            for (int i = 0; i < items.Count; i++)
+            {
+                CombatItemDefinition item = items[i];
+                if (item != null && item.Kind == kind) return item.DisplayName;
+            }
+
+            return kind.ToString();
+        }
+
+        private void ApplyItem(ICombatItemBehavior behavior, HeroCombatantState target)
+        {
+            _inventory[behavior.Kind]--;
+            string targetText = target != null && target != CurrentHero ? $" sobre {target.DisplayName}" : string.Empty;
+            Publish(
+                CombatEventType.Item,
+                $"{CurrentHero.DisplayName} usa {GetItemName(behavior.Kind)}{targetText}.",
+                CurrentHero,
+                target);
+            behavior.Apply(this, target);
+        }
+
+        internal void ResolveGlassCannon(HeroCombatantState actor, int total)
+        {
+            if (actor == null || !actor.IsAlive) return;
+
+            if (total <= 50)
+            {
+                DiceRoll backlash = _dice.Roll(new DiceSpec(1, 6));
+                Publish(CombatEventType.Roll, $"El cañón falla. Retroceso compartido: {backlash.Describe()}.", actor);
+                HeroCombatantState[] living = GetLivingHeroesSnapshot();
+                for (int i = 0; i < living.Length && !IsTerminal; i++)
+                    ApplyDamage(actor, living[i], backlash.Total, DamageType.Normal);
+                return;
+            }
+
+            int damage = total <= 60 ? 15 : total <= 70 ? 25 : total <= 80 ? 35 : total <= 90 ? 50 : 70;
+            ApplyDamage(actor, Boss, damage, DamageType.Normal);
+        }
+
+        private void BeginRound()
+        {
+            if (CheckTerminalState()) return;
+            Round++;
+            Publish(CombatEventType.Round, $"RONDA {Round}.");
+
+            if (Round == 1 && _firstRoundEffectPrepared)
+            {
+                _firstRoundEffectPrepared = false;
+            }
+            else
+            {
+                SlotEffectSpawn spawn = _spatial.SpawnRoundEffect(_catalog.SlotEffects, _spatialRandom);
+                if (spawn.IsValid)
+                    Publish(CombatEventType.SlotEffect, $"Aparece {spawn.Effect.DisplayName} en {spawn.Location}.");
+            }
+
+            _turnOrder.Clear();
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                if (_heroes[i].IsAlive) _turnOrder.Add(_heroes[i]);
+            }
+
+            _turnOrder.Sort(CompareHeroes);
+            _heroTurnIndex = -1;
+            AdvanceToNextHero();
+        }
+
+        private static int CompareHeroes(HeroCombatantState left, HeroCombatantState right)
+        {
+            int speed = right.Speed.CompareTo(left.Speed);
+            return speed != 0 ? speed : left.PartyIndex.CompareTo(right.PartyIndex);
+        }
+
+        private void AdvanceToNextHero()
+        {
+            if (CheckTerminalState()) return;
+
+            while (++_heroTurnIndex < _turnOrder.Count)
+            {
+                HeroCombatantState candidate = _turnOrder[_heroTurnIndex];
+                if (!candidate.IsAlive) continue;
+
+                CurrentHero = candidate;
+                CurrentHero.BeginTurn();
+                Publish(
+                    CombatEventType.Turn,
+                    $"Turno de {CurrentHero.DisplayName}. PV {CurrentHero.Health}/{CurrentHero.MaxHealth}, escudo {CurrentHero.Shield}.",
+                    CurrentHero);
+                ResolveTurnStartSlotEffect(CurrentHero);
+                if (IsTerminal) return;
+                if (!CurrentHero.IsAlive) continue;
+                TransitionTo(CombatPhase.PlayerAction);
+                return;
+            }
+
+            CurrentHero = null;
+            BeginBossPhase();
+        }
+
+        private void CompletePrimaryAction()
+        {
+            PendingRoll = null;
+            if (CurrentHero == null || !CurrentHero.IsAlive)
+            {
+                FinishHeroTurn();
+                return;
+            }
+
+            TransitionTo(CombatPhase.PostAction);
+        }
+
+        private void FinishHeroTurn()
+        {
+            PendingRoll = null;
+            MovementHero = null;
+            _pendingTargetItem = null;
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                _heroes[i].ClearTurnProtection();
+                _heroes[i].ClearBonusMoves();
+            }
+
+            AdvanceToNextHero();
+        }
+
+        private void BeginBossPhase()
+        {
+            if (CheckTerminalState()) return;
+            int livingCount = CountLivingHeroes();
+            _bossActionBudget = Mathf.Max(1, livingCount - 1);
+            _bossActionsExecuted = 0;
+            TransitionTo(CombatPhase.BossTurn);
+            Publish(
+                CombatEventType.Turn,
+                $"Turno de {Boss.DisplayName}: {_bossActionBudget} acción(es).",
+                Boss);
+        }
+
+        private void EndBossPhase()
+        {
+            if (CheckTerminalState()) return;
+            BeginRound();
+        }
+
+        private void ResolveBossBasicAttack()
+        {
+            DiceRoll roll = RollBossAttack();
+            if (Boss.ConsumeAreaAttack())
+            {
+                Publish(
+                    CombatEventType.Ability,
+                    $"{Boss.Definition.TimedAbilityName} golpea a todos los héroes vivos.",
+                    Boss);
+                ApplyBossDamageToAll(roll.Total);
+                return;
+            }
+
+            HeroCombatantState target = SelectRandomLivingHero();
+            if (target != null) ApplyDamage(Boss, target, roll.Total, DamageType.Normal);
+        }
+
+        internal void ResolveImmediateBossAreaAttack()
+        {
+            DiceRoll roll = RollBossAttack();
+            ApplyBossDamageToAll(roll.Total);
+        }
+
+        private DiceRoll RollBossAttack()
+        {
+            DiceRoll roll = _dice.Roll(Boss.Definition.BasicAttackDice);
+            if (Boss.AttackBonus != 0) roll.AddModifier("Fase", Boss.AttackBonus);
+            if (_nextBossRollModifier != 0)
+            {
+                roll.AddModifier("Veneno", _nextBossRollModifier);
+                _nextBossRollModifier = 0;
+            }
+
+            Publish(CombatEventType.Roll, $"{Boss.DisplayName} tira {roll.Describe()}.", Boss);
+            return roll;
+        }
+
+        private void ApplyBossDamageToAll(int amount)
+        {
+            HeroCombatantState[] living = GetLivingHeroesSnapshot();
+            for (int i = 0; i < living.Length && !IsTerminal; i++)
+                ApplyDamage(Boss, living[i], amount, DamageType.Normal);
+        }
+
+        private void ResolveTurnStartSlotEffect(HeroCombatantState hero)
+        {
+            SlotEffectDefinition effect = _spatial.ConsumeEffect(hero);
+            if (effect == null || effect.Effect == null) return;
+
+            int amount;
+            if (effect.Effect.AmountMode == EffectAmountMode.RollTotal)
+            {
+                DiceRoll roll = _dice.Roll(effect.Dice);
+                amount = roll.Total;
+                Publish(CombatEventType.Roll, $"{effect.DisplayName}: {roll.Describe()}.", hero);
+            }
+            else
+            {
+                amount = effect.Effect.FixedAmount;
+            }
+
+            Publish(
+                CombatEventType.SlotEffect,
+                $"{hero.DisplayName} activa {effect.DisplayName}.",
+                hero,
+                hero);
+            CombatEffectResolver.Apply(this, hero, hero, effect.Effect.Kind, amount);
+        }
+
+        private IReadOnlyList<CombatantState> ResolveTargets(HeroCombatantState actor, CombatTargetPattern pattern)
+        {
+            var targets = new List<CombatantState>();
+            switch (pattern)
+            {
+                case CombatTargetPattern.Self:
+                    targets.Add(actor);
+                    break;
+                case CombatTargetPattern.Boss:
+                    if (Boss != null && Boss.IsAlive) targets.Add(Boss);
+                    break;
+                case CombatTargetPattern.SelfAndBehind:
+                    targets.Add(actor);
+                    HeroCombatantState behind = _spatial.GetBehind(actor);
+                    if (behind != null && behind.IsAlive && behind != actor) targets.Add(behind);
+                    break;
+                case CombatTargetPattern.AdjacentAllies:
+                    IReadOnlyList<HeroCombatantState> adjacent = _spatial.GetAdjacentAllies(actor);
+                    for (int i = 0; i < adjacent.Count; i++)
+                    {
+                        HeroCombatantState target = adjacent[i];
+                        if (target != null && target.IsAlive && target != actor) targets.Add(target);
+                    }
+                    break;
+                case CombatTargetPattern.AllHeroes:
+                    for (int i = 0; i < _heroes.Count; i++)
+                    {
+                        if (_heroes[i].IsAlive) targets.Add(_heroes[i]);
+                    }
+                    break;
+            }
+
+            return targets;
+        }
+
+        private void EvaluateBossPhase()
+        {
+            float healthRatio = Boss.Health / (float)Boss.MaxHealth;
+            int nextIndex = Boss.PhaseIndex + 1;
+            while (nextIndex < _bossPhases.Count && healthRatio <= _bossPhases[nextIndex].HealthThreshold)
+            {
+                BossPhaseDefinition phase = _bossPhases[nextIndex];
+                if (Boss.ApplyPhase(nextIndex, phase))
+                {
+                    Publish(
+                        CombatEventType.PhaseChange,
+                        $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Bonus de ataque {phase.AttackBonus:+#;-#;0}.",
+                        Boss);
+                }
+                nextIndex++;
+            }
+        }
+
+        private void BuildBossPhases()
+        {
+            _bossPhases.Clear();
+            IReadOnlyList<BossPhaseDefinition> configured = Boss.Definition.Phases;
+            for (int i = 0; i < configured.Count; i++)
+            {
+                if (configured[i] != null) _bossPhases.Add(configured[i]);
+            }
+
+            _bossPhases.Sort((left, right) => right.HealthThreshold.CompareTo(left.HealthThreshold));
+        }
+
+        private bool CheckTerminalState()
+        {
+            if (Boss != null && !Boss.IsAlive)
+            {
+                PendingRoll = null;
+                MovementHero = null;
+                _pendingTargetItem = null;
+                _spatial.ClearEffects();
+                TransitionTo(CombatPhase.Victory);
+                return true;
+            }
+
+            if (Boss != null && CountLivingHeroes() == 0)
+            {
+                PendingRoll = null;
+                MovementHero = null;
+                _pendingTargetItem = null;
+                _spatial.ClearEffects();
+                TransitionTo(CombatPhase.Defeat);
+                return true;
+            }
+
+            return false;
+        }
+
+        private int CountLivingHeroes()
+        {
+            int count = 0;
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                if (_heroes[i].IsAlive) count++;
+            }
+            return count;
+        }
+
+        private HeroCombatantState FindBonusMovementHero()
+        {
+            if (CurrentHero != null && CurrentHero.IsAlive && CurrentHero.BonusMoves > 0)
+                return CurrentHero;
+
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                HeroCombatantState hero = _heroes[i];
+                if (hero.IsAlive && hero.BonusMoves > 0) return hero;
+            }
+
+            return null;
+        }
+
+        private HeroCombatantState[] GetLivingHeroesSnapshot()
+        {
+            var living = new List<HeroCombatantState>();
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                if (_heroes[i].IsAlive) living.Add(_heroes[i]);
+            }
+            return living.ToArray();
+        }
+
+        private HeroCombatantState SelectRandomLivingHero()
+        {
+            HeroCombatantState[] living = GetLivingHeroesSnapshot();
+            if (living.Length == 0) return null;
+            return living[_random.NextInclusive(0, living.Length - 1)];
+        }
+
+        private void TransitionTo(CombatPhase phase)
+        {
+            if (_state.Phase == phase) return;
+            _state.Exit(this);
+            _state = _states[phase];
+            PhaseChanged?.Invoke(phase);
+            _state.Enter(this);
+        }
+    }
+
+    internal interface ICombatState
+    {
+        CombatPhase Phase { get; }
+        void Enter(CombatSession session);
+        void Exit(CombatSession session);
+    }
+
+    internal abstract class CombatStateBase : ICombatState
+    {
+        public abstract CombatPhase Phase { get; }
+        public abstract void Enter(CombatSession session);
+        public virtual void Exit(CombatSession session) { }
+    }
+
+    internal sealed class PreparationCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.Preparation;
+        public override void Enter(CombatSession session) { }
+    }
+
+    internal sealed class PlayerActionCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.PlayerAction;
+
+        public override void Enter(CombatSession session)
+        {
+            session.Publish(CombatEventType.State, "Esperando acción del héroe.", session.CurrentHero);
+            session.Publish(CombatEventType.Prompt, session.BuildPlayerPrompt(), session.CurrentHero);
+        }
+    }
+
+    internal sealed class RollDecisionCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.RollDecision;
+
+        public override void Enter(CombatSession session)
+        {
+            session.Publish(CombatEventType.State, "Ventana de modificación de dados.", session.CurrentHero);
+            session.Publish(CombatEventType.Prompt, session.BuildRollPrompt(), session.CurrentHero);
+        }
+    }
+
+    internal sealed class MovementCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.Movement;
+
+        public override void Enter(CombatSession session)
+        {
+            session.Publish(
+                CombatEventType.Prompt,
+                $"Mueve a {session.MovementHero.DisplayName} a otra casilla libre. Escape cancela sin gastar la acción.",
+                session.CurrentHero,
+                session.MovementHero);
+        }
+    }
+
+    internal sealed class PostActionCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.PostAction;
+
+        public override void Enter(CombatSession session)
+        {
+            session.Publish(CombatEventType.State, "Ventana de ítems posterior a la acción.", session.CurrentHero);
+            session.Publish(CombatEventType.Prompt, session.BuildPostActionPrompt(), session.CurrentHero);
+        }
+    }
+
+    internal sealed class ItemTargetingCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.ItemTargeting;
+
+        public override void Enter(CombatSession session)
+        {
+            session.Publish(CombatEventType.State, "Selección de objetivo de ítem.", session.CurrentHero);
+            session.Publish(CombatEventType.Prompt, session.BuildItemTargetPrompt(), session.CurrentHero);
+        }
+    }
+
+    internal sealed class BossTurnCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.BossTurn;
+
+        public override void Enter(CombatSession session)
+        {
+            session.Publish(CombatEventType.State, "Fase del jefe.", session.Boss);
+        }
+    }
+
+    internal sealed class VictoryCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.Victory;
+
+        public override void Enter(CombatSession session)
+        {
+            session.Publish(CombatEventType.Victory, $"VICTORIA: {session.Boss.DisplayName} ha sido derrotado.", target: session.Boss);
+        }
+    }
+
+    internal sealed class DefeatCombatState : CombatStateBase
+    {
+        public override CombatPhase Phase => CombatPhase.Defeat;
+
+        public override void Enter(CombatSession session)
+        {
+            session.Publish(CombatEventType.Defeat, "DERROTA: todos los héroes han caído.");
+        }
+    }
+}

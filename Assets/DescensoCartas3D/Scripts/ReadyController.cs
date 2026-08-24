@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -12,9 +13,13 @@ namespace DescensoCartas3D
         [SerializeField, Min(1)] private int requiredCards = 3;
 
         public UnityEvent onReady;
+        public event Action ReadyPressed;
+        public int RequiredCards => requiredCards;
+        public bool IsConfirmed => _confirmed;
 
         private int _lastCount = -1;
         private bool _ready;
+        private bool _confirmed;
         private BoardManager3D _boundBoard;
         private Button _boundButton;
 
@@ -47,8 +52,16 @@ namespace DescensoCartas3D
             readyButton = button;
             counterLabel = label;
             _lastCount = -1;
+            _confirmed = false;
 
             if (rebind) Bind();
+        }
+
+        public void ResetPreparation()
+        {
+            _confirmed = false;
+            _lastCount = -1;
+            Refresh();
         }
 
         private void Bind()
@@ -72,17 +85,29 @@ namespace DescensoCartas3D
         private void Refresh()
         {
             int count = board != null ? board.CountOccupied() : 0;
+            if (_confirmed)
+            {
+                _ready = false;
+                if (readyButton != null) readyButton.interactable = false;
+                if (counterLabel != null) counterLabel.text = "Combate iniciado";
+                return;
+            }
+
             if (count == _lastCount) return;
 
             _lastCount = count;
-            _ready = count >= requiredCards;
+            _ready = count == requiredCards;
             if (readyButton != null) readyButton.interactable = _ready;
             if (counterLabel != null) counterLabel.text = $"Cartas en tablero: {count}/{requiredCards}";
         }
 
         private void OnReadyPressed()
         {
-            if (_ready) onReady?.Invoke();
+            if (!_ready || _confirmed) return;
+            _confirmed = true;
+            Refresh();
+            ReadyPressed?.Invoke();
+            onReady?.Invoke();
         }
     }
 }

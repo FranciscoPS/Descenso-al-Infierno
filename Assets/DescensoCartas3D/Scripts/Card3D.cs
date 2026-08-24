@@ -5,6 +5,7 @@ namespace DescensoCartas3D
     [RequireComponent(typeof(Collider))]
     public class Card3D : MonoBehaviour
     {
+        [SerializeField] private string cardKey;
         [SerializeField, Min(0.01f)] private float moveSpeed = 30f;
         [SerializeField, Min(0.01f)] private float rotateSpeed = 22f;
         [SerializeField, Min(0.0001f)] private float restThreshold = 0.02f;
@@ -13,6 +14,17 @@ namespace DescensoCartas3D
         public Vector3 HomePos { get; private set; }
         public Quaternion HomeRot { get; private set; }
         public bool IsResting => !_isMoving;
+        public string CardKey
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(cardKey)) return cardKey;
+                const string cloneSuffix = "(Clone)";
+                return name.EndsWith(cloneSuffix, System.StringComparison.Ordinal)
+                    ? name.Substring(0, name.Length - cloneSuffix.Length)
+                    : name;
+            }
+        }
 
         private Transform _cachedTransform;
         private Collider[] _colliders;
@@ -75,6 +87,11 @@ namespace DescensoCartas3D
                 _isMoving = true;
                 if (!enabled) enabled = true;
             }
+        }
+
+        public void ConfigureIdentity(string key)
+        {
+            cardKey = key;
         }
 
         public void SetTargetImmediate(Vector3 pos, Quaternion rot)
