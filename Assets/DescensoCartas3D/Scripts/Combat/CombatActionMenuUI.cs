@@ -11,6 +11,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Camera interactionCamera;
         [SerializeField] private Canvas canvas;
         [SerializeField] private RectTransform panel;
+        [SerializeField] private RectTransform abilityTooltip;
+        [SerializeField] private Text abilityTooltipText;
         [SerializeField, Min(0f)] private float hoverGrace = 0.18f;
         [SerializeField, Min(1f)] private float maxPickDistance = 2000f;
 
@@ -20,6 +22,9 @@ namespace DescensoCartas3D.Combat
         private Button _abilityButton;
         private float _visibleUntil;
         private bool _ownsPanel;
+        private bool _ownsAbilityTooltip;
+        private AbilityDefinition _tooltipAbility;
+        private int _tooltipCooldown = -1;
 
         private void Awake()
         {
@@ -36,6 +41,11 @@ namespace DescensoCartas3D.Combat
             maxPickDistance = Mathf.Max(1f, maxPickDistance);
         }
 
+        private void OnDisable()
+        {
+            Hide();
+        }
+
         private void Update()
         {
             if (_activeCard == null || controller == null || !controller.CanChoosePrimaryAction)
@@ -43,6 +53,8 @@ namespace DescensoCartas3D.Combat
                 SetActiveCard(null);
                 return;
             }
+
+            RefreshButtons();
 
             bool overPanel = IsPointerOverPanel();
             bool overCard = !overPanel && IsPointerOverActiveCard();
@@ -57,6 +69,8 @@ namespace DescensoCartas3D.Combat
             {
                 Hide();
             }
+
+            RefreshAbilityTooltip();
         }
 
         private void OnDestroy()
@@ -65,6 +79,7 @@ namespace DescensoCartas3D.Combat
             if (_attackButton != null) _attackButton.onClick.RemoveListener(OnAttack);
             if (_abilityButton != null) _abilityButton.onClick.RemoveListener(OnAbility);
             if (_ownsPanel && panel != null) Destroy(panel.gameObject);
+            if (_ownsAbilityTooltip && abilityTooltip != null) Destroy(abilityTooltip.gameObject);
         }
 
         public void Configure(CombatController combatController)
@@ -77,6 +92,8 @@ namespace DescensoCartas3D.Combat
             if (_activeCard == card) return;
             _activeCard = card;
             _visibleUntil = 0f;
+            _tooltipAbility = null;
+            _tooltipCooldown = -1;
             Hide();
             enabled = _activeCard != null;
         }
@@ -118,6 +135,50 @@ namespace DescensoCartas3D.Combat
             _moveButton.onClick.AddListener(OnMove);
             _attackButton.onClick.AddListener(OnAttack);
             _abilityButton.onClick.AddListener(OnAbility);
+            EnsureAbilityTooltip();
+            RefreshButtons();
+        }
+
+        private void EnsureAbilityTooltip()
+        {
+            if (abilityTooltip == null)
+            {
+                Transform existing = canvas.transform.Find("AbilityTooltip");
+                if (existing != null) abilityTooltip = existing as RectTransform;
+            }
+
+            if (abilityTooltip == null)
+            {
+                var tooltipObject = new GameObject("AbilityTooltip", typeof(RectTransform), typeof(Image));
+                tooltipObject.transform.SetParent(canvas.transform, false);
+                abilityTooltip = (RectTransform)tooltipObject.transform;
+                _ownsAbilityTooltip = true;
+            }
+
+            abilityTooltip.anchorMin = abilityTooltip.anchorMax = new Vector2(0.5f, 0.5f);
+            abilityTooltip.pivot = Vector2.zero;
+            abilityTooltip.sizeDelta = new Vector2(370f, 116f);
+            Image background = abilityTooltip.GetComponent<Image>();
+            if (background == null) background = abilityTooltip.gameObject.AddComponent<Image>();
+            background.color = new Color(0.025f, 0.025f, 0.04f, 0.96f);
+            background.raycastTarget = false;
+
+            if (abilityTooltipText == null) abilityTooltipText = abilityTooltip.GetComponentInChildren<Text>(true);
+            if (abilityTooltipText == null)
+                abilityTooltipText = CombatUIFactory.CreateText("Description", abilityTooltip, string.Empty);
+
+            RectTransform textRect = abilityTooltipText.rectTransform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(12f, 9f);
+            textRect.offsetMax = new Vector2(-12f, -9f);
+            abilityTooltipText.fontSize = 14;
+            abilityTooltipText.alignment = TextAnchor.UpperLeft;
+            abilityTooltipText.supportRichText = true;
+            abilityTooltipText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            abilityTooltipText.verticalOverflow = VerticalWrapMode.Truncate;
+            abilityTooltipText.raycastTarget = false;
+            abilityTooltip.gameObject.SetActive(false);
         }
 
         private Button EnsureButton(string objectName, string label, Vector2 position, Color color)
@@ -163,9 +224,20 @@ namespace DescensoCartas3D.Combat
 
         private bool IsPointerOverPanel()
         {
+            Camera canvasCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             return panel != null
                    && panel.gameObject.activeSelf
-                   && RectTransformUtility.RectangleContainsScreenPoint(panel, Input.mousePosition);
+                   && RectTransformUtility.RectangleContainsScreenPoint(panel, Input.mousePosition, canvasCamera);
+        }
+
+        private bool IsPointerOverAbilityButton()
+        {
+            if (_abilityButton == null || !_abilityButton.gameObject.activeInHierarchy) return false;
+            Camera canvasCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            return RectTransformUtility.RectangleContainsScreenPoint(
+                _abilityButton.GetComponent<RectTransform>(),
+                Input.mousePosition,
+                canvasCamera);
         }
 
         private bool PositionPanel()
@@ -201,7 +273,74 @@ namespace DescensoCartas3D.Combat
 
         private void Hide()
         {
+            HideAbilityTooltip();
             if (panel != null && panel.gameObject.activeSelf) panel.gameObject.SetActive(false);
+        }
+
+        private void RefreshButtons()
+        {
+            if (_moveButton != null) _moveButton.interactable = controller != null && controller.CanMoveActiveCard;
+            if (_abilityButton != null)
+                _abilityButton.interactable = controller != null
+                                             && controller.ActiveAbility != null
+                                             && controller.ActiveAbilityCooldownRemaining == 0;
+        }
+
+        private void RefreshAbilityTooltip()
+        {
+            AbilityDefinition ability = controller?.ActiveAbility;
+            if (ability == null
+                || panel == null
+                || !panel.gameObject.activeSelf
+                || !IsPointerOverAbilityButton())
+            {
+                HideAbilityTooltip();
+                return;
+            }
+
+            int cooldown = controller.ActiveAbilityCooldownRemaining;
+            if (_tooltipAbility != ability || _tooltipCooldown != cooldown)
+            {
+                string availability = cooldown > 0
+                    ? $"Disponible en {FormatTurns(cooldown)}."
+                    : "Disponible ahora.";
+                abilityTooltipText.text =
+                    $"<b>{ability.DisplayName}</b>\n{ability.Description}\nEnfriamiento: {FormatTurns(ability.Cooldown)}. {availability}";
+                _tooltipAbility = ability;
+                _tooltipCooldown = cooldown;
+            }
+            PositionAbilityTooltip();
+            if (!abilityTooltip.gameObject.activeSelf) abilityTooltip.gameObject.SetActive(true);
+        }
+
+        private void PositionAbilityTooltip()
+        {
+            RectTransform canvasRect = (RectTransform)canvas.transform;
+            Camera canvasCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            Vector2 screenPoint = (Vector2)Input.mousePosition + new Vector2(18f, 18f);
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    canvasRect,
+                    screenPoint,
+                    canvasCamera,
+                    out Vector2 localPoint))
+                return;
+
+            float width = abilityTooltip.sizeDelta.x;
+            float height = abilityTooltip.sizeDelta.y;
+            localPoint.x = Mathf.Clamp(localPoint.x, canvasRect.rect.xMin + 4f, canvasRect.rect.xMax - width - 4f);
+            localPoint.y = Mathf.Clamp(localPoint.y, canvasRect.rect.yMin + 4f, canvasRect.rect.yMax - height - 4f);
+            abilityTooltip.anchoredPosition = localPoint;
+        }
+
+        private void HideAbilityTooltip()
+        {
+            if (abilityTooltip != null && abilityTooltip.gameObject.activeSelf)
+                abilityTooltip.gameObject.SetActive(false);
+        }
+
+        private static string FormatTurns(int turns)
+        {
+            return $"{turns} {(turns == 1 ? "turno" : "turnos")}";
         }
 
         private void OnMove()

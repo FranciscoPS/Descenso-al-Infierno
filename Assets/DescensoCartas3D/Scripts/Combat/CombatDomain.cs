@@ -285,6 +285,8 @@ namespace DescensoCartas3D.Combat
         public int NextAttackBonus { get; private set; }
         public int NextRollBonus { get; private set; }
         public int BonusMoves { get; private set; }
+        public bool HasMovedThisTurn { get; private set; }
+        public bool CanMoveThisTurn => !HasMovedThisTurn || BonusMoves > 0;
 
         public HeroCombatantState(HeroDefinition definition, int partyIndex)
             : base(definition?.Id, definition?.DisplayName, definition?.MaxHealth ?? 1)
@@ -295,7 +297,19 @@ namespace DescensoCartas3D.Combat
 
         internal void BeginTurn()
         {
+            HasMovedThisTurn = false;
             if (AbilityCooldownRemaining > 0) AbilityCooldownRemaining--;
+        }
+
+        internal bool CommitMove()
+        {
+            if (!HasMovedThisTurn)
+            {
+                HasMovedThisTurn = true;
+                return true;
+            }
+
+            return ConsumeBonusMove();
         }
 
         internal void StartAbilityCooldown()
@@ -485,7 +499,6 @@ namespace DescensoCartas3D.Combat
     public interface ICombatSpatialService
     {
         bool HasActiveSlotEffect { get; }
-        bool HasLivingHeroOnActiveSlot { get; }
         IReadOnlyList<HeroCombatantState> GetAdjacentAllies(HeroCombatantState hero);
         HeroCombatantState GetBehind(HeroCombatantState hero);
         SlotEffectSpawn SpawnRoundEffect(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random);

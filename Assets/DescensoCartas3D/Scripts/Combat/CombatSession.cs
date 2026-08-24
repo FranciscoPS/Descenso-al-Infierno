@@ -58,7 +58,6 @@ namespace DescensoCartas3D.Combat
         private int _bossActionBudget;
         private int _bossActionsExecuted;
         private int _nextBossRollModifier;
-        private CombatPhase _movementReturnPhase;
         private bool _movementUsesBonus;
         private ICombatItemBehavior _pendingTargetItem;
         private CombatPhase _itemTargetReturnPhase;
@@ -78,6 +77,11 @@ namespace DescensoCartas3D.Combat
         public int BossActionBudget => _bossActionBudget;
         public int BossActionsExecuted => _bossActionsExecuted;
         public bool IsTerminal => Phase == CombatPhase.Victory || Phase == CombatPhase.Defeat;
+        public bool CanCurrentHeroMove
+            => Phase == CombatPhase.PlayerAction
+               && CurrentHero != null
+               && CurrentHero.IsAlive
+               && CurrentHero.CanMoveThisTurn;
 
         public CombatSession(
             CombatCatalog catalog,
@@ -193,6 +197,8 @@ namespace DescensoCartas3D.Combat
             HeroCombatantState movingHero = MovementHero;
             if (movingHero == null || !movingHero.IsAlive)
                 return CombatCommandResult.Failure("La unidad de movimiento ya no está disponible.");
+            if (!movingHero.CommitMove())
+                return CombatCommandResult.Failure("Esta carta ya se movió durante su turno.");
 
             Publish(
                 CombatEventType.Movement,
@@ -202,21 +208,24 @@ namespace DescensoCartas3D.Combat
 
             if (_movementUsesBonus)
             {
-                movingHero.ConsumeBonusMove();
                 Publish(
                     CombatEventType.Item,
-                    $"El movimiento extra de {movingHero.DisplayName} no consume la acción principal.",
+                    $"{movingHero.DisplayName} usa un movimiento adicional.",
                     CurrentHero,
                     movingHero);
-                CombatPhase returnPhase = _movementReturnPhase;
-                MovementHero = null;
-                TransitionTo(returnPhase);
             }
-            else
+
+            MovementHero = null;
+            _movementUsesBonus = false;
+            ResolveSlotEffect(movingHero);
+            if (IsTerminal) return CombatCommandResult.Success();
+            if (!movingHero.IsAlive)
             {
-                MovementHero = null;
-                CompletePrimaryAction();
+                FinishHeroTurn();
+                return CombatCommandResult.Success();
             }
+
+            TransitionTo(CombatPhase.PlayerAction);
 
             return CombatCommandResult.Success();
         }
@@ -230,9 +239,9 @@ namespace DescensoCartas3D.Combat
                 $"Movimiento de {MovementHero?.DisplayName ?? CurrentHero?.DisplayName} cancelado; la acción sigue disponible.",
                 CurrentHero,
                 MovementHero);
-            CombatPhase returnPhase = _movementReturnPhase;
             MovementHero = null;
-            TransitionTo(returnPhase);
+            _movementUsesBonus = false;
+            TransitionTo(CombatPhase.PlayerAction);
             return CombatCommandResult.Success();
         }
 
@@ -321,16 +330,13 @@ namespace DescensoCartas3D.Combat
         {
             if (CurrentHero == null || !CurrentHero.IsAlive)
                 return CombatCommandResult.Failure("No hay un héroe activo.");
-            if (Phase != CombatPhase.PlayerAction && Phase != CombatPhase.PostAction)
+            if (Phase != CombatPhase.PlayerAction)
                 return CombatCommandResult.Failure("No hay un movimiento disponible en este momento.");
+            if (!CurrentHero.CanMoveThisTurn)
+                return CombatCommandResult.Failure("Esta carta ya se movió durante su turno.");
 
-            HeroCombatantState bonusHero = FindBonusMovementHero();
-            if (Phase == CombatPhase.PostAction && bonusHero == null)
-                return CombatCommandResult.Failure("No queda un movimiento adicional disponible.");
-
-            _movementReturnPhase = Phase;
-            _movementUsesBonus = bonusHero != null;
-            MovementHero = bonusHero ?? CurrentHero;
+            _movementUsesBonus = CurrentHero.HasMovedThisTurn;
+            MovementHero = CurrentHero;
             TransitionTo(CombatPhase.Movement);
             return CombatCommandResult.Success();
         }
@@ -630,7 +636,7 @@ namespace DescensoCartas3D.Combat
             {
                 _firstRoundEffectPrepared = false;
             }
-            else if (!_spatial.HasActiveSlotEffect || !_spatial.HasLivingHeroOnActiveSlot)
+            else
             {
                 SlotEffectSpawn spawn = _spatial.SpawnRoundEffect(_catalog.SlotEffects, _spatialRandom);
                 if (spawn.IsValid)
@@ -671,7 +677,7 @@ namespace DescensoCartas3D.Combat
                     CombatEventType.Turn,
                     $"Turno de {CurrentHero.DisplayName}. PV {CurrentHero.Health}/{CurrentHero.MaxHealth}, escudo {CurrentHero.Shield}.",
                     CurrentHero);
-                ResolveTurnStartSlotEffect(CurrentHero);
+                ResolveSlotEffect(CurrentHero);
                 if (IsTerminal) return;
                 if (!CurrentHero.IsAlive) continue;
                 TransitionTo(CombatPhase.PlayerAction);
@@ -771,10 +777,16 @@ namespace DescensoCartas3D.Combat
                 ApplyDamage(Boss, living[i], amount, DamageType.Normal);
         }
 
-        private void ResolveTurnStartSlotEffect(HeroCombatantState hero)
+        private void ResolveSlotEffect(HeroCombatantState hero)
         {
             SlotEffectDefinition effect = _spatial.ConsumeEffect(hero);
             if (effect == null || effect.Effect == null) return;
+
+            Publish(
+                CombatEventType.SlotEffect,
+                $"{hero.DisplayName} activa {effect.DisplayName}. {effect.Description}",
+                hero,
+                hero);
 
             int amount;
             if (effect.Effect.AmountMode == EffectAmountMode.RollTotal)
@@ -785,14 +797,9 @@ namespace DescensoCartas3D.Combat
             }
             else
             {
-                amount = effect.Effect.FixedAmount;
+                amount = effect.Effect.ResolveAmount(0);
             }
 
-            Publish(
-                CombatEventType.SlotEffect,
-                $"{hero.DisplayName} activa {effect.DisplayName}. {effect.Description}",
-                hero,
-                hero);
             CombatEffectResolver.Apply(this, hero, hero, effect.Effect.Kind, amount);
         }
 
@@ -896,20 +903,6 @@ namespace DescensoCartas3D.Combat
             return count;
         }
 
-        private HeroCombatantState FindBonusMovementHero()
-        {
-            if (CurrentHero != null && CurrentHero.IsAlive && CurrentHero.BonusMoves > 0)
-                return CurrentHero;
-
-            for (int i = 0; i < _heroes.Count; i++)
-            {
-                HeroCombatantState hero = _heroes[i];
-                if (hero.IsAlive && hero.BonusMoves > 0) return hero;
-            }
-
-            return null;
-        }
-
         private HeroCombatantState[] GetLivingHeroesSnapshot()
         {
             var living = new List<HeroCombatantState>();
@@ -987,7 +980,7 @@ namespace DescensoCartas3D.Combat
         {
             session.Publish(
                 CombatEventType.Prompt,
-                $"Mueve a {session.MovementHero.DisplayName} a otra casilla libre. Escape cancela sin gastar la acción.",
+                $"Mueve a {session.MovementHero.DisplayName} a otra casilla libre. Escape cancela sin gastar el movimiento.",
                 session.CurrentHero,
                 session.MovementHero);
         }

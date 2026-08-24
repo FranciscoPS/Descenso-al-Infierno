@@ -97,12 +97,21 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private DiceSpec dice;
         [SerializeField] private CombatTargetPattern targetPattern;
         [SerializeField] private CombatEffectDefinition[] effects;
+        [NonSerialized] private string cachedDescription;
 
         public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? "Habilidad" : displayName;
         public int Cooldown => Mathf.Max(0, cooldown);
         public DiceSpec Dice => dice;
         public CombatTargetPattern TargetPattern => targetPattern;
         public IReadOnlyList<CombatEffectDefinition> Effects => effects ?? Array.Empty<CombatEffectDefinition>();
+        public string Description
+        {
+            get
+            {
+                if (cachedDescription == null) cachedDescription = BuildDescription();
+                return cachedDescription;
+            }
+        }
 
         public AbilityDefinition(
             string displayName,
@@ -116,6 +125,70 @@ namespace DescensoCartas3D.Combat
             this.dice = dice;
             this.targetPattern = targetPattern;
             this.effects = effects ?? Array.Empty<CombatEffectDefinition>();
+        }
+
+        private string BuildDescription()
+        {
+            IReadOnlyList<CombatEffectDefinition> configuredEffects = Effects;
+            var descriptions = new List<string>(configuredEffects.Count);
+            for (int i = 0; i < configuredEffects.Count; i++)
+            {
+                CombatEffectDefinition configuredEffect = configuredEffects[i];
+                if (configuredEffect == null) continue;
+                string amount = configuredEffect.AmountMode == EffectAmountMode.RollTotal
+                    ? dice.Notation
+                    : configuredEffect.ResolveAmount(0).ToString();
+                descriptions.Add(DescribeEffect(configuredEffect.Kind, amount, targetPattern));
+            }
+
+            return descriptions.Count > 0
+                ? string.Join(" ", descriptions)
+                : "Esta habilidad no tiene efectos configurados.";
+        }
+
+        private static string DescribeEffect(CombatEffectKind kind, string amount, CombatTargetPattern target)
+        {
+            string subject = DescribeTarget(target);
+            bool plural = target == CombatTargetPattern.SelfAndBehind
+                          || target == CombatTargetPattern.AdjacentAllies
+                          || target == CombatTargetPattern.AllHeroes;
+
+            switch (kind)
+            {
+                case CombatEffectKind.Damage:
+                    return $"{subject} {(plural ? "reciben" : "recibe")} {amount} de daño.";
+                case CombatEffectKind.TrueDamage:
+                    return $"{subject} {(plural ? "reciben" : "recibe")} {amount} de daño que ignora escudo.";
+                case CombatEffectKind.Heal:
+                    return $"{subject} {(plural ? "recuperan" : "recupera")} {amount} PV.";
+                case CombatEffectKind.Shield:
+                    return $"{subject} {(plural ? "obtienen" : "obtiene")} {amount} de escudo.";
+                case CombatEffectKind.NextAttackBonus:
+                    return $"{subject} {(plural ? "obtienen" : "obtiene")} +{amount} en su próximo ataque básico.";
+                case CombatEffectKind.NextRollBonus:
+                    return $"{subject} {(plural ? "obtienen" : "obtiene")} +{amount} en su próxima tirada.";
+                default:
+                    return "Efecto de habilidad no configurado.";
+            }
+        }
+
+        private static string DescribeTarget(CombatTargetPattern target)
+        {
+            switch (target)
+            {
+                case CombatTargetPattern.Self:
+                    return "Este héroe";
+                case CombatTargetPattern.Boss:
+                    return "El jefe";
+                case CombatTargetPattern.SelfAndBehind:
+                    return "Este héroe y el aliado detrás";
+                case CombatTargetPattern.AdjacentAllies:
+                    return "Los aliados ortogonalmente adyacentes";
+                case CombatTargetPattern.AllHeroes:
+                    return "Todos los héroes vivos";
+                default:
+                    return "El objetivo";
+            }
         }
     }
 
@@ -285,19 +358,19 @@ namespace DescensoCartas3D.Combat
             switch (effect.Kind)
             {
                 case CombatEffectKind.Damage:
-                    return $"Al iniciar el turno aquí, recibe {amount} de daño.";
+                    return $"Al entrar durante tu turno o comenzarlo aquí, recibe {amount} de daño.";
                 case CombatEffectKind.TrueDamage:
-                    return $"Al iniciar el turno aquí, recibe {amount} de daño que ignora escudo.";
+                    return $"Al entrar durante tu turno o comenzarlo aquí, recibe {amount} de daño que ignora escudo.";
                 case CombatEffectKind.Heal:
-                    return $"Al iniciar el turno aquí, recupera {amount} PV.";
+                    return $"Al entrar durante tu turno o comenzarlo aquí, recupera {amount} PV.";
                 case CombatEffectKind.Shield:
-                    return $"Al iniciar el turno aquí, obtiene {amount} de escudo.";
+                    return $"Al entrar durante tu turno o comenzarlo aquí, obtiene {amount} de escudo.";
                 case CombatEffectKind.NextAttackBonus:
-                    return $"Al iniciar el turno aquí, obtiene +{amount} en su próximo ataque.";
+                    return $"Al entrar durante tu turno o comenzarlo aquí, obtiene +{amount} en su próximo ataque.";
                 case CombatEffectKind.NextRollBonus:
-                    return $"Al iniciar el turno aquí, obtiene +{amount} en su próxima tirada.";
+                    return $"Al entrar durante tu turno o comenzarlo aquí, obtiene +{amount} en su próxima tirada.";
                 default:
-                    return "Efecto especial al iniciar el turno.";
+                    return "Efecto especial al entrar o comenzar el turno aquí.";
             }
         }
     }

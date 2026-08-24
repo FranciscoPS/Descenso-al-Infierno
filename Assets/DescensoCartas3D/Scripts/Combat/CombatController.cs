@@ -46,6 +46,10 @@ namespace DescensoCartas3D.Combat
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
         public bool CanChoosePrimaryAction => _session != null && _session.Phase == CombatPhase.PlayerAction;
         public Card3D ActiveCard => CanChoosePrimaryAction ? _spatial?.GetCard(_session.CurrentHero) : null;
+        public AbilityDefinition ActiveAbility => CanChoosePrimaryAction ? _session.CurrentHero?.Definition.Ability : null;
+        public int ActiveAbilityCooldownRemaining
+            => CanChoosePrimaryAction ? _session.CurrentHero?.AbilityCooldownRemaining ?? 0 : 0;
+        public bool CanMoveActiveCard => _session != null && _session.CanCurrentHeroMove;
         public bool HasActiveSlotEffect => _spatial != null && _spatial.HasActiveSlotEffect;
 
         private void Awake()
@@ -399,7 +403,6 @@ namespace DescensoCartas3D.Combat
             CombatCommandResult result = _session.CompleteMovement();
             Report(result);
             interaction?.LockInteraction();
-            if (result.Succeeded) FinishPostAction();
         }
 
         private void OnInteractionCanceled(Card3D card)
