@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -10,11 +11,12 @@ namespace DescensoCartas3D.Combat
     {
         [SerializeField] private CombatController controller;
         [SerializeField] private Text logText;
-        [SerializeField, Min(5)] private int maxLines = 18;
+        [SerializeField, Min(2)] private int maxLines = 4;
 
         private readonly Queue<string> _lines = new Queue<string>();
-        private readonly StringBuilder _builder = new StringBuilder(2048);
+        private readonly StringBuilder _builder = new StringBuilder(512);
         private CombatController _boundController;
+        private string _lastLine;
 
         private void Awake()
         {
@@ -31,7 +33,7 @@ namespace DescensoCartas3D.Combat
         private void Start()
         {
             EnsureView();
-            if (_lines.Count == 0) Push("MONITOR DE COMBATE\nColoca exactamente 3 héroes y pulsa READY.");
+            if (_lines.Count == 0) Push("Coloca 3 héroes y pulsa READY.");
         }
 
         private void OnDisable()
@@ -41,7 +43,7 @@ namespace DescensoCartas3D.Combat
 
         private void OnValidate()
         {
-            maxLines = Mathf.Max(5, maxLines);
+            maxLines = Mathf.Max(2, maxLines);
         }
 
         public void Configure(CombatController combatController)
@@ -71,7 +73,8 @@ namespace DescensoCartas3D.Combat
 
         private void Push(string line)
         {
-            if (string.IsNullOrWhiteSpace(line)) return;
+            if (string.IsNullOrWhiteSpace(line) || string.Equals(_lastLine, line, StringComparison.Ordinal)) return;
+            _lastLine = line;
             _lines.Enqueue(line);
             while (_lines.Count > maxLines) _lines.Dequeue();
             Rebuild();
@@ -96,62 +99,44 @@ namespace DescensoCartas3D.Combat
         {
             if (logText != null) return;
 
-            Canvas canvas = FindCanvas();
-            if (canvas == null)
-            {
-                var canvasObject = new GameObject("CombatUI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-                canvas = canvasObject.GetComponent<Canvas>();
-                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                var scaler = canvasObject.GetComponent<CanvasScaler>();
-                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                scaler.referenceResolution = new Vector2(1920f, 1080f);
-                scaler.matchWidthOrHeight = 0.5f;
-            }
-
+            Canvas canvas = CombatUIFactory.FindOrCreateCanvas();
             Transform existing = canvas.transform.Find("CombatMonitor");
+            RectTransform panelRect;
+
             if (existing != null)
             {
+                panelRect = existing as RectTransform;
                 logText = existing.GetComponentInChildren<Text>(true);
-                if (logText != null) return;
+            }
+            else
+            {
+                var panelObject = new GameObject("CombatMonitor", typeof(RectTransform), typeof(Image));
+                panelObject.transform.SetParent(canvas.transform, false);
+                panelRect = (RectTransform)panelObject.transform;
             }
 
-            var panelObject = new GameObject("CombatMonitor", typeof(RectTransform), typeof(Image));
-            panelObject.transform.SetParent(canvas.transform, false);
-            var panelRect = (RectTransform)panelObject.transform;
             panelRect.anchorMin = panelRect.anchorMax = new Vector2(0f, 1f);
             panelRect.pivot = new Vector2(0f, 1f);
-            panelRect.anchoredPosition = new Vector2(24f, -96f);
-            panelRect.sizeDelta = new Vector2(780f, 500f);
-            var image = panelObject.GetComponent<Image>();
-            image.color = new Color(0.025f, 0.025f, 0.04f, 0.84f);
+            panelRect.anchoredPosition = new Vector2(16f, -16f);
+            panelRect.sizeDelta = new Vector2(390f, 124f);
+            Image image = panelRect.GetComponent<Image>();
+            if (image == null) image = panelRect.gameObject.AddComponent<Image>();
+            image.color = new Color(0.025f, 0.025f, 0.04f, 0.82f);
             image.raycastTarget = false;
 
-            var textObject = new GameObject("Log", typeof(RectTransform), typeof(Text));
-            textObject.transform.SetParent(panelObject.transform, false);
-            var textRect = (RectTransform)textObject.transform;
+            if (logText == null) logText = CombatUIFactory.CreateText("Log", panelRect, string.Empty);
+
+            RectTransform textRect = logText.rectTransform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(18f, 16f);
-            textRect.offsetMax = new Vector2(-18f, -16f);
-
-            logText = textObject.GetComponent<Text>();
-            logText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            logText.fontSize = 22;
+            textRect.offsetMin = new Vector2(12f, 10f);
+            textRect.offsetMax = new Vector2(-12f, -10f);
+            logText.fontSize = 16;
             logText.alignment = TextAnchor.UpperLeft;
-            logText.color = new Color(0.94f, 0.92f, 0.84f);
+            logText.color = new Color(0.95f, 0.94f, 0.88f);
             logText.horizontalOverflow = HorizontalWrapMode.Wrap;
             logText.verticalOverflow = VerticalWrapMode.Truncate;
             logText.raycastTarget = false;
-        }
-
-        private static Canvas FindCanvas()
-        {
-            Canvas[] canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            for (int i = 0; i < canvases.Length; i++)
-            {
-                if (canvases[i].renderMode == RenderMode.ScreenSpaceOverlay) return canvases[i];
-            }
-            return canvases.Length > 0 ? canvases[0] : null;
         }
     }
 
@@ -161,18 +146,62 @@ namespace DescensoCartas3D.Combat
         {
             switch (combatEvent.Type)
             {
+                case CombatEventType.Session:
+                    if (combatEvent.Message.StartsWith("Sistema listo", StringComparison.OrdinalIgnoreCase))
+                        return "Coloca 3 héroes y pulsa READY.";
+                    if (combatEvent.Message.StartsWith("Comienza", StringComparison.OrdinalIgnoreCase))
+                        return combatEvent.Message;
+                    return string.Empty;
                 case CombatEventType.Round:
-                    return $"--- {combatEvent.Message}";
-                case CombatEventType.Prompt:
-                    return $"> {combatEvent.Message}";
-                case CombatEventType.Warning:
-                    return $"! {combatEvent.Message}";
+                    return $"Ronda {combatEvent.Round}";
+                case CombatEventType.Turn:
+                    if (combatEvent.Message.StartsWith("Acción del jefe", StringComparison.OrdinalIgnoreCase))
+                        return string.Empty;
+                    return combatEvent.Source is HeroCombatantState
+                        ? $"Turno: {combatEvent.Source.DisplayName}"
+                        : "Turno del jefe";
+                case CombatEventType.Roll:
+                    return combatEvent.Message.StartsWith("Resultado aceptado", StringComparison.OrdinalIgnoreCase)
+                        ? string.Empty
+                        : FormatRoll(combatEvent);
+                case CombatEventType.Damage:
+                    if (combatEvent.Source == null || combatEvent.Target == null) return combatEvent.Message;
+                    return combatEvent.Amount > 0
+                        ? $"{combatEvent.Source.DisplayName} hace {combatEvent.Amount} de daño a {combatEvent.Target.DisplayName} ({combatEvent.Target.Health}/{combatEvent.Target.MaxHealth} PV)."
+                        : $"{combatEvent.Target.DisplayName} no recibe daño.";
+                case CombatEventType.Heal:
+                    return combatEvent.Target == null
+                        ? combatEvent.Message
+                        : $"{combatEvent.Target.DisplayName} recupera {combatEvent.Amount} PV ({combatEvent.Target.Health}/{combatEvent.Target.MaxHealth}).";
+                case CombatEventType.Shield:
+                    return combatEvent.Target == null
+                        ? combatEvent.Message
+                        : $"{combatEvent.Target.DisplayName} obtiene {combatEvent.Amount} de escudo.";
+                case CombatEventType.Ability:
+                    return combatEvent.Message;
+                case CombatEventType.Movement:
+                    return combatEvent.Target != null
+                        ? $"{combatEvent.Target.DisplayName} se movió."
+                        : combatEvent.Message;
+                case CombatEventType.PhaseChange:
+                    return "El jefe cambió de fase.";
+                case CombatEventType.Death:
                 case CombatEventType.Victory:
                 case CombatEventType.Defeat:
-                    return $"*** {combatEvent.Message}";
-                default:
+                case CombatEventType.Warning:
                     return combatEvent.Message;
+                default:
+                    return string.Empty;
             }
+        }
+
+        private static string FormatRoll(CombatEvent combatEvent)
+        {
+            int separator = combatEvent.Message.LastIndexOf(" = ", StringComparison.Ordinal);
+            if (separator < 0) return string.Empty;
+            string result = combatEvent.Message.Substring(separator + 3).Trim().TrimEnd('.');
+            string actor = combatEvent.Source != null ? combatEvent.Source.DisplayName : "La tirada";
+            return $"{actor} obtuvo {result}.";
         }
     }
 }

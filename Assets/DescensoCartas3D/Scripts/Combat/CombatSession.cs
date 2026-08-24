@@ -462,33 +462,20 @@ namespace DescensoCartas3D.Combat
         internal string BuildPlayerPrompt()
         {
             if (CurrentHero == null) return string.Empty;
-            AbilityDefinition ability = CurrentHero.Definition.Ability;
-            string abilityName = ability != null ? ability.DisplayName : "Sin habilidad";
-            string cooldown = ability == null
-                ? "no disponible"
-                : CurrentHero.AbilityCooldownRemaining == 0
-                    ? "lista"
-                    : $"CD {CurrentHero.AbilityCooldownRemaining}";
-            HeroCombatantState bonusHero = FindBonusMovementHero();
-            string movement = bonusHero != null
-                ? $"Movimiento extra de {bonusHero.DisplayName}"
-                : "Mover";
-            return $"{CurrentHero.DisplayName}: [1/A] Ataque, [2/H] {abilityName} ({cooldown}), [3/M] {movement}. Ítems: [R][X][F][V][T][L][B][C].";
+            return $"Pasa el cursor sobre {CurrentHero.DisplayName} y elige una acción.";
         }
 
         internal string BuildRollPrompt()
         {
             return PendingRoll == null
                 ? string.Empty
-                : $"{PendingRoll.Purpose}: {PendingRoll.Roll.Describe()}. [Enter/Espacio] aceptar; [R] reroll, [X] x2, [F] +4, [T] -10 y curar.";
+                : $"{PendingRoll.Purpose}: {PendingRoll.Roll.Describe()}.";
         }
 
         internal string BuildPostActionPrompt()
         {
             if (CurrentHero == null) return string.Empty;
-            HeroCombatantState bonusHero = FindBonusMovementHero();
-            string movement = bonusHero != null ? $" [3/M] Movimiento extra de {bonusHero.DisplayName}." : string.Empty;
-            return $"{CurrentHero.DisplayName} completó su acción.{movement} Puedes usar ítems; [Enter/Espacio] termina el turno.";
+            return $"{CurrentHero.DisplayName} completó su acción.";
         }
 
         internal string BuildItemTargetPrompt()

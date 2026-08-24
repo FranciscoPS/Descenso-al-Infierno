@@ -16,6 +16,7 @@ namespace DescensoCartas3D
             = new Dictionary<BoardSection, Dictionary<Vector2Int, BoardSlot>>();
 
         public IReadOnlyList<BoardSlot> Slots => _slots;
+        public int ValidDestinationCount => _validSlots.Count;
         public event Action OccupancyChanged;
         public event Action<CardPlacementChange> PlacementChanged;
 

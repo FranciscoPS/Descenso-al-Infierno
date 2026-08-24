@@ -119,6 +119,18 @@ namespace DescensoCartas3D
             }
 
             SetPolicy(policy);
+            PrepareActive(card);
+            if (_board != null && _board.ValidDestinationCount == 0)
+            {
+                RestoreActive();
+                _board.ClearHighlights();
+                ResetInteraction();
+                LockInteraction();
+                return false;
+            }
+
+            _toggleCandidate = false;
+            _state = State.Selected;
             return true;
         }
 
@@ -240,6 +252,14 @@ namespace DescensoCartas3D
 
         private void GrabPreview(Card3D card, bool toggleCandidate)
         {
+            PrepareActive(card);
+            _pressPos = Input.mousePosition;
+            _toggleCandidate = toggleCandidate;
+            _state = State.MaybeDrag;
+        }
+
+        private void PrepareActive(Card3D card)
+        {
             _active = card;
             _originSlot = card.Slot;
             _grabAnchor = _originSlot != null ? _originSlot.PlacePoint : card.HomePos;
@@ -247,10 +267,6 @@ namespace DescensoCartas3D
 
             if (_board != null) _board.HighlightValidFor(card, true, IsValidDestination);
             card.SetTarget(_grabAnchor + Vector3.up * hoverHeight, _grabRotation);
-
-            _pressPos = Input.mousePosition;
-            _toggleCandidate = toggleCandidate;
-            _state = State.MaybeDrag;
         }
 
         private void Commit(BoardSlot slot)

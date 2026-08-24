@@ -8,55 +8,10 @@ namespace DescensoCartas3D.Combat
     [DisallowMultipleComponent]
     public sealed class CombatController : MonoBehaviour
     {
+        private static readonly ICombatCommand BasicAttack = new BasicAttackCommand();
+        private static readonly ICombatCommand Ability = new AbilityCommand();
         private static readonly ICombatCommand Move = new MoveCommand();
         private static readonly ICombatCommand EndTurn = new EndTurnCommand();
-
-        private readonly struct CommandBinding
-        {
-            private readonly KeyCode[] _keys;
-
-            public ICombatCommand Command { get; }
-
-            public CommandBinding(ICombatCommand command, params KeyCode[] keys)
-            {
-                Command = command;
-                _keys = keys;
-            }
-
-            public bool WasPressed()
-            {
-                for (int i = 0; i < _keys.Length; i++)
-                {
-                    if (Input.GetKeyDown(_keys[i])) return true;
-                }
-
-                return false;
-            }
-        }
-
-        private static readonly CommandBinding[] PrimaryBindings =
-        {
-            new CommandBinding(new BasicAttackCommand(), KeyCode.Alpha1, KeyCode.Keypad1, KeyCode.A),
-            new CommandBinding(new AbilityCommand(), KeyCode.Alpha2, KeyCode.Keypad2, KeyCode.H),
-            new CommandBinding(Move, KeyCode.Alpha3, KeyCode.Keypad3, KeyCode.M)
-        };
-
-        private static readonly CommandBinding[] PostActionBindings =
-        {
-            new CommandBinding(Move, KeyCode.Alpha3, KeyCode.Keypad3, KeyCode.M)
-        };
-
-        private static readonly CommandBinding[] ItemBindings =
-        {
-            new CommandBinding(new UseItemCommand(CombatItemKind.Rewinder), KeyCode.R),
-            new CommandBinding(new UseItemCommand(CombatItemKind.DarkSeal), KeyCode.X),
-            new CommandBinding(new UseItemCommand(CombatItemKind.LoadedDie), KeyCode.F),
-            new CommandBinding(new UseItemCommand(CombatItemKind.Poison), KeyCode.V),
-            new CommandBinding(new UseItemCommand(CombatItemKind.StepBack), KeyCode.T),
-            new CommandBinding(new UseItemCommand(CombatItemKind.LightFragment), KeyCode.L),
-            new CommandBinding(new UseItemCommand(CombatItemKind.LightBoots), KeyCode.B),
-            new CommandBinding(new UseItemCommand(CombatItemKind.GlassCannon), KeyCode.C)
-        };
 
         [SerializeField] private BoardManager3D board;
         [SerializeField] private TableInteractionController interaction;
@@ -80,11 +35,16 @@ namespace DescensoCartas3D.Combat
         private bool _sessionEventsBound;
         private bool _ownsCatalog;
         private bool _firstRoundEffectPrepared;
+        private CombatActionMenuUI _actionMenu;
+        private Card3D _turnCard;
+        private CardTurnIndicator _turnIndicator;
 
         public event Action<CombatEvent> EventRaised;
 
         public CombatSession Session => _session;
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
+        public bool CanChoosePrimaryAction => _session != null && _session.Phase == CombatPhase.PlayerAction;
+        public Card3D ActiveCard => CanChoosePrimaryAction ? _spatial?.GetCard(_session.CurrentHero) : null;
 
         private void Awake()
         {
@@ -92,6 +52,9 @@ namespace DescensoCartas3D.Combat
             CombatMonitorUI monitor = GetComponent<CombatMonitorUI>();
             if (monitor == null) monitor = gameObject.AddComponent<CombatMonitorUI>();
             monitor.Configure(this);
+            _actionMenu = GetComponent<CombatActionMenuUI>();
+            if (_actionMenu == null) _actionMenu = gameObject.AddComponent<CombatActionMenuUI>();
+            _actionMenu.Configure(this);
         }
 
         private void OnEnable()
@@ -103,10 +66,7 @@ namespace DescensoCartas3D.Combat
 
         private void Start()
         {
-            Emit(CombatEventType.Session, "Sistema listo. Coloca exactamente 3 héroes y pulsa READY.");
-            Emit(
-                CombatEventType.Prompt,
-                "Ítems: [R] Rebobinar, [X] Duplicar, [F] +4, [V] Veneno, [T] -10/curar, [L] Fragmento, [B] Botas, [C] Cañón.");
+            Emit(CombatEventType.Session, "Sistema listo. Coloca 3 héroes y pulsa READY.");
             PrepareFirstRoundEffect();
             if (readyController == null)
                 Emit(CombatEventType.Warning, "No se encontró ReadyController en la escena.");
@@ -120,6 +80,7 @@ namespace DescensoCartas3D.Combat
                 if (_session.Phase == CombatPhase.Movement) _session.CancelMovement();
             }
 
+            ClearTurnPresentation();
             UnbindHostEvents();
             UnbindSessionEvents();
             if (_bossRoutine != null)
@@ -131,6 +92,7 @@ namespace DescensoCartas3D.Combat
 
         private void OnDestroy()
         {
+            ClearTurnPresentation();
             if (_spatial != null) _spatial.ClearEffects();
             if (_ownsCatalog && catalog != null) Destroy(catalog);
         }
@@ -138,51 +100,6 @@ namespace DescensoCartas3D.Combat
         private void OnValidate()
         {
             bossActionDelay = Mathf.Max(0f, bossActionDelay);
-        }
-
-        private void Update()
-        {
-            if (_session == null || _session.IsTerminal) return;
-
-            switch (_session.Phase)
-            {
-                case CombatPhase.PlayerAction:
-                    if (TryExecute(ItemBindings)) return;
-                    TryExecute(PrimaryBindings);
-                    break;
-                case CombatPhase.RollDecision:
-                    if (TryExecute(ItemBindings)) return;
-                    if (Input.GetKeyDown(KeyCode.Return)
-                        || Input.GetKeyDown(KeyCode.KeypadEnter)
-                        || Input.GetKeyDown(KeyCode.Space))
-                        Report(_session.ConfirmPendingRoll());
-                    break;
-                case CombatPhase.PostAction:
-                    if (TryExecute(ItemBindings)) return;
-                    if (TryExecute(PostActionBindings)) return;
-                    if (Input.GetKeyDown(KeyCode.Return)
-                        || Input.GetKeyDown(KeyCode.KeypadEnter)
-                        || Input.GetKeyDown(KeyCode.Space))
-                        _session.Execute(EndTurn);
-                    break;
-                case CombatPhase.ItemTargeting:
-                    if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
-                        Report(_session.SelectItemTarget(0));
-                    else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
-                        Report(_session.SelectItemTarget(1));
-                    else if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
-                        Report(_session.SelectItemTarget(2));
-                    else if (Input.GetKeyDown(KeyCode.Escape))
-                        Report(_session.CancelItemTargeting());
-                    break;
-                case CombatPhase.Movement:
-                    if (Input.GetKeyDown(KeyCode.Escape))
-                    {
-                        Report(_session.CancelMovement());
-                        interaction?.LockInteraction();
-                    }
-                    break;
-            }
         }
 
         public void Configure(
@@ -204,6 +121,39 @@ namespace DescensoCartas3D.Combat
             ResolveReferences();
 
             if (rebind) BindHostEvents();
+        }
+
+        public void ChooseBasicAttack()
+        {
+            ExecuteRollAction(BasicAttack);
+        }
+
+        public void ChooseAbility()
+        {
+            ExecuteRollAction(Ability);
+        }
+
+        public void ChooseMove()
+        {
+            if (_session == null) return;
+            _session.Execute(Move);
+        }
+
+        private void ExecuteRollAction(ICombatCommand command)
+        {
+            if (_session == null) return;
+            CombatCommandResult selection = _session.Execute(command);
+            if (!selection.Succeeded || _session.Phase != CombatPhase.RollDecision) return;
+
+            CombatCommandResult resolution = _session.ConfirmPendingRoll();
+            Report(resolution);
+            if (resolution.Succeeded) FinishPostAction();
+        }
+
+        private void FinishPostAction()
+        {
+            if (_session != null && _session.Phase == CombatPhase.PostAction)
+                _session.Execute(EndTurn);
         }
 
         private void ResolveReferences()
@@ -255,6 +205,7 @@ namespace DescensoCartas3D.Combat
 
         private void RestoreSessionIntegration()
         {
+            RefreshTurnPresentation();
             if (_session == null) return;
             if (_session.Phase == CombatPhase.BossTurn)
             {
@@ -416,18 +367,6 @@ namespace DescensoCartas3D.Combat
             return true;
         }
 
-        private bool TryExecute(CommandBinding[] bindings)
-        {
-            for (int i = 0; i < bindings.Length; i++)
-            {
-                if (!bindings[i].WasPressed()) continue;
-                _session.Execute(bindings[i].Command);
-                return true;
-            }
-
-            return false;
-        }
-
         private void Report(CombatCommandResult result)
         {
             if (!result.Succeeded) Emit(CombatEventType.Warning, result.Error, _session?.CurrentHero);
@@ -444,8 +383,10 @@ namespace DescensoCartas3D.Combat
         {
             if (_session == null || _session.Phase != CombatPhase.Movement) return;
             if (_spatial.GetHero(change.Card) != _session.MovementHero || !change.IsMove) return;
-            Report(_session.CompleteMovement());
+            CombatCommandResult result = _session.CompleteMovement();
+            Report(result);
             interaction?.LockInteraction();
+            if (result.Succeeded) FinishPostAction();
         }
 
         private void OnInteractionCanceled(Card3D card)
@@ -468,6 +409,7 @@ namespace DescensoCartas3D.Combat
 
         private void OnPhaseChanged(CombatPhase phase)
         {
+            RefreshTurnPresentation();
             switch (phase)
             {
                 case CombatPhase.Movement:
@@ -514,10 +456,55 @@ namespace DescensoCartas3D.Combat
         {
             Card3D card = _spatial?.GetCard(hero);
             if (card == null) return;
+            if (card == _turnCard) ClearTurnPresentation();
             if (card.Slot != null) board?.Remove(card);
             card.SetTargetImmediate(card.HomePos, card.HomeRot);
             card.SetColliderEnabled(false);
             card.gameObject.SetActive(false);
+        }
+
+        private void RefreshTurnPresentation()
+        {
+            Card3D nextCard = null;
+            if (_session != null && !_session.IsTerminal)
+            {
+                switch (_session.Phase)
+                {
+                    case CombatPhase.PlayerAction:
+                    case CombatPhase.RollDecision:
+                    case CombatPhase.PostAction:
+                        nextCard = _spatial?.GetCard(_session.CurrentHero);
+                        break;
+                    case CombatPhase.Movement:
+                        nextCard = _spatial?.GetCard(_session.MovementHero);
+                        break;
+                }
+            }
+
+            SetTurnCard(nextCard);
+            _actionMenu?.SetActiveCard(_session != null && _session.Phase == CombatPhase.PlayerAction ? nextCard : null);
+        }
+
+        private void SetTurnCard(Card3D card)
+        {
+            if (_turnCard == card) return;
+            if (_turnIndicator != null) _turnIndicator.SetHighlighted(false);
+
+            _turnCard = card;
+            _turnIndicator = null;
+            if (_turnCard == null) return;
+
+            _turnIndicator = _turnCard.GetComponent<CardTurnIndicator>();
+            if (_turnIndicator == null) _turnIndicator = _turnCard.gameObject.AddComponent<CardTurnIndicator>();
+            _turnIndicator.SetHighlighted(true);
+        }
+
+        private void ClearTurnPresentation()
+        {
+            if (_turnIndicator != null) _turnIndicator.SetHighlighted(false);
+            _turnIndicator = null;
+            _turnCard = null;
+            _actionMenu?.SetActiveCard(null);
         }
 
         private void Emit(
