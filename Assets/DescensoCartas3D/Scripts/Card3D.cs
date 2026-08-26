@@ -11,6 +11,7 @@ namespace DescensoCartas3D
         [SerializeField, Min(0.0001f)] private float restThreshold = 0.02f;
 
         public BoardSlot Slot { get; internal set; }
+        public event System.Action PoseChanged;
         public Vector3 HomePos { get; private set; }
         public Quaternion HomeRot { get; private set; }
         public bool IsResting => !_isMoving;
@@ -64,8 +65,7 @@ namespace DescensoCartas3D
         private void OnDisable()
         {
             if (!_isMoving || _cachedTransform == null) return;
-            _cachedTransform.SetPositionAndRotation(_targetPos, _targetRot);
-            _isMoving = false;
+            FinishMovement();
         }
 
         private void Update()
@@ -74,6 +74,7 @@ namespace DescensoCartas3D
             _cachedTransform.rotation = Quaternion.Slerp(_cachedTransform.rotation, _targetRot, Time.deltaTime * rotateSpeed);
 
             if (HasReachedTarget() || !gameObject.activeInHierarchy) FinishMovement();
+            else PoseChanged?.Invoke();
         }
 
         public void SetTarget(Vector3 pos, Quaternion rot)
@@ -100,6 +101,7 @@ namespace DescensoCartas3D
             _cachedTransform.SetPositionAndRotation(pos, rot);
             _isMoving = false;
             if (enabled) enabled = false;
+            PoseChanged?.Invoke();
         }
 
         private bool HasReachedTarget()
@@ -111,6 +113,7 @@ namespace DescensoCartas3D
             _cachedTransform.SetPositionAndRotation(_targetPos, _targetRot);
             _isMoving = false;
             if (enabled) enabled = false;
+            PoseChanged?.Invoke();
         }
 
         public void SetColliderEnabled(bool on)

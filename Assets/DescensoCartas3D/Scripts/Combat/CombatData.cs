@@ -385,6 +385,11 @@ namespace DescensoCartas3D.Combat
         public CombatItemKind Kind => kind;
         public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? DefaultDisplayName(kind) : displayName;
         public int StartingUses => Mathf.Max(1, startingUses);
+        public bool InfluencesPendingRoll
+            => kind == CombatItemKind.Rewinder
+               || kind == CombatItemKind.DarkSeal
+               || kind == CombatItemKind.LoadedDie
+               || kind == CombatItemKind.StepBack;
         public string Description
         {
             get

@@ -40,6 +40,8 @@ namespace DescensoCartas3D.Combat
         private SpecialSlotTooltipUI _slotTooltip;
         private CombatItemHandUI _itemHand;
         private CombatItemOfferUI _itemOffer;
+        private CombatRollUI _rollUI;
+        private CombatItemConfirmationUI _itemConfirmation;
         private Card3D _turnCard;
         private CardTurnIndicator _turnIndicator;
 
@@ -76,6 +78,12 @@ namespace DescensoCartas3D.Combat
             _itemOffer = GetComponent<CombatItemOfferUI>();
             if (_itemOffer == null) _itemOffer = gameObject.AddComponent<CombatItemOfferUI>();
             _itemOffer.Configure(this);
+            _rollUI = GetComponent<CombatRollUI>();
+            if (_rollUI == null) _rollUI = gameObject.AddComponent<CombatRollUI>();
+            _rollUI.Configure(this);
+            _itemConfirmation = GetComponent<CombatItemConfirmationUI>();
+            if (_itemConfirmation == null) _itemConfirmation = gameObject.AddComponent<CombatItemConfirmationUI>();
+            _itemConfirmation.Configure(this);
         }
 
         private void OnEnable()
@@ -88,6 +96,7 @@ namespace DescensoCartas3D.Combat
         private void Start()
         {
             Emit(CombatEventType.Session, "Sistema listo. Coloca 3 héroes y pulsa READY.");
+            InitializeCardStatusViews();
             PrepareFirstRoundEffect();
             if (readyController == null)
                 Emit(CombatEventType.Warning, "No se encontró ReadyController en la escena.");
@@ -141,6 +150,7 @@ namespace DescensoCartas3D.Combat
             _ownsCatalog = false;
             ResolveReferences();
             if (_slotTooltip != null) _slotTooltip.Configure(this);
+            if (Application.isPlaying) InitializeCardStatusViews();
 
             if (rebind) BindHostEvents();
         }
@@ -171,6 +181,18 @@ namespace DescensoCartas3D.Combat
         {
             if (_session == null) return;
             Report(_session.ConfirmPendingRoll());
+        }
+
+        public void ConfirmItemUse()
+        {
+            if (_session == null) return;
+            Report(_session.ConfirmItemUse());
+        }
+
+        public void CancelItemUse()
+        {
+            if (_session == null) return;
+            Report(_session.CancelItemUse());
         }
 
         public void EndTurn()
@@ -388,6 +410,13 @@ namespace DescensoCartas3D.Combat
             CombatCommandResult result = _session.Start(_selectedHeroes, new BossCombatantState(catalog.Boss));
             if (result.Succeeded)
             {
+                for (int i = 0; i < _selectedCards.Count && i < _selectedHeroes.Count; i++)
+                {
+                    Card3D selectedCard = _selectedCards[i];
+                    CombatCardStatusUI status = selectedCard.GetComponent<CombatCardStatusUI>();
+                    if (status == null) status = selectedCard.gameObject.AddComponent<CombatCardStatusUI>();
+                    status.Configure(selectedCard, _selectedHeroes[i], this);
+                }
                 HidePreparationCards();
                 readyController?.HidePreparationUI();
                 ViewStateChanged?.Invoke();
@@ -439,6 +468,22 @@ namespace DescensoCartas3D.Combat
                 if (catalog.ResolveHero(card.CardKey) == null) continue;
                 card.SetColliderEnabled(false);
                 card.gameObject.SetActive(false);
+            }
+        }
+
+        private void InitializeCardStatusViews()
+        {
+            if (catalog == null) return;
+            Card3D[] cards = FindObjectsByType<Card3D>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < cards.Length; i++)
+            {
+                Card3D card = cards[i];
+                if (card == null) continue;
+                HeroDefinition definition = catalog.ResolveHero(card.CardKey);
+                if (definition == null) continue;
+                CombatCardStatusUI status = card.GetComponent<CombatCardStatusUI>();
+                if (status == null) status = card.gameObject.AddComponent<CombatCardStatusUI>();
+                status.Configure(card, definition, this);
             }
         }
 

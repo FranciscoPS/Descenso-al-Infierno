@@ -1,0 +1,386 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DescensoCartas3D.Combat
+{
+    [DisallowMultipleComponent]
+    public sealed class CombatCardStatusUI : MonoBehaviour
+    {
+        [SerializeField] private Card3D card;
+        [SerializeField] private CombatController controller;
+        [SerializeField] private RectTransform viewRoot;
+        [SerializeField] private Text nameText;
+        [SerializeField] private Text healthText;
+        [SerializeField] private Image healthFill;
+        [SerializeField, Min(0.1f)] private float screenUpOffset = 1.45f;
+        [SerializeField, Min(0.0001f)] private float worldScale = 0.0055f;
+
+        private HeroCombatantState _hero;
+        private HeroDefinition _definition;
+        private CombatController _boundController;
+        private Card3D _boundCard;
+        private Camera _camera;
+        private Font _font;
+        private bool _presentationConfigured;
+        private static Transform _worldRoot;
+        private const float ReferenceDepth = 16f;
+        private const float LaneSpacing = 0.95f;
+
+        public HeroCombatantState Hero => _hero;
+
+        private void Awake()
+        {
+            if (card == null) card = GetComponent<Card3D>();
+            EnsureView();
+            Refresh();
+        }
+
+        private void OnEnable()
+        {
+            BindController();
+            BindCard();
+            Refresh();
+        }
+
+        private void OnDisable()
+        {
+            UnbindController();
+            UnbindCard();
+            if (viewRoot != null) viewRoot.gameObject.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            UnbindController();
+            UnbindCard();
+            if (viewRoot != null) Destroy(viewRoot.gameObject);
+        }
+
+        private void OnValidate()
+        {
+            screenUpOffset = Mathf.Max(0.1f, screenUpOffset);
+            worldScale = Mathf.Max(0.0001f, worldScale);
+        }
+
+        public void Configure(Card3D cardView, HeroCombatantState hero, CombatController combatController)
+        {
+            UnbindController();
+            UnbindCard();
+            card = cardView != null ? cardView : GetComponent<Card3D>();
+            _hero = hero;
+            _definition = hero?.Definition;
+            controller = combatController;
+            EnsureView();
+            if (isActiveAndEnabled)
+            {
+                BindController();
+                BindCard();
+            }
+            Refresh();
+        }
+
+        public void Bind(HeroCombatantState hero, CombatController combatController)
+        {
+            Configure(card != null ? card : GetComponent<Card3D>(), hero, combatController);
+        }
+
+        public void Configure(Card3D cardView, HeroDefinition definition, CombatController combatController)
+        {
+            UnbindController();
+            UnbindCard();
+            card = cardView != null ? cardView : GetComponent<Card3D>();
+            _hero = null;
+            _definition = definition;
+            controller = combatController;
+            EnsureView();
+            if (isActiveAndEnabled)
+            {
+                BindController();
+                BindCard();
+            }
+            Refresh();
+        }
+
+        public void Clear()
+        {
+            UnbindController();
+            UnbindCard();
+            _hero = null;
+            _definition = null;
+            controller = null;
+            Refresh();
+        }
+
+        private void BindController()
+        {
+            if (_boundController == controller || controller == null) return;
+            UnbindController();
+            _boundController = controller;
+            _boundController.ViewStateChanged += Refresh;
+        }
+
+        private void UnbindController()
+        {
+            if (_boundController != null) _boundController.ViewStateChanged -= Refresh;
+            _boundController = null;
+        }
+
+        private void BindCard()
+        {
+            if (_boundCard == card || card == null) return;
+            UnbindCard();
+            _boundCard = card;
+            _boundCard.PoseChanged += ApplyPose;
+        }
+
+        private void UnbindCard()
+        {
+            if (_boundCard != null) _boundCard.PoseChanged -= ApplyPose;
+            _boundCard = null;
+        }
+
+        private void Refresh()
+        {
+            EnsureView();
+            if (viewRoot == null) return;
+
+            bool hasDefinition = _definition != null;
+            if (viewRoot.gameObject.activeSelf != hasDefinition) viewRoot.gameObject.SetActive(hasDefinition);
+            if (!hasDefinition) return;
+
+            int currentHealth = _hero != null ? _hero.Health : _definition.MaxHealth;
+            int maximumHealth = Mathf.Max(1, _hero != null ? _hero.MaxHealth : _definition.MaxHealth);
+            float healthRatio = Mathf.Clamp01(currentHealth / (float)maximumHealth);
+
+            nameText.text = _hero != null ? _hero.DisplayName : _definition.DisplayName;
+            healthText.text = $"{currentHealth} / {maximumHealth} PV";
+            healthFill.rectTransform.anchorMax = new Vector2(healthRatio, 1f);
+            healthFill.color = Color.Lerp(
+                new Color(0.82f, 0.12f, 0.12f, 1f),
+                new Color(0.18f, 0.78f, 0.36f, 1f),
+                healthRatio);
+
+            Color textColor = _hero == null || _hero.IsAlive
+                ? Color.white
+                : new Color(0.68f, 0.68f, 0.68f, 1f);
+            nameText.color = textColor;
+            healthText.color = textColor;
+            ApplyPose();
+        }
+
+        private void EnsureView()
+        {
+            if (viewRoot != null && nameText != null && healthText != null && healthFill != null)
+            {
+                ConfigurePresentation();
+                return;
+            }
+            if (card == null) card = GetComponent<Card3D>();
+            if (card == null) return;
+
+            Transform worldRoot = GetWorldRoot();
+            Transform existing = worldRoot.Find($"CardStatusUI_{card.GetInstanceID()}");
+            if (existing == null) existing = card.transform.Find("CardStatusUI");
+            if (existing != null)
+            {
+                viewRoot = existing as RectTransform;
+                if (viewRoot != null)
+                {
+                    nameText = FindText(viewRoot, "Name");
+                    healthText = FindText(viewRoot, "Health");
+                    Transform fill = viewRoot.Find("HealthBar/Fill");
+                    if (fill != null) healthFill = fill.GetComponent<Image>();
+                }
+            }
+
+            if (viewRoot == null) CreateView();
+            ConfigurePresentation();
+        }
+
+        private void CreateView()
+        {
+            var rootObject = new GameObject("CardStatusUI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            rootObject.transform.SetParent(GetWorldRoot(), false);
+            viewRoot = (RectTransform)rootObject.transform;
+            viewRoot.name = $"CardStatusUI_{card.GetInstanceID()}";
+            viewRoot.sizeDelta = new Vector2(560f, 176f);
+            viewRoot.localScale = Vector3.one * worldScale;
+
+            Canvas canvas = rootObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = 90;
+
+            CanvasScaler scaler = rootObject.GetComponent<CanvasScaler>();
+            scaler.dynamicPixelsPerUnit = 12f;
+            scaler.referencePixelsPerUnit = 100f;
+
+            Image background = rootObject.AddComponent<Image>();
+            background.color = new Color(0.025f, 0.025f, 0.045f, 0.97f);
+            background.raycastTarget = false;
+
+            Outline outline = rootObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.9f, 0.58f, 0.2f, 0.95f);
+            outline.effectDistance = new Vector2(3f, -3f);
+
+            nameText = CreateText("Name", viewRoot, 54, FontStyle.Bold, TextAnchor.MiddleCenter);
+            RectTransform nameRect = nameText.rectTransform;
+            nameRect.anchorMin = new Vector2(0f, 0.5f);
+            nameRect.anchorMax = Vector2.one;
+            nameRect.offsetMin = new Vector2(12f, 0f);
+            nameRect.offsetMax = new Vector2(-12f, -4f);
+
+            healthText = CreateText("Health", viewRoot, 42, FontStyle.Bold, TextAnchor.MiddleCenter);
+            RectTransform healthRect = healthText.rectTransform;
+            healthRect.anchorMin = new Vector2(0f, 0.18f);
+            healthRect.anchorMax = new Vector2(1f, 0.52f);
+            healthRect.offsetMin = new Vector2(12f, 0f);
+            healthRect.offsetMax = new Vector2(-12f, 0f);
+
+            var barObject = new GameObject("HealthBar", typeof(RectTransform), typeof(Image));
+            barObject.transform.SetParent(viewRoot, false);
+            RectTransform barRect = (RectTransform)barObject.transform;
+            barRect.anchorMin = new Vector2(0f, 0f);
+            barRect.anchorMax = new Vector2(1f, 0.18f);
+            barRect.offsetMin = new Vector2(14f, 10f);
+            barRect.offsetMax = new Vector2(-14f, -2f);
+            Image barBackground = barObject.GetComponent<Image>();
+            barBackground.color = new Color(0.12f, 0.12f, 0.16f, 1f);
+            barBackground.raycastTarget = false;
+
+            var fillObject = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillObject.transform.SetParent(barRect, false);
+            RectTransform fillRect = (RectTransform)fillObject.transform;
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = Vector2.one;
+            fillRect.offsetMin = new Vector2(2f, 2f);
+            fillRect.offsetMax = new Vector2(-2f, -2f);
+            healthFill = fillObject.GetComponent<Image>();
+            healthFill.color = new Color(0.18f, 0.78f, 0.36f, 1f);
+            healthFill.raycastTarget = false;
+        }
+
+        private void ConfigurePresentation()
+        {
+            if (_presentationConfigured || viewRoot == null) return;
+            viewRoot.SetParent(GetWorldRoot(), false);
+            viewRoot.name = $"CardStatusUI_{card.GetInstanceID()}";
+            viewRoot.sizeDelta = new Vector2(560f, 176f);
+            viewRoot.localScale = Vector3.one * worldScale;
+
+            Canvas canvas = viewRoot.GetComponent<Canvas>();
+            if (canvas != null)
+            {
+                canvas.renderMode = RenderMode.WorldSpace;
+                canvas.overrideSorting = true;
+                canvas.sortingOrder = 90;
+            }
+
+            Image background = viewRoot.GetComponent<Image>();
+            if (background != null)
+            {
+                background.color = new Color(0.025f, 0.025f, 0.045f, 0.97f);
+                background.raycastTarget = false;
+            }
+
+            Outline outline = viewRoot.GetComponent<Outline>();
+            if (outline == null) outline = viewRoot.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.9f, 0.58f, 0.2f, 0.95f);
+            outline.effectDistance = new Vector2(3f, -3f);
+
+            nameText.fontSize = 54;
+            nameText.resizeTextForBestFit = true;
+            nameText.resizeTextMinSize = 36;
+            nameText.resizeTextMaxSize = 54;
+            healthText.fontSize = 42;
+            _presentationConfigured = true;
+            ApplyPose();
+        }
+
+        private void ApplyPose()
+        {
+            if (viewRoot == null || card == null) return;
+            if (_camera == null || !_camera.isActiveAndEnabled)
+            {
+                _camera = Camera.main;
+                if (_camera == null) _camera = FindAnyObjectByType<Camera>();
+            }
+
+            if (_camera == null)
+            {
+                viewRoot.SetPositionAndRotation(
+                    card.transform.position + new Vector3(0f, 0.55f, 1f),
+                    Quaternion.Euler(45f, 0f, 0f));
+                return;
+            }
+
+            float depthScale = ResolveDepthScale();
+            viewRoot.SetPositionAndRotation(
+                card.transform.position + _camera.transform.up * ResolveScreenUpOffset(depthScale),
+                _camera.transform.rotation);
+            viewRoot.localScale = Vector3.one * worldScale * depthScale;
+        }
+
+        private float ResolveDepthScale()
+        {
+            if (_camera == null || card == null) return 1f;
+            float depth = Vector3.Dot(
+                card.transform.position - _camera.transform.position,
+                _camera.transform.forward);
+            return Mathf.Clamp(depth / ReferenceDepth, 0.65f, 1.5f);
+        }
+
+        private float ResolveScreenUpOffset(float depthScale)
+        {
+            int lane = 0;
+            string key = card != null ? card.CardKey : string.Empty;
+            if (!string.IsNullOrEmpty(key))
+            {
+                char suffix = key[key.Length - 1];
+                if (suffix >= '0' && suffix <= '9') lane = (suffix - '0') & 1;
+            }
+
+            return (screenUpOffset + lane * LaneSpacing) * depthScale;
+        }
+
+        private static Transform GetWorldRoot()
+        {
+            if (_worldRoot != null) return _worldRoot;
+            GameObject existing = GameObject.Find("CombatCardStatusWorld");
+            if (existing == null) existing = new GameObject("CombatCardStatusWorld");
+            _worldRoot = existing.transform;
+            return _worldRoot;
+        }
+
+        private Text CreateText(
+            string objectName,
+            Transform parent,
+            int fontSize,
+            FontStyle fontStyle,
+            TextAnchor alignment)
+        {
+            if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var textObject = new GameObject(objectName, typeof(RectTransform), typeof(Text), typeof(Shadow));
+            textObject.transform.SetParent(parent, false);
+            Text text = textObject.GetComponent<Text>();
+            text.font = _font;
+            text.fontSize = fontSize;
+            text.fontStyle = fontStyle;
+            text.alignment = alignment;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            Shadow shadow = textObject.GetComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.8f);
+            shadow.effectDistance = new Vector2(2f, -2f);
+            return text;
+        }
+
+        private static Text FindText(Transform root, string childName)
+        {
+            Transform child = root.Find(childName);
+            return child != null ? child.GetComponent<Text>() : null;
+        }
+    }
+}

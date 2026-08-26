@@ -46,7 +46,7 @@ namespace DescensoCartas3D.Combat
         public override CombatItemKind Kind => CombatItemKind.DarkSeal;
 
         public override void Apply(CombatSession session, HeroCombatantState target)
-            => session.MultiplyPendingRoll(2);
+            => session.MultiplyPendingRoll(2, "Sello oscuro");
     }
 
     internal sealed class LoadedDieItemBehavior : PendingRollItemBehavior

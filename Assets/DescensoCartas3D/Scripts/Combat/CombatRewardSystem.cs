@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace DescensoCartas3D.Combat
 {
@@ -25,22 +26,34 @@ namespace DescensoCartas3D.Combat
         public ItemRewardSelectionRule Rule { get; }
         public IReadOnlyList<CombatItemDefinition> Options => _options;
         public int ThresholdPercent { get; }
+        public int SequenceStep { get; }
+        public int SequenceTotal { get; }
         public string Title => Source == ItemRewardSource.CombatStart
-            ? "OBJETOS INICIALES"
+            ? SequenceTotal > 0
+                ? $"OBJETO INICIAL {SequenceStep}/{SequenceTotal}"
+                : "OBJETOS INICIALES"
             : $"RECOMPENSA {ThresholdPercent}%";
-        public string Prompt => Rule == ItemRewardSelectionRule.GrantAll
-            ? "Estos tres objetos formarán tu mano inicial."
-            : "Elige un objeto para agregarlo a tu mano.";
+        public string Prompt => Source == ItemRewardSource.CombatStart && SequenceTotal > 0
+            ? SequenceStep < SequenceTotal
+                ? "Elige uno. Después aparecerán tres opciones nuevas."
+                : "Elige el último objeto para completar tu mano inicial."
+            : Rule == ItemRewardSelectionRule.GrantAll
+                ? "Estos tres objetos formarán tu mano inicial."
+                : "Elige un objeto para agregarlo a tu mano.";
 
         public ItemRewardOffer(
             ItemRewardSource source,
             ItemRewardSelectionRule rule,
             IReadOnlyList<CombatItemDefinition> options,
-            int thresholdPercent = 0)
+            int thresholdPercent = 0,
+            int sequenceStep = 0,
+            int sequenceTotal = 0)
         {
             Source = source;
             Rule = rule;
             ThresholdPercent = thresholdPercent;
+            SequenceStep = Mathf.Max(0, sequenceStep);
+            SequenceTotal = Mathf.Max(0, sequenceTotal);
             int count = options?.Count ?? 0;
             _options = new CombatItemDefinition[count];
             for (int i = 0; i < count; i++) _options[i] = options[i];
@@ -73,9 +86,54 @@ namespace DescensoCartas3D.Combat
             int thresholdPercent = 0,
             int optionCount = 3)
         {
-            int count = Math.Min(Math.Max(0, optionCount), _pool.Length);
-            var candidates = new CombatItemDefinition[_pool.Length];
-            Array.Copy(_pool, candidates, _pool.Length);
+            return CreateOffer(source, rule, thresholdPercent, optionCount, null, 0, 0);
+        }
+
+        public ItemRewardOffer CreateInitial(
+            ISet<CombatItemKind> excludedKinds,
+            int sequenceStep,
+            int sequenceTotal,
+            int optionCount = 3)
+        {
+            return CreateOffer(
+                ItemRewardSource.CombatStart,
+                ItemRewardSelectionRule.ChooseOne,
+                0,
+                optionCount,
+                excludedKinds,
+                sequenceStep,
+                sequenceTotal);
+        }
+
+        private ItemRewardOffer CreateOffer(
+            ItemRewardSource source,
+            ItemRewardSelectionRule rule,
+            int thresholdPercent,
+            int optionCount,
+            ISet<CombatItemKind> excludedKinds,
+            int sequenceStep,
+            int sequenceTotal)
+        {
+            int desiredCount = Math.Min(Math.Max(0, optionCount), _pool.Length);
+            var candidateList = new List<CombatItemDefinition>(_pool.Length);
+            for (int i = 0; i < _pool.Length; i++)
+            {
+                CombatItemDefinition definition = _pool[i];
+                if (excludedKinds == null || !excludedKinds.Contains(definition.Kind))
+                    candidateList.Add(definition);
+            }
+
+            if (candidateList.Count < desiredCount)
+            {
+                for (int i = 0; i < _pool.Length && candidateList.Count < desiredCount; i++)
+                {
+                    CombatItemDefinition definition = _pool[i];
+                    if (!candidateList.Contains(definition)) candidateList.Add(definition);
+                }
+            }
+
+            CombatItemDefinition[] candidates = candidateList.ToArray();
+            int count = Math.Min(desiredCount, candidates.Length);
             for (int i = 0; i < count; i++)
             {
                 int selected = _random.NextInclusive(i, candidates.Length - 1);
@@ -86,7 +144,13 @@ namespace DescensoCartas3D.Combat
 
             var options = new CombatItemDefinition[count];
             Array.Copy(candidates, options, count);
-            return new ItemRewardOffer(source, rule, options, thresholdPercent);
+            return new ItemRewardOffer(
+                source,
+                rule,
+                options,
+                thresholdPercent,
+                sequenceStep,
+                sequenceTotal);
         }
     }
 
