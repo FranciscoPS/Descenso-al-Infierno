@@ -62,7 +62,7 @@ namespace DescensoCartas3D.Combat
         private readonly Queue<int> _pendingRewardMilestones = new Queue<int>();
         private readonly BossRewardMilestoneTracker _rewardMilestones = new BossRewardMilestoneTracker();
         private readonly ItemRewardOfferGenerator _rewardOffers;
-        private readonly HashSet<CombatItemKind> _initialRewardSelections = new HashSet<CombatItemKind>();
+        private readonly HashSet<CombatItemKind> _acquiredItemKinds = new HashSet<CombatItemKind>();
 
         private ICombatState _state;
         private IBossAbilityBehavior _bossAbilityBehavior;
@@ -104,6 +104,19 @@ namespace DescensoCartas3D.Combat
                && CurrentHero != null
                && CurrentHero.IsAlive
                && CurrentHero.CanMoveThisTurn;
+        public bool HasUsableItem
+        {
+            get
+            {
+                IReadOnlyList<CombatItemKind> items = _inventory.Items;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (CanUseItem(items[i], out _)) return true;
+                }
+
+                return false;
+            }
+        }
 
         public CombatSession(
             CombatCatalog catalog,
@@ -171,7 +184,7 @@ namespace DescensoCartas3D.Combat
             _pendingTargetItem = null;
             _pendingRewardMilestones.Clear();
             _rewardMilestones.Reset();
-            _initialRewardSelections.Clear();
+            _acquiredItemKinds.Clear();
             _initialRewardsAccepted = 0;
             ActiveRewardOffer = null;
             Publish(CombatEventType.Session, $"Comienza el combate contra {Boss.DisplayName} ({Boss.Health} PV).", target: Boss);
@@ -386,30 +399,25 @@ namespace DescensoCartas3D.Combat
             if (offer.Options.Count == 0)
                 return CombatCommandResult.Failure("La recompensa no contiene objetos.");
 
-            CombatItemDefinition selectedDefinition = null;
             if (offer.Rule == ItemRewardSelectionRule.GrantAll)
             {
                 for (int i = 0; i < offer.Options.Count; i++)
                 {
                     CombatItemDefinition definition = offer.Options[i];
                     GrantRewardItem(definition);
-                    if (offer.Source == ItemRewardSource.CombatStart && definition != null)
-                        _initialRewardSelections.Add(definition.Kind);
                 }
             }
             else
             {
                 if (optionIndex < 0 || optionIndex >= offer.Options.Count)
                     return CombatCommandResult.Failure("Selecciona uno de los tres objetos.");
-                selectedDefinition = offer.Options[optionIndex];
-                GrantRewardItem(selectedDefinition);
+                GrantRewardItem(offer.Options[optionIndex]);
             }
 
             ItemRewardSource source = offer.Source;
             ActiveRewardOffer = null;
             if (source == ItemRewardSource.CombatStart)
             {
-                if (selectedDefinition != null) _initialRewardSelections.Add(selectedDefinition.Kind);
                 _initialRewardsAccepted += offer.Rule == ItemRewardSelectionRule.GrantAll
                     ? offer.Options.Count
                     : 1;
@@ -782,7 +790,6 @@ namespace DescensoCartas3D.Combat
         private void OpenInitialReward()
         {
             _initialRewardsAccepted = 0;
-            _initialRewardSelections.Clear();
             OpenNextInitialReward();
         }
 
@@ -790,7 +797,7 @@ namespace DescensoCartas3D.Combat
         {
             int step = _initialRewardsAccepted + 1;
             ActiveRewardOffer = _rewardOffers.CreateInitial(
-                _initialRewardSelections,
+                _acquiredItemKinds,
                 step,
                 InitialRewardCount);
             if (ActiveRewardOffer.Options.Count == 0)
@@ -820,7 +827,8 @@ namespace DescensoCartas3D.Combat
             ActiveRewardOffer = _rewardOffers.Create(
                 source,
                 ItemRewardSelectionRule.ChooseOne,
-                threshold);
+                threshold,
+                excludedKinds: _acquiredItemKinds);
             if (ActiveRewardOffer.Options.Count == 0)
             {
                 Publish(CombatEventType.Warning, $"No hay objetos configurados para la recompensa del {threshold}%.");
@@ -853,7 +861,7 @@ namespace DescensoCartas3D.Combat
 
         private void GrantRewardItem(CombatItemDefinition definition)
         {
-            if (definition == null) return;
+            if (definition == null || !_acquiredItemKinds.Add(definition.Kind)) return;
             _inventory.Add(definition);
             Publish(
                 CombatEventType.ItemReward,

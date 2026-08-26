@@ -31,18 +31,24 @@ namespace DescensoCartas3D.Combat
         public void Add(CombatItemKind kind, int amount = 1)
         {
             if (amount <= 0) return;
-            _uses.TryGetValue(kind, out int current);
+            bool isNewItem = !_uses.TryGetValue(kind, out int current);
             _uses[kind] = current + amount;
-            for (int i = 0; i < amount; i++) _items.Add(kind);
+            if (isNewItem) _items.Add(kind);
             Changed?.Invoke();
         }
 
         public bool TryConsume(CombatItemKind kind)
         {
             if (!_uses.TryGetValue(kind, out int current) || current <= 0) return false;
-            if (current == 1) _uses.Remove(kind);
-            else _uses[kind] = current - 1;
-            _items.Remove(kind);
+            if (current == 1)
+            {
+                _uses.Remove(kind);
+                _items.Remove(kind);
+            }
+            else
+            {
+                _uses[kind] = current - 1;
+            }
             Changed?.Invoke();
             return true;
         }

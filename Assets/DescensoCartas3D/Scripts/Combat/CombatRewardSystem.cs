@@ -35,7 +35,7 @@ namespace DescensoCartas3D.Combat
             : $"RECOMPENSA {ThresholdPercent}%";
         public string Prompt => Source == ItemRewardSource.CombatStart && SequenceTotal > 0
             ? SequenceStep < SequenceTotal
-                ? "Elige uno. Después aparecerán tres opciones nuevas."
+                ? "Elige uno. Después aparecerá otra selección de tres objetos."
                 : "Elige el último objeto para completar tu mano inicial."
             : Rule == ItemRewardSelectionRule.GrantAll
                 ? "Estos tres objetos formarán tu mano inicial."
@@ -84,9 +84,10 @@ namespace DescensoCartas3D.Combat
             ItemRewardSource source,
             ItemRewardSelectionRule rule,
             int thresholdPercent = 0,
-            int optionCount = 3)
+            int optionCount = 3,
+            ISet<CombatItemKind> excludedKinds = null)
         {
-            return CreateOffer(source, rule, thresholdPercent, optionCount, null, 0, 0);
+            return CreateOffer(source, rule, thresholdPercent, optionCount, excludedKinds, 0, 0);
         }
 
         public ItemRewardOffer CreateInitial(
@@ -121,15 +122,6 @@ namespace DescensoCartas3D.Combat
                 CombatItemDefinition definition = _pool[i];
                 if (excludedKinds == null || !excludedKinds.Contains(definition.Kind))
                     candidateList.Add(definition);
-            }
-
-            if (candidateList.Count < desiredCount)
-            {
-                for (int i = 0; i < _pool.Length && candidateList.Count < desiredCount; i++)
-                {
-                    CombatItemDefinition definition = _pool[i];
-                    if (!candidateList.Contains(definition)) candidateList.Add(definition);
-                }
             }
 
             CombatItemDefinition[] candidates = candidateList.ToArray();

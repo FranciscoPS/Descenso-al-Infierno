@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -22,6 +23,11 @@ namespace DescensoCartas3D.Combat
         private readonly List<Button> _targetButtons = new List<Button>();
         private CombatController _boundController;
         private int _visibleCardCount;
+        private Coroutine _contextAttentionRoutine;
+        private Image _contextButtonImage;
+        private Color _contextButtonBaseColor;
+        private readonly WaitForSecondsRealtime _contextAttentionDelay = new WaitForSecondsRealtime(0.34f);
+        private bool _contextAttentionActive;
 
         private void Awake()
         {
@@ -39,12 +45,14 @@ namespace DescensoCartas3D.Combat
         private void OnDisable()
         {
             Unbind();
+            SetContextAttention(false);
             if (root != null) root.gameObject.SetActive(false);
         }
 
         private void OnDestroy()
         {
             Unbind();
+            SetContextAttention(false);
         }
 
         public void Configure(CombatController combatController)
@@ -84,7 +92,11 @@ namespace DescensoCartas3D.Combat
                            && session.Phase != CombatPhase.Victory
                            && session.Phase != CombatPhase.Defeat;
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
-            if (!visible) return;
+            if (!visible)
+            {
+                SetContextAttention(false);
+                return;
+            }
 
             RefreshCards(session);
             RefreshContext(session);
@@ -151,7 +163,7 @@ namespace DescensoCartas3D.Combat
             {
                 float offset = i - half;
                 float normalized = Mathf.Abs(offset) / maximumOffset;
-                Vector2 position = new Vector2(offset * spacing, 120f - normalized * normalized * 18f);
+                Vector2 position = new Vector2(offset * spacing, 30f - normalized * normalized * 8f);
                 float rotation = -offset * Mathf.Min(5f, 28f / Mathf.Max(1f, half));
                 _cards[i].SetRestSiblingIndex(i);
                 _cards[i].SetRestPose(position, rotation, 1f, false);
@@ -166,7 +178,11 @@ namespace DescensoCartas3D.Combat
 
             bool visible = label != null;
             if (contextPanel.gameObject.activeSelf != visible) contextPanel.gameObject.SetActive(visible);
-            if (!visible) return;
+            if (!visible)
+            {
+                SetContextAttention(false);
+                return;
+            }
             bool showMove = session.Phase == CombatPhase.PostAction && session.CanCurrentHeroMove;
             contextPanel.sizeDelta = new Vector2(showMove ? 370f : 244f, 58f);
             RectTransform actionRect = contextButton.GetComponent<RectTransform>();
@@ -185,6 +201,11 @@ namespace DescensoCartas3D.Combat
             }
             Text buttonText = contextButton.GetComponentInChildren<Text>(true);
             if (buttonText != null) buttonText.text = label;
+            bool shouldRequestEndTurn = session.Phase == CombatPhase.PostAction
+                                        && !session.PendingItemConfirmation.HasValue
+                                        && !session.CanCurrentHeroMove
+                                        && !session.HasUsableItem;
+            SetContextAttention(shouldRequestEndTurn);
         }
 
         private void RefreshTargets(CombatSession session)
@@ -326,12 +347,16 @@ namespace DescensoCartas3D.Combat
             }
 
             if (contextButton == null) contextButton = CombatUIFactory.CreateButton("Action", contextPanel, string.Empty);
+            SetContextAttention(false);
             RectTransform buttonRect = contextButton.GetComponent<RectTransform>();
             buttonRect.anchorMin = Vector2.zero;
             buttonRect.anchorMax = Vector2.one;
             buttonRect.offsetMin = new Vector2(5f, 5f);
             buttonRect.offsetMax = new Vector2(-5f, -5f);
-            contextButton.GetComponent<Image>().color = new Color(0.72f, 0.23f, 0.16f);
+            Image buttonImage = contextButton.GetComponent<Image>();
+            buttonImage.color = new Color(0.72f, 0.23f, 0.16f);
+            _contextButtonImage = buttonImage;
+            _contextButtonBaseColor = buttonImage.color;
             Text text = contextButton.GetComponentInChildren<Text>(true);
             if (text != null)
             {
@@ -359,6 +384,47 @@ namespace DescensoCartas3D.Combat
             moveButton.onClick.AddListener(() => controller?.ChooseMove());
             moveButton.gameObject.SetActive(false);
             contextPanel.gameObject.SetActive(false);
+        }
+
+        private void SetContextAttention(bool active)
+        {
+            if (_contextAttentionActive == active) return;
+            _contextAttentionActive = active;
+            if (_contextAttentionRoutine != null)
+            {
+                StopCoroutine(_contextAttentionRoutine);
+                _contextAttentionRoutine = null;
+            }
+
+            if (!active)
+            {
+                RestoreContextButtonVisual();
+                return;
+            }
+
+            if (_contextButtonImage == null) return;
+            _contextAttentionRoutine = StartCoroutine(PulseContextButton());
+        }
+
+        private IEnumerator PulseContextButton()
+        {
+            Color highlight = new Color(1f, 0.64f, 0.18f, _contextButtonBaseColor.a);
+            bool highlighted = true;
+            while (_contextAttentionActive)
+            {
+                _contextButtonImage.color = highlighted ? highlight : _contextButtonBaseColor;
+                highlighted = !highlighted;
+                _contextAttentionDelay.waitTime = 0.34f;
+                yield return _contextAttentionDelay;
+            }
+
+            _contextAttentionRoutine = null;
+            RestoreContextButtonVisual();
+        }
+
+        private void RestoreContextButtonVisual()
+        {
+            if (_contextButtonImage != null) _contextButtonImage.color = _contextButtonBaseColor;
         }
 
         private void EnsureTargetPanel()
