@@ -221,6 +221,7 @@ namespace DescensoCartas3D
             _active = null;
             _originSlot = null;
             _state = State.Idle;
+            RefreshUpdateState();
         }
 
         private BoardSlot FollowAndFindSlot()
@@ -229,6 +230,7 @@ namespace DescensoCartas3D
             BoardSlot slot = null;
             Vector3 point;
 
+            PhysicsQuerySync.BeforeQuery();
             if (Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore))
             {
                 point = hit.point;
@@ -408,6 +410,14 @@ namespace DescensoCartas3D
                 CancelActive();
             else if (_state == State.Idle)
                 ResetInteraction();
+
+            RefreshUpdateState();
+        }
+
+        private void RefreshUpdateState()
+        {
+            bool shouldRun = _policy.Mode != CardInteractionMode.Locked || _state != State.Idle;
+            if (enabled != shouldRun) enabled = shouldRun;
         }
 
         private bool IsValidDestination(BoardSlot slot)
@@ -423,6 +433,7 @@ namespace DescensoCartas3D
             slot = null;
             Ray ray = _camera.ScreenPointToRay(Input.mousePosition);
 
+            PhysicsQuerySync.BeforeQuery();
             if (!Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore))
                 return;
 

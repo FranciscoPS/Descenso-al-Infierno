@@ -72,6 +72,7 @@ namespace DescensoCartas3D
         {
             _cachedTransform.position = Vector3.Lerp(_cachedTransform.position, _targetPos, Time.deltaTime * moveSpeed);
             _cachedTransform.rotation = Quaternion.Slerp(_cachedTransform.rotation, _targetRot, Time.deltaTime * rotateSpeed);
+            PhysicsQuerySync.MarkTransformsDirty();
 
             if (HasReachedTarget() || !gameObject.activeInHierarchy) FinishMovement();
             else PoseChanged?.Invoke();
@@ -99,6 +100,7 @@ namespace DescensoCartas3D
         {
             _targetPos = pos; _targetRot = rot;
             _cachedTransform.SetPositionAndRotation(pos, rot);
+            PhysicsQuerySync.MarkTransformsDirty();
             _isMoving = false;
             if (enabled) enabled = false;
             PoseChanged?.Invoke();
@@ -111,6 +113,7 @@ namespace DescensoCartas3D
         private void FinishMovement()
         {
             _cachedTransform.SetPositionAndRotation(_targetPos, _targetRot);
+            PhysicsQuerySync.MarkTransformsDirty();
             _isMoving = false;
             if (enabled) enabled = false;
             PoseChanged?.Invoke();
@@ -128,6 +131,7 @@ namespace DescensoCartas3D
                 }
 
                 _collidersDisabled = false;
+                PhysicsQuerySync.MarkTransformsDirty();
                 return;
             }
 
@@ -141,6 +145,7 @@ namespace DescensoCartas3D
             }
 
             _collidersDisabled = true;
+            PhysicsQuerySync.MarkTransformsDirty();
         }
     }
 }

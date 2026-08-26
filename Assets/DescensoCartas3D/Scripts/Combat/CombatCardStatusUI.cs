@@ -22,6 +22,11 @@ namespace DescensoCartas3D.Combat
         private Camera _camera;
         private Font _font;
         private bool _presentationConfigured;
+        private string _displayedName;
+        private int _displayedHealth = int.MinValue;
+        private int _displayedMaximumHealth = int.MinValue;
+        private bool _displayedAlive;
+        private bool _hasDisplayedAlive;
         private static Transform _worldRoot;
         private const float ReferenceDepth = 16f;
         private const float LaneSpacing = 0.95f;
@@ -70,6 +75,7 @@ namespace DescensoCartas3D.Combat
             _hero = hero;
             _definition = hero?.Definition;
             controller = combatController;
+            InvalidatePresentationState();
             EnsureView();
             if (isActiveAndEnabled)
             {
@@ -92,6 +98,7 @@ namespace DescensoCartas3D.Combat
             _hero = null;
             _definition = definition;
             controller = combatController;
+            InvalidatePresentationState();
             EnsureView();
             if (isActiveAndEnabled)
             {
@@ -108,6 +115,7 @@ namespace DescensoCartas3D.Combat
             _hero = null;
             _definition = null;
             controller = null;
+            InvalidatePresentationState();
             Refresh();
         }
 
@@ -131,6 +139,7 @@ namespace DescensoCartas3D.Combat
             UnbindCard();
             _boundCard = card;
             _boundCard.PoseChanged += ApplyPose;
+            ApplyPose();
         }
 
         private void UnbindCard()
@@ -151,21 +160,43 @@ namespace DescensoCartas3D.Combat
             int currentHealth = _hero != null ? _hero.Health : _definition.MaxHealth;
             int maximumHealth = Mathf.Max(1, _hero != null ? _hero.MaxHealth : _definition.MaxHealth);
             float healthRatio = Mathf.Clamp01(currentHealth / (float)maximumHealth);
+            string displayName = (_hero != null ? _hero.DisplayName : _definition.DisplayName) ?? string.Empty;
+            bool alive = _hero == null || _hero.IsAlive;
 
-            nameText.text = _hero != null ? _hero.DisplayName : _definition.DisplayName;
-            healthText.text = $"{currentHealth} / {maximumHealth} PV";
-            healthFill.rectTransform.anchorMax = new Vector2(healthRatio, 1f);
-            healthFill.color = Color.Lerp(
-                new Color(0.82f, 0.12f, 0.12f, 1f),
-                new Color(0.18f, 0.78f, 0.36f, 1f),
-                healthRatio);
+            if (_displayedName != displayName)
+            {
+                _displayedName = displayName;
+                nameText.text = displayName;
+            }
 
-            Color textColor = _hero == null || _hero.IsAlive
-                ? Color.white
-                : new Color(0.68f, 0.68f, 0.68f, 1f);
-            nameText.color = textColor;
-            healthText.color = textColor;
-            ApplyPose();
+            if (_displayedHealth != currentHealth || _displayedMaximumHealth != maximumHealth)
+            {
+                _displayedHealth = currentHealth;
+                _displayedMaximumHealth = maximumHealth;
+                healthText.text = $"{currentHealth} / {maximumHealth} PV";
+                healthFill.rectTransform.anchorMax = new Vector2(healthRatio, 1f);
+                healthFill.color = Color.Lerp(
+                    new Color(0.82f, 0.12f, 0.12f, 1f),
+                    new Color(0.18f, 0.78f, 0.36f, 1f),
+                    healthRatio);
+            }
+
+            if (!_hasDisplayedAlive || _displayedAlive != alive)
+            {
+                _hasDisplayedAlive = true;
+                _displayedAlive = alive;
+                Color textColor = alive ? Color.white : new Color(0.68f, 0.68f, 0.68f, 1f);
+                nameText.color = textColor;
+                healthText.color = textColor;
+            }
+        }
+
+        private void InvalidatePresentationState()
+        {
+            _displayedName = null;
+            _displayedHealth = int.MinValue;
+            _displayedMaximumHealth = int.MinValue;
+            _hasDisplayedAlive = false;
         }
 
         private void EnsureView()

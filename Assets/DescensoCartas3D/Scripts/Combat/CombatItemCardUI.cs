@@ -30,6 +30,7 @@ namespace DescensoCartas3D.Combat
         private bool _hovered;
         private bool _interactable = true;
         private bool _selected;
+        private bool _hasDefinitionBinding;
 
         public CombatItemDefinition Definition => _definition;
         public CombatItemKind Kind => _definition != null ? _definition.Kind : default;
@@ -73,6 +74,8 @@ namespace DescensoCartas3D.Combat
         public void Bind(CombatItemDefinition definition)
         {
             EnsureView();
+            if (_hasDefinitionBinding && ReferenceEquals(_definition, definition)) return;
+            _hasDefinitionBinding = true;
             _definition = definition;
             titleText.text = definition != null ? definition.DisplayName : "Objeto";
             descriptionText.text = definition != null ? definition.Description : "Sin descripción.";
@@ -96,8 +99,10 @@ namespace DescensoCartas3D.Combat
 
         public void SetInteraction(bool interactable, string footer)
         {
+            string label = footer ?? string.Empty;
+            if (_interactable == interactable && footerText.text == label) return;
             _interactable = interactable;
-            footerText.text = footer ?? string.Empty;
+            footerText.text = label;
             canvasGroup.alpha = interactable ? 1f : 0.58f;
             RefreshColors();
         }
@@ -113,6 +118,7 @@ namespace DescensoCartas3D.Combat
         public void SetCardSize(Vector2 size)
         {
             EnsureView();
+            if ((cardRect.sizeDelta - size).sqrMagnitude <= 0.0001f) return;
             cardRect.sizeDelta = size;
             bool large = size.y >= 300f;
             titleText.fontSize = large ? 22 : 16;
@@ -122,8 +128,11 @@ namespace DescensoCartas3D.Combat
 
         public void SetHoverPresentation(float lift, float scale)
         {
-            hoverLift = Mathf.Max(0f, lift);
-            hoverScale = Mathf.Max(1f, scale);
+            float nextLift = Mathf.Max(0f, lift);
+            float nextScale = Mathf.Max(1f, scale);
+            if (Mathf.Approximately(hoverLift, nextLift) && Mathf.Approximately(hoverScale, nextScale)) return;
+            hoverLift = nextLift;
+            hoverScale = nextScale;
             ApplyTarget(false);
         }
 
@@ -307,22 +316,30 @@ namespace DescensoCartas3D.Combat
             transform.localRotation = Quaternion.Slerp(transform.localRotation, _targetRotation, interpolation);
             transform.localScale = Vector3.Lerp(transform.localScale, _targetScale, interpolation);
 
-            if ((_rectTransform.anchoredPosition - _targetPosition).sqrMagnitude > 0.04f
-                || Quaternion.Angle(transform.localRotation, _targetRotation) > 0.08f
-                || (transform.localScale - _targetScale).sqrMagnitude > 0.000004f)
-                return;
+            if (!HasReachedTarget()) return;
 
             SetImmediate(_targetPosition, _targetRotation.eulerAngles.z, _targetScale);
         }
 
         public void SetTarget(Vector2 position, float rotation, Vector3 scale, float speed)
         {
+            Quaternion targetRotation = Quaternion.Euler(0f, 0f, rotation);
+            bool targetChanged = (_targetPosition - position).sqrMagnitude > 0.0001f
+                                 || Quaternion.Angle(_targetRotation, targetRotation) > 0.01f
+                                 || (_targetScale - scale).sqrMagnitude > 0.000001f;
             _targetPosition = position;
-            _targetRotation = Quaternion.Euler(0f, 0f, rotation);
+            _targetRotation = targetRotation;
             _targetScale = scale;
             _speed = Mathf.Max(1f, speed);
             if (_rectTransform == null) _rectTransform = transform as RectTransform;
             if (_rectTransform == null)
+            {
+                enabled = false;
+                return;
+            }
+
+            if (!targetChanged && enabled) return;
+            if (HasReachedTarget())
             {
                 enabled = false;
                 return;
@@ -341,6 +358,14 @@ namespace DescensoCartas3D.Combat
             transform.localRotation = _targetRotation;
             transform.localScale = scale;
             enabled = false;
+        }
+
+        private bool HasReachedTarget()
+        {
+            return _rectTransform != null
+                   && (_rectTransform.anchoredPosition - _targetPosition).sqrMagnitude <= 0.04f
+                   && Quaternion.Angle(transform.localRotation, _targetRotation) <= 0.08f
+                   && (transform.localScale - _targetScale).sqrMagnitude <= 0.000004f;
         }
     }
 }

@@ -8,12 +8,14 @@ namespace DescensoCartas3D
     {
         [SerializeField, Min(0.1f)] private float pulseSpeed = 1.2f;
         [SerializeField, Range(0f, 1f)] private float brightness = 0.65f;
+        [SerializeField, Min(1f)] private float pulseUpdatesPerSecond = 20f;
 
         private Renderer[] _renderers;
         private MaterialPropertyBlock[] _blocks;
         private Color[] _baseColors;
         private int[] _colorProperties;
         private bool _highlighted;
+        private float _nextPulseUpdate;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -28,11 +30,15 @@ namespace DescensoCartas3D
         {
             pulseSpeed = Mathf.Max(0.1f, pulseSpeed);
             brightness = Mathf.Clamp01(brightness);
+            pulseUpdatesPerSecond = Mathf.Max(1f, pulseUpdatesPerSecond);
         }
 
         private void Update()
         {
-            float wave = (Mathf.Sin(Time.unscaledTime * pulseSpeed * Mathf.PI * 2f) + 1f) * 0.5f;
+            float now = Time.unscaledTime;
+            if (now < _nextPulseUpdate) return;
+            _nextPulseUpdate = now + 1f / pulseUpdatesPerSecond;
+            float wave = (Mathf.Sin(now * pulseSpeed * Mathf.PI * 2f) + 1f) * 0.5f;
             ApplyPulse(wave);
         }
 
@@ -54,6 +60,7 @@ namespace DescensoCartas3D
             if (_highlighted)
             {
                 if (_renderers == null) CacheRenderers();
+                _nextPulseUpdate = 0f;
                 enabled = true;
             }
             else

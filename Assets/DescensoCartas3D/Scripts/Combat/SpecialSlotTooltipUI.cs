@@ -18,6 +18,9 @@ namespace DescensoCartas3D.Combat
         private SlotEffectDefinition _visibleEffect;
         private bool _ownsPanel;
         private readonly RaycastHit[] _raycastHits = new RaycastHit[16];
+        private Vector2 _lastPointerPosition;
+        private bool _pointerInitialized;
+        private bool _refreshRequested = true;
 
         private void Awake()
         {
@@ -42,7 +45,16 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
-            BoardSlot slot = FindHoveredSlot();
+            Vector2 pointerPosition = Input.mousePosition;
+            bool pointerMoved = !_pointerInitialized
+                                || (pointerPosition - _lastPointerPosition).sqrMagnitude > 0.01f;
+            if (!pointerMoved && !_refreshRequested) return;
+
+            _pointerInitialized = true;
+            _lastPointerPosition = pointerPosition;
+            _refreshRequested = false;
+
+            BoardSlot slot = FindHoveredSlot(pointerPosition);
             if (slot == null || !controller.TryGetSlotEffect(slot, out SlotEffectDefinition effect))
             {
                 Hide();
@@ -55,7 +67,7 @@ namespace DescensoCartas3D.Combat
                 tooltipText.text = $"<b>{effect.DisplayName}</b>\n{effect.Description}";
             }
 
-            PositionPanel();
+            PositionPanel(pointerPosition);
             Show();
         }
 
@@ -93,6 +105,7 @@ namespace DescensoCartas3D.Combat
 
         private void OnCombatEvent(CombatEvent combatEvent)
         {
+            _refreshRequested = true;
             RefreshAvailability();
         }
 
@@ -100,16 +113,18 @@ namespace DescensoCartas3D.Combat
         {
             bool active = controller != null && controller.HasActiveSlotEffect;
             if (!active) Hide();
+            if (active) _refreshRequested = true;
             enabled = active;
         }
 
-        private BoardSlot FindHoveredSlot()
+        private BoardSlot FindHoveredSlot(Vector2 pointerPosition)
         {
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return null;
             if (interactionCamera == null) interactionCamera = Camera.main;
             if (interactionCamera == null) return null;
 
-            Ray ray = interactionCamera.ScreenPointToRay(Input.mousePosition);
+            Ray ray = interactionCamera.ScreenPointToRay(pointerPosition);
+            PhysicsQuerySync.BeforeQuery();
             int hitCount = Physics.RaycastNonAlloc(
                 ray,
                 _raycastHits,
@@ -178,11 +193,11 @@ namespace DescensoCartas3D.Combat
             tooltipText.raycastTarget = false;
         }
 
-        private void PositionPanel()
+        private void PositionPanel(Vector2 pointerPosition)
         {
             RectTransform canvasRect = (RectTransform)canvas.transform;
             Camera canvasCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-            Vector2 screenPoint = (Vector2)Input.mousePosition + new Vector2(18f, -18f);
+            Vector2 screenPoint = pointerPosition + new Vector2(18f, -18f);
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPoint, canvasCamera, out Vector2 localPoint))
                 return;
 

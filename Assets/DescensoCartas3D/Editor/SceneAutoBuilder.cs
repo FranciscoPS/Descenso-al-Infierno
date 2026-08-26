@@ -134,12 +134,15 @@ namespace DescensoCartas3D.EditorTools
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.05f, 0.05f, 0.07f);
             cam.fieldOfView = 55f;
+            cam.allowHDR = false;
+            cam.allowMSAA = false;
             camGO.transform.SetPositionAndRotation(new Vector3(0f, 12.5f, -12.5f), Quaternion.Euler(47f, 0f, 0f));
 
             var lightGO = new GameObject("Directional Light");
             var light = lightGO.AddComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = 1.1f;
+            light.shadows = LightShadows.None;
             lightGO.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
 
             var table = GameObject.CreatePrimitive(PrimitiveType.Cube);
