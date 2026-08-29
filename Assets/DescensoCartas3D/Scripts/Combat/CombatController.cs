@@ -36,6 +36,7 @@ namespace DescensoCartas3D.Combat
         private bool _sessionEventsBound;
         private bool _ownsCatalog;
         private bool _firstRoundEffectPrepared;
+        private CombatPhaseBannerUI _phaseBanner;
         private CombatActionMenuUI _actionMenu;
         private SpecialSlotTooltipUI _slotTooltip;
         private CombatItemHandUI _itemHand;
@@ -52,6 +53,7 @@ namespace DescensoCartas3D.Combat
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
         public bool CanChoosePrimaryAction => _session != null && _session.Phase == CombatPhase.PlayerAction;
         public Card3D ActiveCard => CanChoosePrimaryAction ? _spatial?.GetCard(_session.CurrentHero) : null;
+        public Card3D CurrentHeroCard => _session != null ? _spatial?.GetCard(_session.CurrentHero) : null;
         public AbilityDefinition ActiveAbility => CanChoosePrimaryAction ? _session.CurrentHero?.Definition.Ability : null;
         public int ActiveAbilityCooldownRemaining
             => CanChoosePrimaryAction ? _session.CurrentHero?.AbilityCooldownRemaining ?? 0 : 0;
@@ -59,6 +61,17 @@ namespace DescensoCartas3D.Combat
         public bool HasActiveSlotEffect => _spatial != null && _spatial.HasActiveSlotEffect;
         public IReadOnlyList<CombatItemDefinition> ItemDefinitions
             => catalog != null ? catalog.StartingItems : Array.Empty<CombatItemDefinition>();
+        public bool CanInspectHeroCards
+        {
+            get
+            {
+                if (_session == null) return catalog != null;
+                if (_session.IsTerminal) return false;
+                return _session.Phase == CombatPhase.PlayerAction
+                       || _session.Phase == CombatPhase.PostAction
+                       || _session.Phase == CombatPhase.BossTurn;
+            }
+        }
 
         private void Awake()
         {
@@ -66,6 +79,9 @@ namespace DescensoCartas3D.Combat
             CombatMonitorUI monitor = GetComponent<CombatMonitorUI>();
             if (monitor == null) monitor = gameObject.AddComponent<CombatMonitorUI>();
             monitor.Configure(this);
+            _phaseBanner = GetComponent<CombatPhaseBannerUI>();
+            if (_phaseBanner == null) _phaseBanner = gameObject.AddComponent<CombatPhaseBannerUI>();
+            _phaseBanner.Configure(this);
             _actionMenu = GetComponent<CombatActionMenuUI>();
             if (_actionMenu == null) _actionMenu = gameObject.AddComponent<CombatActionMenuUI>();
             _actionMenu.Configure(this);
@@ -111,6 +127,7 @@ namespace DescensoCartas3D.Combat
             }
 
             ClearTurnPresentation();
+            _actionMenu?.SetInspectionEnabled(false);
             UnbindHostEvents();
             UnbindSessionEvents();
             if (_bossRoutine != null)
@@ -157,17 +174,49 @@ namespace DescensoCartas3D.Combat
 
         public void ChooseBasicAttack()
         {
-            ExecuteRollAction(BasicAttack);
+            ChooseBasicAttack(CurrentHeroCard);
         }
 
         public void ChooseAbility()
         {
-            ExecuteRollAction(Ability);
+            ChooseAbility(CurrentHeroCard);
         }
 
         public void ChooseMove()
         {
-            if (_session == null) return;
+            ChooseMove(CurrentHeroCard);
+        }
+
+        public void ChooseBasicAttack(Card3D expectedCard)
+        {
+            if (!CanExecuteForCurrentHero(expectedCard, out string reason))
+            {
+                Report(CombatCommandResult.Failure(reason));
+                return;
+            }
+
+            ExecuteRollAction(BasicAttack);
+        }
+
+        public void ChooseAbility(Card3D expectedCard)
+        {
+            if (!CanExecuteForCurrentHero(expectedCard, out string reason))
+            {
+                Report(CombatCommandResult.Failure(reason));
+                return;
+            }
+
+            ExecuteRollAction(Ability);
+        }
+
+        public void ChooseMove(Card3D expectedCard)
+        {
+            if (!CanExecuteForCurrentHero(expectedCard, out string reason))
+            {
+                Report(CombatCommandResult.Failure(reason));
+                return;
+            }
+
             _session.Execute(Move);
         }
 
@@ -226,10 +275,78 @@ namespace DescensoCartas3D.Combat
             return false;
         }
 
+        public bool CanInspectCard(Card3D card)
+        {
+            if (card == null || catalog == null) return false;
+            if (_session == null) return catalog.ResolveHero(card.CardKey) != null;
+            HeroCombatantState hero = _spatial?.GetHero(card);
+            return hero != null && hero.IsAlive;
+        }
+
+        public bool TryGetHero(Card3D card, out HeroCombatantState hero)
+        {
+            hero = _spatial?.GetHero(card);
+            return hero != null;
+        }
+
+        public AbilityDefinition GetAbility(Card3D card)
+        {
+            if (TryGetHero(card, out HeroCombatantState hero)) return hero.Definition.Ability;
+            return catalog != null ? catalog.ResolveHero(card != null ? card.CardKey : null)?.Ability : null;
+        }
+
+        public int GetAbilityCooldown(Card3D card)
+        {
+            return TryGetHero(card, out HeroCombatantState hero) ? hero.AbilityCooldownRemaining : 0;
+        }
+
+        public bool CanMove(Card3D card, out string reason)
+        {
+            if (!CanExecuteForCurrentHero(card, out reason)) return false;
+            if (_session.CanCurrentHeroMove)
+            {
+                reason = string.Empty;
+                return true;
+            }
+
+            reason = "Esta carta ya se movió durante su turno.";
+            return false;
+        }
+
+        public bool CanAttack(Card3D card, out string reason)
+        {
+            if (!CanExecuteForCurrentHero(card, out reason)) return false;
+            return _session.CanBeginBasicAttack(out reason);
+        }
+
+        public bool CanUseAbility(Card3D card, out string reason)
+        {
+            if (!CanExecuteForCurrentHero(card, out reason)) return false;
+            return _session.CanBeginHeroAbility(out reason);
+        }
+
         private void ExecuteRollAction(ICombatCommand command)
         {
             if (_session == null) return;
             Report(_session.Execute(command));
+        }
+
+        private bool CanExecuteForCurrentHero(Card3D card, out string reason)
+        {
+            if (_session == null || _spatial == null || _session.CurrentHero == null)
+            {
+                reason = "No hay un héroe activo.";
+                return false;
+            }
+
+            if (_spatial.GetCard(_session.CurrentHero) != card)
+            {
+                reason = "No es el turno de esta carta.";
+                return false;
+            }
+
+            reason = string.Empty;
+            return true;
         }
 
         private void ResolveReferences()
@@ -266,12 +383,16 @@ namespace DescensoCartas3D.Combat
             if (_session != null || _firstRoundEffectPrepared || board == null || catalog == null) return;
             EnsureRandomStreams();
             if (_spatial == null) _spatial = new BoardCombatAdapter(board);
-            SlotEffectSpawn spawn = _spatial.SpawnRoundEffect(catalog.SlotEffects, _spatialRandom);
-            _firstRoundEffectPrepared = spawn.IsValid;
-            if (spawn.IsValid)
+            IReadOnlyList<SlotEffectSpawn> spawns = _spatial.SpawnRoundEffects(catalog.SlotEffects, _spatialRandom);
+            _firstRoundEffectPrepared = spawns.Count > 0;
+            for (int i = 0; i < spawns.Count; i++)
+            {
+                SlotEffectSpawn spawn = spawns[i];
+                if (!spawn.IsValid) continue;
                 Emit(
                     CombatEventType.SlotEffect,
                     $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Description}");
+            }
         }
 
         private static int MixSeed(int seed, int stream)
@@ -417,6 +538,7 @@ namespace DescensoCartas3D.Combat
                     if (status == null) status = selectedCard.gameObject.AddComponent<CombatCardStatusUI>();
                     status.Configure(selectedCard, _selectedHeroes[i], this);
                 }
+                ConfigureBossStatus(_session.Boss);
                 HidePreparationCards();
                 readyController?.HidePreparationUI();
                 ViewStateChanged?.Invoke();
@@ -485,6 +607,17 @@ namespace DescensoCartas3D.Combat
                 if (status == null) status = card.gameObject.AddComponent<CombatCardStatusUI>();
                 status.Configure(card, definition, this);
             }
+
+            ConfigureBossStatus(_session != null ? _session.Boss : null);
+        }
+
+        private void ConfigureBossStatus(BossCombatantState boss)
+        {
+            if (bossVisual == null || catalog == null || catalog.Boss == null) return;
+            CombatCardStatusUI status = bossVisual.GetComponent<CombatCardStatusUI>();
+            if (status == null) status = bossVisual.AddComponent<CombatCardStatusUI>();
+            if (boss != null) status.Configure(bossVisual.transform, boss, this);
+            else status.Configure(bossVisual.transform, catalog.Boss, this);
         }
 
         private void Report(CombatCommandResult result)
@@ -605,7 +738,7 @@ namespace DescensoCartas3D.Combat
             }
 
             SetTurnCard(nextCard);
-            _actionMenu?.SetActiveCard(_session != null && _session.Phase == CombatPhase.PlayerAction ? nextCard : null);
+            _actionMenu?.SetInspectionEnabled(CanInspectHeroCards);
         }
 
         private void SetTurnCard(Card3D card)
@@ -627,7 +760,7 @@ namespace DescensoCartas3D.Combat
             if (_turnIndicator != null) _turnIndicator.SetHighlighted(false);
             _turnIndicator = null;
             _turnCard = null;
-            _actionMenu?.SetActiveCard(null);
+            _actionMenu?.SetInspectionEnabled(CanInspectHeroCards);
         }
 
         private void Emit(

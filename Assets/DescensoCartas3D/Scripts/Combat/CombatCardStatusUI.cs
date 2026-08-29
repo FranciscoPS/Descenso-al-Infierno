@@ -7,6 +7,7 @@ namespace DescensoCartas3D.Combat
     public sealed class CombatCardStatusUI : MonoBehaviour
     {
         [SerializeField] private Card3D card;
+        [SerializeField] private Transform target;
         [SerializeField] private CombatController controller;
         [SerializeField] private RectTransform viewRoot;
         [SerializeField] private Text nameText;
@@ -15,8 +16,9 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Min(0.1f)] private float screenUpOffset = 1.45f;
         [SerializeField, Min(0.0001f)] private float worldScale = 0.0055f;
 
-        private HeroCombatantState _hero;
-        private HeroDefinition _definition;
+        private CombatantState _combatant;
+        private string _previewName;
+        private int _previewMaximumHealth;
         private CombatController _boundController;
         private Card3D _boundCard;
         private Camera _camera;
@@ -31,7 +33,7 @@ namespace DescensoCartas3D.Combat
         private const float ReferenceDepth = 16f;
         private const float LaneSpacing = 0.95f;
 
-        public HeroCombatantState Hero => _hero;
+        public HeroCombatantState Hero => _combatant as HeroCombatantState;
 
         private void Awake()
         {
@@ -69,20 +71,13 @@ namespace DescensoCartas3D.Combat
 
         public void Configure(Card3D cardView, HeroCombatantState hero, CombatController combatController)
         {
-            UnbindController();
-            UnbindCard();
-            card = cardView != null ? cardView : GetComponent<Card3D>();
-            _hero = hero;
-            _definition = hero?.Definition;
-            controller = combatController;
-            InvalidatePresentationState();
-            EnsureView();
-            if (isActiveAndEnabled)
-            {
-                BindController();
-                BindCard();
-            }
-            Refresh();
+            ConfigureTarget(
+                cardView != null ? cardView.transform : transform,
+                cardView,
+                hero,
+                hero?.Definition?.DisplayName,
+                hero?.Definition?.MaxHealth ?? 1,
+                combatController);
         }
 
         public void Bind(HeroCombatantState hero, CombatController combatController)
@@ -92,12 +87,66 @@ namespace DescensoCartas3D.Combat
 
         public void Configure(Card3D cardView, HeroDefinition definition, CombatController combatController)
         {
+            ConfigureTarget(
+                cardView != null ? cardView.transform : transform,
+                cardView,
+                null,
+                definition?.DisplayName,
+                definition?.MaxHealth ?? 1,
+                combatController);
+        }
+
+        public void Configure(Transform targetView, BossCombatantState boss, CombatController combatController)
+        {
+            ConfigureTarget(
+                targetView,
+                null,
+                boss,
+                boss?.Definition?.DisplayName,
+                boss?.Definition?.MaxHealth ?? 1,
+                combatController);
+        }
+
+        public void Configure(Transform targetView, BossDefinition definition, CombatController combatController)
+        {
+            ConfigureTarget(
+                targetView,
+                null,
+                null,
+                definition?.DisplayName,
+                definition?.MaxHealth ?? 1,
+                combatController);
+        }
+
+        public void Clear()
+        {
+            UnbindController();
+            UnbindCard();
+            _combatant = null;
+            _previewName = null;
+            _previewMaximumHealth = 0;
+            controller = null;
+            InvalidatePresentationState();
+            Refresh();
+        }
+
+        private void ConfigureTarget(
+            Transform targetView,
+            Card3D cardView,
+            CombatantState combatant,
+            string previewName,
+            int previewMaximumHealth,
+            CombatController combatController)
+        {
             UnbindController();
             UnbindCard();
             card = cardView != null ? cardView : GetComponent<Card3D>();
-            _hero = null;
-            _definition = definition;
+            target = targetView != null ? targetView : card != null ? card.transform : transform;
+            _combatant = combatant;
+            _previewName = previewName;
+            _previewMaximumHealth = Mathf.Max(1, previewMaximumHealth);
             controller = combatController;
+            _presentationConfigured = false;
             InvalidatePresentationState();
             EnsureView();
             if (isActiveAndEnabled)
@@ -105,17 +154,6 @@ namespace DescensoCartas3D.Combat
                 BindController();
                 BindCard();
             }
-            Refresh();
-        }
-
-        public void Clear()
-        {
-            UnbindController();
-            UnbindCard();
-            _hero = null;
-            _definition = null;
-            controller = null;
-            InvalidatePresentationState();
             Refresh();
         }
 
@@ -153,15 +191,15 @@ namespace DescensoCartas3D.Combat
             EnsureView();
             if (viewRoot == null) return;
 
-            bool hasDefinition = _definition != null;
-            if (viewRoot.gameObject.activeSelf != hasDefinition) viewRoot.gameObject.SetActive(hasDefinition);
-            if (!hasDefinition) return;
+            bool hasPresentation = _combatant != null || !string.IsNullOrWhiteSpace(_previewName);
+            if (viewRoot.gameObject.activeSelf != hasPresentation) viewRoot.gameObject.SetActive(hasPresentation);
+            if (!hasPresentation) return;
 
-            int currentHealth = _hero != null ? _hero.Health : _definition.MaxHealth;
-            int maximumHealth = Mathf.Max(1, _hero != null ? _hero.MaxHealth : _definition.MaxHealth);
+            int currentHealth = _combatant != null ? _combatant.Health : _previewMaximumHealth;
+            int maximumHealth = Mathf.Max(1, _combatant != null ? _combatant.MaxHealth : _previewMaximumHealth);
             float healthRatio = Mathf.Clamp01(currentHealth / (float)maximumHealth);
-            string displayName = (_hero != null ? _hero.DisplayName : _definition.DisplayName) ?? string.Empty;
-            bool alive = _hero == null || _hero.IsAlive;
+            string displayName = (_combatant != null ? _combatant.DisplayName : _previewName) ?? string.Empty;
+            bool alive = _combatant == null || _combatant.IsAlive;
 
             if (_displayedName != displayName)
             {
@@ -207,11 +245,12 @@ namespace DescensoCartas3D.Combat
                 return;
             }
             if (card == null) card = GetComponent<Card3D>();
-            if (card == null) return;
+            if (target == null) target = card != null ? card.transform : transform;
+            if (target == null) return;
 
             Transform worldRoot = GetWorldRoot();
-            Transform existing = worldRoot.Find($"CardStatusUI_{card.GetInstanceID()}");
-            if (existing == null) existing = card.transform.Find("CardStatusUI");
+            Transform existing = worldRoot.Find($"CardStatusUI_{target.GetInstanceID()}");
+            if (existing == null && card != null) existing = card.transform.Find("CardStatusUI");
             if (existing != null)
             {
                 viewRoot = existing as RectTransform;
@@ -233,7 +272,7 @@ namespace DescensoCartas3D.Combat
             var rootObject = new GameObject("CardStatusUI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             rootObject.transform.SetParent(GetWorldRoot(), false);
             viewRoot = (RectTransform)rootObject.transform;
-            viewRoot.name = $"CardStatusUI_{card.GetInstanceID()}";
+            viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
             viewRoot.sizeDelta = new Vector2(560f, 176f);
             viewRoot.localScale = Vector3.one * worldScale;
 
@@ -295,7 +334,7 @@ namespace DescensoCartas3D.Combat
         {
             if (_presentationConfigured || viewRoot == null) return;
             viewRoot.SetParent(GetWorldRoot(), false);
-            viewRoot.name = $"CardStatusUI_{card.GetInstanceID()}";
+            viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
             viewRoot.sizeDelta = new Vector2(560f, 176f);
             viewRoot.localScale = Vector3.one * worldScale;
 
@@ -330,7 +369,7 @@ namespace DescensoCartas3D.Combat
 
         private void ApplyPose()
         {
-            if (viewRoot == null || card == null) return;
+            if (viewRoot == null || target == null) return;
             if (_camera == null || !_camera.isActiveAndEnabled)
             {
                 _camera = Camera.main;
@@ -340,23 +379,23 @@ namespace DescensoCartas3D.Combat
             if (_camera == null)
             {
                 viewRoot.SetPositionAndRotation(
-                    card.transform.position + new Vector3(0f, 0.55f, 1f),
+                    target.position + new Vector3(0f, 0.55f, 1f),
                     Quaternion.Euler(45f, 0f, 0f));
                 return;
             }
 
             float depthScale = ResolveDepthScale();
             viewRoot.SetPositionAndRotation(
-                card.transform.position + _camera.transform.up * ResolveScreenUpOffset(depthScale),
+                target.position + _camera.transform.up * ResolveScreenUpOffset(depthScale),
                 _camera.transform.rotation);
             viewRoot.localScale = Vector3.one * worldScale * depthScale;
         }
 
         private float ResolveDepthScale()
         {
-            if (_camera == null || card == null) return 1f;
+            if (_camera == null || target == null) return 1f;
             float depth = Vector3.Dot(
-                card.transform.position - _camera.transform.position,
+                target.position - _camera.transform.position,
                 _camera.transform.forward);
             return Mathf.Clamp(depth / ReferenceDepth, 0.65f, 1.5f);
         }

@@ -97,13 +97,13 @@ namespace DescensoCartas3D.Combat
             return new[]
             {
                 new SlotEffectDefinition(
-                    "potencia", "Potencia", new Color(0.75f, 0.25f, 0.95f), new DiceSpec(1, 2),
+                    "potencia", "Potencia", CombatColorPalette.Utility, new DiceSpec(1, 2),
                     new CombatEffectDefinition(CombatEffectKind.NextRollBonus, EffectAmountMode.Fixed, 2)),
                 new SlotEffectDefinition(
-                    "restauracion", "Restauración", new Color(0.2f, 0.85f, 0.45f), new DiceSpec(1, 6),
+                    "restauracion", "Restauración", CombatColorPalette.Heal, new DiceSpec(1, 6),
                     new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal)),
                 new SlotEffectDefinition(
-                    "baluarte", "Baluarte", new Color(0.2f, 0.55f, 1f), new DiceSpec(1, 6),
+                    "baluarte", "Baluarte", CombatColorPalette.Shield, new DiceSpec(1, 6),
                     new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal))
             };
         }

@@ -35,17 +35,10 @@ namespace DescensoCartas3D.EditorTools
             Material tableMat = CreateMat("M_Mesa", new Color(0.10f, 0.09f, 0.13f), lit);
             Material slotMat = CreateMat("M_Casilla", new Color(0.18f, 0.19f, 0.26f), lit);
             Material bossMat = CreateMat("M_Jefe", new Color(0.55f, 0.12f, 0.14f), lit);
-            Material[] cardMats =
-            {
-                CreateMat("M_Carta_1", new Color(0.79f, 0.24f, 0.24f), lit),
-                CreateMat("M_Carta_2", new Color(0.24f, 0.45f, 0.79f), lit),
-                CreateMat("M_Carta_3", new Color(0.28f, 0.66f, 0.36f), lit),
-                CreateMat("M_Carta_4", new Color(0.72f, 0.55f, 0.20f), lit),
-                CreateMat("M_Carta_5", new Color(0.55f, 0.32f, 0.71f), lit),
-            };
+            Material cardMat = CreateMat("M_Carta_1", new Color(0.48f, 0.24f, 0.7f), lit);
 
             BuildSlotPrefab(slotMat);
-            BuildCardPrefab(cardMats[0]);
+            BuildCardPrefab(cardMat);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -58,7 +51,7 @@ namespace DescensoCartas3D.EditorTools
                 return;
             }
 
-            BuildScene(slotPrefabGO, cardPrefab, cardMats, tableMat, bossMat, combatCatalog);
+            BuildScene(slotPrefabGO, cardPrefab, cardMat, tableMat, bossMat, combatCatalog);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -120,7 +113,7 @@ namespace DescensoCartas3D.EditorTools
         private static void BuildScene(
             GameObject slotPrefab,
             GameObject cardPrefab,
-            Material[] cardMats,
+            Material cardMat,
             Material tableMat,
             Material bossMat,
             CombatCatalog combatCatalog)
@@ -175,7 +168,7 @@ namespace DescensoCartas3D.EditorTools
                 cardGO.transform.SetParent(handGO.transform, false);
                 cardGO.transform.localPosition = new Vector3(startX + i * gap, 0f, 0f);
                 cardGO.name = $"Carta_{i + 1}";
-                cardGO.GetComponent<MeshRenderer>().sharedMaterial = cardMats[i % cardMats.Length];
+                cardGO.GetComponent<MeshRenderer>().sharedMaterial = cardMat;
                 cardGO.GetComponent<Card3D>().ConfigureIdentity($"Carta_{i + 1}");
             }
 

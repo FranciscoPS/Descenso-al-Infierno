@@ -47,6 +47,30 @@ namespace DescensoCartas3D.Combat
         ImmediateAreaAttack
     }
 
+    public static class CombatColorPalette
+    {
+        public static readonly Color Damage = new Color(0.82f, 0.2f, 0.18f, 1f);
+        public static readonly Color Heal = new Color(0.2f, 0.82f, 0.42f, 1f);
+        public static readonly Color Shield = new Color(0.2f, 0.55f, 1f, 1f);
+        public static readonly Color Utility = new Color(0.62f, 0.32f, 0.88f, 1f);
+
+        public static Color ForEffect(CombatEffectKind kind)
+        {
+            switch (kind)
+            {
+                case CombatEffectKind.Damage:
+                case CombatEffectKind.TrueDamage:
+                    return Damage;
+                case CombatEffectKind.Heal:
+                    return Heal;
+                case CombatEffectKind.Shield:
+                    return Shield;
+                default:
+                    return Utility;
+            }
+        }
+    }
+
     [Serializable]
     public struct DiceSpec
     {
@@ -425,21 +449,21 @@ namespace DescensoCartas3D.Combat
                 switch (kind)
                 {
                     case CombatItemKind.Rewinder:
-                        return new Color(0.25f, 0.72f, 0.92f);
+                        return CombatColorPalette.Utility;
                     case CombatItemKind.DarkSeal:
-                        return new Color(0.58f, 0.27f, 0.82f);
+                        return CombatColorPalette.Utility;
                     case CombatItemKind.LoadedDie:
-                        return new Color(0.92f, 0.67f, 0.18f);
+                        return CombatColorPalette.Utility;
                     case CombatItemKind.Poison:
-                        return new Color(0.35f, 0.78f, 0.3f);
+                        return CombatColorPalette.Damage;
                     case CombatItemKind.StepBack:
-                        return new Color(0.25f, 0.56f, 0.76f);
+                        return CombatColorPalette.Heal;
                     case CombatItemKind.LightFragment:
-                        return new Color(0.98f, 0.9f, 0.48f);
+                        return CombatColorPalette.Shield;
                     case CombatItemKind.LightBoots:
-                        return new Color(0.36f, 0.82f, 0.76f);
+                        return CombatColorPalette.Shield;
                     case CombatItemKind.GlassCannon:
-                        return new Color(0.88f, 0.28f, 0.32f);
+                        return CombatColorPalette.Damage;
                     default:
                         return Color.gray;
                 }

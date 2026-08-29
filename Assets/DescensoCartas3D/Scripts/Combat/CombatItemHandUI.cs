@@ -14,7 +14,6 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private RectTransform cardsRoot;
         [SerializeField] private RectTransform contextPanel;
         [SerializeField] private Button contextButton;
-        [SerializeField] private Button moveButton;
         [SerializeField] private RectTransform targetPanel;
         [SerializeField] private Text targetTitle;
         [SerializeField] private Button cancelTargetButton;
@@ -183,29 +182,15 @@ namespace DescensoCartas3D.Combat
                 SetContextAttention(false);
                 return;
             }
-            bool showMove = session.Phase == CombatPhase.PostAction && session.CanCurrentHeroMove;
-            contextPanel.sizeDelta = new Vector2(showMove ? 370f : 244f, 58f);
+            contextPanel.sizeDelta = new Vector2(244f, 58f);
             RectTransform actionRect = contextButton.GetComponent<RectTransform>();
             actionRect.anchorMin = actionRect.anchorMax = new Vector2(1f, 0.5f);
             actionRect.pivot = new Vector2(1f, 0.5f);
-            actionRect.sizeDelta = new Vector2(showMove ? 176f : 234f, 48f);
+            actionRect.sizeDelta = new Vector2(234f, 48f);
             actionRect.anchoredPosition = new Vector2(-5f, 0f);
-            moveButton.gameObject.SetActive(showMove);
-            if (showMove)
-            {
-                RectTransform moveRect = moveButton.GetComponent<RectTransform>();
-                moveRect.anchorMin = moveRect.anchorMax = new Vector2(0f, 0.5f);
-                moveRect.pivot = new Vector2(0f, 0.5f);
-                moveRect.sizeDelta = new Vector2(176f, 48f);
-                moveRect.anchoredPosition = new Vector2(5f, 0f);
-            }
             Text buttonText = contextButton.GetComponentInChildren<Text>(true);
             if (buttonText != null) buttonText.text = label;
-            bool shouldRequestEndTurn = session.Phase == CombatPhase.PostAction
-                                        && !session.PendingItemConfirmation.HasValue
-                                        && !session.CanCurrentHeroMove
-                                        && !session.HasUsableItem;
-            SetContextAttention(shouldRequestEndTurn);
+            SetContextAttention(session.ShouldSuggestEndTurn);
         }
 
         private void RefreshTargets(CombatSession session)
@@ -366,23 +351,8 @@ namespace DescensoCartas3D.Combat
             contextButton.onClick.RemoveAllListeners();
             contextButton.onClick.AddListener(OnContextAction);
 
-            if (moveButton == null)
-            {
-                Transform existing = contextPanel.Find("Move");
-                if (existing != null) moveButton = existing.GetComponent<Button>();
-            }
-
-            if (moveButton == null) moveButton = CombatUIFactory.CreateButton("Move", contextPanel, "MOVER");
-            moveButton.GetComponent<Image>().color = new Color(0.18f, 0.42f, 0.7f);
-            Text moveText = moveButton.GetComponentInChildren<Text>(true);
-            if (moveText != null)
-            {
-                moveText.fontSize = 14;
-                moveText.fontStyle = FontStyle.Bold;
-            }
-            moveButton.onClick.RemoveAllListeners();
-            moveButton.onClick.AddListener(() => controller?.ChooseMove());
-            moveButton.gameObject.SetActive(false);
+            Transform legacyMove = contextPanel.Find("Move");
+            if (legacyMove != null) legacyMove.gameObject.SetActive(false);
             contextPanel.gameObject.SetActive(false);
         }
 

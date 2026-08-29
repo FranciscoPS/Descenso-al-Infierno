@@ -531,7 +531,7 @@ namespace DescensoCartas3D.Combat
         bool HasActiveSlotEffect { get; }
         IReadOnlyList<HeroCombatantState> GetAdjacentAllies(HeroCombatantState hero);
         HeroCombatantState GetBehind(HeroCombatantState hero);
-        SlotEffectSpawn SpawnRoundEffect(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random);
+        IReadOnlyList<SlotEffectSpawn> SpawnRoundEffects(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random);
         SlotEffectDefinition ConsumeEffect(HeroCombatantState hero);
         string GetLocation(HeroCombatantState hero);
         void ClearEffects();

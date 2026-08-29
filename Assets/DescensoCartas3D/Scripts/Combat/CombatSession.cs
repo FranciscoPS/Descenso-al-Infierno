@@ -117,6 +117,47 @@ namespace DescensoCartas3D.Combat
                 return false;
             }
         }
+        public bool ShouldSuggestEndTurn
+            => Phase == CombatPhase.PostAction
+               && !PendingItemConfirmation.HasValue
+               && PendingRoll == null
+               && !CanCurrentHeroMove
+               && !HasUsableItem
+               && !CanBeginBasicAttack(out _)
+               && !CanBeginHeroAbility(out _);
+
+        public bool CanBeginBasicAttack(out string reason)
+        {
+            return CanBeginPrimaryAction(out reason);
+        }
+
+        public bool CanBeginHeroAbility(out string reason)
+        {
+            if (!CanBeginPrimaryAction(out reason)) return false;
+
+            AbilityDefinition ability = CurrentHero.Definition.Ability;
+            if (ability == null)
+            {
+                reason = "Este héroe no tiene habilidad.";
+                return false;
+            }
+
+            if (CurrentHero.AbilityCooldownRemaining > 0)
+            {
+                reason = $"{ability.DisplayName} estará lista en {CurrentHero.AbilityCooldownRemaining} turno(s).";
+                return false;
+            }
+
+            if (ability.TargetPattern == CombatTargetPattern.AdjacentAllies
+                && _spatial.GetAdjacentAllies(CurrentHero).Count == 0)
+            {
+                reason = "No hay aliados ortogonalmente adyacentes para la habilidad.";
+                return false;
+            }
+
+            reason = string.Empty;
+            return true;
+        }
 
         public CombatSession(
             CombatCatalog catalog,
@@ -453,8 +494,7 @@ namespace DescensoCartas3D.Combat
 
         internal CombatCommandResult BeginBasicAttack()
         {
-            CombatCommandResult validation = ValidatePrimaryAction();
-            if (!validation.Succeeded) return validation;
+            if (!CanBeginBasicAttack(out string reason)) return CombatCommandResult.Failure(reason);
 
             DiceRoll roll = _dice.Roll(CurrentHero.Definition.BasicAttackDice);
             int attackBonus = CurrentHero.ConsumeNextAttackBonus();
@@ -466,17 +506,9 @@ namespace DescensoCartas3D.Combat
 
         internal CombatCommandResult BeginHeroAbility()
         {
-            CombatCommandResult validation = ValidatePrimaryAction();
-            if (!validation.Succeeded) return validation;
-
+            if (!CanBeginHeroAbility(out string reason)) return CombatCommandResult.Failure(reason);
             AbilityDefinition ability = CurrentHero.Definition.Ability;
-            if (ability == null) return CombatCommandResult.Failure("Este héroe no tiene habilidad.");
-            if (CurrentHero.AbilityCooldownRemaining > 0)
-                return CombatCommandResult.Failure($"{ability.DisplayName} estará lista en {CurrentHero.AbilityCooldownRemaining} turno(s).");
-
             IReadOnlyList<CombatantState> targets = ResolveTargets(CurrentHero, ability.TargetPattern);
-            if (ability.TargetPattern == CombatTargetPattern.AdjacentAllies && targets.Count == 0)
-                return CombatCommandResult.Failure("No hay aliados ortogonalmente adyacentes para la habilidad.");
 
             DiceRoll roll = _dice.Roll(ability.Dice);
             int rollBonus = CurrentHero.ConsumeNextRollBonus();
@@ -776,15 +808,26 @@ namespace DescensoCartas3D.Combat
             _nextBossRollModifier += amount;
         }
 
-        private CombatCommandResult ValidatePrimaryAction()
+        private bool CanBeginPrimaryAction(out string reason)
         {
             if (Phase != CombatPhase.PlayerAction)
-                return CombatCommandResult.Failure("Ahora no puede elegirse una acción de héroe.");
+            {
+                reason = "Ahora no puede elegirse una acción de héroe.";
+                return false;
+            }
             if (CurrentHero == null || !CurrentHero.IsAlive)
-                return CombatCommandResult.Failure("No hay un héroe activo.");
+            {
+                reason = "No hay un héroe activo.";
+                return false;
+            }
             if (Boss == null || !Boss.IsAlive)
-                return CombatCommandResult.Failure("El jefe ya fue derrotado.");
-            return CombatCommandResult.Success();
+            {
+                reason = "El jefe ya fue derrotado.";
+                return false;
+            }
+
+            reason = string.Empty;
+            return true;
         }
 
         private void OpenInitialReward()
@@ -923,11 +966,7 @@ namespace DescensoCartas3D.Combat
             }
             else
             {
-                SlotEffectSpawn spawn = _spatial.SpawnRoundEffect(_catalog.SlotEffects, _spatialRandom);
-                if (spawn.IsValid)
-                    Publish(
-                        CombatEventType.SlotEffect,
-                        $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Description}");
+                PublishRoundEffects(_spatial.SpawnRoundEffects(_catalog.SlotEffects, _spatialRandom));
             }
 
             _turnOrder.Clear();
@@ -939,6 +978,19 @@ namespace DescensoCartas3D.Combat
             _turnOrder.Sort(CompareHeroes);
             _heroTurnIndex = -1;
             AdvanceToNextHero();
+        }
+
+        private void PublishRoundEffects(IReadOnlyList<SlotEffectSpawn> spawns)
+        {
+            int count = spawns?.Count ?? 0;
+            for (int i = 0; i < count; i++)
+            {
+                SlotEffectSpawn spawn = spawns[i];
+                if (!spawn.IsValid) continue;
+                Publish(
+                    CombatEventType.SlotEffect,
+                    $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Description}");
+            }
         }
 
         private static int CompareHeroes(HeroCombatantState left, HeroCombatantState right)

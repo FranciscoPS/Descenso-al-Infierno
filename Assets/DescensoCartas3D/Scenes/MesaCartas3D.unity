@@ -441,7 +441,7 @@ PrefabInstance:
     - target: {fileID: 7560468481696536397, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: e37c9d38675d74668a2326c21e91eef9, type: 2}
+      objectReference: {fileID: 2100000, guid: 93cd100c9bd9d4d5ebde8cd8fb630851, type: 2}
     - target: {fileID: 7745119466016146231, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: m_Name
       value: Carta_4
@@ -1170,7 +1170,7 @@ PrefabInstance:
     - target: {fileID: 7560468481696536397, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 440eb75942dcc463684580223436785a, type: 2}
+      objectReference: {fileID: 2100000, guid: 93cd100c9bd9d4d5ebde8cd8fb630851, type: 2}
     - target: {fileID: 7745119466016146231, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: m_Name
       value: Carta_2
@@ -1716,7 +1716,7 @@ PrefabInstance:
     - target: {fileID: 7560468481696536397, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: ced6dffdcadf740ff854c880de9baf40, type: 2}
+      objectReference: {fileID: 2100000, guid: 93cd100c9bd9d4d5ebde8cd8fb630851, type: 2}
     - target: {fileID: 7745119466016146231, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: m_Name
       value: Carta_5
@@ -2186,7 +2186,7 @@ PrefabInstance:
     - target: {fileID: 7560468481696536397, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 90d738c187c4b4f0c93ee4e31628c135, type: 2}
+      objectReference: {fileID: 2100000, guid: 93cd100c9bd9d4d5ebde8cd8fb630851, type: 2}
     - target: {fileID: 7745119466016146231, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: m_Name
       value: Carta_3

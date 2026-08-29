@@ -1,0 +1,275 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DescensoCartas3D.Combat
+{
+    [DisallowMultipleComponent]
+    public sealed class CombatPhaseBannerUI : MonoBehaviour
+    {
+        [SerializeField] private CombatController controller;
+        [SerializeField] private RectTransform root;
+        [SerializeField] private Text phaseText;
+        [SerializeField] private Text instructionText;
+        [SerializeField, Min(0.1f)] private float pulseDuration = 0.7f;
+        [SerializeField, Min(1f)] private float pulseScale = 1.13f;
+
+        private CombatController _boundController;
+        private Image _background;
+        private Coroutine _pulseRoutine;
+        private string _lastMessage;
+        private bool _ownsRoot;
+
+        private void Awake()
+        {
+            if (controller == null) controller = GetComponent<CombatController>();
+            if (controller == null) controller = FindAnyObjectByType<CombatController>();
+            EnsureView();
+        }
+
+        private void OnEnable()
+        {
+            Bind();
+            Refresh(true);
+        }
+
+        private void OnDisable()
+        {
+            Unbind();
+            if (_pulseRoutine != null)
+            {
+                StopCoroutine(_pulseRoutine);
+                _pulseRoutine = null;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            Unbind();
+            if (_ownsRoot && root != null) Destroy(root.gameObject);
+        }
+
+        private void OnValidate()
+        {
+            pulseDuration = Mathf.Max(0.1f, pulseDuration);
+            pulseScale = Mathf.Max(1f, pulseScale);
+        }
+
+        public void Configure(CombatController combatController)
+        {
+            if (controller == combatController) return;
+            Unbind();
+            controller = combatController;
+            if (isActiveAndEnabled)
+            {
+                Bind();
+                Refresh(true);
+            }
+        }
+
+        private void Bind()
+        {
+            if (_boundController == controller || controller == null) return;
+            _boundController = controller;
+            _boundController.ViewStateChanged += Refresh;
+        }
+
+        private void Unbind()
+        {
+            if (_boundController != null) _boundController.ViewStateChanged -= Refresh;
+            _boundController = null;
+        }
+
+        private void Refresh()
+        {
+            Refresh(false);
+        }
+
+        private void Refresh(bool force)
+        {
+            EnsureView();
+            if (phaseText == null || instructionText == null) return;
+            CombatSession session = controller != null ? controller.Session : null;
+            string title = BuildTitle(session);
+            string instruction = BuildInstruction(session);
+            string message = title + "\n" + instruction;
+            if (!force && message == _lastMessage) return;
+
+            _lastMessage = message;
+            phaseText.text = title;
+            phaseText.color = ResolveTextColor(session);
+            instructionText.text = instruction;
+            if (_pulseRoutine != null) StopCoroutine(_pulseRoutine);
+            _pulseRoutine = StartCoroutine(Pulse());
+        }
+
+        private void EnsureView()
+        {
+            if (root != null && phaseText != null && instructionText != null) return;
+
+            Canvas canvas = CombatUIFactory.FindOrCreateCanvas();
+            Transform existing = canvas.transform.Find("CombatPhaseBanner");
+            if (existing != null)
+            {
+                root = existing as RectTransform;
+                Transform phase = existing.Find("Phase");
+                if (phase != null) phaseText = phase.GetComponent<Text>();
+                Transform instruction = existing.Find("Instruction");
+                if (instruction != null) instructionText = instruction.GetComponent<Text>();
+            }
+            else
+            {
+                var rootObject = new GameObject("CombatPhaseBanner", typeof(RectTransform), typeof(Image));
+                rootObject.transform.SetParent(canvas.transform, false);
+                root = (RectTransform)rootObject.transform;
+                _ownsRoot = true;
+            }
+
+            root.anchorMin = root.anchorMax = new Vector2(0.5f, 1f);
+            root.pivot = new Vector2(0.5f, 1f);
+            root.anchoredPosition = new Vector2(0f, -18f);
+            root.sizeDelta = new Vector2(720f, 86f);
+            root.localScale = Vector3.one;
+
+            _background = root.GetComponent<Image>();
+            if (_background == null) _background = root.gameObject.AddComponent<Image>();
+            _background.color = new Color(0.025f, 0.025f, 0.04f, 0.94f);
+            _background.raycastTarget = false;
+
+            Outline outline = root.GetComponent<Outline>();
+            if (outline == null) outline = root.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.9f, 0.58f, 0.2f, 0.9f);
+            outline.effectDistance = new Vector2(2f, -2f);
+
+            if (phaseText == null) phaseText = CombatUIFactory.CreateText("Phase", root, string.Empty);
+            RectTransform textRect = phaseText.rectTransform;
+            textRect.anchorMin = new Vector2(0f, 0.48f);
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(16f, 0f);
+            textRect.offsetMax = new Vector2(-16f, -4f);
+            phaseText.fontSize = 25;
+            phaseText.fontStyle = FontStyle.Bold;
+            phaseText.alignment = TextAnchor.MiddleCenter;
+            phaseText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            phaseText.verticalOverflow = VerticalWrapMode.Truncate;
+            phaseText.raycastTarget = false;
+
+            if (instructionText == null) instructionText = CombatUIFactory.CreateText("Instruction", root, string.Empty);
+            RectTransform instructionRect = instructionText.rectTransform;
+            instructionRect.anchorMin = Vector2.zero;
+            instructionRect.anchorMax = new Vector2(1f, 0.5f);
+            instructionRect.offsetMin = new Vector2(16f, 4f);
+            instructionRect.offsetMax = new Vector2(-16f, 0f);
+            instructionText.fontSize = 15;
+            instructionText.fontStyle = FontStyle.Normal;
+            instructionText.alignment = TextAnchor.MiddleCenter;
+            instructionText.color = new Color(0.8f, 0.82f, 0.9f, 1f);
+            instructionText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            instructionText.verticalOverflow = VerticalWrapMode.Truncate;
+            instructionText.raycastTarget = false;
+        }
+
+        private IEnumerator Pulse()
+        {
+            float elapsed = 0f;
+            while (elapsed < pulseDuration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float progress = Mathf.Clamp01(elapsed / pulseDuration);
+                float wave = Mathf.Sin(progress * Mathf.PI);
+                root.localScale = Vector3.one * Mathf.Lerp(1f, pulseScale, wave);
+                if (_background != null)
+                {
+                    Color color = _background.color;
+                    color.a = Mathf.Lerp(0.94f, 1f, wave);
+                    _background.color = color;
+                }
+                yield return null;
+            }
+
+            if (root != null) root.localScale = Vector3.one;
+            if (_background != null)
+            {
+                Color color = _background.color;
+                color.a = 0.94f;
+                _background.color = color;
+            }
+            _pulseRoutine = null;
+        }
+
+        private static string BuildTitle(CombatSession session)
+        {
+            if (session == null) return "FASE: PREPARACIÓN";
+
+            string actor = session.CurrentHero != null ? session.CurrentHero.DisplayName : "HÉROE";
+            switch (session.Phase)
+            {
+                case CombatPhase.PlayerAction:
+                    return $"RONDA {session.Round} · TURNO DE {actor.ToUpperInvariant()}";
+                case CombatPhase.RollDecision:
+                case CombatPhase.Movement:
+                case CombatPhase.PostAction:
+                case CombatPhase.ItemTargeting:
+                    return $"RONDA {session.Round} · TURNO DE {actor.ToUpperInvariant()}";
+                case CombatPhase.ItemReward:
+                    return $"RONDA {session.Round} · FASE: ELECCIÓN DE OBJETO";
+                case CombatPhase.BossTurn:
+                    return $"RONDA {session.Round} · TURNO DEL JEFE";
+                case CombatPhase.Victory:
+                    return "VICTORIA";
+                case CombatPhase.Defeat:
+                    return "DERROTA";
+                default:
+                    return "FASE: PREPARACIÓN";
+            }
+        }
+
+        private static string BuildInstruction(CombatSession session)
+        {
+            if (session == null) return "Coloca 3 pecadores y pulsa READY.";
+
+            switch (session.Phase)
+            {
+                case CombatPhase.PlayerAction:
+                    return "Elige atacar, usar habilidad o mover.";
+                case CombatPhase.RollDecision:
+                    return "Confirma la tirada o usa un objeto que la modifique.";
+                case CombatPhase.Movement:
+                    return "Elige una casilla libre. Escape cancela el movimiento.";
+                case CombatPhase.PostAction:
+                    return session.CanCurrentHeroMove
+                        ? "Puedes mover una vez, usar ítems o terminar el turno."
+                        : "Puedes usar ítems o terminar el turno.";
+                case CombatPhase.ItemTargeting:
+                    return "Selecciona el héroe objetivo del objeto.";
+                case CombatPhase.ItemReward:
+                    return "Escoge una carta de objeto para añadirla a la mano.";
+                case CombatPhase.BossTurn:
+                    return "El jefe está ejecutando sus acciones.";
+                case CombatPhase.Victory:
+                    return "El jefe ha sido derrotado.";
+                case CombatPhase.Defeat:
+                    return "Los pecadores han caído.";
+                default:
+                    return "";
+            }
+        }
+
+        private static Color ResolveTextColor(CombatSession session)
+        {
+            if (session == null) return new Color(0.95f, 0.82f, 0.38f, 1f);
+            switch (session.Phase)
+            {
+                case CombatPhase.BossTurn:
+                case CombatPhase.Defeat:
+                    return new Color(1f, 0.4f, 0.34f, 1f);
+                case CombatPhase.Victory:
+                    return new Color(0.38f, 1f, 0.58f, 1f);
+                case CombatPhase.RollDecision:
+                    return new Color(0.66f, 0.76f, 1f, 1f);
+                default:
+                    return new Color(0.96f, 0.92f, 0.78f, 1f);
+            }
+        }
+    }
+}

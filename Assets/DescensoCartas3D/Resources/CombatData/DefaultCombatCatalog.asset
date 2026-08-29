@@ -149,7 +149,7 @@ MonoBehaviour:
   slotEffects:
   - id: potencia
     displayName: Potencia
-    color: {r: 0.75, g: 0.25, b: 0.95, a: 1}
+    color: {r: 0.62, g: 0.32, b: 0.88, a: 1}
     dice:
       count: 1
       sides: 2
@@ -160,7 +160,7 @@ MonoBehaviour:
       fixedAmount: 2
   - id: restauracion
     displayName: "Restauraci\xF3n"
-    color: {r: 0.2, g: 0.85, b: 0.45, a: 1}
+    color: {r: 0.2, g: 0.82, b: 0.42, a: 1}
     dice:
       count: 1
       sides: 6

@@ -16,10 +16,10 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Min(0f)] private float hoverGrace = 0.18f;
         [SerializeField, Min(1f)] private float maxPickDistance = 2000f;
 
-        private Card3D _activeCard;
+        private Card3D _inspectedCard;
         private Card3D _boundCard;
         private CombatController _boundController;
-        private Renderer _activeCardRenderer;
+        private Renderer _inspectedCardRenderer;
         private Button _moveButton;
         private Button _attackButton;
         private Button _abilityButton;
@@ -29,11 +29,14 @@ namespace DescensoCartas3D.Combat
         private bool _ownsAbilityTooltip;
         private AbilityDefinition _tooltipAbility;
         private int _tooltipCooldown = -1;
+        private Card3D _tooltipCard;
+        private string _tooltipAvailability;
         private Vector2 _lastPointerPosition;
         private bool _pointerInitialized;
         private bool _pointerOverCard;
         private bool _poseDirty;
         private bool _viewStateDirty;
+        private bool _inspectionEnabled;
 
         private void Awake()
         {
@@ -42,7 +45,7 @@ namespace DescensoCartas3D.Combat
             EnsureView();
             BindController();
             Hide();
-            enabled = false;
+            SetInspectionEnabled(controller != null && controller.CanInspectHeroCards);
         }
 
         private void OnValidate()
@@ -54,13 +57,14 @@ namespace DescensoCartas3D.Combat
         private void OnDisable()
         {
             Hide();
+            SetInspectedCard(null);
         }
 
         private void Update()
         {
-            if (_activeCard == null || controller == null || !controller.CanChoosePrimaryAction)
+            if (!_inspectionEnabled || controller == null || !controller.CanInspectHeroCards)
             {
-                SetActiveCard(null);
+                SetInspectionEnabled(false);
                 return;
             }
 
@@ -80,16 +84,25 @@ namespace DescensoCartas3D.Combat
                 _lastPointerPosition = pointerPosition;
             }
 
-            bool overPanel = IsPointerOverPanel(pointerPosition);
-            if (!overPanel && (pointerMoved || _poseDirty))
-                _pointerOverCard = IsPointerOverActiveCard(pointerPosition);
-            bool overCard = !overPanel && _pointerOverCard;
+            bool isPreparation = controller.Session == null;
+            bool overPanel = !isPreparation && IsPointerOverPanel(pointerPosition);
+            if (!overPanel && (pointerMoved || _poseDirty || viewStateChanged))
+            {
+                Card3D hoveredCard = PickHoveredHeroCard(pointerPosition);
+                _pointerOverCard = hoveredCard != null;
+                if (hoveredCard != null) SetInspectedCard(hoveredCard);
+            }
+            bool overCard = !overPanel && _pointerOverCard && _inspectedCard != null;
             bool wasVisible = panel != null && panel.gameObject.activeSelf;
 
             if (overCard || overPanel)
             {
                 _visibleUntil = Time.unscaledTime + hoverGrace;
-                if (!wasVisible || _poseDirty)
+                if (isPreparation)
+                {
+                    HidePanel();
+                }
+                else if (!wasVisible || _poseDirty)
                 {
                     if (PositionPanel()) Show();
                     else Hide();
@@ -98,11 +111,19 @@ namespace DescensoCartas3D.Combat
             else if (Time.unscaledTime >= _visibleUntil)
             {
                 Hide();
+                SetInspectedCard(null);
             }
 
             bool isVisible = panel != null && panel.gameObject.activeSelf;
-            if (pointerMoved || viewStateChanged || _poseDirty || wasVisible != isVisible)
+            if (isPreparation)
+            {
+                if (overCard) RefreshPreparationTooltip(pointerPosition);
+                else HideAbilityTooltip();
+            }
+            else if (pointerMoved || viewStateChanged || _poseDirty || wasVisible != isVisible)
+            {
                 RefreshAbilityTooltip(pointerPosition);
+            }
             _poseDirty = false;
         }
 
@@ -124,28 +145,39 @@ namespace DescensoCartas3D.Combat
             controller = combatController;
             BindController();
             _viewStateDirty = true;
+            SetInspectionEnabled(controller != null && controller.CanInspectHeroCards);
         }
 
-        public void SetActiveCard(Card3D card)
+        public void SetInspectionEnabled(bool active)
         {
-            if (_activeCard == card) return;
-            UnbindCard();
-            _activeCard = card;
-            _activeCardRenderer = _activeCard != null ? _activeCard.GetComponentInChildren<Renderer>() : null;
-            if (_activeCard != null)
+            _inspectionEnabled = active;
+            if (!active)
             {
-                _boundCard = _activeCard;
+                Hide();
+                SetInspectedCard(null);
+            }
+            if (enabled != active) enabled = active;
+        }
+
+        private void SetInspectedCard(Card3D card)
+        {
+            if (_inspectedCard == card) return;
+            UnbindCard();
+            _inspectedCard = card;
+            _inspectedCardRenderer = _inspectedCard != null ? _inspectedCard.GetComponentInChildren<Renderer>() : null;
+            if (_inspectedCard != null)
+            {
+                _boundCard = _inspectedCard;
                 _boundCard.PoseChanged += OnActiveCardPoseChanged;
             }
             _visibleUntil = 0f;
             _tooltipAbility = null;
             _tooltipCooldown = -1;
+            _tooltipCard = null;
+            _tooltipAvailability = null;
             _pointerInitialized = false;
-            _pointerOverCard = false;
             _poseDirty = true;
             _viewStateDirty = true;
-            Hide();
-            enabled = _activeCard != null;
         }
 
         private void BindController()
@@ -171,6 +203,7 @@ namespace DescensoCartas3D.Combat
         private void OnViewStateChanged()
         {
             _viewStateDirty = true;
+            SetInspectionEnabled(controller != null && controller.CanInspectHeroCards);
         }
 
         private void OnActiveCardPoseChanged()
@@ -205,9 +238,9 @@ namespace DescensoCartas3D.Combat
             background.color = new Color(0.025f, 0.025f, 0.04f, 0.94f);
             background.raycastTarget = true;
 
-            _moveButton = EnsureButton("Move", "MOVER", new Vector2(-128f, 0f), new Color(0.18f, 0.42f, 0.7f));
-            _attackButton = EnsureButton("Attack", "ATACAR", Vector2.zero, new Color(0.72f, 0.2f, 0.18f));
-            _abilityButton = EnsureButton("Ability", "HABILIDAD", new Vector2(128f, 0f), new Color(0.48f, 0.24f, 0.68f));
+            _moveButton = EnsureButton("Move", "MOVER", new Vector2(-128f, 0f), CombatColorPalette.Shield);
+            _attackButton = EnsureButton("Attack", "ATACAR", Vector2.zero, CombatColorPalette.Damage);
+            _abilityButton = EnsureButton("Ability", "HABILIDAD", new Vector2(128f, 0f), CombatColorPalette.Utility);
             _abilityButtonRect = _abilityButton.GetComponent<RectTransform>();
 
             _moveButton.onClick.RemoveListener(OnMove);
@@ -290,18 +323,19 @@ namespace DescensoCartas3D.Combat
             return button;
         }
 
-        private bool IsPointerOverActiveCard(Vector2 pointerPosition)
+        private Card3D PickHoveredHeroCard(Vector2 pointerPosition)
         {
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return false;
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return null;
             if (interactionCamera == null) interactionCamera = Camera.main;
-            if (interactionCamera == null) return false;
+            if (interactionCamera == null) return null;
 
             Ray ray = interactionCamera.ScreenPointToRay(pointerPosition);
             PhysicsQuerySync.BeforeQuery();
             if (!Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                return false;
+                return null;
 
-            return hit.collider.GetComponentInParent<Card3D>() == _activeCard;
+            Card3D card = hit.collider.GetComponentInParent<Card3D>();
+            return controller != null && controller.CanInspectCard(card) ? card : null;
         }
 
         private bool IsPointerOverPanel(Vector2 pointerPosition)
@@ -325,14 +359,14 @@ namespace DescensoCartas3D.Combat
 
         private bool PositionPanel()
         {
-            if (_activeCard == null || canvas == null || panel == null) return false;
+            if (_inspectedCard == null || canvas == null || panel == null) return false;
             if (interactionCamera == null) interactionCamera = Camera.main;
             if (interactionCamera == null) return false;
 
-            Renderer cardRenderer = _activeCardRenderer;
+            Renderer cardRenderer = _inspectedCardRenderer;
             Vector3 worldPoint = cardRenderer != null
                 ? new Vector3(cardRenderer.bounds.center.x, cardRenderer.bounds.max.y, cardRenderer.bounds.center.z)
-                : _activeCard.transform.position;
+                : _inspectedCard.transform.position;
             Vector3 screenPoint = interactionCamera.WorldToScreenPoint(worldPoint);
             if (screenPoint.z <= 0f) return false;
 
@@ -357,21 +391,47 @@ namespace DescensoCartas3D.Combat
         private void Hide()
         {
             HideAbilityTooltip();
+            HidePanel();
+        }
+
+        private void HidePanel()
+        {
             if (panel != null && panel.gameObject.activeSelf) panel.gameObject.SetActive(false);
         }
 
         private void RefreshButtons()
         {
-            if (_moveButton != null) _moveButton.interactable = controller != null && controller.CanMoveActiveCard;
-            if (_abilityButton != null)
-                _abilityButton.interactable = controller != null
-                                             && controller.ActiveAbility != null
-                                             && controller.ActiveAbilityCooldownRemaining == 0;
+            bool canMove = controller != null && controller.CanMove(_inspectedCard, out _);
+            bool canAttack = controller != null && controller.CanAttack(_inspectedCard, out _);
+            bool canUseAbility = controller != null && controller.CanUseAbility(_inspectedCard, out _);
+            if (_moveButton != null) _moveButton.interactable = canMove;
+            if (_attackButton != null) _attackButton.interactable = canAttack;
+            if (_abilityButton != null) _abilityButton.interactable = canUseAbility;
+            ApplyButtonColor(_abilityButton, ResolveAbilityColor(controller?.GetAbility(_inspectedCard)));
+        }
+
+        private static void ApplyButtonColor(Button button, Color color)
+        {
+            if (button == null) return;
+            Image image = button.GetComponent<Image>();
+            if (image != null) image.color = color;
+        }
+
+        private static Color ResolveAbilityColor(AbilityDefinition ability)
+        {
+            if (ability == null || ability.Effects.Count == 0) return CombatColorPalette.Utility;
+            for (int i = 0; i < ability.Effects.Count; i++)
+            {
+                CombatEffectDefinition effect = ability.Effects[i];
+                if (effect != null) return CombatColorPalette.ForEffect(effect.Kind);
+            }
+
+            return CombatColorPalette.Utility;
         }
 
         private void RefreshAbilityTooltip(Vector2 pointerPosition)
         {
-            AbilityDefinition ability = controller?.ActiveAbility;
+            AbilityDefinition ability = controller?.GetAbility(_inspectedCard);
             if (ability == null
                 || panel == null
                 || !panel.gameObject.activeSelf
@@ -381,16 +441,59 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
-            int cooldown = controller.ActiveAbilityCooldownRemaining;
-            if (_tooltipAbility != ability || _tooltipCooldown != cooldown)
+            int cooldown = controller.GetAbilityCooldown(_inspectedCard);
+            string availability;
+            if (controller.Session == null)
             {
-                string availability = cooldown > 0
-                    ? $"Disponible en {FormatTurns(cooldown)}."
-                    : "Disponible ahora.";
+                availability = "Disponible al iniciar el combate.";
+            }
+            else if (controller.CanUseAbility(_inspectedCard, out string reason))
+            {
+                availability = "Disponible ahora.";
+            }
+            else
+            {
+                availability = reason;
+            }
+
+            if (_tooltipAbility != ability
+                || _tooltipCooldown != cooldown
+                || _tooltipCard != _inspectedCard
+                || _tooltipAvailability != availability)
+            {
                 abilityTooltipText.text =
                     $"<b>{ability.DisplayName}</b>\n{ability.Description}\nEnfriamiento: {FormatTurns(ability.Cooldown)}. {availability}";
                 _tooltipAbility = ability;
                 _tooltipCooldown = cooldown;
+                _tooltipCard = _inspectedCard;
+                _tooltipAvailability = availability;
+            }
+            PositionAbilityTooltip(pointerPosition);
+            if (!abilityTooltip.gameObject.activeSelf) abilityTooltip.gameObject.SetActive(true);
+        }
+
+        private void RefreshPreparationTooltip(Vector2 pointerPosition)
+        {
+            AbilityDefinition ability = controller?.GetAbility(_inspectedCard);
+            if (ability == null)
+            {
+                HideAbilityTooltip();
+                return;
+            }
+
+            int cooldown = controller.GetAbilityCooldown(_inspectedCard);
+            const string availability = "Preparación";
+            if (_tooltipAbility != ability
+                || _tooltipCooldown != cooldown
+                || _tooltipCard != _inspectedCard
+                || _tooltipAvailability != availability)
+            {
+                abilityTooltipText.text =
+                    $"<b>{ability.DisplayName}</b>\n{ability.Description}\nEnfriamiento: {FormatTurns(ability.Cooldown)}.";
+                _tooltipAbility = ability;
+                _tooltipCooldown = cooldown;
+                _tooltipCard = _inspectedCard;
+                _tooltipAvailability = availability;
             }
             PositionAbilityTooltip(pointerPosition);
             if (!abilityTooltip.gameObject.activeSelf) abilityTooltip.gameObject.SetActive(true);
@@ -428,17 +531,17 @@ namespace DescensoCartas3D.Combat
 
         private void OnMove()
         {
-            controller?.ChooseMove();
+            controller?.ChooseMove(_inspectedCard);
         }
 
         private void OnAttack()
         {
-            controller?.ChooseBasicAttack();
+            controller?.ChooseBasicAttack(_inspectedCard);
         }
 
         private void OnAbility()
         {
-            controller?.ChooseAbility();
+            controller?.ChooseAbility(_inspectedCard);
         }
     }
 
