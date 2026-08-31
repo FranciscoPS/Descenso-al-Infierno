@@ -529,7 +529,7 @@ namespace DescensoCartas3D.Combat
     public interface ICombatSpatialService
     {
         bool HasActiveSlotEffect { get; }
-        IReadOnlyList<HeroCombatantState> GetAdjacentAllies(HeroCombatantState hero);
+        void FillAdjacentAllies(HeroCombatantState hero, ICollection<HeroCombatantState> results);
         HeroCombatantState GetBehind(HeroCombatantState hero);
         IReadOnlyList<SlotEffectSpawn> SpawnRoundEffects(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random);
         SlotEffectDefinition ConsumeEffect(HeroCombatantState hero);

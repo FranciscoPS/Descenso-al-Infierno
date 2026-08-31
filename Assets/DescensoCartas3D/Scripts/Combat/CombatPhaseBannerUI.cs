@@ -100,6 +100,7 @@ namespace DescensoCartas3D.Combat
             phaseText.color = ResolveTextColor(session);
             instructionText.text = instruction;
             if (_pulseRoutine != null) StopCoroutine(_pulseRoutine);
+            PerformanceFrameBudget.RequestFullRate(pulseDuration + 0.1f);
             _pulseRoutine = StartCoroutine(Pulse());
         }
 

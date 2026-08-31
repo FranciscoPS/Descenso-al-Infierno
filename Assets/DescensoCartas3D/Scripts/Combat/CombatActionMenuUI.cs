@@ -117,8 +117,13 @@ namespace DescensoCartas3D.Combat
             bool isVisible = panel != null && panel.gameObject.activeSelf;
             if (isPreparation)
             {
-                if (overCard) RefreshPreparationTooltip(pointerPosition);
-                else HideAbilityTooltip();
+                bool tooltipNeedsRefresh = pointerMoved
+                                           || viewStateChanged
+                                           || _poseDirty
+                                           || abilityTooltip == null
+                                           || !abilityTooltip.gameObject.activeSelf;
+                if (overCard && tooltipNeedsRefresh) RefreshPreparationTooltip(pointerPosition);
+                else if (!overCard) HideAbilityTooltip();
             }
             else if (pointerMoved || viewStateChanged || _poseDirty || wasVisible != isVisible)
             {
@@ -329,12 +334,13 @@ namespace DescensoCartas3D.Combat
             if (interactionCamera == null) interactionCamera = Camera.main;
             if (interactionCamera == null) return null;
 
-            Ray ray = interactionCamera.ScreenPointToRay(pointerPosition);
-            PhysicsQuerySync.BeforeQuery();
-            if (!Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                return null;
-
-            Card3D card = hit.collider.GetComponentInParent<Card3D>();
+            BoardPointerHitService.Query(
+                interactionCamera,
+                pointerPosition,
+                maxPickDistance,
+                Physics.DefaultRaycastLayers,
+                out Card3D card,
+                out _);
             return controller != null && controller.CanInspectCard(card) ? card : null;
         }
 
@@ -547,28 +553,44 @@ namespace DescensoCartas3D.Combat
 
     internal static class CombatUIFactory
     {
+        private const string CanvasName = "CombatUI";
+
         private static Font _font;
+        private static Canvas _canvas;
 
         public static Canvas FindOrCreateCanvas()
         {
-            Canvas[] canvases = Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            if (_canvas != null) return _canvas;
+
+            Canvas[] canvases = Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (int i = 0; i < canvases.Length; i++)
             {
-                if (canvases[i].renderMode == RenderMode.ScreenSpaceOverlay)
-                {
-                    EnsureRaycaster(canvases[i]);
-                    return canvases[i];
-                }
+                Canvas candidate = canvases[i];
+                if (candidate.name != CanvasName || candidate.transform.parent != null) continue;
+                candidate.gameObject.SetActive(true);
+                candidate.enabled = true;
+                ConfigureCanvas(candidate);
+                _canvas = candidate;
+                return _canvas;
             }
 
-            var canvasObject = new GameObject("CombatUI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            Canvas canvas = canvasObject.GetComponent<Canvas>();
+            var canvasObject = new GameObject(CanvasName, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            _canvas = canvasObject.GetComponent<Canvas>();
+            ConfigureCanvas(_canvas);
+            return _canvas;
+        }
+
+        private static void ConfigureCanvas(Canvas canvas)
+        {
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = 20;
+            CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler == null) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
-            return canvas;
+            EnsureRaycaster(canvas);
         }
 
         public static void EnsureEventSystem()

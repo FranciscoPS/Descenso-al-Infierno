@@ -305,6 +305,7 @@ namespace DescensoCartas3D.Combat
 
         private void Update()
         {
+            PerformanceFrameBudget.RequestFullRate(0.1f);
             if (_rectTransform == null)
             {
                 enabled = false;
@@ -345,6 +346,7 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
+            PerformanceFrameBudget.RequestFullRate(0.6f);
             enabled = true;
         }
 

@@ -17,7 +17,6 @@ namespace DescensoCartas3D.Combat
         private CombatController _boundController;
         private SlotEffectDefinition _visibleEffect;
         private bool _ownsPanel;
-        private readonly RaycastHit[] _raycastHits = new RaycastHit[16];
         private Vector2 _lastPointerPosition;
         private bool _pointerInitialized;
         private bool _refreshRequested = true;
@@ -123,30 +122,14 @@ namespace DescensoCartas3D.Combat
             if (interactionCamera == null) interactionCamera = Camera.main;
             if (interactionCamera == null) return null;
 
-            Ray ray = interactionCamera.ScreenPointToRay(pointerPosition);
-            PhysicsQuerySync.BeforeQuery();
-            int hitCount = Physics.RaycastNonAlloc(
-                ray,
-                _raycastHits,
+            BoardPointerHitService.Query(
+                interactionCamera,
+                pointerPosition,
                 maxPickDistance,
                 Physics.DefaultRaycastLayers,
-                QueryTriggerInteraction.Ignore);
-            BoardSlot closestSlot = null;
-            float closestDistance = float.PositiveInfinity;
-            bool foundInteractiveHit = false;
-
-            for (int i = 0; i < hitCount; i++)
-            {
-                RaycastHit hit = _raycastHits[i];
-                Card3D card = hit.collider.GetComponentInParent<Card3D>();
-                BoardSlot slot = card != null ? card.Slot : hit.collider.GetComponentInParent<BoardSlot>();
-                if (card == null && slot == null || hit.distance >= closestDistance) continue;
-                closestDistance = hit.distance;
-                closestSlot = slot;
-                foundInteractiveHit = true;
-            }
-
-            return foundInteractiveHit ? closestSlot : null;
+                out _,
+                out BoardSlot slot);
+            return slot;
         }
 
         private void EnsureView()

@@ -31,8 +31,10 @@ namespace DescensoCartas3D.EditorTools
                 ? Shader.Find("Universal Render Pipeline/Lit")
                 : Shader.Find("Standard");
             if (lit == null) lit = Shader.Find("Standard");
+            Shader flat = Shader.Find("Descenso/FlatColor");
+            if (flat == null) flat = lit;
 
-            Material tableMat = CreateMat("M_Mesa", new Color(0.10f, 0.09f, 0.13f), lit);
+            Material tableMat = CreateMat("M_Mesa", new Color(0.10f, 0.09f, 0.13f), flat);
             Material slotMat = CreateMat("M_Casilla", new Color(0.18f, 0.19f, 0.26f), lit);
             Material bossMat = CreateMat("M_Jefe", new Color(0.55f, 0.12f, 0.14f), lit);
             Material cardMat = CreateMat("M_Carta_1", new Color(0.48f, 0.24f, 0.7f), lit);
@@ -76,6 +78,18 @@ namespace DescensoCartas3D.EditorTools
                 AssetDatabase.CreateAsset(mat, path);
             }
             mat.shader = shader;
+            mat.enableInstancing = true;
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0f);
+            if (mat.HasProperty("_SpecularHighlights"))
+            {
+                mat.SetFloat("_SpecularHighlights", 0f);
+                mat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            }
+            if (mat.HasProperty("_GlossyReflections"))
+            {
+                mat.SetFloat("_GlossyReflections", 0f);
+                mat.EnableKeyword("_GLOSSYREFLECTIONS_OFF");
+            }
             SetColor(mat, color);
             return mat;
         }
@@ -86,12 +100,23 @@ namespace DescensoCartas3D.EditorTools
             if (m.HasProperty("_Color")) m.SetColor("_Color", c);
         }
 
+        private static void ConfigureRenderer(MeshRenderer meshRenderer, Material material)
+        {
+            meshRenderer.sharedMaterial = material;
+            meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            meshRenderer.receiveShadows = false;
+            meshRenderer.allowOcclusionWhenDynamic = false;
+            meshRenderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            meshRenderer.lightProbeUsage = LightProbeUsage.Off;
+            meshRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
         private static void BuildSlotPrefab(Material slotMat)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Casilla";
             go.transform.localScale = new Vector3(1.0f, 0.05f, 1.0f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = slotMat;
+            ConfigureRenderer(go.GetComponent<MeshRenderer>(), slotMat);
             go.AddComponent<BoardSlot>();
 
             PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/Casilla.prefab");
@@ -103,7 +128,7 @@ namespace DescensoCartas3D.EditorTools
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Carta";
             go.transform.localScale = new Vector3(0.85f, 0.06f, 0.85f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = cardMat;
+            ConfigureRenderer(go.GetComponent<MeshRenderer>(), cardMat);
             go.AddComponent<Card3D>();
 
             PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/Carta.prefab");
@@ -127,8 +152,10 @@ namespace DescensoCartas3D.EditorTools
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.05f, 0.05f, 0.07f);
             cam.fieldOfView = 55f;
+            cam.farClipPlane = 50f;
             cam.allowHDR = false;
             cam.allowMSAA = false;
+            cam.useOcclusionCulling = false;
             camGO.transform.SetPositionAndRotation(new Vector3(0f, 12.5f, -12.5f), Quaternion.Euler(47f, 0f, 0f));
 
             var lightGO = new GameObject("Directional Light");
@@ -143,13 +170,13 @@ namespace DescensoCartas3D.EditorTools
             table.layer = LayerMask.NameToLayer("Ignore Raycast");
             table.transform.localScale = new Vector3(20f, 0.4f, 18f);
             table.transform.position = new Vector3(0f, -0.2f, 0f);
-            table.GetComponent<MeshRenderer>().sharedMaterial = tableMat;
+            ConfigureRenderer(table.GetComponent<MeshRenderer>(), tableMat);
 
             var boss = GameObject.CreatePrimitive(PrimitiveType.Cube);
             boss.name = "Jefe";
             boss.transform.localScale = new Vector3(1.6f, 0.12f, 2.2f);
             boss.transform.position = new Vector3(0f, 0.06f, 0f);
-            boss.GetComponent<MeshRenderer>().sharedMaterial = bossMat;
+            ConfigureRenderer(boss.GetComponent<MeshRenderer>(), bossMat);
             Object.DestroyImmediate(boss.GetComponent<Collider>());
 
             var boardGO = new GameObject("Tablero");
