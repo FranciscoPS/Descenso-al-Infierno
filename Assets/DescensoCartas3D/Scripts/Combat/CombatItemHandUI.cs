@@ -269,7 +269,7 @@ namespace DescensoCartas3D.Combat
             Canvas handCanvas = root.GetComponent<Canvas>();
             if (handCanvas == null) handCanvas = root.gameObject.AddComponent<Canvas>();
             handCanvas.overrideSorting = true;
-            handCanvas.sortingOrder = 30;
+            handCanvas.sortingOrder = 15;
             if (root.GetComponent<GraphicRaycaster>() == null) root.gameObject.AddComponent<GraphicRaycaster>();
 
             if (cardsRoot == null)

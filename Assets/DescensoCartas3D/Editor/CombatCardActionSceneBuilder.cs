@@ -134,8 +134,8 @@ namespace DescensoCartas3D.EditorTools
             RectTransform content = EnsureRect(root, "Content", typeof(Image), typeof(Outline));
             content.anchorMin = content.anchorMax = new Vector2(0.5f, 0.5f);
             content.pivot = new Vector2(0.5f, 0.5f);
-            content.anchoredPosition = Vector2.zero;
-            content.sizeDelta = new Vector2(1240f, 760f);
+            content.anchoredPosition = new Vector2(0f, -25f);
+            content.sizeDelta = new Vector2(960f, 740f);
             Image contentImage = content.GetComponent<Image>();
             contentImage.color = new Color(0.035f, 0.035f, 0.06f, 1f);
             contentImage.raycastTarget = true;
