@@ -223,6 +223,7 @@ namespace DescensoCartas3D.EditorTools
             slotTooltip.Configure(combat);
             itemHand.Configure(combat);
             itemOffer.Configure(combat);
+            CombatCardActionSceneBuilder.BuildForController(combat);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -255,7 +256,7 @@ namespace DescensoCartas3D.EditorTools
             canvasRect.pivot = new Vector2(0.5f, 0.5f);
             var scaler = canvasGO.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.referenceResolution = new Vector2(1600f, 900f);
             scaler.matchWidthOrHeight = 0.5f;
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
