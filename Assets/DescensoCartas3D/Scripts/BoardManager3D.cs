@@ -35,6 +35,7 @@ namespace DescensoCartas3D
 
         private void Update()
         {
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.BoardPulse);
             if (_highlightCard == null)
             {
                 ClearHighlights();

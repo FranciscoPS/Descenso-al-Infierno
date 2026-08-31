@@ -66,6 +66,7 @@ namespace DescensoCartas3D
 
         private void Update()
         {
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.TableInteraction);
             if (_state == State.Busy)
             {
                 UpdateBusy();
@@ -231,7 +232,9 @@ namespace DescensoCartas3D
             Vector3 point;
 
             PhysicsQuerySync.BeforeQuery();
-            if (Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore))
+            bool didHit = Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore);
+            RuntimePerformanceCounters.RecordRaycast(didHit ? 1 : 0);
+            if (didHit)
             {
                 point = hit.point;
                 slot = hit.collider.GetComponentInParent<BoardSlot>();
@@ -434,7 +437,9 @@ namespace DescensoCartas3D
             Ray ray = _camera.ScreenPointToRay(Input.mousePosition);
 
             PhysicsQuerySync.BeforeQuery();
-            if (!Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore))
+            bool didHit = Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore);
+            RuntimePerformanceCounters.RecordRaycast(didHit ? 1 : 0);
+            if (!didHit)
                 return;
 
             card = hit.collider.GetComponentInParent<Card3D>();

@@ -35,6 +35,7 @@ namespace DescensoCartas3D
 
         private void Update()
         {
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.TurnIndicator);
             float now = Time.unscaledTime;
             if (now < _nextPulseUpdate) return;
             _nextPulseUpdate = now + 1f / pulseUpdatesPerSecond;

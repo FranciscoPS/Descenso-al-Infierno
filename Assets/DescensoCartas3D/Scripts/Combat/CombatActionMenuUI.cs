@@ -29,8 +29,12 @@ namespace DescensoCartas3D.Combat
         private bool _ownsAbilityTooltip;
         private AbilityDefinition _tooltipAbility;
         private int _tooltipCooldown = -1;
+        private int _tooltipHealth = -1;
+        private int _tooltipMaximumHealth = -1;
+        private int _tooltipShield = -1;
         private Card3D _tooltipCard;
         private string _tooltipAvailability;
+        private bool _tooltipShowsCardInformation;
         private Vector2 _lastPointerPosition;
         private bool _pointerInitialized;
         private bool _pointerOverCard;
@@ -62,6 +66,7 @@ namespace DescensoCartas3D.Combat
 
         private void Update()
         {
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.ActionMenu);
             if (!_inspectionEnabled || controller == null || !controller.CanInspectHeroCards)
             {
                 SetInspectionEnabled(false);
@@ -92,13 +97,19 @@ namespace DescensoCartas3D.Combat
                 _pointerOverCard = hoveredCard != null;
                 if (hoveredCard != null) SetInspectedCard(hoveredCard);
             }
+            bool activeCard = IsInspectedCardActive();
+            if (overPanel && !activeCard)
+            {
+                overPanel = false;
+                HidePanel();
+            }
             bool overCard = !overPanel && _pointerOverCard && _inspectedCard != null;
             bool wasVisible = panel != null && panel.gameObject.activeSelf;
 
             if (overCard || overPanel)
             {
                 _visibleUntil = Time.unscaledTime + hoverGrace;
-                if (isPreparation)
+                if (isPreparation || !activeCard)
                 {
                     HidePanel();
                 }
@@ -115,19 +126,22 @@ namespace DescensoCartas3D.Combat
             }
 
             bool isVisible = panel != null && panel.gameObject.activeSelf;
-            if (isPreparation)
+            if (overCard && (isPreparation || !activeCard))
             {
                 bool tooltipNeedsRefresh = pointerMoved
                                            || viewStateChanged
                                            || _poseDirty
                                            || abilityTooltip == null
                                            || !abilityTooltip.gameObject.activeSelf;
-                if (overCard && tooltipNeedsRefresh) RefreshPreparationTooltip(pointerPosition);
-                else if (!overCard) HideAbilityTooltip();
+                if (tooltipNeedsRefresh) RefreshCardInformationTooltip(pointerPosition);
             }
-            else if (pointerMoved || viewStateChanged || _poseDirty || wasVisible != isVisible)
+            else if (activeCard && (pointerMoved || viewStateChanged || _poseDirty || wasVisible != isVisible))
             {
                 RefreshAbilityTooltip(pointerPosition);
+            }
+            else
+            {
+                HideAbilityTooltip();
             }
             _poseDirty = false;
         }
@@ -178,8 +192,12 @@ namespace DescensoCartas3D.Combat
             _visibleUntil = 0f;
             _tooltipAbility = null;
             _tooltipCooldown = -1;
+            _tooltipHealth = -1;
+            _tooltipMaximumHealth = -1;
+            _tooltipShield = -1;
             _tooltipCard = null;
             _tooltipAvailability = null;
+            _tooltipShowsCardInformation = false;
             _pointerInitialized = false;
             _poseDirty = true;
             _viewStateDirty = true;
@@ -363,6 +381,14 @@ namespace DescensoCartas3D.Combat
                 canvasCamera);
         }
 
+        private bool IsInspectedCardActive()
+        {
+            if (controller == null || controller.Session == null || _inspectedCard == null) return false;
+            CombatPhase phase = controller.Session.Phase;
+            return controller.CurrentHeroCard == _inspectedCard
+                   && (phase == CombatPhase.PlayerAction || phase == CombatPhase.PostAction);
+        }
+
         private bool PositionPanel()
         {
             if (_inspectedCard == null || canvas == null || panel == null) return false;
@@ -465,41 +491,69 @@ namespace DescensoCartas3D.Combat
             if (_tooltipAbility != ability
                 || _tooltipCooldown != cooldown
                 || _tooltipCard != _inspectedCard
-                || _tooltipAvailability != availability)
+                || _tooltipAvailability != availability
+                || _tooltipShowsCardInformation)
             {
+                abilityTooltip.sizeDelta = new Vector2(390f, 130f);
                 abilityTooltipText.text =
                     $"<b>{ability.DisplayName}</b>\n{ability.Description}\nEnfriamiento: {FormatTurns(ability.Cooldown)}. {availability}";
                 _tooltipAbility = ability;
                 _tooltipCooldown = cooldown;
                 _tooltipCard = _inspectedCard;
                 _tooltipAvailability = availability;
+                _tooltipShowsCardInformation = false;
             }
             PositionAbilityTooltip(pointerPosition);
             if (!abilityTooltip.gameObject.activeSelf) abilityTooltip.gameObject.SetActive(true);
         }
 
-        private void RefreshPreparationTooltip(Vector2 pointerPosition)
+        private void RefreshCardInformationTooltip(Vector2 pointerPosition)
         {
+            HeroDefinition definition = controller?.GetHeroDefinition(_inspectedCard);
             AbilityDefinition ability = controller?.GetAbility(_inspectedCard);
-            if (ability == null)
+            if (definition == null || ability == null)
             {
                 HideAbilityTooltip();
                 return;
             }
 
-            int cooldown = controller.GetAbilityCooldown(_inspectedCard);
-            const string availability = "Preparación";
+            int health = definition.MaxHealth;
+            int maximumHealth = definition.MaxHealth;
+            int shield = 0;
+            int cooldown = 0;
+            if (controller.TryGetHero(_inspectedCard, out HeroCombatantState hero))
+            {
+                health = hero.Health;
+                maximumHealth = hero.MaxHealth;
+                shield = hero.Shield;
+                cooldown = hero.AbilityCooldownRemaining;
+            }
+
             if (_tooltipAbility != ability
                 || _tooltipCooldown != cooldown
+                || _tooltipHealth != health
+                || _tooltipMaximumHealth != maximumHealth
+                || _tooltipShield != shield
                 || _tooltipCard != _inspectedCard
-                || _tooltipAvailability != availability)
+                || !_tooltipShowsCardInformation)
             {
+                string shieldLine = shield > 0
+                    ? $"\n<color=#338CFF><b>Escudo:</b> {shield}</color>"
+                    : string.Empty;
+                string cooldownState = cooldown > 0
+                    ? $"{FormatTurns(cooldown)} restantes"
+                    : "lista";
+                abilityTooltip.sizeDelta = new Vector2(440f, shield > 0 ? 210f : 188f);
                 abilityTooltipText.text =
-                    $"<b>{ability.DisplayName}</b>\n{ability.Description}\nEnfriamiento: {FormatTurns(ability.Cooldown)}.";
+                    $"<b>{definition.DisplayName}</b>\n<color=#33D16B><b>Vida:</b> {health} / {maximumHealth} PV</color>{shieldLine}\n\n<b>{ability.DisplayName}</b>\n{ability.Description}\n<b>Cooldown:</b> {cooldownState} · base {FormatTurns(ability.Cooldown)}";
                 _tooltipAbility = ability;
                 _tooltipCooldown = cooldown;
+                _tooltipHealth = health;
+                _tooltipMaximumHealth = maximumHealth;
+                _tooltipShield = shield;
                 _tooltipCard = _inspectedCard;
-                _tooltipAvailability = availability;
+                _tooltipAvailability = null;
+                _tooltipShowsCardInformation = true;
             }
             PositionAbilityTooltip(pointerPosition);
             if (!abilityTooltip.gameObject.activeSelf) abilityTooltip.gameObject.SetActive(true);
@@ -583,12 +637,13 @@ namespace DescensoCartas3D.Combat
         private static void ConfigureCanvas(Canvas canvas)
         {
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = true;
             canvas.overrideSorting = true;
             canvas.sortingOrder = 20;
             CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
             if (scaler == null) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.referenceResolution = new Vector2(1600f, 900f);
             scaler.matchWidthOrHeight = 0.5f;
             EnsureRaycaster(canvas);
         }

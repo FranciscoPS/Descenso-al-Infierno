@@ -117,8 +117,8 @@ namespace DescensoCartas3D.Combat
                 card.SetSelected(false);
                 card.SetClickHandler(OnItemClicked);
                 card.SetHoverHandler(null);
-                card.SetCardSize(new Vector2(158f, 218f));
-                card.SetHoverPresentation(66f, 1.13f);
+                card.SetCardSize(new Vector2(178f, 246f));
+                card.SetHoverPresentation(82f, 1.15f);
                 card.SetRestSiblingIndex(cardIndex);
                 card.SetRestPose(Vector2.zero, 0f, 1f, newlyVisible);
                 cardIndex++;
@@ -156,13 +156,13 @@ namespace DescensoCartas3D.Combat
             float half = (_visibleCardCount - 1) * 0.5f;
             float spacing = _visibleCardCount <= 1
                 ? 0f
-                : Mathf.Min(118f, 850f / (_visibleCardCount - 1));
+                : Mathf.Min(132f, 960f / (_visibleCardCount - 1));
             float maximumOffset = Mathf.Max(1f, half);
             for (int i = 0; i < _visibleCardCount; i++)
             {
                 float offset = i - half;
                 float normalized = Mathf.Abs(offset) / maximumOffset;
-                Vector2 position = new Vector2(offset * spacing, 30f - normalized * normalized * 8f);
+                Vector2 position = new Vector2(offset * spacing, -38f - normalized * normalized * 6f);
                 float rotation = -offset * Mathf.Min(5f, 28f / Mathf.Max(1f, half));
                 _cards[i].SetRestSiblingIndex(i);
                 _cards[i].SetRestPose(position, rotation, 1f, false);
@@ -264,7 +264,7 @@ namespace DescensoCartas3D.Combat
 
             root.anchorMin = root.anchorMax = new Vector2(0.5f, 0f);
             root.pivot = new Vector2(0.5f, 0f);
-            root.sizeDelta = new Vector2(1220f, 310f);
+            root.sizeDelta = new Vector2(1360f, 340f);
             root.anchoredPosition = Vector2.zero;
             Canvas handCanvas = root.GetComponent<Canvas>();
             if (handCanvas == null) handCanvas = root.gameObject.AddComponent<Canvas>();

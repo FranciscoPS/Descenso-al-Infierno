@@ -69,6 +69,7 @@ namespace DescensoCartas3D
                     maxDistance,
                     layerMask,
                     QueryTriggerInteraction.Ignore);
+                RuntimePerformanceCounters.RecordRaycast(hitCount);
                 float closestDistance = float.PositiveInfinity;
 
                 for (int i = 0; i < hitCount; i++)

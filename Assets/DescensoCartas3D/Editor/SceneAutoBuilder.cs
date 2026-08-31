@@ -151,7 +151,7 @@ namespace DescensoCartas3D.EditorTools
             camGO.AddComponent<AudioListener>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.05f, 0.05f, 0.07f);
-            cam.fieldOfView = 55f;
+            cam.fieldOfView = 50f;
             cam.farClipPlane = 50f;
             cam.allowHDR = false;
             cam.allowMSAA = false;

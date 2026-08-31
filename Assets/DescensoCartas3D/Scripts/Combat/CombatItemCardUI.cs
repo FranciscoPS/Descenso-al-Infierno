@@ -306,6 +306,7 @@ namespace DescensoCartas3D.Combat
         private void Update()
         {
             PerformanceFrameBudget.RequestFullRate(0.1f);
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.ItemMotion);
             if (_rectTransform == null)
             {
                 enabled = false;

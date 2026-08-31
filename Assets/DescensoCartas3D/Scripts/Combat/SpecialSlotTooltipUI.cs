@@ -38,6 +38,7 @@ namespace DescensoCartas3D.Combat
 
         private void Update()
         {
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.SlotTooltip);
             if (controller == null || !controller.HasActiveSlotEffect)
             {
                 RefreshAvailability();

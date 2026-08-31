@@ -12,8 +12,9 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private RectTransform viewRoot;
         [SerializeField] private Text nameText;
         [SerializeField] private Text healthText;
+        [SerializeField] private Text shieldText;
         [SerializeField] private Image healthFill;
-        [SerializeField, Min(0.1f)] private float screenUpOffset = 1.45f;
+        [SerializeField, Min(0.1f)] private float screenUpOffset = 1.6f;
         [SerializeField, Min(0.0001f)] private float worldScale = 0.0055f;
 
         private CombatantState _combatant;
@@ -27,6 +28,7 @@ namespace DescensoCartas3D.Combat
         private string _displayedName;
         private int _displayedHealth = int.MinValue;
         private int _displayedMaximumHealth = int.MinValue;
+        private int _displayedShield = int.MinValue;
         private bool _displayedAlive;
         private bool _hasDisplayedAlive;
         private static Transform _worldRoot;
@@ -197,6 +199,7 @@ namespace DescensoCartas3D.Combat
 
             int currentHealth = _combatant != null ? _combatant.Health : _previewMaximumHealth;
             int maximumHealth = Mathf.Max(1, _combatant != null ? _combatant.MaxHealth : _previewMaximumHealth);
+            int currentShield = _combatant != null ? _combatant.Shield : 0;
             float healthRatio = Mathf.Clamp01(currentHealth / (float)maximumHealth);
             string displayName = (_combatant != null ? _combatant.DisplayName : _previewName) ?? string.Empty;
             bool alive = _combatant == null || _combatant.IsAlive;
@@ -219,6 +222,16 @@ namespace DescensoCartas3D.Combat
                     healthRatio);
             }
 
+            if (_displayedShield != currentShield)
+            {
+                _displayedShield = currentShield;
+                bool showShield = currentShield > 0;
+                shieldText.text = showShield ? $"ESCUDO {currentShield}" : string.Empty;
+                if (shieldText.gameObject.activeSelf != showShield) shieldText.gameObject.SetActive(showShield);
+                ConfigureVitalsLayout(showShield);
+                shieldText.color = alive ? CombatColorPalette.Shield : new Color(0.68f, 0.68f, 0.68f, 1f);
+            }
+
             if (!_hasDisplayedAlive || _displayedAlive != alive)
             {
                 _hasDisplayedAlive = true;
@@ -226,6 +239,7 @@ namespace DescensoCartas3D.Combat
                 Color textColor = alive ? Color.white : new Color(0.68f, 0.68f, 0.68f, 1f);
                 nameText.color = textColor;
                 healthText.color = textColor;
+                shieldText.color = alive ? CombatColorPalette.Shield : textColor;
             }
         }
 
@@ -234,12 +248,13 @@ namespace DescensoCartas3D.Combat
             _displayedName = null;
             _displayedHealth = int.MinValue;
             _displayedMaximumHealth = int.MinValue;
+            _displayedShield = int.MinValue;
             _hasDisplayedAlive = false;
         }
 
         private void EnsureView()
         {
-            if (viewRoot != null && nameText != null && healthText != null && healthFill != null)
+            if (viewRoot != null && nameText != null && healthText != null && shieldText != null && healthFill != null)
             {
                 ConfigurePresentation();
                 return;
@@ -258,12 +273,14 @@ namespace DescensoCartas3D.Combat
                 {
                     nameText = FindText(viewRoot, "Name");
                     healthText = FindText(viewRoot, "Health");
+                    shieldText = FindText(viewRoot, "Shield");
                     Transform fill = viewRoot.Find("HealthBar/Fill");
                     if (fill != null) healthFill = fill.GetComponent<Image>();
                 }
             }
 
             if (viewRoot == null) CreateView();
+            else EnsureShieldText();
             ConfigurePresentation();
         }
 
@@ -273,7 +290,7 @@ namespace DescensoCartas3D.Combat
             rootObject.transform.SetParent(GetWorldRoot(), false);
             viewRoot = (RectTransform)rootObject.transform;
             viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
-            viewRoot.sizeDelta = new Vector2(560f, 176f);
+            viewRoot.sizeDelta = new Vector2(560f, 210f);
             viewRoot.localScale = Vector3.one * worldScale;
 
             Canvas canvas = rootObject.GetComponent<Canvas>();
@@ -295,23 +312,20 @@ namespace DescensoCartas3D.Combat
 
             nameText = CreateText("Name", viewRoot, 54, FontStyle.Bold, TextAnchor.MiddleCenter);
             RectTransform nameRect = nameText.rectTransform;
-            nameRect.anchorMin = new Vector2(0f, 0.5f);
+            nameRect.anchorMin = new Vector2(0f, 0.56f);
             nameRect.anchorMax = Vector2.one;
             nameRect.offsetMin = new Vector2(12f, 0f);
             nameRect.offsetMax = new Vector2(-12f, -4f);
 
             healthText = CreateText("Health", viewRoot, 42, FontStyle.Bold, TextAnchor.MiddleCenter);
-            RectTransform healthRect = healthText.rectTransform;
-            healthRect.anchorMin = new Vector2(0f, 0.18f);
-            healthRect.anchorMax = new Vector2(1f, 0.52f);
-            healthRect.offsetMin = new Vector2(12f, 0f);
-            healthRect.offsetMax = new Vector2(-12f, 0f);
+            EnsureShieldText();
+            ConfigureVitalsLayout(false);
 
             var barObject = new GameObject("HealthBar", typeof(RectTransform), typeof(Image));
             barObject.transform.SetParent(viewRoot, false);
             RectTransform barRect = (RectTransform)barObject.transform;
             barRect.anchorMin = new Vector2(0f, 0f);
-            barRect.anchorMax = new Vector2(1f, 0.18f);
+            barRect.anchorMax = new Vector2(1f, 0.15f);
             barRect.offsetMin = new Vector2(14f, 10f);
             barRect.offsetMax = new Vector2(-14f, -2f);
             Image barBackground = barObject.GetComponent<Image>();
@@ -335,7 +349,7 @@ namespace DescensoCartas3D.Combat
             if (_presentationConfigured || viewRoot == null) return;
             viewRoot.SetParent(GetWorldRoot(), false);
             viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
-            viewRoot.sizeDelta = new Vector2(560f, 176f);
+            viewRoot.sizeDelta = new Vector2(560f, 210f);
             viewRoot.localScale = Vector3.one * worldScale;
 
             Canvas canvas = viewRoot.GetComponent<Canvas>();
@@ -363,8 +377,37 @@ namespace DescensoCartas3D.Combat
             nameText.resizeTextMinSize = 36;
             nameText.resizeTextMaxSize = 54;
             healthText.fontSize = 42;
+            shieldText.fontSize = 36;
+            shieldText.fontStyle = FontStyle.Bold;
+            shieldText.alignment = TextAnchor.MiddleCenter;
+            ConfigureVitalsLayout(_combatant != null && _combatant.Shield > 0);
             _presentationConfigured = true;
             ApplyPose();
+        }
+
+        private void EnsureShieldText()
+        {
+            if (shieldText == null) shieldText = FindText(viewRoot, "Shield");
+            if (shieldText == null)
+                shieldText = CreateText("Shield", viewRoot, 36, FontStyle.Bold, TextAnchor.MiddleCenter);
+            shieldText.color = CombatColorPalette.Shield;
+            shieldText.raycastTarget = false;
+        }
+
+        private void ConfigureVitalsLayout(bool showShield)
+        {
+            if (healthText == null || shieldText == null) return;
+            RectTransform healthRect = healthText.rectTransform;
+            healthRect.anchorMin = new Vector2(0f, showShield ? 0.31f : 0.18f);
+            healthRect.anchorMax = new Vector2(1f, showShield ? 0.57f : 0.53f);
+            healthRect.offsetMin = new Vector2(12f, 0f);
+            healthRect.offsetMax = new Vector2(-12f, 0f);
+
+            RectTransform shieldRect = shieldText.rectTransform;
+            shieldRect.anchorMin = new Vector2(0f, 0.14f);
+            shieldRect.anchorMax = new Vector2(1f, 0.36f);
+            shieldRect.offsetMin = new Vector2(12f, 0f);
+            shieldRect.offsetMax = new Vector2(-12f, 0f);
         }
 
         private void ApplyPose()

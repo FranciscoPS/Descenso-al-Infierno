@@ -6,7 +6,6 @@ namespace DescensoCartas3D
     internal static class GamePerformanceBootstrap
     {
         private const int TargetFramesPerSecond = 60;
-        private const int MaximumDesktopRenderHeight = 1080;
         private const float VSyncTolerance = 5f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -24,23 +23,8 @@ namespace DescensoCartas3D
             PhysicsQuerySync.Reset();
             BoardPointerHitService.Reset();
             Physics.simulationMode = SimulationMode.Script;
-            ConfigureDesktopResolution();
             ConfigureFramePacing();
             CreateFramePacingGovernor();
-        }
-
-        private static void ConfigureDesktopResolution()
-        {
-            if (Application.isEditor || Application.isMobilePlatform) return;
-
-            int currentWidth = Screen.width;
-            int currentHeight = Screen.height;
-            if (currentWidth <= 0 || currentHeight <= MaximumDesktopRenderHeight) return;
-
-            float scale = MaximumDesktopRenderHeight / (float)currentHeight;
-            int targetWidth = Mathf.Max(2, Mathf.RoundToInt(currentWidth * scale));
-            if ((targetWidth & 1) != 0) targetWidth++;
-            Screen.SetResolution(targetWidth, MaximumDesktopRenderHeight, Screen.fullScreenMode);
         }
 
         internal static double ConfigureFramePacing()
@@ -197,6 +181,7 @@ namespace DescensoCartas3D
         {
             if (_synchronizedRevision == _transformRevision) return;
             Physics.SyncTransforms();
+            RuntimePerformanceCounters.RecordPhysicsSync();
             _synchronizedRevision = _transformRevision;
         }
     }
