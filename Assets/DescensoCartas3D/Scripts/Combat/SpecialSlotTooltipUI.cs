@@ -64,7 +64,7 @@ namespace DescensoCartas3D.Combat
             if (_visibleEffect != effect)
             {
                 _visibleEffect = effect;
-                tooltipText.text = $"<b>{effect.DisplayName}</b>\n{effect.Description}";
+                tooltipText.text = $"<color=#C98CFF><b>Casilla Especial</b></color>\n<b>{effect.DisplayName}</b>\n{effect.Description}";
             }
 
             PositionPanel(pointerPosition);
@@ -155,7 +155,7 @@ namespace DescensoCartas3D.Combat
 
             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
             panel.pivot = new Vector2(0f, 1f);
-            panel.sizeDelta = new Vector2(330f, 78f);
+            panel.sizeDelta = new Vector2(360f, 108f);
             Image background = panel.GetComponent<Image>();
             if (background == null) background = panel.gameObject.AddComponent<Image>();
             background.color = new Color(0.025f, 0.025f, 0.04f, 0.92f);

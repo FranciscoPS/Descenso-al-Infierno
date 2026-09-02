@@ -238,8 +238,7 @@ namespace DescensoCartas3D.Combat
                         int loadedTotal = Mathf.Max(0, Mathf.Max(roll.Minimum, roll.Subtotal + 4) * roll.Multiplier);
                         return $"Tirada pendiente: {session.PendingRoll.Purpose}\nEl total cambiará de {roll.Total} a {loadedTotal}.";
                     case CombatItemKind.StepBack:
-                        int minimum = Mathf.Max(roll.Minimum, 1);
-                        int stepBackTotal = Mathf.Max(0, Mathf.Max(minimum, roll.Subtotal - 10) * roll.Multiplier);
+                        int stepBackTotal = Mathf.Max(0, Mathf.Max(roll.Minimum, roll.Subtotal - 10) * roll.Multiplier);
                         return $"Tirada pendiente: {session.PendingRoll.Purpose}\nEl total cambiará de {roll.Total} a {stepBackTotal} y el usuario recuperará 10 PV.";
                 }
             }
