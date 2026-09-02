@@ -372,12 +372,14 @@ namespace DescensoCartas3D.Combat
                 ? diceVfx.PlayPlayerRoll(pending.Roll.Spec)
                 : 0.9f;
             float diceElapsed = 0f;
-            while (diceElapsed < diceDuration || diceVfx != null && diceVfx.IsAnimating)
+            while ((diceVfx != null ? diceVfx.IsAnimating : diceElapsed < diceDuration)
+                   && diceElapsed < diceDuration + 0.25f)
             {
                 if (!IsCurrentSequence(pending, revision)) yield break;
                 diceElapsed += Time.unscaledDeltaTime;
                 yield return null;
             }
+            if (diceVfx != null && diceVfx.IsAnimating) diceVfx.Stop();
 
             float revealElapsed = 0f;
             while (revealElapsed < resultRevealDelay)

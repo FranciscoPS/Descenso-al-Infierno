@@ -88,6 +88,7 @@ namespace DescensoCartas3D.Combat
         public CombatantState Source { get; }
         public CombatantState Target { get; }
         public int Amount { get; }
+        public DiceSpec Dice { get; }
 
         public CombatEvent(
             CombatEventType type,
@@ -95,7 +96,8 @@ namespace DescensoCartas3D.Combat
             string message,
             CombatantState source = null,
             CombatantState target = null,
-            int amount = 0)
+            int amount = 0,
+            DiceSpec dice = default)
         {
             Type = type;
             Round = round;
@@ -103,6 +105,7 @@ namespace DescensoCartas3D.Combat
             Source = source;
             Target = target;
             Amount = amount;
+            Dice = dice;
         }
     }
 

@@ -749,9 +749,10 @@ namespace DescensoCartas3D.Combat
             string message,
             CombatantState source = null,
             CombatantState target = null,
-            int amount = 0)
+            int amount = 0,
+            DiceSpec dice = default)
         {
-            EventRaised?.Invoke(new CombatEvent(type, Round, message, source, target, amount));
+            EventRaised?.Invoke(new CombatEvent(type, Round, message, source, target, amount, dice));
         }
 
         internal string BuildPlayerPrompt()
@@ -1229,7 +1230,7 @@ namespace DescensoCartas3D.Combat
                 _nextBossRollModifier = 0;
             }
 
-            Publish(CombatEventType.Roll, $"{Boss.DisplayName} · {purpose}: {roll.Describe()}.", Boss);
+            Publish(CombatEventType.Roll, $"{Boss.DisplayName} · {purpose}: {roll.Describe()}.", Boss, dice: dice);
             return roll;
         }
 

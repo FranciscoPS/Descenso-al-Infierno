@@ -29,14 +29,23 @@ namespace DescensoCartas3D.EditorTools
         private static void ValidateDicePresentationAssets()
         {
             const string cubePath = "Assets/DescensoCartas3D/Prefabs/VFX/DiceCubeVfx.prefab";
+            const string physicsMaterialPath = "Assets/DescensoCartas3D/Materials/VFX/PM_DiceBounce.asset";
             const string scenePath = "Assets/DescensoCartas3D/Scenes/MesaAuto.unity";
             GameObject cube = AssetDatabase.LoadAssetAtPath<GameObject>(cubePath);
+            PhysicsMaterial physicsMaterial = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(physicsMaterialPath);
             Require(cube != null, "No se encontró el prefab cúbico de dado.");
+            Require(physicsMaterial != null, "No se encontró el material físico de los dados.");
             Require(cube.GetComponent<MeshFilter>() != null, "El prefab de dado no contiene una malla cúbica.");
             Require(cube.GetComponent<MeshRenderer>() != null, "El prefab de dado no contiene renderer.");
-            Require(cube.transform.localScale.x >= 0.7f, "El prefab de dado continúa demasiado pequeño.");
+            Require(cube.transform.localScale.x >= 1.15f, "El prefab de dado continúa demasiado pequeño.");
             Require(cube.transform.Find("Pip_Front") != null, "El prefab cúbico no contiene marcas de dado.");
-            Require(cube.GetComponentsInChildren<Collider>(true).Length == 0, "El prefab visual de dado no debe contener colliders.");
+            Collider[] prefabColliders = cube.GetComponentsInChildren<Collider>(true);
+            Require(prefabColliders.Length == 1 && prefabColliders[0].transform == cube.transform, "El dado debe tener un único collider en su raíz.");
+            Require(prefabColliders[0].sharedMaterial == physicsMaterial, "El collider del dado no usa el material físico configurado.");
+            Rigidbody prefabBody = cube.GetComponent<Rigidbody>();
+            Require(prefabBody != null, "El prefab de dado no contiene Rigidbody.");
+            Require(prefabBody.isKinematic && !prefabBody.useGravity, "El Rigidbody del pool no está configurado en reposo.");
+            Require(physicsMaterial.bounciness >= 0.3f, "El material físico no permite un rebote visible.");
 
             SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
             try
@@ -55,18 +64,49 @@ namespace DescensoCartas3D.EditorTools
                     var serialized = new SerializedObject(diceVfx);
                     SerializedProperty cubeReference = serialized.FindProperty("cubePrefab");
                     SerializedProperty spawnReference = serialized.FindProperty("spawnPoint");
+                    SerializedProperty physicsReference = serialized.FindProperty("physicsMaterial");
                     Require(cubeReference != null && cubeReference.objectReferenceValue == cube, "MesaAuto no referencia el prefab cúbico de dado.");
                     Require(spawnReference != null && spawnReference.objectReferenceValue != null, "MesaAuto no tiene punto de aparición para dados.");
-                    Require(diceVfx.MaximumAnimationDuration >= 1.2f, "La animación configurada de dados es demasiado breve.");
+                    Require(physicsReference != null && physicsReference.objectReferenceValue == physicsMaterial, "MesaAuto no referencia el material físico de los dados.");
+                    Require(diceVfx.MaximumAnimationDuration >= 3.5f, "La tirada física configurada es demasiado breve.");
                     Require(Mathf.Approximately(camera.fieldOfView, 48f), "El encuadre legible de MesaAuto no está configurado.");
 
                     float duration = diceVfx.PlayPlayerRoll(new DiceSpec(2, 8));
                     runtimeRoot = controller.transform.Find("CombatDiceVfxRoot");
-                    Require(duration > 1f, "La presentación de dados no devolvió una duración válida.");
+                    Require(duration > 3.5f, "La presentación de dados no devolvió un tiempo físico válido.");
                     Require(diceVfx.IsAnimating && diceVfx.ActiveDiceCount == 2, "Una tirada 2d8 no creó dos dados visibles.");
                     Require(runtimeRoot != null, "No se creó la raíz visual de los dados.");
+                    Transform arena = runtimeRoot.Find("DicePhysicsArena");
+                    Require(arena != null && arena.gameObject.activeSelf, "La tirada no activó su arena física.");
+                    Require(arena.GetComponents<BoxCollider>().Length == 5, "La arena física no contiene piso y cuatro paredes.");
+                    int activeCubeCount = 0;
                     for (int i = 0; i < runtimeRoot.childCount; i++)
-                        Require(runtimeRoot.GetChild(i).name.StartsWith("DiceCube"), "Una tirada d8 utilizó una forma distinta al cubo temporal.");
+                    {
+                        Transform child = runtimeRoot.GetChild(i);
+                        if (!child.name.StartsWith("DiceCube") || !child.gameObject.activeSelf) continue;
+                        activeCubeCount++;
+                        Rigidbody body = child.GetComponent<Rigidbody>();
+                        Collider collider = child.GetComponent<Collider>();
+                        Require(body != null && !body.isKinematic && body.useGravity, "Un dado visible no activó su física.");
+                        Require(body.linearVelocity.sqrMagnitude > 1f && body.angularVelocity.sqrMagnitude > 1f, "Un dado visible no recibió lanzamiento ni giro.");
+                        Require(collider != null && collider.enabled, "Un dado visible no activó su collider.");
+                    }
+                    Require(activeCubeCount == 2, "La tirada 2d8 no activó dos cubos físicos.");
+
+                    diceVfx.Stop();
+                    diceVfx.PlayBossRoll(new DiceSpec(1, 8));
+                    diceVfx.PlayBossRoll(new DiceSpec(2, 8));
+                    Require(diceVfx.IsBossRollActive && diceVfx.ActiveDiceCount == 1, "La tirada física del jefe no se activó.");
+                    Require(diceVfx.PendingBossRollCount == 1, "Las tiradas consecutivas del jefe no se conservaron en cola.");
+                    Renderer bossDieRenderer = FindActiveDieRenderer(runtimeRoot);
+                    Require(bossDieRenderer != null, "No se encontró el dado visible del jefe.");
+                    var properties = new MaterialPropertyBlock();
+                    bossDieRenderer.GetPropertyBlock(properties);
+                    int colorId = bossDieRenderer.sharedMaterial.HasProperty("_BaseColor")
+                        ? Shader.PropertyToID("_BaseColor")
+                        : Shader.PropertyToID("_Color");
+                    Color bossColor = properties.GetColor(colorId);
+                    Require(bossColor.r > 0.9f && bossColor.g < 0.1f && bossColor.b < 0.1f, "El dado del jefe no es rojo.");
                 }
                 finally
                 {
@@ -78,6 +118,19 @@ namespace DescensoCartas3D.EditorTools
             {
                 if (setup.Length > 0) EditorSceneManager.RestoreSceneManagerSetup(setup);
             }
+        }
+
+        private static Renderer FindActiveDieRenderer(Transform runtimeRoot)
+        {
+            if (runtimeRoot == null) return null;
+            for (int i = 0; i < runtimeRoot.childCount; i++)
+            {
+                Transform child = runtimeRoot.GetChild(i);
+                if (child.gameObject.activeSelf && child.name.StartsWith("DiceCube"))
+                    return child.GetComponent<Renderer>();
+            }
+
+            return null;
         }
 
         private static void ValidateConfiguredCatalog()

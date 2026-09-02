@@ -16,6 +16,7 @@ namespace DescensoCartas3D.EditorTools
         private const string PrefabFolder = "Assets/DescensoCartas3D/Prefabs/VFX";
         private const string DieMaterialPath = MaterialFolder + "/M_DiceVfx.mat";
         private const string PipMaterialPath = MaterialFolder + "/M_DicePips.mat";
+        private const string PhysicsMaterialPath = MaterialFolder + "/PM_DiceBounce.asset";
         private const string CubePrefabPath = PrefabFolder + "/DiceCubeVfx.prefab";
         private const string SpherePrefabPath = PrefabFolder + "/DiceSphereVfx.prefab";
 
@@ -46,11 +47,12 @@ namespace DescensoCartas3D.EditorTools
             EnsureFolders();
             Material material = CreateMaterial();
             Material pipMaterial = CreatePipMaterial();
-            GameObject cubePrefab = CreateDiePrefab(CubePrefabPath, PrimitiveType.Cube, material, pipMaterial);
-            GameObject spherePrefab = CreateDiePrefab(SpherePrefabPath, PrimitiveType.Sphere, material, null);
+            PhysicsMaterial physicsMaterial = CreatePhysicsMaterial();
+            GameObject cubePrefab = CreateDiePrefab(CubePrefabPath, PrimitiveType.Cube, material, pipMaterial, physicsMaterial);
+            GameObject spherePrefab = CreateDiePrefab(SpherePrefabPath, PrimitiveType.Sphere, material, null, physicsMaterial);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            PatchScenes(cubePrefab, spherePrefab);
+            PatchScenes(cubePrefab, spherePrefab, physicsMaterial);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }
@@ -133,19 +135,52 @@ namespace DescensoCartas3D.EditorTools
             return material;
         }
 
+        private static PhysicsMaterial CreatePhysicsMaterial()
+        {
+            PhysicsMaterial material = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(PhysicsMaterialPath);
+            if (material == null)
+            {
+                material = new PhysicsMaterial("PM_DiceBounce");
+                AssetDatabase.CreateAsset(material, PhysicsMaterialPath);
+            }
+
+            material.bounciness = 0.34f;
+            material.dynamicFriction = 0.54f;
+            material.staticFriction = 0.62f;
+            material.bounceCombine = PhysicsMaterialCombine.Maximum;
+            material.frictionCombine = PhysicsMaterialCombine.Average;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
         private static GameObject CreateDiePrefab(
             string path,
             PrimitiveType primitive,
             Material material,
-            Material pipMaterial)
+            Material pipMaterial,
+            PhysicsMaterial physicsMaterial)
         {
             GameObject temporary = GameObject.CreatePrimitive(primitive);
             try
             {
                 temporary.name = Path.GetFileNameWithoutExtension(path);
-                temporary.transform.localScale = Vector3.one * 0.78f;
+                temporary.transform.localScale = Vector3.one * 1.2f;
                 Collider collider = temporary.GetComponent<Collider>();
-                if (collider != null) Object.DestroyImmediate(collider);
+                if (collider != null)
+                {
+                    collider.sharedMaterial = physicsMaterial;
+                    collider.isTrigger = false;
+                }
+                Rigidbody body = temporary.AddComponent<Rigidbody>();
+                body.mass = 1f;
+                body.useGravity = false;
+                body.isKinematic = true;
+                body.detectCollisions = false;
+                body.interpolation = RigidbodyInterpolation.None;
+                body.collisionDetectionMode = CollisionDetectionMode.Discrete;
+                body.maxAngularVelocity = 35f;
+                body.solverIterations = 8;
+                body.solverVelocityIterations = 4;
                 MeshRenderer renderer = temporary.GetComponent<MeshRenderer>();
                 ConfigureRenderer(renderer, material);
                 if (primitive == PrimitiveType.Cube && pipMaterial != null) AddCubePips(temporary.transform, pipMaterial);
@@ -197,7 +232,10 @@ namespace DescensoCartas3D.EditorTools
             renderer.allowOcclusionWhenDynamic = false;
         }
 
-        private static void PatchScenes(GameObject cubePrefab, GameObject spherePrefab)
+        private static void PatchScenes(
+            GameObject cubePrefab,
+            GameObject spherePrefab,
+            PhysicsMaterial physicsMaterial)
         {
             SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
             try
@@ -210,13 +248,13 @@ namespace DescensoCartas3D.EditorTools
                     CombatController controller = FindSceneComponent<CombatController>(scene);
                     if (controller == null) continue;
                     var controllerSerialized = new SerializedObject(controller);
-                    SetFloat(controllerSerialized, "bossActionDelay", 1.5f);
+                    SetFloat(controllerSerialized, "bossActionDelay", 0.25f);
                     controllerSerialized.ApplyModifiedPropertiesWithoutUndo();
                     GameObject boss = FindSceneGameObject(scene, "Jefe");
                     GameObject diceSpawn = FindSceneGameObject(scene, "DiceVfxSpawn");
                     if (diceSpawn == null) diceSpawn = new GameObject("DiceVfxSpawn");
                     diceSpawn.transform.SetPositionAndRotation(
-                        boss != null ? boss.transform.position + Vector3.up * 0.8f : Vector3.up * 0.8f,
+                        boss != null ? boss.transform.position + Vector3.up * 0.12f : Vector3.up * 0.18f,
                         Quaternion.identity);
 
                     BossIntentPresentationUI intent = controller.GetComponent<BossIntentPresentationUI>();
@@ -241,14 +279,31 @@ namespace DescensoCartas3D.EditorTools
                     SetReference(diceSerialized, "spawnPoint", diceSpawn.transform);
                     SetReference(diceSerialized, "cubePrefab", cubePrefab);
                     SetReference(diceSerialized, "spherePrefab", spherePrefab);
+                    SetReference(diceSerialized, "physicsMaterial", physicsMaterial);
                     SetInt(diceSerialized, "initialPoolSize", 3);
                     SetInt(diceSerialized, "maxVisibleDice", 12);
-                    SetFloat(diceSerialized, "animationDuration", 1.25f);
-                    SetFloat(diceSerialized, "diceSpacing", 1.05f);
-                    SetFloat(diceSerialized, "bounceHeight", 0.8f);
-                    SetFloat(diceSerialized, "bounceCycles", 2.75f);
-                    SetFloat(diceSerialized, "rotationSpeed", 720f);
-                    SetFloat(diceSerialized, "playerPresentationHeight", 0.82f);
+                    SetFloat(diceSerialized, "minimumRollDuration", 1.25f);
+                    SetFloat(diceSerialized, "maximumRollDuration", 3.6f);
+                    SetFloat(diceSerialized, "settledHoldDuration", 0.32f);
+                    SetFloat(diceSerialized, "physicsStep", 0.011111f);
+                    SetInt(diceSerialized, "maxSimulationStepsPerFrame", 8);
+                    SetFloat(diceSerialized, "diceSpacing", 1.45f);
+                    SetVector2(diceSerialized, "arenaSize", new Vector2(6.2f, 4.6f));
+                    SetFloat(diceSerialized, "arenaWallHeight", 2.8f);
+                    SetFloat(diceSerialized, "launchHeight", 1.1f);
+                    SetFloat(diceSerialized, "launchForwardSpeed", 5.6f);
+                    SetFloat(diceSerialized, "launchSideSpeed", 3.2f);
+                    SetFloat(diceSerialized, "launchLift", 2.7f);
+                    SetFloat(diceSerialized, "brakingStart", 1.15f);
+                    SetFloat(diceSerialized, "initialLinearDamping", 0.12f);
+                    SetFloat(diceSerialized, "brakingLinearDamping", 3.8f);
+                    SetFloat(diceSerialized, "initialAngularDamping", 0.16f);
+                    SetFloat(diceSerialized, "brakingAngularDamping", 4.8f);
+                    SetFloat(diceSerialized, "settledLinearSpeed", 0.16f);
+                    SetFloat(diceSerialized, "settledAngularSpeed", 0.45f);
+                    SetVector3(diceSerialized, "spawnOffset", Vector3.zero);
+                    SetFloat(diceSerialized, "playerPresentationHeight", 0.18f);
+                    SetColor(diceSerialized, "bossRollColor", new Color(0.96f, 0.035f, 0.02f, 1f));
                     diceSerialized.ApplyModifiedPropertiesWithoutUndo();
 
                     EditorUtility.SetDirty(controller.gameObject);
@@ -289,6 +344,24 @@ namespace DescensoCartas3D.EditorTools
         {
             SerializedProperty property = serialized.FindProperty(name);
             if (property != null) property.floatValue = value;
+        }
+
+        private static void SetVector2(SerializedObject serialized, string name, Vector2 value)
+        {
+            SerializedProperty property = serialized.FindProperty(name);
+            if (property != null) property.vector2Value = value;
+        }
+
+        private static void SetVector3(SerializedObject serialized, string name, Vector3 value)
+        {
+            SerializedProperty property = serialized.FindProperty(name);
+            if (property != null) property.vector3Value = value;
+        }
+
+        private static void SetColor(SerializedObject serialized, string name, Color value)
+        {
+            SerializedProperty property = serialized.FindProperty(name);
+            if (property != null) property.colorValue = value;
         }
 
         private static void SetReference(SerializedObject serialized, string name, Object value)

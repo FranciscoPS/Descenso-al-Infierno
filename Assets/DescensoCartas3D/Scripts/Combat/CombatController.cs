@@ -50,13 +50,15 @@ namespace DescensoCartas3D.Combat
         private PendingRoll _presentedRoll;
         private int _presentedRollRevision = -1;
         private bool _rollPresentationReady = true;
+        private bool _bossPresentationActive;
 
         public event Action<CombatEvent> EventRaised;
         public event Action ViewStateChanged;
 
         public CombatSession Session => _session;
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
-        public bool CanChoosePrimaryAction => _session != null && _session.Phase == CombatPhase.PlayerAction;
+        public bool CanChoosePrimaryAction
+            => _session != null && _session.Phase == CombatPhase.PlayerAction && !_bossPresentationActive;
         public Card3D ActiveCard => CanChoosePrimaryAction ? _spatial?.GetCard(_session.CurrentHero) : null;
         public Card3D CurrentHeroCard => _session != null ? _spatial?.GetCard(_session.CurrentHero) : null;
         public AbilityDefinition ActiveAbility => CanChoosePrimaryAction ? _session.CurrentHero?.Definition.Ability : null;
@@ -150,6 +152,8 @@ namespace DescensoCartas3D.Combat
                 StopCoroutine(_bossRoutine);
                 _bossRoutine = null;
             }
+            _bossPresentationActive = false;
+            _diceVfx?.Stop();
         }
 
         private void OnDestroy()
@@ -401,6 +405,12 @@ namespace DescensoCartas3D.Combat
 
         private bool CanExecuteForCurrentHero(Card3D card, out string reason)
         {
+            if (_bossPresentationActive)
+            {
+                reason = "Espera a que termine la tirada del jefe.";
+                return false;
+            }
+
             if (_session == null || _spatial == null || _session.CurrentHero == null)
             {
                 reason = "No hay un héroe activo.";
@@ -475,10 +485,13 @@ namespace DescensoCartas3D.Combat
             if (_session == null) return;
             if (_session.Phase == CombatPhase.BossTurn)
             {
+                _bossPresentationActive = true;
                 if (_bossRoutine != null) StopCoroutine(_bossRoutine);
                 _bossRoutine = StartCoroutine(RunBossTurn());
                 return;
             }
+
+            _bossPresentationActive = false;
 
             if (_session.Phase == CombatPhase.Movement)
             {
@@ -559,6 +572,8 @@ namespace DescensoCartas3D.Combat
             }
 
             EnsureRandomStreams();
+            _bossPresentationActive = false;
+            _diceVfx?.Stop();
             if (_spatial == null) _spatial = new BoardCombatAdapter(board);
             _selectedHeroes.Clear();
 
@@ -739,6 +754,7 @@ namespace DescensoCartas3D.Combat
                         StartCoroutine(CancelUnavailableMovement());
                     break;
                 case CombatPhase.BossTurn:
+                    _bossPresentationActive = true;
                     interaction?.LockInteraction();
                     if (_bossRoutine != null) StopCoroutine(_bossRoutine);
                     _bossRoutine = StartCoroutine(RunBossTurn());
@@ -763,16 +779,35 @@ namespace DescensoCartas3D.Combat
 
         private IEnumerator RunBossTurn()
         {
+            _bossPresentationActive = true;
             yield return null;
             while (_session != null && _session.Phase == CombatPhase.BossTurn)
             {
                 Report(_session.ExecuteNextBossAction());
+                if (_diceVfx != null && _diceVfx.IsAnimating)
+                {
+                    float timeout = _diceVfx.MaximumAnimationDuration
+                                    * Mathf.Max(1, _diceVfx.PendingBossRollCount + 1)
+                                    + 0.5f;
+                    float elapsed = 0f;
+                    while (_diceVfx.IsAnimating && elapsed < timeout)
+                    {
+                        elapsed += Time.unscaledDeltaTime;
+                        yield return null;
+                    }
+
+                    if (_diceVfx.IsAnimating) _diceVfx.Stop();
+                }
+
                 if (_session == null || _session.Phase != CombatPhase.BossTurn) break;
-                if (bossActionDelay > 0f) yield return new WaitForSeconds(bossActionDelay);
+                if (bossActionDelay > 0f) yield return new WaitForSecondsRealtime(bossActionDelay);
                 else yield return null;
             }
 
+            _bossPresentationActive = false;
             _bossRoutine = null;
+            RefreshTurnPresentation();
+            ViewStateChanged?.Invoke();
         }
 
         private void RemoveFallenHero(HeroCombatantState hero)
