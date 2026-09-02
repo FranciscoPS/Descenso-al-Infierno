@@ -131,21 +131,22 @@ MonoBehaviour:
     displayName: El Juez
     maxHealth: 50
     basicAttackDice:
+      count: 1
+      sides: 8
+      bonus: 0
+    chargedAttackDice:
       count: 2
       sides: 8
       bonus: 0
-    timedAbilityName: Juicio Divino
-    timedAbilityKind: 0
-    abilityInterval: 3
+    timedAbilityName: Condena encadenada
+    timedAbilityKind: 2
+    abilityInterval: 2
     phases:
-    - displayName: Sentencia creciente
-      healthThreshold: 0.66
-      attackBonus: 2
-      abilityInterval: 3
-    - displayName: Veredicto final
-      healthThreshold: 0.33
-      attackBonus: 4
+    - displayName: Cadenas gemelas
+      healthThreshold: 0.5
+      attackBonus: 0
       abilityInterval: 2
+      chainedTargetCount: 2
   slotEffects:
   - id: potencia
     displayName: Potencia

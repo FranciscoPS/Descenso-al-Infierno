@@ -16,6 +16,7 @@ namespace DescensoCartas3D.Combat
         public bool ConsumesPrimaryAction { get; }
         public CombatPhase ReturnPhase { get; }
         public int HealAfterResolution { get; internal set; }
+        public int Revision { get; internal set; }
 
         internal PendingRoll(
             HeroCombatantState actor,
@@ -56,6 +57,9 @@ namespace DescensoCartas3D.Combat
         private readonly List<HeroCombatantState> _heroes = new List<HeroCombatantState>();
         private readonly List<HeroCombatantState> _turnOrder = new List<HeroCombatantState>();
         private readonly List<HeroCombatantState> _adjacentHeroes = new List<HeroCombatantState>(4);
+        private readonly List<HeroCombatantState> _bossTargetCandidates = new List<HeroCombatantState>(3);
+        private readonly List<HeroCombatantState> _bossExcludedTargets = new List<HeroCombatantState>(2);
+        private readonly List<HeroCombatantState> _chainedTargets = new List<HeroCombatantState>(2);
         private readonly List<BossPhaseDefinition> _bossPhases = new List<BossPhaseDefinition>();
         private readonly CombatInventory _inventory = new CombatInventory();
         private readonly Dictionary<CombatItemKind, ICombatItemBehavior> _itemBehaviors;
@@ -70,6 +74,8 @@ namespace DescensoCartas3D.Combat
         private int _heroTurnIndex;
         private int _bossActionBudget;
         private int _bossActionsExecuted;
+        private BossIntent _bossOpeningIntent;
+        private bool _bossOpeningIntentPending;
         private int _nextBossRollModifier;
         private bool _movementUsesBonus;
         private CombatPhase _movementReturnPhase;
@@ -99,6 +105,10 @@ namespace DescensoCartas3D.Combat
         public int Round { get; private set; }
         public int BossActionBudget => _bossActionBudget;
         public int BossActionsExecuted => _bossActionsExecuted;
+        public int BossActionsRemaining => Mathf.Max(0, _bossActionBudget - _bossActionsExecuted);
+        public int BossTurnNumber { get; private set; }
+        public BossIntent BossIntent { get; private set; }
+        public int PreviewBossActionBudget => Mathf.Max(1, CountLivingHeroes() - 1);
         public bool IsTerminal => Phase == CombatPhase.Victory || Phase == CombatPhase.Defeat;
         public bool CanCurrentHeroMove
             => (Phase == CombatPhase.PlayerAction || Phase == CombatPhase.PostAction)
@@ -224,6 +234,10 @@ namespace DescensoCartas3D.Combat
             Boss = boss;
             _bossAbilityBehavior = BossAbilityBehaviorFactory.Create(Boss.Definition.TimedAbilityKind);
             BuildBossPhases();
+            _bossExcludedTargets.Clear();
+            _chainedTargets.Clear();
+            BossTurnNumber = 0;
+            BossIntent = ResolveUpcomingBossIntent();
             _inventory.Clear();
             _pendingConfirmationItem = null;
             _pendingTargetItem = null;
@@ -372,10 +386,25 @@ namespace DescensoCartas3D.Combat
                 $"Acción del jefe {_bossActionsExecuted}/{_bossActionBudget}.",
                 Boss);
 
-            bool usedAbility = Boss.IsAbilityReady && _bossAbilityBehavior.CanExecute(Boss);
-            if (usedAbility)
+            bool usedAbility = false;
+            if (_bossOpeningIntentPending)
             {
-                _bossAbilityBehavior.Execute(this, Boss);
+                _bossOpeningIntentPending = false;
+                switch (_bossOpeningIntent.Kind)
+                {
+                    case BossIntentKind.Chain:
+                    case BossIntentKind.TimedAbility:
+                        if (_bossAbilityBehavior.CanExecute(Boss))
+                            usedAbility = _bossAbilityBehavior.Execute(this, Boss);
+                        if (!usedAbility) ResolveBossBasicAttack();
+                        break;
+                    case BossIntentKind.ChargedAttack:
+                        ResolveBossChargedAttack();
+                        break;
+                    default:
+                        ResolveBossBasicAttack();
+                        break;
+                }
             }
             else
             {
@@ -389,7 +418,14 @@ namespace DescensoCartas3D.Combat
                     $"Cooldown de {Boss.Definition.TimedAbilityName}: {Boss.AbilityCountdown} acción(es).",
                     Boss);
 
-            if (!IsTerminal && _bossActionsExecuted >= _bossActionBudget) EndBossPhase();
+            if (!IsTerminal && _bossActionsExecuted >= _bossActionBudget)
+            {
+                EndBossPhase();
+            }
+            else if (!IsTerminal)
+            {
+                SetBossIntent(BuildBasicAttackIntent(), true);
+            }
             return CombatCommandResult.Success();
         }
 
@@ -526,6 +562,8 @@ namespace DescensoCartas3D.Combat
                 return CombatCommandResult.Failure("No hay un héroe activo.");
             if (Phase != CombatPhase.PlayerAction && Phase != CombatPhase.PostAction)
                 return CombatCommandResult.Failure("No hay un movimiento disponible en este momento.");
+            if (CurrentHero.IsMovementLocked)
+                return CombatCommandResult.Failure($"{CurrentHero.DisplayName} está encadenado y no puede moverse hasta recibir el ataque cargado.");
             if (!CurrentHero.CanMoveThisTurn)
                 return CombatCommandResult.Failure("Esta carta ya se movió durante su turno.");
 
@@ -642,6 +680,7 @@ namespace DescensoCartas3D.Combat
         {
             if (target == null || IsTerminal) return;
             int previousHealth = target.Health;
+            bool releasedMovementLock = false;
             DamageResult result = DamageResolver.Apply(target, Mathf.Max(0, amount), type);
 
             if (result.PreventedByImmunity)
@@ -660,7 +699,11 @@ namespace DescensoCartas3D.Combat
                 Publish(CombatEventType.Item, $"Fragmento de luz salva a {target.DisplayName} con 1 PV.", target, target, 1);
 
             if (result.Died)
+            {
+                if (target is HeroCombatantState fallenHero)
+                    releasedMovementLock = fallenHero.ReleaseMovementLock();
                 Publish(CombatEventType.Death, $"{target.DisplayName} ha caído.", source, target);
+            }
 
             if (target == Boss && Boss.IsAlive)
             {
@@ -671,7 +714,12 @@ namespace DescensoCartas3D.Combat
                     Boss.MaxHealth);
                 for (int i = 0; i < crossed.Count; i++) _pendingRewardMilestones.Enqueue(crossed[i]);
             }
-            CheckTerminalState();
+            bool reachedTerminal = CheckTerminalState();
+            if (releasedMovementLock && !reachedTerminal && Phase != CombatPhase.BossTurn)
+            {
+                PruneChainedTargets();
+                SetBossIntent(ResolveUpcomingBossIntent(), true);
+            }
         }
 
         internal void ApplyHealing(CombatantState source, CombatantState target, int amount)
@@ -784,6 +832,7 @@ namespace DescensoCartas3D.Combat
         internal void RerollPending()
         {
             _dice.Reroll(PendingRoll.Roll);
+            PendingRoll.Revision++;
             Publish(CombatEventType.Roll, $"Nueva tirada: {PendingRoll.Roll.Describe()}.", CurrentHero);
         }
 
@@ -1062,22 +1111,30 @@ namespace DescensoCartas3D.Combat
             int livingCount = CountLivingHeroes();
             _bossActionBudget = Mathf.Max(1, livingCount - 1);
             _bossActionsExecuted = 0;
+            BossTurnNumber++;
+            _bossExcludedTargets.Clear();
+            PruneChainedTargets();
+            _bossOpeningIntent = ResolveUpcomingBossIntent();
+            _bossOpeningIntentPending = true;
+            SetBossIntent(_bossOpeningIntent, true);
             TransitionTo(CombatPhase.BossTurn);
             Publish(
                 CombatEventType.Turn,
-                $"Turno de {Boss.DisplayName}: {_bossActionBudget} acción(es).",
+                $"Turno {BossTurnNumber} de {Boss.DisplayName}: {_bossActionBudget} acción(es).",
                 Boss);
         }
 
         private void EndBossPhase()
         {
             if (CheckTerminalState()) return;
+            PruneChainedTargets();
+            SetBossIntent(ResolveUpcomingBossIntent(), true);
             BeginRound();
         }
 
         private void ResolveBossBasicAttack()
         {
-            DiceRoll roll = RollBossAttack();
+            DiceRoll roll = RollBossAttack(Boss.Definition.BasicAttackDice, "Ataque básico");
             if (Boss.ConsumeAreaAttack())
             {
                 Publish(
@@ -1088,19 +1145,83 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
-            HeroCombatantState target = SelectRandomLivingHero();
+            HeroCombatantState target = SelectRandomLivingHero(_bossExcludedTargets);
             if (target != null) ApplyDamage(Boss, target, roll.Total, DamageType.Normal);
+        }
+
+        internal bool ResolveBossChainAbility()
+        {
+            FillBossTargetCandidates(null, false);
+            int targetCount = Mathf.Min(Boss.MaxChainedTargets, _bossTargetCandidates.Count);
+            if (targetCount <= 0) return false;
+
+            Publish(
+                CombatEventType.Ability,
+                $"{Boss.DisplayName} usa {Boss.Definition.TimedAbilityName} y encadena {targetCount} objetivo(s).",
+                Boss);
+
+            for (int i = 0; i < targetCount; i++)
+            {
+                HeroCombatantState target = TakeRandomBossCandidate();
+                if (target == null || !target.ApplyMovementLock()) continue;
+                _chainedTargets.Add(target);
+                _bossExcludedTargets.Add(target);
+                Publish(
+                    CombatEventType.BossIntent,
+                    $"{target.DisplayName} queda encadenado: no puede moverse hasta que {Boss.DisplayName} ejecute su ataque cargado.",
+                    Boss,
+                    target);
+            }
+
+            return _bossExcludedTargets.Count > 0;
+        }
+
+        private void ResolveBossChargedAttack()
+        {
+            PruneChainedTargets();
+            if (_chainedTargets.Count == 0)
+            {
+                ResolveBossBasicAttack();
+                return;
+            }
+
+            Publish(
+                CombatEventType.Ability,
+                $"{Boss.DisplayName} libera su ataque cargado contra {_chainedTargets.Count} objetivo(s).",
+                Boss);
+
+            for (int i = _chainedTargets.Count - 1; i >= 0; i--)
+            {
+                HeroCombatantState target = _chainedTargets[i];
+                _chainedTargets.RemoveAt(i);
+                if (target == null) continue;
+                if (!target.IsAlive)
+                {
+                    target.ReleaseMovementLock();
+                    continue;
+                }
+                _bossExcludedTargets.Add(target);
+                DiceRoll roll = RollBossAttack(Boss.Definition.ChargedAttackDice, "Ataque cargado");
+                ApplyDamage(Boss, target, roll.Total, DamageType.Normal);
+                target.ReleaseMovementLock();
+                Publish(
+                    CombatEventType.BossIntent,
+                    $"Las cadenas de {target.DisplayName} se rompen después del impacto.",
+                    Boss,
+                    target);
+                if (IsTerminal) break;
+            }
         }
 
         internal void ResolveImmediateBossAreaAttack()
         {
-            DiceRoll roll = RollBossAttack();
+            DiceRoll roll = RollBossAttack(Boss.Definition.BasicAttackDice, Boss.Definition.TimedAbilityName);
             ApplyBossDamageToAll(roll.Total);
         }
 
-        private DiceRoll RollBossAttack()
+        private DiceRoll RollBossAttack(DiceSpec dice, string purpose)
         {
-            DiceRoll roll = _dice.Roll(Boss.Definition.BasicAttackDice);
+            DiceRoll roll = _dice.Roll(dice);
             if (Boss.AttackBonus != 0) roll.AddModifier("Fase", Boss.AttackBonus);
             if (_nextBossRollModifier != 0)
             {
@@ -1108,7 +1229,7 @@ namespace DescensoCartas3D.Combat
                 _nextBossRollModifier = 0;
             }
 
-            Publish(CombatEventType.Roll, $"{Boss.DisplayName} tira {roll.Describe()}.", Boss);
+            Publish(CombatEventType.Roll, $"{Boss.DisplayName} · {purpose}: {roll.Describe()}.", Boss);
             return roll;
         }
 
@@ -1189,10 +1310,14 @@ namespace DescensoCartas3D.Combat
                 BossPhaseDefinition phase = _bossPhases[nextIndex];
                 if (Boss.ApplyPhase(nextIndex, phase))
                 {
+                    string phaseMessage = Boss.Definition.TimedAbilityKind == BossAbilityKind.ChainTargets
+                        ? $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Ahora puede encadenar hasta {phase.ChainedTargetCount} héroe(s)."
+                        : $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Bonus de ataque {phase.AttackBonus:+#;-#;0}.";
                     Publish(
                         CombatEventType.PhaseChange,
-                        $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Bonus de ataque {phase.AttackBonus:+#;-#;0}.",
+                        phaseMessage,
                         Boss);
+                    if (Phase != CombatPhase.BossTurn) SetBossIntent(ResolveUpcomingBossIntent(), true);
                 }
                 nextIndex++;
             }
@@ -1214,6 +1339,7 @@ namespace DescensoCartas3D.Combat
         {
             if (Boss != null && !Boss.IsAlive)
             {
+                ReleaseAllMovementLocks();
                 PendingRoll = null;
                 MovementHero = null;
                 _pendingConfirmationItem = null;
@@ -1228,6 +1354,7 @@ namespace DescensoCartas3D.Combat
 
             if (Boss != null && CountLivingHeroes() == 0)
             {
+                ReleaseAllMovementLocks();
                 PendingRoll = null;
                 MovementHero = null;
                 _pendingConfirmationItem = null;
@@ -1263,11 +1390,146 @@ namespace DescensoCartas3D.Combat
             return living.ToArray();
         }
 
-        private HeroCombatantState SelectRandomLivingHero()
+        private BossIntent ResolveUpcomingBossIntent()
         {
-            HeroCombatantState[] living = GetLivingHeroesSnapshot();
-            if (living.Length == 0) return null;
-            return living[_random.NextInclusive(0, living.Length - 1)];
+            int chainedCount = CountLivingChainedTargets();
+            if (chainedCount > 0)
+            {
+                var names = new StringBuilder();
+                int addedNames = 0;
+                for (int i = 0; i < _chainedTargets.Count; i++)
+                {
+                    HeroCombatantState target = _chainedTargets[i];
+                    if (target == null || !target.IsAlive || !target.IsMovementLocked) continue;
+                    if (addedNames > 0) names.Append(addedNames == chainedCount - 1 ? " y " : ", ");
+                    names.Append(target.DisplayName);
+                    addedNames++;
+                }
+
+                string targets = names.Length > 0 ? names.ToString() : "los héroes encadenados";
+                return new BossIntent(
+                    BossIntentKind.ChargedAttack,
+                    "Ataque cargado",
+                    $"Atacará a {targets} con {Boss.Definition.ChargedAttackDice.Notation}. Las cadenas se romperán después del impacto.",
+                    Boss.Definition.ChargedAttackDice,
+                    chainedCount);
+            }
+
+            if (Boss.IsAbilityReady)
+            {
+                if (Boss.Definition.TimedAbilityKind == BossAbilityKind.ChainTargets)
+                {
+                    int targetCount = Mathf.Min(Boss.MaxChainedTargets, CountLivingHeroes());
+                    return new BossIntent(
+                        BossIntentKind.Chain,
+                        Boss.Definition.TimedAbilityName,
+                        $"Gastará una acción para encadenar a {targetCount} héroe(s). No podrán moverse hasta recibir el ataque cargado del siguiente turno.",
+                        default,
+                        targetCount);
+                }
+
+                bool immediateArea = Boss.Definition.TimedAbilityKind == BossAbilityKind.ImmediateAreaAttack;
+                string description = immediateArea
+                    ? $"Ejecutará automáticamente {Boss.Definition.TimedAbilityName} con {Boss.Definition.BasicAttackDice.Notation} contra todos los héroes vivos."
+                    : $"Ejecutará automáticamente {Boss.Definition.TimedAbilityName} al iniciar su turno.";
+                return new BossIntent(
+                    BossIntentKind.TimedAbility,
+                    Boss.Definition.TimedAbilityName,
+                    description,
+                    Boss.Definition.BasicAttackDice,
+                    immediateArea ? CountLivingHeroes() : 1);
+            }
+
+            return BuildBasicAttackIntent();
+        }
+
+        private BossIntent BuildBasicAttackIntent()
+        {
+            if (Boss.AreaAttackArmed)
+            {
+                return new BossIntent(
+                    BossIntentKind.TimedAbility,
+                    "Ataque de área preparado",
+                    $"Su siguiente ataque con {Boss.Definition.BasicAttackDice.Notation} golpeará a todos los héroes vivos.",
+                    Boss.Definition.BasicAttackDice,
+                    CountLivingHeroes());
+            }
+
+            return new BossIntent(
+                BossIntentKind.BasicAttack,
+                "Ataque básico",
+                $"Atacará objetivos aleatorios con {Boss.Definition.BasicAttackDice.Notation} por acción.",
+                Boss.Definition.BasicAttackDice,
+                1);
+        }
+
+        private void SetBossIntent(BossIntent intent, bool publish)
+        {
+            BossIntent = intent;
+            if (publish)
+                Publish(
+                    CombatEventType.BossIntent,
+                    $"Intención de {Boss.DisplayName}: {intent.DisplayName}. {intent.Description}",
+                    Boss);
+        }
+
+        private int CountLivingChainedTargets()
+        {
+            int count = 0;
+            for (int i = 0; i < _chainedTargets.Count; i++)
+            {
+                HeroCombatantState target = _chainedTargets[i];
+                if (target != null && target.IsAlive && target.IsMovementLocked) count++;
+            }
+            return count;
+        }
+
+        private void PruneChainedTargets()
+        {
+            for (int i = _chainedTargets.Count - 1; i >= 0; i--)
+            {
+                HeroCombatantState target = _chainedTargets[i];
+                if (target != null && target.IsAlive && target.IsMovementLocked) continue;
+                if (target != null) target.ReleaseMovementLock();
+                _chainedTargets.RemoveAt(i);
+            }
+        }
+
+        private void ReleaseAllMovementLocks()
+        {
+            for (int i = 0; i < _heroes.Count; i++) _heroes[i].ReleaseMovementLock();
+            _chainedTargets.Clear();
+            _bossExcludedTargets.Clear();
+        }
+
+        private void FillBossTargetCandidates(List<HeroCombatantState> excluded, bool includeLocked)
+        {
+            _bossTargetCandidates.Clear();
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                HeroCombatantState hero = _heroes[i];
+                if (!hero.IsAlive || (!includeLocked && hero.IsMovementLocked)) continue;
+                if (excluded != null && excluded.Contains(hero)) continue;
+                _bossTargetCandidates.Add(hero);
+            }
+        }
+
+        private HeroCombatantState TakeRandomBossCandidate()
+        {
+            if (_bossTargetCandidates.Count == 0) return null;
+            int index = _random.NextInclusive(0, _bossTargetCandidates.Count - 1);
+            int lastIndex = _bossTargetCandidates.Count - 1;
+            HeroCombatantState result = _bossTargetCandidates[index];
+            _bossTargetCandidates[index] = _bossTargetCandidates[lastIndex];
+            _bossTargetCandidates.RemoveAt(lastIndex);
+            return result;
+        }
+
+        private HeroCombatantState SelectRandomLivingHero(List<HeroCombatantState> excluded)
+        {
+            FillBossTargetCandidates(excluded, true);
+            if (_bossTargetCandidates.Count == 0) FillBossTargetCandidates(null, true);
+            return TakeRandomBossCandidate();
         }
 
         private void TransitionTo(CombatPhase phase)

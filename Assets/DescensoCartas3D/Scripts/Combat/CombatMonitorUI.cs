@@ -156,10 +156,12 @@ namespace DescensoCartas3D.Combat
                     return $"Ronda {combatEvent.Round}";
                 case CombatEventType.Turn:
                     if (combatEvent.Message.StartsWith("Acción del jefe", StringComparison.OrdinalIgnoreCase))
-                        return string.Empty;
+                        return combatEvent.Message;
                     return combatEvent.Source is HeroCombatantState
                         ? $"Turno: {combatEvent.Source.DisplayName}"
                         : "Turno del jefe";
+                case CombatEventType.BossIntent:
+                    return combatEvent.Message;
                 case CombatEventType.Roll:
                     return combatEvent.Message.StartsWith("Resultado aceptado", StringComparison.OrdinalIgnoreCase)
                         ? string.Empty
@@ -189,7 +191,12 @@ namespace DescensoCartas3D.Combat
                         ? $"{combatEvent.Target.DisplayName} se movió."
                         : combatEvent.Message;
                 case CombatEventType.PhaseChange:
-                    return "El jefe cambió de fase.";
+                    return combatEvent.Message;
+                case CombatEventType.State:
+                    return combatEvent.Source is BossCombatantState
+                           && combatEvent.Message.StartsWith("Cooldown", StringComparison.OrdinalIgnoreCase)
+                        ? combatEvent.Message
+                        : string.Empty;
                 case CombatEventType.Death:
                 case CombatEventType.Victory:
                 case CombatEventType.Defeat:

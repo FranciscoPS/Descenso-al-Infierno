@@ -43,6 +43,8 @@ namespace DescensoCartas3D.Combat
         private CombatItemOfferUI _itemOffer;
         private CombatRollUI _rollUI;
         private CombatItemConfirmationUI _itemConfirmation;
+        private BossIntentPresentationUI _bossIntentPresentation;
+        private CombatDiceVfx _diceVfx;
         private Card3D _turnCard;
         private CardTurnIndicator _turnIndicator;
 
@@ -100,12 +102,19 @@ namespace DescensoCartas3D.Combat
             _itemConfirmation = GetComponent<CombatItemConfirmationUI>();
             if (_itemConfirmation == null) _itemConfirmation = gameObject.AddComponent<CombatItemConfirmationUI>();
             _itemConfirmation.Configure(this);
+            _bossIntentPresentation = GetComponent<BossIntentPresentationUI>();
+            if (_bossIntentPresentation == null) _bossIntentPresentation = gameObject.AddComponent<BossIntentPresentationUI>();
+            _bossIntentPresentation.Configure(this, bossVisual != null ? bossVisual.transform : null);
+            _diceVfx = GetComponent<CombatDiceVfx>();
+            if (_diceVfx == null) _diceVfx = gameObject.AddComponent<CombatDiceVfx>();
+            _diceVfx.Configure(this, bossVisual != null ? bossVisual.transform : null);
         }
 
         private void OnEnable()
         {
             BindHostEvents();
             BindSessionEvents();
+            _bossIntentPresentation?.SetHostActive(true);
             RestoreSessionIntegration();
         }
 
@@ -120,6 +129,7 @@ namespace DescensoCartas3D.Combat
 
         private void OnDisable()
         {
+            _bossIntentPresentation?.SetHostActive(false);
             if (_session != null && _session.Phase == CombatPhase.Movement)
             {
                 interaction?.LockInteraction();
@@ -167,6 +177,10 @@ namespace DescensoCartas3D.Combat
             _ownsCatalog = false;
             ResolveReferences();
             if (_slotTooltip != null) _slotTooltip.Configure(this);
+            if (_bossIntentPresentation != null)
+                _bossIntentPresentation.Configure(this, bossVisual != null ? bossVisual.transform : null);
+            if (_diceVfx != null)
+                _diceVfx.Configure(this, bossVisual != null ? bossVisual.transform : null);
             if (Application.isPlaying) InitializeCardStatusViews();
 
             if (rebind) BindHostEvents();
@@ -289,6 +303,11 @@ namespace DescensoCartas3D.Combat
             return hero != null;
         }
 
+        public Card3D GetCard(HeroCombatantState hero)
+        {
+            return _spatial?.GetCard(hero);
+        }
+
         public AbilityDefinition GetAbility(Card3D card)
         {
             return GetHeroDefinition(card)?.Ability;
@@ -308,6 +327,11 @@ namespace DescensoCartas3D.Combat
         public bool CanMove(Card3D card, out string reason)
         {
             if (!CanExecuteForCurrentHero(card, out reason)) return false;
+            if (_session.CurrentHero.IsMovementLocked)
+            {
+                reason = "Esta carta está encadenada y no puede moverse hasta recibir el ataque cargado.";
+                return false;
+            }
             if (_session.CanCurrentHeroMove)
             {
                 reason = string.Empty;

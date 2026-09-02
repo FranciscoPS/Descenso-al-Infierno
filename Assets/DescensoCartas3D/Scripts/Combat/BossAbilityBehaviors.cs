@@ -5,7 +5,7 @@ namespace DescensoCartas3D.Combat
     internal interface IBossAbilityBehavior
     {
         bool CanExecute(BossCombatantState boss);
-        void Execute(CombatSession session, BossCombatantState boss);
+        bool Execute(CombatSession session, BossCombatantState boss);
     }
 
     internal sealed class ArmNextAreaAttackBossAbility : IBossAbilityBehavior
@@ -13,13 +13,14 @@ namespace DescensoCartas3D.Combat
         public bool CanExecute(BossCombatantState boss)
             => boss != null && !boss.AreaAttackArmed;
 
-        public void Execute(CombatSession session, BossCombatantState boss)
+        public bool Execute(CombatSession session, BossCombatantState boss)
         {
             boss.ArmAreaAttack();
             session.Publish(
                 CombatEventType.Ability,
                 $"{boss.DisplayName} usa {boss.Definition.TimedAbilityName}: su siguiente ataque golpeará a todos.",
                 boss);
+            return true;
         }
     }
 
@@ -27,13 +28,24 @@ namespace DescensoCartas3D.Combat
     {
         public bool CanExecute(BossCombatantState boss) => boss != null;
 
-        public void Execute(CombatSession session, BossCombatantState boss)
+        public bool Execute(CombatSession session, BossCombatantState boss)
         {
             session.Publish(
                 CombatEventType.Ability,
                 $"{boss.DisplayName} usa {boss.Definition.TimedAbilityName}.",
                 boss);
             session.ResolveImmediateBossAreaAttack();
+            return true;
+        }
+    }
+
+    internal sealed class ChainTargetsBossAbility : IBossAbilityBehavior
+    {
+        public bool CanExecute(BossCombatantState boss) => boss != null;
+
+        public bool Execute(CombatSession session, BossCombatantState boss)
+        {
+            return session.ResolveBossChainAbility();
         }
     }
 
@@ -47,6 +59,8 @@ namespace DescensoCartas3D.Combat
                     return new ImmediateAreaAttackBossAbility();
                 case BossAbilityKind.ArmNextAreaAttack:
                     return new ArmNextAreaAttackBossAbility();
+                case BossAbilityKind.ChainTargets:
+                    return new ChainTargetsBossAbility();
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
             }

@@ -25,6 +25,7 @@ namespace DescensoCartas3D.Combat
         State,
         Round,
         Turn,
+        BossIntent,
         Prompt,
         Roll,
         Damage,
@@ -40,6 +41,37 @@ namespace DescensoCartas3D.Combat
         Victory,
         Defeat,
         Warning
+    }
+
+    public enum BossIntentKind
+    {
+        BasicAttack,
+        Chain,
+        ChargedAttack,
+        TimedAbility
+    }
+
+    public readonly struct BossIntent
+    {
+        public BossIntentKind Kind { get; }
+        public string DisplayName { get; }
+        public string Description { get; }
+        public DiceSpec Dice { get; }
+        public int TargetCount { get; }
+
+        public BossIntent(
+            BossIntentKind kind,
+            string displayName,
+            string description,
+            DiceSpec dice,
+            int targetCount)
+        {
+            Kind = kind;
+            DisplayName = displayName ?? string.Empty;
+            Description = description ?? string.Empty;
+            Dice = dice;
+            TargetCount = Mathf.Max(1, targetCount);
+        }
     }
 
     public enum DamageType
@@ -316,7 +348,8 @@ namespace DescensoCartas3D.Combat
         public int NextRollBonus { get; private set; }
         public int BonusMoves { get; private set; }
         public bool HasMovedThisTurn { get; private set; }
-        public bool CanMoveThisTurn => !HasMovedThisTurn || BonusMoves > 0;
+        public bool IsMovementLocked { get; private set; }
+        public bool CanMoveThisTurn => !IsMovementLocked && (!HasMovedThisTurn || BonusMoves > 0);
 
         public HeroCombatantState(HeroDefinition definition, int partyIndex)
             : base(definition?.Id, definition?.DisplayName, definition?.MaxHealth ?? 1)
@@ -387,6 +420,20 @@ namespace DescensoCartas3D.Combat
         {
             BonusMoves = 0;
         }
+
+        internal bool ApplyMovementLock()
+        {
+            if (IsMovementLocked || !IsAlive) return false;
+            IsMovementLocked = true;
+            return true;
+        }
+
+        internal bool ReleaseMovementLock()
+        {
+            if (!IsMovementLocked) return false;
+            IsMovementLocked = false;
+            return true;
+        }
     }
 
     public sealed class BossCombatantState : CombatantState
@@ -396,6 +443,7 @@ namespace DescensoCartas3D.Combat
         public int AbilityInterval { get; private set; }
         public int AbilityCountdown { get; private set; }
         public int PhaseIndex { get; private set; } = -1;
+        public int MaxChainedTargets { get; private set; } = 1;
         public bool AreaAttackArmed { get; private set; }
 
         public BossCombatantState(BossDefinition definition)
@@ -433,6 +481,7 @@ namespace DescensoCartas3D.Combat
             PhaseIndex = phaseIndex;
             AttackBonus = phase.AttackBonus;
             AbilityInterval = phase.AbilityInterval;
+            MaxChainedTargets = phase.ChainedTargetCount;
             AbilityCountdown = Mathf.Min(AbilityCountdown, Mathf.Max(0, AbilityInterval - 1));
             return true;
         }

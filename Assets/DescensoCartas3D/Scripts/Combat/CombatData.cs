@@ -44,7 +44,8 @@ namespace DescensoCartas3D.Combat
     public enum BossAbilityKind
     {
         ArmNextAreaAttack,
-        ImmediateAreaAttack
+        ImmediateAreaAttack,
+        ChainTargets
     }
 
     public static class CombatColorPalette
@@ -81,6 +82,7 @@ namespace DescensoCartas3D.Combat
         public int Count => Mathf.Max(1, count);
         public int Sides => Mathf.Max(2, sides);
         public int Bonus => bonus;
+        public bool IsConfigured => count > 0 && sides > 1;
         public string Notation => $"{Count}d{Sides}" + (bonus == 0 ? string.Empty : bonus > 0 ? $"+{bonus}" : bonus.ToString());
 
         public DiceSpec(int count, int sides, int bonus = 0)
@@ -265,18 +267,31 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Range(0.01f, 1f)] private float healthThreshold;
         [SerializeField] private int attackBonus;
         [SerializeField, Min(1)] private int abilityInterval;
+        [SerializeField, Min(1)] private int chainedTargetCount;
 
         public string DisplayName => displayName;
         public float HealthThreshold => Mathf.Clamp01(healthThreshold);
         public int AttackBonus => attackBonus;
         public int AbilityInterval => Mathf.Max(1, abilityInterval);
+        public int ChainedTargetCount => Mathf.Max(1, chainedTargetCount);
 
         public BossPhaseDefinition(string displayName, float healthThreshold, int attackBonus, int abilityInterval)
+            : this(displayName, healthThreshold, attackBonus, abilityInterval, 1)
+        {
+        }
+
+        public BossPhaseDefinition(
+            string displayName,
+            float healthThreshold,
+            int attackBonus,
+            int abilityInterval,
+            int chainedTargetCount)
         {
             this.displayName = displayName;
             this.healthThreshold = Mathf.Clamp01(healthThreshold);
             this.attackBonus = attackBonus;
             this.abilityInterval = Mathf.Max(1, abilityInterval);
+            this.chainedTargetCount = Mathf.Max(1, chainedTargetCount);
         }
     }
 
@@ -287,6 +302,7 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private string displayName;
         [SerializeField, Min(1)] private int maxHealth;
         [SerializeField] private DiceSpec basicAttackDice;
+        [SerializeField] private DiceSpec chargedAttackDice;
         [SerializeField] private string timedAbilityName;
         [SerializeField] private BossAbilityKind timedAbilityKind;
         [SerializeField, Min(1)] private int abilityInterval;
@@ -296,6 +312,9 @@ namespace DescensoCartas3D.Combat
         public string DisplayName => displayName;
         public int MaxHealth => Mathf.Max(1, maxHealth);
         public DiceSpec BasicAttackDice => basicAttackDice;
+        public DiceSpec ChargedAttackDice => chargedAttackDice.IsConfigured
+            ? chargedAttackDice
+            : new DiceSpec(BasicAttackDice.Count + 1, BasicAttackDice.Sides, BasicAttackDice.Bonus);
         public string TimedAbilityName => timedAbilityName;
         public BossAbilityKind TimedAbilityKind => timedAbilityKind;
         public int AbilityInterval => Mathf.Max(1, abilityInterval);
@@ -314,6 +333,7 @@ namespace DescensoCartas3D.Combat
                 displayName,
                 maxHealth,
                 basicAttackDice,
+                default,
                 timedAbilityName,
                 BossAbilityKind.ArmNextAreaAttack,
                 abilityInterval,
@@ -326,6 +346,7 @@ namespace DescensoCartas3D.Combat
             string displayName,
             int maxHealth,
             DiceSpec basicAttackDice,
+            DiceSpec chargedAttackDice,
             string timedAbilityName,
             BossAbilityKind abilityKind,
             int abilityInterval,
@@ -335,10 +356,33 @@ namespace DescensoCartas3D.Combat
             this.displayName = displayName;
             this.maxHealth = Mathf.Max(1, maxHealth);
             this.basicAttackDice = basicAttackDice;
+            this.chargedAttackDice = chargedAttackDice;
             this.timedAbilityName = timedAbilityName;
             timedAbilityKind = abilityKind;
             this.abilityInterval = Mathf.Max(1, abilityInterval);
             this.phases = phases ?? Array.Empty<BossPhaseDefinition>();
+        }
+
+        public BossDefinition(
+            string id,
+            string displayName,
+            int maxHealth,
+            DiceSpec basicAttackDice,
+            string timedAbilityName,
+            BossAbilityKind abilityKind,
+            int abilityInterval,
+            params BossPhaseDefinition[] phases)
+            : this(
+                id,
+                displayName,
+                maxHealth,
+                basicAttackDice,
+                default,
+                timedAbilityName,
+                abilityKind,
+                abilityInterval,
+                phases)
+        {
         }
     }
 

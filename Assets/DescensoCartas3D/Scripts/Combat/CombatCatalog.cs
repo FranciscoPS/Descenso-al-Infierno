@@ -85,11 +85,12 @@ namespace DescensoCartas3D.Combat
                 "el_juez",
                 "El Juez",
                 50,
+                new DiceSpec(1, 8),
                 new DiceSpec(2, 8),
-                "Juicio Divino",
-                3,
-                new BossPhaseDefinition("Sentencia creciente", 0.66f, 2, 3),
-                new BossPhaseDefinition("Veredicto final", 0.33f, 4, 2));
+                "Condena encadenada",
+                BossAbilityKind.ChainTargets,
+                2,
+                new BossPhaseDefinition("Cadenas gemelas", 0.5f, 0, 2, 2));
         }
 
         private static SlotEffectDefinition[] CreateDefaultSlotEffects()
