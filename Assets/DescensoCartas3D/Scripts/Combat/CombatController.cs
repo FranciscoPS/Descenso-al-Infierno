@@ -291,8 +291,13 @@ namespace DescensoCartas3D.Combat
 
         public AbilityDefinition GetAbility(Card3D card)
         {
-            if (TryGetHero(card, out HeroCombatantState hero)) return hero.Definition.Ability;
-            return catalog != null ? catalog.ResolveHero(card != null ? card.CardKey : null)?.Ability : null;
+            return GetHeroDefinition(card)?.Ability;
+        }
+
+        public HeroDefinition GetHeroDefinition(Card3D card)
+        {
+            if (TryGetHero(card, out HeroCombatantState hero)) return hero.Definition;
+            return catalog != null ? catalog.ResolveHero(card != null ? card.CardKey : null) : null;
         }
 
         public int GetAbilityCooldown(Card3D card)

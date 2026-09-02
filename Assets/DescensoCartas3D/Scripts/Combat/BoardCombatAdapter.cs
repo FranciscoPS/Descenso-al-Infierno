@@ -11,7 +11,7 @@ namespace DescensoCartas3D.Combat
             = new Dictionary<HeroCombatantState, Card3D>();
         private readonly Dictionary<Card3D, HeroCombatantState> _heroesByCard
             = new Dictionary<Card3D, HeroCombatantState>();
-        private readonly List<HeroCombatantState> _adjacentHeroes = new List<HeroCombatantState>(4);
+        private readonly List<BoardSlot> _neighborSlots = new List<BoardSlot>(4);
         private readonly List<BoardSlot> _availableSlots = new List<BoardSlot>();
         private readonly List<SlotEffectDefinition> _availableEffects = new List<SlotEffectDefinition>();
         private readonly Dictionary<BoardSlot, SlotEffectDefinition> _activeEffects
@@ -57,22 +57,21 @@ namespace DescensoCartas3D.Combat
             return slot != null && _activeEffects.TryGetValue(slot, out effect) && effect != null;
         }
 
-        public IReadOnlyList<HeroCombatantState> GetAdjacentAllies(HeroCombatantState hero)
+        public void FillAdjacentAllies(HeroCombatantState hero, ICollection<HeroCombatantState> results)
         {
-            _adjacentHeroes.Clear();
+            if (results == null) throw new ArgumentNullException(nameof(results));
+            results.Clear();
             BoardSlot origin = GetSlot(hero);
-            if (origin == null) return Array.Empty<HeroCombatantState>();
+            if (origin == null) return;
 
-            IReadOnlyList<BoardSlot> neighbors = _board.GetOrthogonalNeighbors(origin);
-            for (int i = 0; i < neighbors.Count; i++)
+            _board.FillOrthogonalNeighbors(origin, _neighborSlots);
+            for (int i = 0; i < _neighborSlots.Count; i++)
             {
-                Card3D occupant = neighbors[i].Occupant;
+                Card3D occupant = _neighborSlots[i].Occupant;
                 HeroCombatantState adjacent = GetHero(occupant);
                 if (adjacent != null && adjacent.IsAlive && adjacent != hero)
-                    _adjacentHeroes.Add(adjacent);
+                    results.Add(adjacent);
             }
-
-            return _adjacentHeroes.ToArray();
         }
 
         public HeroCombatantState GetBehind(HeroCombatantState hero)

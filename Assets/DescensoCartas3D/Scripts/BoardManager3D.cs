@@ -35,6 +35,7 @@ namespace DescensoCartas3D
 
         private void Update()
         {
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.BoardPulse);
             if (_highlightCard == null)
             {
                 ClearHighlights();
@@ -223,13 +224,20 @@ namespace DescensoCartas3D
         public IReadOnlyList<BoardSlot> GetOrthogonalNeighbors(BoardSlot origin)
         {
             var neighbors = new List<BoardSlot>(4);
-            if (!CanQueryCoordinates(origin)) return neighbors;
-
-            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.left, neighbors);
-            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.right, neighbors);
-            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.down, neighbors);
-            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.up, neighbors);
+            FillOrthogonalNeighbors(origin, neighbors);
             return neighbors;
+        }
+
+        public void FillOrthogonalNeighbors(BoardSlot origin, List<BoardSlot> results)
+        {
+            if (results == null) throw new ArgumentNullException(nameof(results));
+            results.Clear();
+            if (!CanQueryCoordinates(origin)) return;
+
+            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.left, results);
+            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.right, results);
+            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.down, results);
+            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.up, results);
         }
 
         public BoardSlot GetBehind(BoardSlot origin)

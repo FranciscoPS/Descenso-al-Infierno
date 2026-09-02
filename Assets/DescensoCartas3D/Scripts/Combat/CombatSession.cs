@@ -55,6 +55,7 @@ namespace DescensoCartas3D.Combat
         private readonly IDiceRoller _dice;
         private readonly List<HeroCombatantState> _heroes = new List<HeroCombatantState>();
         private readonly List<HeroCombatantState> _turnOrder = new List<HeroCombatantState>();
+        private readonly List<HeroCombatantState> _adjacentHeroes = new List<HeroCombatantState>(4);
         private readonly List<BossPhaseDefinition> _bossPhases = new List<BossPhaseDefinition>();
         private readonly CombatInventory _inventory = new CombatInventory();
         private readonly Dictionary<CombatItemKind, ICombatItemBehavior> _itemBehaviors;
@@ -148,11 +149,14 @@ namespace DescensoCartas3D.Combat
                 return false;
             }
 
-            if (ability.TargetPattern == CombatTargetPattern.AdjacentAllies
-                && _spatial.GetAdjacentAllies(CurrentHero).Count == 0)
+            if (ability.TargetPattern == CombatTargetPattern.AdjacentAllies)
             {
-                reason = "No hay aliados ortogonalmente adyacentes para la habilidad.";
-                return false;
+                _spatial.FillAdjacentAllies(CurrentHero, _adjacentHeroes);
+                if (_adjacentHeroes.Count == 0)
+                {
+                    reason = "No hay aliados ortogonalmente adyacentes para la habilidad.";
+                    return false;
+                }
             }
 
             reason = string.Empty;
@@ -1158,10 +1162,10 @@ namespace DescensoCartas3D.Combat
                     if (behind != null && behind.IsAlive && behind != actor) targets.Add(behind);
                     break;
                 case CombatTargetPattern.AdjacentAllies:
-                    IReadOnlyList<HeroCombatantState> adjacent = _spatial.GetAdjacentAllies(actor);
-                    for (int i = 0; i < adjacent.Count; i++)
+                    _spatial.FillAdjacentAllies(actor, _adjacentHeroes);
+                    for (int i = 0; i < _adjacentHeroes.Count; i++)
                     {
-                        HeroCombatantState target = adjacent[i];
+                        HeroCombatantState target = _adjacentHeroes[i];
                         if (target != null && target.IsAlive && target != actor) targets.Add(target);
                     }
                     break;

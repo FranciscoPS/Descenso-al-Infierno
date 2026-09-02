@@ -192,7 +192,7 @@ namespace DescensoCartas3D.Combat
 
         public void SetMinimum(int minimum, string label = null)
         {
-            int applied = Mathf.Max(_minimum, minimum);
+            int applied = Mathf.Max(_minimum, Mathf.Max(0, minimum));
             if (applied != _minimum && !string.IsNullOrWhiteSpace(label)) _minimumLabel = label;
             _minimum = applied;
         }
@@ -529,7 +529,7 @@ namespace DescensoCartas3D.Combat
     public interface ICombatSpatialService
     {
         bool HasActiveSlotEffect { get; }
-        IReadOnlyList<HeroCombatantState> GetAdjacentAllies(HeroCombatantState hero);
+        void FillAdjacentAllies(HeroCombatantState hero, ICollection<HeroCombatantState> results);
         HeroCombatantState GetBehind(HeroCombatantState hero);
         IReadOnlyList<SlotEffectSpawn> SpawnRoundEffects(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random);
         SlotEffectDefinition ConsumeEffect(HeroCombatantState hero);

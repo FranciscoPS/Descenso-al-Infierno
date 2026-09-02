@@ -151,9 +151,7 @@ namespace DescensoCartas3D
             switch (_state)
             {
                 case Highlight.Valid:
-                    Apply(HasSpecialEffect
-                        ? Color.Lerp(ActiveSpecialEffectColor, Color.Lerp(validLow, validHigh, 0.5f), 0.36f)
-                        : Color.Lerp(validLow, validHigh, 0.5f));
+                    Apply(ResolveValidColor(0.5f));
                     break;
                 case Highlight.Hover:
                     Apply(HasSpecialEffect
@@ -169,8 +167,15 @@ namespace DescensoCartas3D
         internal void UpdatePulse(float blend)
         {
             if (_state != Highlight.Valid) return;
-            Color pulseColor = Color.Lerp(validLow, validHigh, blend);
-            Apply(HasSpecialEffect ? Color.Lerp(ActiveSpecialEffectColor, pulseColor, 0.36f) : pulseColor);
+            Apply(ResolveValidColor(blend));
+        }
+
+        private Color ResolveValidColor(float blend)
+        {
+            if (!HasSpecialEffect) return Color.Lerp(validLow, validHigh, blend);
+            Color low = Color.Lerp(ActiveSpecialEffectColor, Color.black, 0.28f);
+            Color high = Color.Lerp(Color.Lerp(ActiveSpecialEffectColor, validHigh, 0.4f), Color.white, 0.32f);
+            return Color.Lerp(low, high, blend);
         }
 
         private void Apply(Color color)

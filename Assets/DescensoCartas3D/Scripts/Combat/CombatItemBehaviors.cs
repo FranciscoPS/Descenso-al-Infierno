@@ -79,7 +79,7 @@ namespace DescensoCartas3D.Combat
 
         public override void Apply(CombatSession session, HeroCombatantState target)
         {
-            session.ConfigurePendingRoll("Un paso atrás", -10, 1, 10);
+            session.ConfigurePendingRoll("Un paso atrás", -10, 0, 10);
         }
     }
 

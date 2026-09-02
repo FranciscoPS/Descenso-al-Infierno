@@ -70,6 +70,8 @@ namespace DescensoCartas3D
 
         private void Update()
         {
+            PerformanceFrameBudget.RequestFullRate(0.1f);
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.CardMotion);
             _cachedTransform.position = Vector3.Lerp(_cachedTransform.position, _targetPos, Time.deltaTime * moveSpeed);
             _cachedTransform.rotation = Quaternion.Slerp(_cachedTransform.rotation, _targetRot, Time.deltaTime * rotateSpeed);
             PhysicsQuerySync.MarkTransformsDirty();
@@ -87,6 +89,7 @@ namespace DescensoCartas3D
             else
             {
                 _isMoving = true;
+                PerformanceFrameBudget.RequestFullRate(1f);
                 if (!enabled) enabled = true;
             }
         }
