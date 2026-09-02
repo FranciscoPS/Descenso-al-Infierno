@@ -216,7 +216,7 @@ namespace DescensoCartas3D.Combat
         {
             BossCombatantState boss = session.Boss;
             int phase = Mathf.Max(1, boss.PhaseIndex + 2);
-            phaseText.text = $"FASE {phase}";
+            phaseText.text = $"JEFE EN FASE {phase}";
 
             if (session.Phase == CombatPhase.BossTurn)
             {
