@@ -15,6 +15,7 @@ namespace DescensoCartas3D.EditorTools
         private const string MaterialFolder = "Assets/DescensoCartas3D/Materials/VFX";
         private const string PrefabFolder = "Assets/DescensoCartas3D/Prefabs/VFX";
         private const string DieMaterialPath = MaterialFolder + "/M_DiceVfx.mat";
+        private const string PipMaterialPath = MaterialFolder + "/M_DicePips.mat";
         private const string CubePrefabPath = PrefabFolder + "/DiceCubeVfx.prefab";
         private const string SpherePrefabPath = PrefabFolder + "/DiceSphereVfx.prefab";
 
@@ -44,8 +45,9 @@ namespace DescensoCartas3D.EditorTools
             ConfigureCatalog();
             EnsureFolders();
             Material material = CreateMaterial();
-            GameObject cubePrefab = CreateDiePrefab(CubePrefabPath, PrimitiveType.Cube, material);
-            GameObject spherePrefab = CreateDiePrefab(SpherePrefabPath, PrimitiveType.Sphere, material);
+            Material pipMaterial = CreatePipMaterial();
+            GameObject cubePrefab = CreateDiePrefab(CubePrefabPath, PrimitiveType.Cube, material, pipMaterial);
+            GameObject spherePrefab = CreateDiePrefab(SpherePrefabPath, PrimitiveType.Sphere, material, null);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             PatchScenes(cubePrefab, spherePrefab);
@@ -111,23 +113,88 @@ namespace DescensoCartas3D.EditorTools
             return material;
         }
 
-        private static GameObject CreateDiePrefab(string path, PrimitiveType primitive, Material material)
+        private static Material CreatePipMaterial()
+        {
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(PipMaterialPath);
+            Shader shader = Shader.Find("Unlit/Color");
+            if (shader == null) shader = Shader.Find("Standard");
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, PipMaterialPath);
+            }
+
+            material.shader = shader;
+            material.enableInstancing = true;
+            Color color = new Color(0.025f, 0.018f, 0.02f, 1f);
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+            if (material.HasProperty("_Color")) material.SetColor("_Color", color);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static GameObject CreateDiePrefab(
+            string path,
+            PrimitiveType primitive,
+            Material material,
+            Material pipMaterial)
         {
             GameObject temporary = GameObject.CreatePrimitive(primitive);
-            temporary.name = Path.GetFileNameWithoutExtension(path);
-            temporary.transform.localScale = Vector3.one * 0.35f;
-            Collider collider = temporary.GetComponent<Collider>();
+            try
+            {
+                temporary.name = Path.GetFileNameWithoutExtension(path);
+                temporary.transform.localScale = Vector3.one * 0.78f;
+                Collider collider = temporary.GetComponent<Collider>();
+                if (collider != null) Object.DestroyImmediate(collider);
+                MeshRenderer renderer = temporary.GetComponent<MeshRenderer>();
+                ConfigureRenderer(renderer, material);
+                if (primitive == PrimitiveType.Cube && pipMaterial != null) AddCubePips(temporary.transform, pipMaterial);
+                GameObject prefab = PrefabUtility.SaveAsPrefabAsset(temporary, path);
+                if (prefab == null) throw new IOException($"No se pudo guardar el prefab de dado en {path}.");
+                return prefab;
+            }
+            finally
+            {
+                Object.DestroyImmediate(temporary);
+            }
+        }
+
+        private static void AddCubePips(Transform parent, Material material)
+        {
+            CreatePip("Pip_Front", parent, new Vector3(0f, 0f, 0.515f), new Vector3(0.12f, 0.12f, 0.035f), material);
+            CreatePip("Pip_Back", parent, new Vector3(0f, 0f, -0.515f), new Vector3(0.12f, 0.12f, 0.035f), material);
+            CreatePip("Pip_Right", parent, new Vector3(0.515f, 0f, 0f), new Vector3(0.035f, 0.12f, 0.12f), material);
+            CreatePip("Pip_Left", parent, new Vector3(-0.515f, 0f, 0f), new Vector3(0.035f, 0.12f, 0.12f), material);
+            CreatePip("Pip_Top", parent, new Vector3(0f, 0.515f, 0f), new Vector3(0.12f, 0.035f, 0.12f), material);
+            CreatePip("Pip_Bottom", parent, new Vector3(0f, -0.515f, 0f), new Vector3(0.12f, 0.035f, 0.12f), material);
+        }
+
+        private static void CreatePip(
+            string name,
+            Transform parent,
+            Vector3 position,
+            Vector3 scale,
+            Material material)
+        {
+            GameObject pip = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            pip.name = name;
+            pip.transform.SetParent(parent, false);
+            pip.transform.localPosition = position;
+            pip.transform.localScale = scale;
+            Collider collider = pip.GetComponent<Collider>();
             if (collider != null) Object.DestroyImmediate(collider);
-            MeshRenderer renderer = temporary.GetComponent<MeshRenderer>();
+            ConfigureRenderer(pip.GetComponent<MeshRenderer>(), material);
+        }
+
+        private static void ConfigureRenderer(MeshRenderer renderer, Material material)
+        {
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(temporary, path);
-            Object.DestroyImmediate(temporary);
-            return prefab;
+            renderer.allowOcclusionWhenDynamic = false;
         }
 
         private static void PatchScenes(GameObject cubePrefab, GameObject spherePrefab)
@@ -142,6 +209,9 @@ namespace DescensoCartas3D.EditorTools
                     Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
                     CombatController controller = FindSceneComponent<CombatController>(scene);
                     if (controller == null) continue;
+                    var controllerSerialized = new SerializedObject(controller);
+                    SetFloat(controllerSerialized, "bossActionDelay", 1.5f);
+                    controllerSerialized.ApplyModifiedPropertiesWithoutUndo();
                     GameObject boss = FindSceneGameObject(scene, "Jefe");
                     GameObject diceSpawn = FindSceneGameObject(scene, "DiceVfxSpawn");
                     if (diceSpawn == null) diceSpawn = new GameObject("DiceVfxSpawn");
@@ -171,6 +241,14 @@ namespace DescensoCartas3D.EditorTools
                     SetReference(diceSerialized, "spawnPoint", diceSpawn.transform);
                     SetReference(diceSerialized, "cubePrefab", cubePrefab);
                     SetReference(diceSerialized, "spherePrefab", spherePrefab);
+                    SetInt(diceSerialized, "initialPoolSize", 3);
+                    SetInt(diceSerialized, "maxVisibleDice", 12);
+                    SetFloat(diceSerialized, "animationDuration", 1.25f);
+                    SetFloat(diceSerialized, "diceSpacing", 1.05f);
+                    SetFloat(diceSerialized, "bounceHeight", 0.8f);
+                    SetFloat(diceSerialized, "bounceCycles", 2.75f);
+                    SetFloat(diceSerialized, "rotationSpeed", 720f);
+                    SetFloat(diceSerialized, "playerPresentationHeight", 0.82f);
                     diceSerialized.ApplyModifiedPropertiesWithoutUndo();
 
                     EditorUtility.SetDirty(controller.gameObject);
@@ -199,6 +277,18 @@ namespace DescensoCartas3D.EditorTools
         private static void SetInt(SerializedProperty parent, string name, int value)
         {
             parent.FindPropertyRelative(name).intValue = value;
+        }
+
+        private static void SetInt(SerializedObject serialized, string name, int value)
+        {
+            SerializedProperty property = serialized.FindProperty(name);
+            if (property != null) property.intValue = value;
+        }
+
+        private static void SetFloat(SerializedObject serialized, string name, float value)
+        {
+            SerializedProperty property = serialized.FindProperty(name);
+            if (property != null) property.floatValue = value;
         }
 
         private static void SetReference(SerializedObject serialized, string name, Object value)

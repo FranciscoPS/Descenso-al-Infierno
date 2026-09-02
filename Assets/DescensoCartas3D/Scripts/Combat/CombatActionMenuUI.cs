@@ -26,6 +26,9 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Button moveButton;
         [SerializeField] private Button returnButton;
         [SerializeField, Min(1f)] private float maxPickDistance = 2000f;
+        [SerializeField, Range(0.1f, 1f)] private float unavailableActionAlpha = 0.42f;
+
+        private static readonly Color UnavailableActionColor = new Color(0.34f, 0.36f, 0.4f, 1f);
 
         private CombatController _boundController;
         private Card3D _hoveredCard;
@@ -66,6 +69,7 @@ namespace DescensoCartas3D.Combat
         private void OnValidate()
         {
             maxPickDistance = Mathf.Max(1f, maxPickDistance);
+            unavailableActionAlpha = Mathf.Clamp(unavailableActionAlpha, 0.1f, 1f);
         }
 
         private void OnDisable()
@@ -398,11 +402,32 @@ namespace DescensoCartas3D.Combat
                 ? $"COOLDOWN · {FormatTurns(cooldown)} RESTANTES · BASE {FormatTurns(ability.Cooldown)}"
                 : $"COOLDOWN · LISTA · BASE {FormatTurns(ability.Cooldown)}";
 
-            attackButton.interactable = controller.CanAttack(_selectedCard, out _);
-            abilityButton.interactable = controller.CanUseAbility(_selectedCard, out _);
+            SetActionButtonState(
+                attackButton,
+                controller.CanAttack(_selectedCard, out _),
+                CombatColorPalette.Damage);
+            SetActionButtonState(
+                abilityButton,
+                controller.CanUseAbility(_selectedCard, out _),
+                ResolveAbilityColor(ability));
             moveButton.interactable = controller.CanMove(_selectedCard, out _);
-            Image abilityImage = abilityButton.GetComponent<Image>();
-            if (abilityImage != null) abilityImage.color = ResolveAbilityColor(ability);
+        }
+
+        private void SetActionButtonState(Button button, bool available, Color availableColor)
+        {
+            if (button == null) return;
+
+            Graphic background = button.targetGraphic;
+            if (background != null) background.color = available ? availableColor : UnavailableActionColor;
+
+            CanvasGroup group = button.GetComponent<CanvasGroup>();
+            if (group == null) group = button.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = available ? 1f : unavailableActionAlpha;
+
+            ColorBlock colors = button.colors;
+            colors.disabledColor = Color.white;
+            button.colors = colors;
+            button.interactable = available;
         }
 
         private bool TryGetCardData(

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using DescensoCartas3D.Combat;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace DescensoCartas3D.EditorTools
 {
@@ -11,6 +13,7 @@ namespace DescensoCartas3D.EditorTools
         [MenuItem("Tools/Descenso al Infierno/Validar lógica del jefe")]
         public static void RunFromMenu()
         {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             Run();
             Debug.Log("[Descenso] Validación del jefe completada.");
         }
@@ -20,6 +23,61 @@ namespace DescensoCartas3D.EditorTools
             ValidateConfiguredCatalog();
             ValidateIntentSequence();
             ValidateSingleHeroBudget();
+            ValidateDicePresentationAssets();
+        }
+
+        private static void ValidateDicePresentationAssets()
+        {
+            const string cubePath = "Assets/DescensoCartas3D/Prefabs/VFX/DiceCubeVfx.prefab";
+            const string scenePath = "Assets/DescensoCartas3D/Scenes/MesaAuto.unity";
+            GameObject cube = AssetDatabase.LoadAssetAtPath<GameObject>(cubePath);
+            Require(cube != null, "No se encontró el prefab cúbico de dado.");
+            Require(cube.GetComponent<MeshFilter>() != null, "El prefab de dado no contiene una malla cúbica.");
+            Require(cube.GetComponent<MeshRenderer>() != null, "El prefab de dado no contiene renderer.");
+            Require(cube.transform.localScale.x >= 0.7f, "El prefab de dado continúa demasiado pequeño.");
+            Require(cube.transform.Find("Pip_Front") != null, "El prefab cúbico no contiene marcas de dado.");
+            Require(cube.GetComponentsInChildren<Collider>(true).Length == 0, "El prefab visual de dado no debe contener colliders.");
+
+            SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+                CombatController controller = FindSceneComponent<CombatController>(scene);
+                CombatDiceVfx diceVfx = FindSceneComponent<CombatDiceVfx>(scene);
+                Camera camera = FindSceneComponent<Camera>(scene);
+                Transform runtimeRoot = null;
+                try
+                {
+                    Require(controller != null, "MesaAuto no contiene CombatController.");
+                    Require(diceVfx != null, "MesaAuto no contiene CombatDiceVfx.");
+                    Require(camera != null, "MesaAuto no contiene cámara.");
+
+                    var serialized = new SerializedObject(diceVfx);
+                    SerializedProperty cubeReference = serialized.FindProperty("cubePrefab");
+                    SerializedProperty spawnReference = serialized.FindProperty("spawnPoint");
+                    Require(cubeReference != null && cubeReference.objectReferenceValue == cube, "MesaAuto no referencia el prefab cúbico de dado.");
+                    Require(spawnReference != null && spawnReference.objectReferenceValue != null, "MesaAuto no tiene punto de aparición para dados.");
+                    Require(diceVfx.MaximumAnimationDuration >= 1.2f, "La animación configurada de dados es demasiado breve.");
+                    Require(Mathf.Approximately(camera.fieldOfView, 48f), "El encuadre legible de MesaAuto no está configurado.");
+
+                    float duration = diceVfx.PlayPlayerRoll(new DiceSpec(2, 8));
+                    runtimeRoot = controller.transform.Find("CombatDiceVfxRoot");
+                    Require(duration > 1f, "La presentación de dados no devolvió una duración válida.");
+                    Require(diceVfx.IsAnimating && diceVfx.ActiveDiceCount == 2, "Una tirada 2d8 no creó dos dados visibles.");
+                    Require(runtimeRoot != null, "No se creó la raíz visual de los dados.");
+                    for (int i = 0; i < runtimeRoot.childCount; i++)
+                        Require(runtimeRoot.GetChild(i).name.StartsWith("DiceCube"), "Una tirada d8 utilizó una forma distinta al cubo temporal.");
+                }
+                finally
+                {
+                    if (diceVfx != null) diceVfx.Stop();
+                    if (runtimeRoot != null) UnityEngine.Object.DestroyImmediate(runtimeRoot.gameObject);
+                }
+            }
+            finally
+            {
+                if (setup.Length > 0) EditorSceneManager.RestoreSceneManagerSetup(setup);
+            }
         }
 
         private static void ValidateConfiguredCatalog()
@@ -304,6 +362,14 @@ namespace DescensoCartas3D.EditorTools
         private static void Require(bool condition, string message)
         {
             if (!condition) throw new InvalidOperationException(message);
+        }
+
+        private static T FindSceneComponent<T>(Scene scene) where T : Component
+        {
+            T[] components = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < components.Length; i++)
+                if (components[i].gameObject.scene == scene) return components[i];
+            return null;
         }
 
         private sealed class MinimumRandomSource : IRandomSource

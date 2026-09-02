@@ -16,6 +16,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Image healthFill;
         [SerializeField, Min(0.1f)] private float screenUpOffset = 1.6f;
         [SerializeField, Min(0.0001f)] private float worldScale = 0.0055f;
+        [SerializeField, Min(0.1f)] private float enemyScreenUpOffset = 1.35f;
+        [SerializeField, Min(0.0001f)] private float enemyWorldScale = 0.0043f;
 
         private CombatantState _combatant;
         private string _previewName;
@@ -69,6 +71,8 @@ namespace DescensoCartas3D.Combat
         {
             screenUpOffset = Mathf.Max(0.1f, screenUpOffset);
             worldScale = Mathf.Max(0.0001f, worldScale);
+            enemyScreenUpOffset = Mathf.Max(0.1f, enemyScreenUpOffset);
+            enemyWorldScale = Mathf.Max(0.0001f, enemyWorldScale);
         }
 
         public void Configure(Card3D cardView, HeroCombatantState hero, CombatController combatController)
@@ -291,7 +295,7 @@ namespace DescensoCartas3D.Combat
             viewRoot = (RectTransform)rootObject.transform;
             viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
             viewRoot.sizeDelta = new Vector2(560f, 210f);
-            viewRoot.localScale = Vector3.one * worldScale;
+            viewRoot.localScale = Vector3.one * ResolveWorldScale();
 
             Canvas canvas = rootObject.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
@@ -350,7 +354,7 @@ namespace DescensoCartas3D.Combat
             viewRoot.SetParent(GetWorldRoot(), false);
             viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
             viewRoot.sizeDelta = new Vector2(560f, 210f);
-            viewRoot.localScale = Vector3.one * worldScale;
+            viewRoot.localScale = Vector3.one * ResolveWorldScale();
 
             Canvas canvas = viewRoot.GetComponent<Canvas>();
             if (canvas != null)
@@ -431,7 +435,7 @@ namespace DescensoCartas3D.Combat
             viewRoot.SetPositionAndRotation(
                 target.position + _camera.transform.up * ResolveScreenUpOffset(depthScale),
                 _camera.transform.rotation);
-            viewRoot.localScale = Vector3.one * worldScale * depthScale;
+            viewRoot.localScale = Vector3.one * ResolveWorldScale() * depthScale;
         }
 
         private float ResolveDepthScale()
@@ -445,8 +449,10 @@ namespace DescensoCartas3D.Combat
 
         private float ResolveScreenUpOffset(float depthScale)
         {
+            if (card == null) return enemyScreenUpOffset * depthScale;
+
             int lane = 0;
-            string key = card != null ? card.CardKey : string.Empty;
+            string key = card.CardKey;
             if (!string.IsNullOrEmpty(key))
             {
                 char suffix = key[key.Length - 1];
@@ -454,6 +460,11 @@ namespace DescensoCartas3D.Combat
             }
 
             return (screenUpOffset + lane * LaneSpacing) * depthScale;
+        }
+
+        private float ResolveWorldScale()
+        {
+            return card == null ? enemyWorldScale : worldScale;
         }
 
         private static Transform GetWorldRoot()

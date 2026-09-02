@@ -54,6 +54,7 @@ namespace DescensoCartas3D.EditorTools
             }
 
             BuildScene(slotPrefabGO, cardPrefab, cardMat, tableMat, bossMat, combatCatalog);
+            BossFeatureAssetBuilder.BuildAssets();
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -151,12 +152,12 @@ namespace DescensoCartas3D.EditorTools
             camGO.AddComponent<AudioListener>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.05f, 0.05f, 0.07f);
-            cam.fieldOfView = 50f;
+            cam.fieldOfView = 48f;
             cam.farClipPlane = 50f;
             cam.allowHDR = false;
             cam.allowMSAA = false;
             cam.useOcclusionCulling = false;
-            camGO.transform.SetPositionAndRotation(new Vector3(0f, 12.5f, -12.5f), Quaternion.Euler(47f, 0f, 0f));
+            camGO.transform.SetPositionAndRotation(new Vector3(0f, 11f, -11f), Quaternion.Euler(52f, 0f, 0f));
 
             var lightGO = new GameObject("Directional Light");
             var light = lightGO.AddComponent<Light>();

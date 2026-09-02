@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -24,17 +25,31 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private RectTransform itemsRoot;
         [SerializeField] private Text itemsEmptyText;
         [SerializeField] private Button confirmButton;
+        [SerializeField] private CombatDiceVfx diceVfx;
+        [SerializeField] private RectTransform rollSequenceRoot;
+        [SerializeField] private RectTransform leftDoor;
+        [SerializeField] private RectTransform rightDoor;
+        [SerializeField] private Text rollSequenceText;
+        [SerializeField, Min(0f)] private float closedDoorDuration = 0.14f;
+        [SerializeField, Min(0.05f)] private float doorOpenDuration = 0.42f;
+        [SerializeField, Min(0f)] private float resultRevealDelay = 0.14f;
 
         private readonly List<Text> _faceTexts = new List<Text>();
         private readonly List<CombatItemCardUI> _itemCards = new List<CombatItemCardUI>();
         private readonly List<CombatItemKind> _rollItems = new List<CombatItemKind>();
         private CombatController _boundController;
         private bool _wasVisible;
+        private Image _dimBackground;
+        private Coroutine _rollSequenceRoutine;
+        private PendingRoll _sequenceRoll;
+        private int _sequenceRevision = -1;
+        private bool _resultReady;
 
         private void Awake()
         {
             if (controller == null) controller = GetComponent<CombatController>();
             if (controller == null) controller = FindAnyObjectByType<CombatController>();
+            ResolveDiceVfx();
             EnsureView();
         }
 
@@ -47,25 +62,39 @@ namespace DescensoCartas3D.Combat
         private void OnDisable()
         {
             Unbind();
-            _wasVisible = false;
+            StopRollSequence(true);
             if (root != null) root.gameObject.SetActive(false);
         }
 
         private void OnDestroy()
         {
             Unbind();
+            StopRollSequence(false);
         }
 
         public void Configure(CombatController combatController)
         {
             Unbind();
             controller = combatController;
+            ResolveDiceVfx();
             EnsureView();
             if (Application.isPlaying && isActiveAndEnabled)
             {
                 Bind();
                 Refresh();
             }
+        }
+
+        public void ConfigureDiceVfx(CombatDiceVfx presentation)
+        {
+            diceVfx = presentation;
+        }
+
+        private void OnValidate()
+        {
+            closedDoorDuration = Mathf.Max(0f, closedDoorDuration);
+            doorOpenDuration = Mathf.Max(0.05f, doorOpenDuration);
+            resultRevealDelay = Mathf.Max(0f, resultRevealDelay);
         }
 
         private void Bind()
@@ -84,6 +113,7 @@ namespace DescensoCartas3D.Combat
 
         private void Refresh()
         {
+            EnsureView();
             CombatSession session = controller != null ? controller.Session : null;
             PendingRoll pending = session != null ? session.PendingRoll : null;
             bool visible = session != null
@@ -93,9 +123,14 @@ namespace DescensoCartas3D.Combat
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible)
             {
+                StopRollSequence(false);
                 _wasVisible = false;
                 return;
             }
+
+            bool requiresSequence = !ReferenceEquals(pending, _sequenceRoll)
+                                    || pending.Revision != _sequenceRevision;
+            if (requiresSequence) BeginRollSequence(pending);
 
             actorText.text = pending.Actor != null
                 ? $"{pending.Actor.DisplayName} · {pending.Actor.Health}/{pending.Actor.MaxHealth} PV"
@@ -106,15 +141,15 @@ namespace DescensoCartas3D.Combat
             RefreshFaces(pending.Roll);
             RefreshBreakdown(pending);
             RefreshAbility(session, pending);
-            RefreshItems(session);
-            confirmButton.interactable = true;
+            RefreshItems(session, _resultReady);
+            confirmButton.interactable = _resultReady;
 
             Text confirmLabel = confirmButton.GetComponentInChildren<Text>(true);
             if (confirmLabel != null) confirmLabel.text = $"ACEPTAR RESULTADO  ·  {pending.Roll.Total}";
 
-            if (!_wasVisible && EventSystem.current != null)
+            if (_resultReady && !_wasVisible && EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(confirmButton.gameObject);
-            _wasVisible = true;
+            _wasVisible = _resultReady;
         }
 
         private void RefreshFaces(DiceRoll roll)
@@ -218,7 +253,7 @@ namespace DescensoCartas3D.Combat
             abilityText.text = $"EFECTO AL ACEPTAR\n{preview}\n\nHABILIDADES DE TIRADA · No hay una reacción disponible.";
         }
 
-        private void RefreshItems(CombatSession session)
+        private void RefreshItems(CombatSession session, bool allowInteraction)
         {
             IReadOnlyList<CombatItemKind> items = session.Items;
             _rollItems.Clear();
@@ -236,9 +271,14 @@ namespace DescensoCartas3D.Combat
             {
                 CombatItemCardUI card = AcquireItemCard(i);
                 CombatItemKind kind = _rollItems[i];
-                bool canUse = session.CanUseItem(kind, out string reason);
+                bool rulesAllow = session.CanUseItem(kind, out string reason);
+                bool canUse = allowInteraction && rulesAllow;
                 card.Bind(ResolveDefinition(kind));
-                card.SetInteraction(canUse, canUse ? "APLICAR A LA TIRADA" : FormatUnavailable(reason));
+                card.SetInteraction(
+                    canUse,
+                    canUse
+                        ? "APLICAR A LA TIRADA"
+                        : allowInteraction ? FormatUnavailable(reason) : "ESPERA EL RESULTADO");
                 card.SetSelected(false);
                 card.SetClickHandler(OnItemClicked);
                 card.SetHoverHandler(null);
@@ -275,6 +315,142 @@ namespace DescensoCartas3D.Combat
             return new Vector2((index - (count - 1) * 0.5f) * spacing, 0f);
         }
 
+        private void BeginRollSequence(PendingRoll pending)
+        {
+            if (_rollSequenceRoutine != null) StopCoroutine(_rollSequenceRoutine);
+            ResolveDiceVfx();
+            diceVfx?.Stop();
+
+            _sequenceRoll = pending;
+            _sequenceRevision = pending.Revision;
+            _resultReady = false;
+            _wasVisible = false;
+            controller?.SetRollPresentationReady(pending, pending.Revision, false);
+
+            panel.gameObject.SetActive(false);
+            rollSequenceRoot.gameObject.SetActive(true);
+            SetDoorProgress(0f);
+            SetDimAlpha(0.2f);
+            rollSequenceText.text = "ABRIENDO PUERTA DE BALDOR";
+
+            float diceDuration = diceVfx != null ? diceVfx.MaximumAnimationDuration : 0.9f;
+            float sequenceDuration = closedDoorDuration + doorOpenDuration + diceDuration + resultRevealDelay;
+            PerformanceFrameBudget.RequestFullRate(sequenceDuration + 0.15f);
+            _rollSequenceRoutine = StartCoroutine(PlayRollSequence(pending, pending.Revision));
+        }
+
+        private IEnumerator PlayRollSequence(PendingRoll pending, int revision)
+        {
+            if (closedDoorDuration > 0f)
+            {
+                float closedElapsed = 0f;
+                while (closedElapsed < closedDoorDuration)
+                {
+                    if (!IsCurrentSequence(pending, revision)) yield break;
+                    closedElapsed += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+            }
+            else
+            {
+                yield return null;
+            }
+
+            float openElapsed = 0f;
+            while (openElapsed < doorOpenDuration)
+            {
+                if (!IsCurrentSequence(pending, revision)) yield break;
+                openElapsed += Time.unscaledDeltaTime;
+                float progress = Mathf.Clamp01(openElapsed / doorOpenDuration);
+                SetDoorProgress(progress * progress * (3f - 2f * progress));
+                yield return null;
+            }
+
+            SetDoorProgress(1f);
+            rollSequenceText.text = $"TIRANDO {pending.Roll.Spec.Notation.ToUpperInvariant()}";
+            float diceDuration = diceVfx != null
+                ? diceVfx.PlayPlayerRoll(pending.Roll.Spec)
+                : 0.9f;
+            float diceElapsed = 0f;
+            while (diceElapsed < diceDuration || diceVfx != null && diceVfx.IsAnimating)
+            {
+                if (!IsCurrentSequence(pending, revision)) yield break;
+                diceElapsed += Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            float revealElapsed = 0f;
+            while (revealElapsed < resultRevealDelay)
+            {
+                if (!IsCurrentSequence(pending, revision)) yield break;
+                revealElapsed += Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            if (!IsCurrentSequence(pending, revision)) yield break;
+            _rollSequenceRoutine = null;
+            _resultReady = true;
+            rollSequenceRoot.gameObject.SetActive(false);
+            panel.gameObject.SetActive(true);
+            SetDimAlpha(0.62f);
+            controller?.SetRollPresentationReady(pending, revision, true);
+        }
+
+        private bool IsCurrentSequence(PendingRoll pending, int revision)
+        {
+            CombatSession session = controller != null ? controller.Session : null;
+            return session != null
+                   && session.Phase == CombatPhase.RollDecision
+                   && ReferenceEquals(session.PendingRoll, pending)
+                   && pending.Revision == revision
+                   && ReferenceEquals(_sequenceRoll, pending)
+                   && _sequenceRevision == revision;
+        }
+
+        private void StopRollSequence(bool releasePresentation)
+        {
+            bool ownsDicePresentation = _sequenceRoll != null || _rollSequenceRoutine != null;
+            if (_rollSequenceRoutine != null)
+            {
+                StopCoroutine(_rollSequenceRoutine);
+                _rollSequenceRoutine = null;
+            }
+
+            if (ownsDicePresentation) diceVfx?.Stop();
+            if (releasePresentation && _sequenceRoll != null)
+                controller?.SetRollPresentationReady(_sequenceRoll, _sequenceRevision, true);
+            _sequenceRoll = null;
+            _sequenceRevision = -1;
+            _resultReady = false;
+            _wasVisible = false;
+            if (rollSequenceRoot != null) rollSequenceRoot.gameObject.SetActive(false);
+            if (panel != null) panel.gameObject.SetActive(true);
+            SetDimAlpha(0.62f);
+        }
+
+        private void SetDoorProgress(float progress)
+        {
+            if (rollSequenceRoot == null || leftDoor == null || rightDoor == null) return;
+            float halfWidth = rollSequenceRoot.sizeDelta.x * 0.25f;
+            float travel = rollSequenceRoot.sizeDelta.x * 0.5f + 24f;
+            leftDoor.anchoredPosition = new Vector2(-halfWidth - travel * progress, 0f);
+            rightDoor.anchoredPosition = new Vector2(halfWidth + travel * progress, 0f);
+        }
+
+        private void SetDimAlpha(float alpha)
+        {
+            if (_dimBackground == null && root != null) _dimBackground = root.GetComponent<Image>();
+            if (_dimBackground == null) return;
+            Color color = _dimBackground.color;
+            color.a = Mathf.Clamp01(alpha);
+            _dimBackground.color = color;
+        }
+
+        private void ResolveDiceVfx()
+        {
+            if (diceVfx == null && controller != null) diceVfx = controller.GetComponent<CombatDiceVfx>();
+        }
+
         private void EnsureFaceCount(int count)
         {
             while (_faceTexts.Count < count)
@@ -303,7 +479,13 @@ namespace DescensoCartas3D.Combat
 
         private void EnsureView()
         {
-            if (root != null && panel != null && confirmButton != null) return;
+            if (root != null && panel != null && confirmButton != null)
+            {
+                _dimBackground = root.GetComponent<Image>();
+                if (rollSequenceRoot == null || leftDoor == null || rightDoor == null || rollSequenceText == null)
+                    EnsureRollSequenceView();
+                return;
+            }
             canvas = canvas != null ? canvas : CombatUIFactory.FindOrCreateCanvas();
             CombatUIFactory.EnsureEventSystem();
 
@@ -314,6 +496,8 @@ namespace DescensoCartas3D.Combat
             }
 
             if (root == null) CreateView();
+            _dimBackground = root.GetComponent<Image>();
+            EnsureRollSequenceView();
             root.gameObject.SetActive(false);
         }
 
@@ -456,6 +640,102 @@ namespace DescensoCartas3D.Combat
             hintRect.sizeDelta = new Vector2(650f, 56f);
             hintRect.anchoredPosition = new Vector2(28f, 16f);
             hint.color = new Color(0.75f, 0.72f, 0.76f, 1f);
+        }
+
+        private void EnsureRollSequenceView()
+        {
+            if (root == null) return;
+            bool initializeState = rollSequenceRoot == null;
+            if (rollSequenceRoot == null)
+            {
+                Transform existing = root.Find("BaldorRollSequence");
+                if (existing != null) rollSequenceRoot = existing as RectTransform;
+            }
+
+            if (rollSequenceRoot == null)
+            {
+                var sequenceObject = new GameObject("BaldorRollSequence", typeof(RectTransform));
+                sequenceObject.transform.SetParent(root, false);
+                rollSequenceRoot = (RectTransform)sequenceObject.transform;
+            }
+
+            rollSequenceRoot.anchorMin = rollSequenceRoot.anchorMax = new Vector2(0.5f, 0.5f);
+            rollSequenceRoot.pivot = new Vector2(0.5f, 0.5f);
+            rollSequenceRoot.anchoredPosition = Vector2.zero;
+            rollSequenceRoot.sizeDelta = new Vector2(1180f, 800f);
+            rollSequenceRoot.SetAsLastSibling();
+
+            if (leftDoor == null) leftDoor = FindRect(rollSequenceRoot, "LeftDoor");
+            if (rightDoor == null) rightDoor = FindRect(rollSequenceRoot, "RightDoor");
+            if (leftDoor == null) leftDoor = CreateDoor("LeftDoor", rollSequenceRoot, false);
+            if (rightDoor == null) rightDoor = CreateDoor("RightDoor", rollSequenceRoot, true);
+            ConfigureDoor(leftDoor, false);
+            ConfigureDoor(rightDoor, true);
+
+            if (rollSequenceText == null)
+            {
+                Transform existingText = rollSequenceRoot.Find("SequenceText");
+                if (existingText != null) rollSequenceText = existingText.GetComponent<Text>();
+            }
+            if (rollSequenceText == null)
+                rollSequenceText = CreateText("SequenceText", rollSequenceRoot, string.Empty, 24, FontStyle.Bold, TextAnchor.LowerCenter);
+            RectTransform textRect = rollSequenceText.rectTransform;
+            textRect.anchorMin = new Vector2(0f, 0f);
+            textRect.anchorMax = new Vector2(1f, 0.22f);
+            textRect.offsetMin = new Vector2(32f, 24f);
+            textRect.offsetMax = new Vector2(-32f, -10f);
+            rollSequenceText.color = new Color(1f, 0.82f, 0.38f, 1f);
+            rollSequenceText.raycastTarget = false;
+            rollSequenceText.transform.SetAsLastSibling();
+            if (initializeState)
+            {
+                SetDoorProgress(0f);
+                rollSequenceRoot.gameObject.SetActive(false);
+            }
+        }
+
+        private static RectTransform CreateDoor(string objectName, Transform parent, bool rightSide)
+        {
+            RectTransform door = CreatePanel(objectName, parent, new Color(0.1f, 0.025f, 0.03f, 0.99f));
+            var outline = door.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.82f, 0.52f, 0.18f, 0.95f);
+            outline.effectDistance = new Vector2(rightSide ? -3f : 3f, -3f);
+
+            RectTransform accent = CreatePanel("InnerAccent", door, new Color(0.86f, 0.55f, 0.18f, 1f));
+            accent.anchorMin = new Vector2(rightSide ? 0f : 1f, 0f);
+            accent.anchorMax = new Vector2(rightSide ? 0f : 1f, 1f);
+            accent.pivot = new Vector2(rightSide ? 0f : 1f, 0.5f);
+            accent.sizeDelta = new Vector2(10f, 0f);
+            accent.anchoredPosition = Vector2.zero;
+            return door;
+        }
+
+        private static void ConfigureDoor(RectTransform door, bool rightSide)
+        {
+            door.anchorMin = door.anchorMax = new Vector2(0.5f, 0.5f);
+            door.pivot = new Vector2(0.5f, 0.5f);
+            door.sizeDelta = new Vector2(590f, 800f);
+            Image image = door.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = new Color(0.1f, 0.025f, 0.03f, 0.99f);
+                image.raycastTarget = true;
+            }
+
+            Transform accent = door.Find("InnerAccent");
+            if (accent == null) return;
+            RectTransform accentRect = (RectTransform)accent;
+            accentRect.anchorMin = new Vector2(rightSide ? 0f : 1f, 0f);
+            accentRect.anchorMax = new Vector2(rightSide ? 0f : 1f, 1f);
+            accentRect.pivot = new Vector2(rightSide ? 0f : 1f, 0.5f);
+            accentRect.sizeDelta = new Vector2(10f, 0f);
+            accentRect.anchoredPosition = Vector2.zero;
+        }
+
+        private static RectTransform FindRect(Transform parent, string childName)
+        {
+            Transform child = parent.Find(childName);
+            return child as RectTransform;
         }
 
         private void OnItemClicked(CombatItemCardUI card)

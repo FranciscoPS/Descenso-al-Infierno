@@ -17,6 +17,7 @@ namespace DescensoCartas3D.Combat
         private readonly StringBuilder _builder = new StringBuilder(512);
         private CombatController _boundController;
         private string _lastLine;
+        private string _deferredRollLine;
 
         private void Awake()
         {
@@ -58,17 +59,54 @@ namespace DescensoCartas3D.Combat
             if (_boundController == controller || controller == null) return;
             _boundController = controller;
             _boundController.EventRaised += OnCombatEvent;
+            _boundController.ViewStateChanged += OnViewStateChanged;
         }
 
         private void Unbind()
         {
-            if (_boundController != null) _boundController.EventRaised -= OnCombatEvent;
+            if (_boundController != null)
+            {
+                _boundController.EventRaised -= OnCombatEvent;
+                _boundController.ViewStateChanged -= OnViewStateChanged;
+            }
             _boundController = null;
         }
 
         private void OnCombatEvent(CombatEvent combatEvent)
         {
-            Push(SpanishCombatLogFormatter.Format(combatEvent));
+            string line = SpanishCombatLogFormatter.Format(combatEvent);
+            if (ShouldDeferRoll(combatEvent))
+            {
+                _deferredRollLine = line;
+                return;
+            }
+
+            Push(line);
+        }
+
+        private void OnViewStateChanged()
+        {
+            if (string.IsNullOrWhiteSpace(_deferredRollLine)) return;
+            CombatSession session = controller != null ? controller.Session : null;
+            if (session == null || session.PendingRoll == null)
+            {
+                _deferredRollLine = null;
+                return;
+            }
+
+            if (!controller.IsPendingRollPresentationReady) return;
+            string line = _deferredRollLine;
+            _deferredRollLine = null;
+            Push(line);
+        }
+
+        private bool ShouldDeferRoll(CombatEvent combatEvent)
+        {
+            if (combatEvent.Type != CombatEventType.Roll || !(combatEvent.Source is HeroCombatantState)) return false;
+            CombatSession session = controller != null ? controller.Session : null;
+            return session != null
+                   && session.PendingRoll != null
+                   && !controller.IsPendingRollPresentationReady;
         }
 
         private void Push(string line)

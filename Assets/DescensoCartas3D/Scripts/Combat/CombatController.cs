@@ -19,7 +19,7 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private CombatCatalog catalog;
         [SerializeField] private GameObject bossVisual;
         [SerializeField] private int randomSeed;
-        [SerializeField, Min(0f)] private float bossActionDelay = 0.65f;
+        [SerializeField, Min(0f)] private float bossActionDelay = 1.5f;
 
         private readonly List<Card3D> _selectedCards = new List<Card3D>(3);
         private readonly List<HeroCombatantState> _selectedHeroes = new List<HeroCombatantState>(3);
@@ -47,6 +47,9 @@ namespace DescensoCartas3D.Combat
         private CombatDiceVfx _diceVfx;
         private Card3D _turnCard;
         private CardTurnIndicator _turnIndicator;
+        private PendingRoll _presentedRoll;
+        private int _presentedRollRevision = -1;
+        private bool _rollPresentationReady = true;
 
         public event Action<CombatEvent> EventRaised;
         public event Action ViewStateChanged;
@@ -59,6 +62,7 @@ namespace DescensoCartas3D.Combat
         public AbilityDefinition ActiveAbility => CanChoosePrimaryAction ? _session.CurrentHero?.Definition.Ability : null;
         public int ActiveAbilityCooldownRemaining
             => CanChoosePrimaryAction ? _session.CurrentHero?.AbilityCooldownRemaining ?? 0 : 0;
+        public bool IsPendingRollPresentationReady => CanResolvePendingRoll();
         public bool CanMoveActiveCard => _session != null && _session.CanCurrentHeroMove;
         public bool HasActiveSlotEffect => _spatial != null && _spatial.HasActiveSlotEffect;
         public IReadOnlyList<CombatItemDefinition> ItemDefinitions
@@ -108,6 +112,7 @@ namespace DescensoCartas3D.Combat
             _diceVfx = GetComponent<CombatDiceVfx>();
             if (_diceVfx == null) _diceVfx = gameObject.AddComponent<CombatDiceVfx>();
             _diceVfx.Configure(this, bossVisual != null ? bossVisual.transform : null);
+            _rollUI.ConfigureDiceVfx(_diceVfx);
         }
 
         private void OnEnable()
@@ -181,6 +186,7 @@ namespace DescensoCartas3D.Combat
                 _bossIntentPresentation.Configure(this, bossVisual != null ? bossVisual.transform : null);
             if (_diceVfx != null)
                 _diceVfx.Configure(this, bossVisual != null ? bossVisual.transform : null);
+            if (_rollUI != null) _rollUI.ConfigureDiceVfx(_diceVfx);
             if (Application.isPlaying) InitializeCardStatusViews();
 
             if (rebind) BindHostEvents();
@@ -237,13 +243,46 @@ namespace DescensoCartas3D.Combat
         public void UseItem(CombatItemKind item)
         {
             if (_session == null) return;
+            if (!CanResolvePendingRoll())
+            {
+                Report(CombatCommandResult.Failure("Espera a que termine la tirada antes de usar un objeto."));
+                return;
+            }
             Report(_session.Execute(new UseItemCommand(item)));
         }
 
         public void ConfirmRoll()
         {
             if (_session == null) return;
+            if (!CanResolvePendingRoll())
+            {
+                Report(CombatCommandResult.Failure("Espera a que los dados muestren el resultado."));
+                return;
+            }
             Report(_session.ConfirmPendingRoll());
+        }
+
+        internal void SetRollPresentationReady(PendingRoll pending, int revision, bool ready)
+        {
+            if (_session == null
+                || !ReferenceEquals(_session.PendingRoll, pending)
+                || pending == null
+                || pending.Revision != revision)
+                return;
+
+            _presentedRoll = pending;
+            _presentedRollRevision = revision;
+            _rollPresentationReady = ready;
+            if (ready) ViewStateChanged?.Invoke();
+        }
+
+        private bool CanResolvePendingRoll()
+        {
+            PendingRoll pending = _session != null ? _session.PendingRoll : null;
+            return pending == null
+                   || ReferenceEquals(pending, _presentedRoll)
+                   && pending.Revision == _presentedRollRevision
+                   && _rollPresentationReady;
         }
 
         public void ConfirmItemUse()

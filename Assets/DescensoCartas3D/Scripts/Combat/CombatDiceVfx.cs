@@ -34,24 +34,26 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private GameObject spherePrefab;
         [SerializeField, Min(0)] private int initialPoolSize = 3;
         [SerializeField, Min(1)] private int maxVisibleDice = 12;
-        [SerializeField, Min(0.05f)] private float animationDuration = 0.8f;
-        [SerializeField, Min(0f)] private float diceSpacing = 0.55f;
-        [SerializeField, Min(0f)] private float bounceHeight = 0.55f;
-        [SerializeField, Min(0.5f)] private float bounceCycles = 2.5f;
-        [SerializeField, Min(0f)] private float rotationSpeed = 540f;
+        [SerializeField, Min(0.05f)] private float animationDuration = 1.25f;
+        [SerializeField, Min(0f)] private float diceSpacing = 1.05f;
+        [SerializeField, Min(0f)] private float bounceHeight = 0.8f;
+        [SerializeField, Min(0.5f)] private float bounceCycles = 2.75f;
+        [SerializeField, Min(0f)] private float rotationSpeed = 720f;
         [SerializeField] private Vector3 spawnOffset = new Vector3(0f, 0.2f, 0f);
+        [SerializeField] private float playerPresentationHeight = 0.82f;
         [SerializeField] private Color playerRollColor = new Color(0.95f, 0.78f, 0.26f, 1f);
         [SerializeField] private Color bossRollColor = new Color(0.88f, 0.18f, 0.13f, 1f);
 
         private readonly List<DieInstance> _cubePool = new List<DieInstance>(6);
-        private readonly List<DieInstance> _spherePool = new List<DieInstance>(6);
         private readonly List<DieInstance> _activeDice = new List<DieInstance>(12);
 
         private CombatController _boundController;
-        private PendingRoll _lastPendingRoll;
-        private int _lastPendingRollRevision = -1;
         private int _playSequence;
         private bool _usesAutomaticSpawnPoint;
+
+        public bool IsAnimating => _activeDice.Count > 0;
+        public int ActiveDiceCount => _activeDice.Count;
+        public float MaximumAnimationDuration => animationDuration * 1.1f;
 
         private void Awake()
         {
@@ -64,7 +66,19 @@ namespace DescensoCartas3D.Combat
 
         private void OnDestroy()
         {
+            Stop();
             Unbind();
+        }
+
+        private void OnValidate()
+        {
+            initialPoolSize = Mathf.Max(0, initialPoolSize);
+            maxVisibleDice = Mathf.Max(1, maxVisibleDice);
+            animationDuration = Mathf.Max(0.05f, animationDuration);
+            diceSpacing = Mathf.Max(0f, diceSpacing);
+            bounceHeight = Mathf.Max(0f, bounceHeight);
+            bounceCycles = Mathf.Max(0.5f, bounceCycles);
+            rotationSpeed = Mathf.Max(0f, rotationSpeed);
         }
 
         public void Configure(CombatController combatController, Transform automaticSpawnPoint = null)
@@ -76,34 +90,46 @@ namespace DescensoCartas3D.Combat
                 spawnPoint = automaticSpawnPoint;
                 _usesAutomaticSpawnPoint = true;
             }
-            _lastPendingRoll = null;
-            _lastPendingRollRevision = -1;
+            Stop();
             EnsureRoot();
             Prewarm();
             Bind();
-            OnViewStateChanged();
         }
 
-        public void Play(DiceSpec dice, Color color)
+        public float PlayPlayerRoll(DiceSpec dice)
         {
-            if (!dice.IsConfigured) return;
+            return Play(dice, playerRollColor, true);
+        }
+
+        public float Play(DiceSpec dice, Color color)
+        {
+            return Play(dice, color, false);
+        }
+
+        public void Stop()
+        {
+            for (int i = _activeDice.Count - 1; i >= 0; i--)
+                ReleaseAt(i, _activeDice[i]);
+            enabled = false;
+        }
+
+        private float Play(DiceSpec dice, Color color, bool centerOnScreen)
+        {
+            Stop();
+            if (!dice.IsConfigured) return 0f;
 
             EnsureRoot();
             int count = Mathf.Clamp(dice.Count, 1, Mathf.Max(1, maxVisibleDice));
-            bool useSphere = dice.Sides != 6;
-            Transform anchor = spawnPoint != null ? spawnPoint : vfxRoot;
-            Vector3 center = anchor.TransformPoint(spawnOffset);
-            Vector3 right = anchor.right;
-            Vector3 forward = anchor.forward;
-            Vector3 up = anchor.up;
+            ResolvePresentationFrame(centerOnScreen, out Vector3 center, out Vector3 right, out Vector3 forward, out Vector3 up);
             int columns = Mathf.CeilToInt(Mathf.Sqrt(count));
             int rows = Mathf.CeilToInt(count / (float)columns);
             float now = Time.unscaledTime;
             int sequence = ++_playSequence;
+            float longestDuration = 0f;
 
             for (int i = 0; i < count; i++)
             {
-                DieInstance die = Acquire(useSphere);
+                DieInstance die = Acquire();
                 int column = i % columns;
                 int row = i / columns;
                 float x = (column - (columns - 1) * 0.5f) * diceSpacing;
@@ -114,7 +140,7 @@ namespace DescensoCartas3D.Combat
                 float directionZ = Hash01(sequence * 251 + i * 37) < 0.5f ? -1f : 1f;
 
                 die.BasePosition = center + right * x + forward * z;
-                die.BaseRotation = anchor.rotation * die.PrefabRotation
+                die.BaseRotation = Quaternion.LookRotation(forward, up) * die.PrefabRotation
                                    * Quaternion.Euler(variation * 90f, variation * 180f, variation * 135f);
                 die.Up = up;
                 die.AngularVelocity = new Vector3(
@@ -123,6 +149,7 @@ namespace DescensoCartas3D.Combat
                     directionZ * rotationSpeed * (0.7f + variation * 0.6f));
                 die.StartTime = now;
                 die.Duration = animationDuration * (0.9f + variation * 0.2f);
+                longestDuration = Mathf.Max(longestDuration, die.Duration);
                 die.BounceHeight = bounceHeight * (0.85f + variation * 0.3f);
                 die.BounceCycles = bounceCycles * (0.9f + variation * 0.2f);
                 die.Transform.SetPositionAndRotation(die.BasePosition, die.BaseRotation);
@@ -133,6 +160,8 @@ namespace DescensoCartas3D.Combat
             }
 
             enabled = _activeDice.Count > 0;
+            PerformanceFrameBudget.RequestFullRate(longestDuration + 0.15f);
+            return longestDuration;
         }
 
         private void Update()
@@ -160,24 +189,6 @@ namespace DescensoCartas3D.Combat
             if (_activeDice.Count == 0) enabled = false;
         }
 
-        private void OnViewStateChanged()
-        {
-            CombatSession session = controller != null ? controller.Session : null;
-            PendingRoll pending = session != null ? session.PendingRoll : null;
-            if (pending == null)
-            {
-                _lastPendingRoll = null;
-                _lastPendingRollRevision = -1;
-                return;
-            }
-
-            if (session.Phase != CombatPhase.RollDecision) return;
-            if (ReferenceEquals(pending, _lastPendingRoll) && pending.Revision == _lastPendingRollRevision) return;
-            _lastPendingRoll = pending;
-            _lastPendingRollRevision = pending.Revision;
-            Play(pending.Roll.Spec, playerRollColor);
-        }
-
         private void OnEventRaised(CombatEvent combatEvent)
         {
             if (combatEvent.Type != CombatEventType.Roll || controller == null) return;
@@ -187,7 +198,7 @@ namespace DescensoCartas3D.Combat
 
             DiceSpec dice = session.BossIntent.Dice;
             if (!dice.IsConfigured) dice = boss.Definition.BasicAttackDice;
-            Play(dice, bossRollColor);
+            Play(dice, bossRollColor, false);
         }
 
         private void Bind()
@@ -196,7 +207,6 @@ namespace DescensoCartas3D.Combat
             Unbind();
             _boundController = controller;
             if (_boundController == null) return;
-            _boundController.ViewStateChanged += OnViewStateChanged;
             _boundController.EventRaised += OnEventRaised;
         }
 
@@ -204,7 +214,6 @@ namespace DescensoCartas3D.Combat
         {
             if (_boundController != null)
             {
-                _boundController.ViewStateChanged -= OnViewStateChanged;
                 _boundController.EventRaised -= OnEventRaised;
             }
 
@@ -222,26 +231,24 @@ namespace DescensoCartas3D.Combat
         private void Prewarm()
         {
             int target = Mathf.Max(0, initialPoolSize);
-            while (_cubePool.Count < target) _cubePool.Add(CreateDie(false, _cubePool.Count));
-            while (_spherePool.Count < target) _spherePool.Add(CreateDie(true, _spherePool.Count));
+            while (_cubePool.Count < target) _cubePool.Add(CreateDie(_cubePool.Count));
         }
 
-        private DieInstance Acquire(bool sphere)
+        private DieInstance Acquire()
         {
-            List<DieInstance> pool = sphere ? _spherePool : _cubePool;
-            for (int i = 0; i < pool.Count; i++)
+            for (int i = 0; i < _cubePool.Count; i++)
             {
-                if (!pool[i].Active) return pool[i];
+                if (!_cubePool[i].Active) return _cubePool[i];
             }
 
-            DieInstance die = CreateDie(sphere, pool.Count);
-            pool.Add(die);
+            DieInstance die = CreateDie(_cubePool.Count);
+            _cubePool.Add(die);
             return die;
         }
 
-        private DieInstance CreateDie(bool sphere, int index)
+        private DieInstance CreateDie(int index)
         {
-            GameObject prefab = sphere ? spherePrefab : cubePrefab;
+            GameObject prefab = cubePrefab != null ? cubePrefab : spherePrefab;
             GameObject instance;
             if (prefab != null)
             {
@@ -249,12 +256,12 @@ namespace DescensoCartas3D.Combat
             }
             else
             {
-                instance = GameObject.CreatePrimitive(sphere ? PrimitiveType.Sphere : PrimitiveType.Cube);
+                instance = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 instance.transform.SetParent(vfxRoot, false);
-                instance.transform.localScale = Vector3.one * 0.35f;
+                instance.transform.localScale = Vector3.one * 0.78f;
             }
 
-            instance.name = sphere ? $"DiceSphere_{index}" : $"DiceCube_{index}";
+            instance.name = $"DiceCube_{index}";
             Collider[] colliders = instance.GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < colliders.Length; i++) colliders[i].enabled = false;
             Rigidbody[] rigidbodies = instance.GetComponentsInChildren<Rigidbody>(true);
@@ -264,16 +271,53 @@ namespace DescensoCartas3D.Combat
                 rigidbodies[i].detectCollisions = false;
             }
 
+            Renderer primaryRenderer = instance.GetComponent<Renderer>();
             var die = new DieInstance
             {
                 GameObject = instance,
                 Transform = instance.transform,
-                Renderers = instance.GetComponentsInChildren<Renderer>(true),
+                Renderers = primaryRenderer != null
+                    ? new[] { primaryRenderer }
+                    : instance.GetComponentsInChildren<Renderer>(true),
                 PropertyBlock = new MaterialPropertyBlock(),
                 PrefabRotation = instance.transform.localRotation
             };
             instance.SetActive(false);
             return die;
+        }
+
+        private void ResolvePresentationFrame(
+            bool centerOnScreen,
+            out Vector3 center,
+            out Vector3 right,
+            out Vector3 forward,
+            out Vector3 up)
+        {
+            if (centerOnScreen)
+            {
+                Camera camera = Camera.main;
+                if (camera == null) camera = FindAnyObjectByType<Camera>();
+                if (camera != null)
+                {
+                    Ray ray = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+                    Plane plane = new Plane(Vector3.up, Vector3.up * playerPresentationHeight);
+                    if (plane.Raycast(ray, out float distance))
+                    {
+                        center = ray.GetPoint(distance);
+                        up = Vector3.up;
+                        right = Vector3.ProjectOnPlane(camera.transform.right, up).normalized;
+                        if (right.sqrMagnitude < 0.5f) right = Vector3.right;
+                        forward = Vector3.Cross(right, up).normalized;
+                        return;
+                    }
+                }
+            }
+
+            Transform anchor = spawnPoint != null ? spawnPoint : vfxRoot;
+            center = anchor.position + anchor.rotation * spawnOffset;
+            right = anchor.right.normalized;
+            forward = anchor.forward.normalized;
+            up = anchor.up.normalized;
         }
 
         private static void ApplyColor(DieInstance die, Color color)
