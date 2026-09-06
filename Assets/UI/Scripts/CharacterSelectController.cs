@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using System.Collections.Generic;
 
 public class CharacterSelectController : MonoBehaviour
 {
@@ -18,6 +19,8 @@ public class CharacterSelectController : MonoBehaviour
     [SerializeField] private GameObject atkSortwindow;
     [SerializeField] private GameObject defSortwindow;
     [SerializeField] private GameObject hlrSortwindow;
+
+    public List<GameObject> selectedCharacters = new List<GameObject>();
 
     public void SortSpd()
     {
