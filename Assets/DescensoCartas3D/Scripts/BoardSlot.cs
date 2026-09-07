@@ -38,8 +38,21 @@ namespace DescensoCartas3D
 
         private void Awake()
         {
-            _renderer = GetComponentInChildren<Renderer>();
+            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].gameObject.name != "SpecialEffectBorder")
+                {
+                    _renderer = renderers[i];
+                    break;
+                }
+            }
             _propertyBlock = new MaterialPropertyBlock();
+            if (_renderer != null)
+            {
+                Transform legacyBorder = _renderer.transform.Find("SpecialEffectBorder");
+                if (legacyBorder != null) Destroy(legacyBorder.gameObject);
+            }
             if (!HasSpecialEffect) ActiveSpecialEffectColor = specialEffectColor;
 
             if (_renderer != null)
@@ -110,9 +123,8 @@ namespace DescensoCartas3D
 
         public void SetSpecialEffect(bool active)
         {
-            HasSpecialEffect = active;
-            if (active) ActiveSpecialEffectColor = specialEffectColor;
-            ApplyCurrentHighlight();
+            if (active) SetSpecialEffectColor(specialEffectColor);
+            else ClearSpecialEffect();
         }
 
         public void SetSpecialEffect(Color? color)
@@ -139,10 +151,12 @@ namespace DescensoCartas3D
             switch (_state)
             {
                 case Highlight.Valid:
-                    Apply(Color.Lerp(validLow, validHigh, 0.5f));
+                    Apply(ResolveValidColor(0.5f));
                     break;
                 case Highlight.Hover:
-                    Apply(hoverColor);
+                    Apply(HasSpecialEffect
+                        ? Color.Lerp(ActiveSpecialEffectColor, hoverColor, 0.36f)
+                        : hoverColor);
                     break;
                 default:
                     Apply(HasSpecialEffect ? ActiveSpecialEffectColor : normalColor);
@@ -153,7 +167,15 @@ namespace DescensoCartas3D
         internal void UpdatePulse(float blend)
         {
             if (_state != Highlight.Valid) return;
-            Apply(Color.Lerp(validLow, validHigh, blend));
+            Apply(ResolveValidColor(blend));
+        }
+
+        private Color ResolveValidColor(float blend)
+        {
+            if (!HasSpecialEffect) return Color.Lerp(validLow, validHigh, blend);
+            Color low = Color.Lerp(ActiveSpecialEffectColor, Color.black, 0.28f);
+            Color high = Color.Lerp(Color.Lerp(ActiveSpecialEffectColor, validHigh, 0.4f), Color.white, 0.32f);
+            return Color.Lerp(low, high, blend);
         }
 
         private void Apply(Color color)
@@ -163,5 +185,6 @@ namespace DescensoCartas3D
             if (_supportsColor) _propertyBlock.SetColor(ColorId, color);
             _renderer.SetPropertyBlock(_propertyBlock);
         }
+
     }
 }

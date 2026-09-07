@@ -18,13 +18,14 @@ namespace DescensoCartas3D
         [SerializeField, Min(0f)] private float dragThreshold = 8f;
         [SerializeField, Min(0.01f)] private float maxPickDistance = 2000f;
         [SerializeField] private LayerMask interactionMask = Physics.DefaultRaycastLayers;
+        [SerializeField, Min(1)] private int preparationCardLimit = 3;
 
         public CardInteractionMode InteractionMode => _policy.Mode;
         public event Action<CardPlacementChange> PlacementCommitted;
         public event Action<Card3D> InteractionCanceled;
 
         private State _state;
-        private ICardInteractionPolicy _policy = PreparationCardInteractionPolicy.Instance;
+        private ICardInteractionPolicy _policy = LockedCardInteractionPolicy.Instance;
         private Card3D _active;
         private BoardSlot _originSlot;
         private Vector3 _grabAnchor;
@@ -37,6 +38,7 @@ namespace DescensoCartas3D
         {
             if (_camera == null) _camera = Camera.main;
             if (_board == null) _board = FindAnyObjectByType<BoardManager3D>();
+            _policy = new PreparationCardInteractionPolicy(_board, preparationCardLimit);
             _tablePlane = new Plane(Vector3.up, Vector3.zero);
         }
 
@@ -62,10 +64,12 @@ namespace DescensoCartas3D
             hoverHeight = Mathf.Max(0f, hoverHeight);
             dragThreshold = Mathf.Max(0f, dragThreshold);
             maxPickDistance = Mathf.Max(0.01f, maxPickDistance);
+            preparationCardLimit = Mathf.Max(1, preparationCardLimit);
         }
 
         private void Update()
         {
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.TableInteraction);
             if (_state == State.Busy)
             {
                 UpdateBusy();
@@ -97,6 +101,8 @@ namespace DescensoCartas3D
         {
             _camera = interactionCamera;
             _board = boardManager;
+            if (_policy == null || _policy.Mode == CardInteractionMode.Preparation)
+                _policy = new PreparationCardInteractionPolicy(_board, preparationCardLimit);
         }
 
         public void LockInteraction()
@@ -106,7 +112,7 @@ namespace DescensoCartas3D
 
         public void UsePreparationPolicy()
         {
-            SetPolicy(PreparationCardInteractionPolicy.Instance);
+            SetPolicy(new PreparationCardInteractionPolicy(_board, preparationCardLimit));
         }
 
         public bool BeginCombatMove(Card3D card)
@@ -221,6 +227,7 @@ namespace DescensoCartas3D
             _active = null;
             _originSlot = null;
             _state = State.Idle;
+            RefreshUpdateState();
         }
 
         private BoardSlot FollowAndFindSlot()
@@ -229,7 +236,10 @@ namespace DescensoCartas3D
             BoardSlot slot = null;
             Vector3 point;
 
-            if (Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore))
+            PhysicsQuerySync.BeforeQuery();
+            bool didHit = Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore);
+            RuntimePerformanceCounters.RecordRaycast(didHit ? 1 : 0);
+            if (didHit)
             {
                 point = hit.point;
                 slot = hit.collider.GetComponentInParent<BoardSlot>();
@@ -408,6 +418,14 @@ namespace DescensoCartas3D
                 CancelActive();
             else if (_state == State.Idle)
                 ResetInteraction();
+
+            RefreshUpdateState();
+        }
+
+        private void RefreshUpdateState()
+        {
+            bool shouldRun = _policy.Mode != CardInteractionMode.Locked || _state != State.Idle;
+            if (enabled != shouldRun) enabled = shouldRun;
         }
 
         private bool IsValidDestination(BoardSlot slot)
@@ -423,7 +441,10 @@ namespace DescensoCartas3D
             slot = null;
             Ray ray = _camera.ScreenPointToRay(Input.mousePosition);
 
-            if (!Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore))
+            PhysicsQuerySync.BeforeQuery();
+            bool didHit = Physics.Raycast(ray, out RaycastHit hit, maxPickDistance, interactionMask, QueryTriggerInteraction.Ignore);
+            RuntimePerformanceCounters.RecordRaycast(didHit ? 1 : 0);
+            if (!didHit)
                 return;
 
             card = hit.collider.GetComponentInParent<Card3D>();

@@ -7,6 +7,7 @@ namespace DescensoCartas3D.Combat
         CombatItemKind Kind { get; }
         bool RequiresTarget { get; }
         string Validate(CombatSession session);
+        string ValidateTarget(CombatSession session, HeroCombatantState target);
         void Apply(CombatSession session, HeroCombatantState target);
     }
 
@@ -15,6 +16,7 @@ namespace DescensoCartas3D.Combat
         public abstract CombatItemKind Kind { get; }
         public virtual bool RequiresTarget => false;
         public virtual string Validate(CombatSession session) => string.Empty;
+        public virtual string ValidateTarget(CombatSession session, HeroCombatantState target) => string.Empty;
         public abstract void Apply(CombatSession session, HeroCombatantState target);
     }
 
@@ -44,7 +46,7 @@ namespace DescensoCartas3D.Combat
         public override CombatItemKind Kind => CombatItemKind.DarkSeal;
 
         public override void Apply(CombatSession session, HeroCombatantState target)
-            => session.MultiplyPendingRoll(2);
+            => session.MultiplyPendingRoll(2, "Sello oscuro");
     }
 
     internal sealed class LoadedDieItemBehavior : PendingRollItemBehavior
@@ -77,7 +79,7 @@ namespace DescensoCartas3D.Combat
 
         public override void Apply(CombatSession session, HeroCombatantState target)
         {
-            session.ConfigurePendingRoll("Un paso atrás", -10, 1, 10);
+            session.ConfigurePendingRoll("Un paso atrás", -10, 0, 10);
         }
     }
 
@@ -99,6 +101,16 @@ namespace DescensoCartas3D.Combat
     internal sealed class LightBootsItemBehavior : TargetedHeroItemBehavior
     {
         public override CombatItemKind Kind => CombatItemKind.LightBoots;
+
+        public override string Validate(CombatSession session)
+            => session.Phase == CombatPhase.PlayerAction
+                ? string.Empty
+                : "Las botas ligeras deben usarse antes de la acción principal.";
+
+        public override string ValidateTarget(CombatSession session, HeroCombatantState target)
+            => target == session.CurrentHero
+                ? string.Empty
+                : "Las botas ligeras solo pueden usarse sobre el héroe activo.";
 
         public override void Apply(CombatSession session, HeroCombatantState target)
         {

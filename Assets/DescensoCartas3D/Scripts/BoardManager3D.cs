@@ -7,6 +7,7 @@ namespace DescensoCartas3D
     public class BoardManager3D : MonoBehaviour
     {
         [SerializeField, Min(0f)] private float pulseSpeed = 4f;
+        [SerializeField, Min(1f)] private float pulseUpdatesPerSecond = 20f;
 
         private readonly List<BoardSlot> _slots = new List<BoardSlot>();
         private readonly HashSet<BoardSlot> _slotSet = new HashSet<BoardSlot>();
@@ -23,6 +24,7 @@ namespace DescensoCartas3D
         private Card3D _highlightCard;
         private BoardSlot _hoveredSlot;
         private Predicate<BoardSlot> _highlightFilter;
+        private float _nextPulseUpdate;
 
         private void Start()
         {
@@ -33,13 +35,17 @@ namespace DescensoCartas3D
 
         private void Update()
         {
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.BoardPulse);
             if (_highlightCard == null)
             {
                 ClearHighlights();
                 return;
             }
 
-            float blend = (Mathf.Sin(Time.time * pulseSpeed) + 1f) * 0.5f;
+            float now = Time.unscaledTime;
+            if (now < _nextPulseUpdate) return;
+            _nextPulseUpdate = now + 1f / pulseUpdatesPerSecond;
+            float blend = (Mathf.Sin(now * pulseSpeed) + 1f) * 0.5f;
             for (int i = _validSlots.Count - 1; i >= 0; i--)
             {
                 BoardSlot slot = _validSlots[i];
@@ -56,7 +62,11 @@ namespace DescensoCartas3D
             if (_validSlots.Count == 0 && enabled) enabled = false;
         }
 
-        private void OnValidate() => pulseSpeed = Mathf.Max(0f, pulseSpeed);
+        private void OnValidate()
+        {
+            pulseSpeed = Mathf.Max(0f, pulseSpeed);
+            pulseUpdatesPerSecond = Mathf.Max(1f, pulseUpdatesPerSecond);
+        }
 
         public void Register(BoardSlot slot)
         {
@@ -214,13 +224,20 @@ namespace DescensoCartas3D
         public IReadOnlyList<BoardSlot> GetOrthogonalNeighbors(BoardSlot origin)
         {
             var neighbors = new List<BoardSlot>(4);
-            if (!CanQueryCoordinates(origin)) return neighbors;
-
-            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.left, neighbors);
-            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.right, neighbors);
-            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.down, neighbors);
-            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.up, neighbors);
+            FillOrthogonalNeighbors(origin, neighbors);
             return neighbors;
+        }
+
+        public void FillOrthogonalNeighbors(BoardSlot origin, List<BoardSlot> results)
+        {
+            if (results == null) throw new ArgumentNullException(nameof(results));
+            results.Clear();
+            if (!CanQueryCoordinates(origin)) return;
+
+            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.left, results);
+            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.right, results);
+            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.down, results);
+            AddSlotAt(origin.Section, origin.GridPosition + Vector2Int.up, results);
         }
 
         public BoardSlot GetBehind(BoardSlot origin)
@@ -348,7 +365,9 @@ namespace DescensoCartas3D
         {
             int pulsingCount = _validSlots.Count - (_hoveredSlot != null ? 1 : 0);
             bool shouldPulse = pulsingCount > 0;
-            if (enabled != shouldPulse) enabled = shouldPulse;
+            if (enabled == shouldPulse) return;
+            if (shouldPulse) _nextPulseUpdate = 0f;
+            enabled = shouldPulse;
         }
     }
 }

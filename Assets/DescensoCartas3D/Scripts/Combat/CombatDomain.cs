@@ -13,6 +13,7 @@ namespace DescensoCartas3D.Combat
         Movement,
         PostAction,
         ItemTargeting,
+        ItemReward,
         BossTurn,
         Victory,
         Defeat
@@ -31,6 +32,7 @@ namespace DescensoCartas3D.Combat
         Shield,
         Ability,
         Item,
+        ItemReward,
         Movement,
         SlotEffect,
         PhaseChange,
@@ -109,22 +111,48 @@ namespace DescensoCartas3D.Combat
     {
         private readonly int[] _faces;
         private readonly List<RollModifier> _modifiers = new List<RollModifier>();
+        private readonly List<string> _multiplierLabels = new List<string>();
         private int _multiplier = 1;
         private int _minimum;
+        private string _minimumLabel;
 
         public DiceSpec Spec { get; }
         public IReadOnlyList<int> Faces => _faces;
         public IReadOnlyList<RollModifier> Modifiers => _modifiers;
+        public IReadOnlyList<string> MultiplierLabels => _multiplierLabels;
         public int Multiplier => _multiplier;
         public int Minimum => _minimum;
+        public string MinimumLabel => _minimumLabel;
+
+        public int FaceTotal
+        {
+            get
+            {
+                int total = 0;
+                for (int i = 0; i < _faces.Length; i++) total += _faces[i];
+                return total;
+            }
+        }
+
+        public int ModifierTotal
+        {
+            get
+            {
+                int total = 0;
+                for (int i = 0; i < _modifiers.Count; i++) total += _modifiers[i].Value;
+                return total;
+            }
+        }
+
+        public int Subtotal => BaseTotal + ModifierTotal;
+
+        public int AdjustedSubtotal => Mathf.Max(_minimum, Subtotal);
 
         public int BaseTotal
         {
             get
             {
-                int total = Spec.Bonus;
-                for (int i = 0; i < _faces.Length; i++) total += _faces[i];
-                return total;
+                return FaceTotal + Spec.Bonus;
             }
         }
 
@@ -132,10 +160,7 @@ namespace DescensoCartas3D.Combat
         {
             get
             {
-                int total = BaseTotal;
-                for (int i = 0; i < _modifiers.Count; i++) total += _modifiers[i].Value;
-                total = Mathf.Max(_minimum, total);
-                return Mathf.Max(0, total * _multiplier);
+                return Mathf.Max(0, AdjustedSubtotal * _multiplier);
             }
         }
 
@@ -157,14 +182,19 @@ namespace DescensoCartas3D.Combat
             _modifiers.Add(new RollModifier(label, value));
         }
 
-        public void Multiply(int multiplier)
+        public void Multiply(int multiplier, string label = null)
         {
-            _multiplier *= Mathf.Max(1, multiplier);
+            int applied = Mathf.Max(1, multiplier);
+            _multiplier *= applied;
+            if (applied > 1 && !string.IsNullOrWhiteSpace(label))
+                _multiplierLabels.Add($"{label} ×{applied}");
         }
 
-        public void SetMinimum(int minimum)
+        public void SetMinimum(int minimum, string label = null)
         {
-            _minimum = Mathf.Max(_minimum, minimum);
+            int applied = Mathf.Max(_minimum, Mathf.Max(0, minimum));
+            if (applied != _minimum && !string.IsNullOrWhiteSpace(label)) _minimumLabel = label;
+            _minimum = applied;
         }
 
         public string Describe()
@@ -285,6 +315,8 @@ namespace DescensoCartas3D.Combat
         public int NextAttackBonus { get; private set; }
         public int NextRollBonus { get; private set; }
         public int BonusMoves { get; private set; }
+        public bool HasMovedThisTurn { get; private set; }
+        public bool CanMoveThisTurn => !HasMovedThisTurn || BonusMoves > 0;
 
         public HeroCombatantState(HeroDefinition definition, int partyIndex)
             : base(definition?.Id, definition?.DisplayName, definition?.MaxHealth ?? 1)
@@ -295,7 +327,19 @@ namespace DescensoCartas3D.Combat
 
         internal void BeginTurn()
         {
+            HasMovedThisTurn = false;
             if (AbilityCooldownRemaining > 0) AbilityCooldownRemaining--;
+        }
+
+        internal bool CommitMove()
+        {
+            if (!HasMovedThisTurn)
+            {
+                HasMovedThisTurn = true;
+                return true;
+            }
+
+            return ConsumeBonusMove();
         }
 
         internal void StartAbilityCooldown()
@@ -484,9 +528,10 @@ namespace DescensoCartas3D.Combat
 
     public interface ICombatSpatialService
     {
-        IReadOnlyList<HeroCombatantState> GetAdjacentAllies(HeroCombatantState hero);
+        bool HasActiveSlotEffect { get; }
+        void FillAdjacentAllies(HeroCombatantState hero, ICollection<HeroCombatantState> results);
         HeroCombatantState GetBehind(HeroCombatantState hero);
-        SlotEffectSpawn SpawnRoundEffect(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random);
+        IReadOnlyList<SlotEffectSpawn> SpawnRoundEffects(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random);
         SlotEffectDefinition ConsumeEffect(HeroCombatantState hero);
         string GetLocation(HeroCombatantState hero);
         void ClearEffects();

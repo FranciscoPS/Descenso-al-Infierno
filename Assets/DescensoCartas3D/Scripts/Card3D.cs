@@ -11,6 +11,7 @@ namespace DescensoCartas3D
         [SerializeField, Min(0.0001f)] private float restThreshold = 0.02f;
 
         public BoardSlot Slot { get; internal set; }
+        public event System.Action PoseChanged;
         public Vector3 HomePos { get; private set; }
         public Quaternion HomeRot { get; private set; }
         public bool IsResting => !_isMoving;
@@ -64,16 +65,19 @@ namespace DescensoCartas3D
         private void OnDisable()
         {
             if (!_isMoving || _cachedTransform == null) return;
-            _cachedTransform.SetPositionAndRotation(_targetPos, _targetRot);
-            _isMoving = false;
+            FinishMovement();
         }
 
         private void Update()
         {
+            PerformanceFrameBudget.RequestFullRate(0.1f);
+            RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.CardMotion);
             _cachedTransform.position = Vector3.Lerp(_cachedTransform.position, _targetPos, Time.deltaTime * moveSpeed);
             _cachedTransform.rotation = Quaternion.Slerp(_cachedTransform.rotation, _targetRot, Time.deltaTime * rotateSpeed);
+            PhysicsQuerySync.MarkTransformsDirty();
 
             if (HasReachedTarget() || !gameObject.activeInHierarchy) FinishMovement();
+            else PoseChanged?.Invoke();
         }
 
         public void SetTarget(Vector3 pos, Quaternion rot)
@@ -85,6 +89,7 @@ namespace DescensoCartas3D
             else
             {
                 _isMoving = true;
+                PerformanceFrameBudget.RequestFullRate(1f);
                 if (!enabled) enabled = true;
             }
         }
@@ -98,8 +103,10 @@ namespace DescensoCartas3D
         {
             _targetPos = pos; _targetRot = rot;
             _cachedTransform.SetPositionAndRotation(pos, rot);
+            PhysicsQuerySync.MarkTransformsDirty();
             _isMoving = false;
             if (enabled) enabled = false;
+            PoseChanged?.Invoke();
         }
 
         private bool HasReachedTarget()
@@ -109,8 +116,10 @@ namespace DescensoCartas3D
         private void FinishMovement()
         {
             _cachedTransform.SetPositionAndRotation(_targetPos, _targetRot);
+            PhysicsQuerySync.MarkTransformsDirty();
             _isMoving = false;
             if (enabled) enabled = false;
+            PoseChanged?.Invoke();
         }
 
         public void SetColliderEnabled(bool on)
@@ -125,6 +134,7 @@ namespace DescensoCartas3D
                 }
 
                 _collidersDisabled = false;
+                PhysicsQuerySync.MarkTransformsDirty();
                 return;
             }
 
@@ -138,6 +148,7 @@ namespace DescensoCartas3D
             }
 
             _collidersDisabled = true;
+            PhysicsQuerySync.MarkTransformsDirty();
         }
     }
 }

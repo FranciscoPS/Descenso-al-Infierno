@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace DescensoCartas3D
 {
     public enum CardInteractionMode
@@ -17,18 +19,35 @@ namespace DescensoCartas3D
 
     public sealed class PreparationCardInteractionPolicy : ICardInteractionPolicy
     {
-        public static PreparationCardInteractionPolicy Instance { get; } = new PreparationCardInteractionPolicy();
-
         public CardInteractionMode Mode => CardInteractionMode.Preparation;
 
-        private PreparationCardInteractionPolicy()
+        private readonly BoardManager3D _board;
+        private readonly int _maximumCards;
+
+        public PreparationCardInteractionPolicy(BoardManager3D board, int maximumCards)
         {
+            _board = board;
+            _maximumCards = Mathf.Max(1, maximumCards);
         }
 
-        public bool CanSelect(Card3D card) => card != null;
+        public bool CanSelect(Card3D card)
+        {
+            if (card == null || _board == null) return card != null;
+            bool alreadyCounted = card.Slot != null
+                                  && card.Slot.Board == _board
+                                  && card.Slot.Occupant == card;
+            return alreadyCounted || _board.CountOccupied() < _maximumCards;
+        }
 
         public bool CanPlace(Card3D card, BoardSlot origin, BoardSlot destination)
-            => card != null && destination != null && destination.CanAccept(card);
+        {
+            if (card == null || destination == null || !destination.CanAccept(card)) return false;
+            if (_board == null) return true;
+            bool alreadyCounted = origin != null
+                                  && origin.Board == _board
+                                  && origin.Occupant == card;
+            return alreadyCounted || _board.CountOccupied() < _maximumCards;
+        }
 
         public bool CanReturnToHand(Card3D card, BoardSlot origin) => card != null;
     }

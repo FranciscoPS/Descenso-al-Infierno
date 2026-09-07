@@ -179,6 +179,11 @@ namespace DescensoCartas3D.Combat
                         : $"{combatEvent.Target.DisplayName} obtiene {combatEvent.Amount} de escudo.";
                 case CombatEventType.Ability:
                     return combatEvent.Message;
+                case CombatEventType.Item:
+                case CombatEventType.ItemReward:
+                    return combatEvent.Message;
+                case CombatEventType.SlotEffect:
+                    return combatEvent.Message;
                 case CombatEventType.Movement:
                     return combatEvent.Target != null
                         ? $"{combatEvent.Target.DisplayName} se movió."

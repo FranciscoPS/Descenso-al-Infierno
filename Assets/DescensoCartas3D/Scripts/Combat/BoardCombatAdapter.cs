@@ -11,12 +11,18 @@ namespace DescensoCartas3D.Combat
             = new Dictionary<HeroCombatantState, Card3D>();
         private readonly Dictionary<Card3D, HeroCombatantState> _heroesByCard
             = new Dictionary<Card3D, HeroCombatantState>();
-        private readonly List<HeroCombatantState> _adjacentHeroes = new List<HeroCombatantState>(4);
+        private readonly List<BoardSlot> _neighborSlots = new List<BoardSlot>(4);
         private readonly List<BoardSlot> _availableSlots = new List<BoardSlot>();
         private readonly List<SlotEffectDefinition> _availableEffects = new List<SlotEffectDefinition>();
+        private readonly Dictionary<BoardSlot, SlotEffectDefinition> _activeEffects
+            = new Dictionary<BoardSlot, SlotEffectDefinition>();
+        private readonly Dictionary<BoardSection, List<BoardSlot>> _slotsByGrid
+            = new Dictionary<BoardSection, List<BoardSlot>>();
+        private readonly List<BoardSlot> _unsectionedSlots = new List<BoardSlot>();
+        private readonly List<SlotEffectDefinition> _gridEffects = new List<SlotEffectDefinition>();
+        private readonly List<SlotEffectSpawn> _roundSpawns = new List<SlotEffectSpawn>();
 
-        private BoardSlot _effectSlot;
-        private SlotEffectDefinition _activeEffect;
+        private const int EffectsPerGrid = 2;
 
         public BoardCombatAdapter(BoardManager3D board)
         {
@@ -43,22 +49,29 @@ namespace DescensoCartas3D.Combat
         public HeroCombatantState GetHero(Card3D card)
             => card != null && _heroesByCard.TryGetValue(card, out HeroCombatantState hero) ? hero : null;
 
-        public IReadOnlyList<HeroCombatantState> GetAdjacentAllies(HeroCombatantState hero)
-        {
-            _adjacentHeroes.Clear();
-            BoardSlot origin = GetSlot(hero);
-            if (origin == null) return Array.Empty<HeroCombatantState>();
+        public bool HasActiveSlotEffect => _activeEffects.Count > 0;
 
-            IReadOnlyList<BoardSlot> neighbors = _board.GetOrthogonalNeighbors(origin);
-            for (int i = 0; i < neighbors.Count; i++)
+        public bool TryGetSlotEffect(BoardSlot slot, out SlotEffectDefinition effect)
+        {
+            effect = null;
+            return slot != null && _activeEffects.TryGetValue(slot, out effect) && effect != null;
+        }
+
+        public void FillAdjacentAllies(HeroCombatantState hero, ICollection<HeroCombatantState> results)
+        {
+            if (results == null) throw new ArgumentNullException(nameof(results));
+            results.Clear();
+            BoardSlot origin = GetSlot(hero);
+            if (origin == null) return;
+
+            _board.FillOrthogonalNeighbors(origin, _neighborSlots);
+            for (int i = 0; i < _neighborSlots.Count; i++)
             {
-                Card3D occupant = neighbors[i].Occupant;
+                Card3D occupant = _neighborSlots[i].Occupant;
                 HeroCombatantState adjacent = GetHero(occupant);
                 if (adjacent != null && adjacent.IsAlive && adjacent != hero)
-                    _adjacentHeroes.Add(adjacent);
+                    results.Add(adjacent);
             }
-
-            return _adjacentHeroes.ToArray();
         }
 
         public HeroCombatantState GetBehind(HeroCombatantState hero)
@@ -69,11 +82,14 @@ namespace DescensoCartas3D.Combat
             return target != null && target.IsAlive ? target : null;
         }
 
-        public SlotEffectSpawn SpawnRoundEffect(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random)
+        public IReadOnlyList<SlotEffectSpawn> SpawnRoundEffects(
+            IReadOnlyList<SlotEffectDefinition> effects,
+            IRandomSource random)
         {
             ClearEffects();
+            _roundSpawns.Clear();
             if (effects == null || effects.Count == 0 || random == null)
-                return default;
+                return Array.Empty<SlotEffectSpawn>();
 
             _availableEffects.Clear();
             for (int i = 0; i < effects.Count; i++)
@@ -81,30 +97,44 @@ namespace DescensoCartas3D.Combat
                 if (effects[i] != null) _availableEffects.Add(effects[i]);
             }
 
-            _availableSlots.Clear();
+            _slotsByGrid.Clear();
+            _unsectionedSlots.Clear();
             IReadOnlyList<BoardSlot> slots = _board.Slots;
             for (int i = 0; i < slots.Count; i++)
             {
                 BoardSlot slot = slots[i];
-                if (slot != null && slot.isActiveAndEnabled) _availableSlots.Add(slot);
+                if (slot == null || !slot.isActiveAndEnabled) continue;
+                if (slot.Section == null)
+                {
+                    _unsectionedSlots.Add(slot);
+                    continue;
+                }
+
+                if (!_slotsByGrid.TryGetValue(slot.Section, out List<BoardSlot> gridSlots))
+                {
+                    gridSlots = new List<BoardSlot>();
+                    _slotsByGrid.Add(slot.Section, gridSlots);
+                }
+
+                gridSlots.Add(slot);
             }
 
-            if (_availableEffects.Count == 0 || _availableSlots.Count == 0)
-                return default;
+            if (_availableEffects.Count == 0)
+                return Array.Empty<SlotEffectSpawn>();
 
-            _activeEffect = _availableEffects[random.NextInclusive(0, _availableEffects.Count - 1)];
-            _effectSlot = _availableSlots[random.NextInclusive(0, _availableSlots.Count - 1)];
-            _effectSlot.SetSpecialEffect(_activeEffect.Color);
-            return new SlotEffectSpawn(_activeEffect, Describe(_effectSlot));
+            foreach (List<BoardSlot> gridSlots in _slotsByGrid.Values)
+                SpawnGridEffects(gridSlots, random);
+            SpawnGridEffects(_unsectionedSlots, random);
+            return _roundSpawns.ToArray();
         }
 
         public SlotEffectDefinition ConsumeEffect(HeroCombatantState hero)
         {
-            if (_activeEffect == null || _effectSlot == null || GetSlot(hero) != _effectSlot)
-                return null;
+            BoardSlot slot = GetSlot(hero);
+            if (slot == null || !_activeEffects.TryGetValue(slot, out SlotEffectDefinition consumed)) return null;
 
-            SlotEffectDefinition consumed = _activeEffect;
-            ClearEffects();
+            _activeEffects.Remove(slot);
+            slot.ClearSpecialEffect();
             return consumed;
         }
 
@@ -113,9 +143,43 @@ namespace DescensoCartas3D.Combat
 
         public void ClearEffects()
         {
-            if (_effectSlot != null) _effectSlot.SetSpecialEffect(null);
-            _effectSlot = null;
-            _activeEffect = null;
+            foreach (KeyValuePair<BoardSlot, SlotEffectDefinition> entry in _activeEffects)
+            {
+                if (entry.Key != null) entry.Key.ClearSpecialEffect();
+            }
+
+            _activeEffects.Clear();
+        }
+
+        private void SpawnGridEffects(List<BoardSlot> gridSlots, IRandomSource random)
+        {
+            if (gridSlots == null || gridSlots.Count == 0) return;
+            _availableSlots.Clear();
+            _availableSlots.AddRange(gridSlots);
+            _gridEffects.Clear();
+            _gridEffects.AddRange(_availableEffects);
+            int count = Math.Min(EffectsPerGrid, _availableSlots.Count);
+            for (int i = 0; i < count; i++)
+            {
+                BoardSlot slot = TakeRandom(_availableSlots, random);
+                SlotEffectDefinition effect = TakeRandom(_gridEffects, random);
+                if (slot == null || effect == null) continue;
+
+                _activeEffects.Add(slot, effect);
+                slot.SetSpecialEffectColor(effect.Color);
+                _roundSpawns.Add(new SlotEffectSpawn(effect, Describe(slot)));
+                if (_gridEffects.Count == 0) _gridEffects.AddRange(_availableEffects);
+            }
+        }
+
+        private static T TakeRandom<T>(List<T> values, IRandomSource random)
+        {
+            int index = random.NextInclusive(0, values.Count - 1);
+            int lastIndex = values.Count - 1;
+            T result = values[index];
+            values[index] = values[lastIndex];
+            values.RemoveAt(lastIndex);
+            return result;
         }
 
         private BoardSlot GetSlot(HeroCombatantState hero)

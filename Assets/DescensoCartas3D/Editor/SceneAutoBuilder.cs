@@ -31,21 +31,16 @@ namespace DescensoCartas3D.EditorTools
                 ? Shader.Find("Universal Render Pipeline/Lit")
                 : Shader.Find("Standard");
             if (lit == null) lit = Shader.Find("Standard");
+            Shader flat = Shader.Find("Descenso/FlatColor");
+            if (flat == null) flat = lit;
 
-            Material tableMat = CreateMat("M_Mesa", new Color(0.10f, 0.09f, 0.13f), lit);
+            Material tableMat = CreateMat("M_Mesa", new Color(0.10f, 0.09f, 0.13f), flat);
             Material slotMat = CreateMat("M_Casilla", new Color(0.18f, 0.19f, 0.26f), lit);
             Material bossMat = CreateMat("M_Jefe", new Color(0.55f, 0.12f, 0.14f), lit);
-            Material[] cardMats =
-            {
-                CreateMat("M_Carta_1", new Color(0.79f, 0.24f, 0.24f), lit),
-                CreateMat("M_Carta_2", new Color(0.24f, 0.45f, 0.79f), lit),
-                CreateMat("M_Carta_3", new Color(0.28f, 0.66f, 0.36f), lit),
-                CreateMat("M_Carta_4", new Color(0.72f, 0.55f, 0.20f), lit),
-                CreateMat("M_Carta_5", new Color(0.55f, 0.32f, 0.71f), lit),
-            };
+            Material cardMat = CreateMat("M_Carta_1", new Color(0.48f, 0.24f, 0.7f), lit);
 
             BuildSlotPrefab(slotMat);
-            BuildCardPrefab(cardMats[0]);
+            BuildCardPrefab(cardMat);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -58,7 +53,7 @@ namespace DescensoCartas3D.EditorTools
                 return;
             }
 
-            BuildScene(slotPrefabGO, cardPrefab, cardMats, tableMat, bossMat, combatCatalog);
+            BuildScene(slotPrefabGO, cardPrefab, cardMat, tableMat, bossMat, combatCatalog);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -83,6 +78,18 @@ namespace DescensoCartas3D.EditorTools
                 AssetDatabase.CreateAsset(mat, path);
             }
             mat.shader = shader;
+            mat.enableInstancing = true;
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0f);
+            if (mat.HasProperty("_SpecularHighlights"))
+            {
+                mat.SetFloat("_SpecularHighlights", 0f);
+                mat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            }
+            if (mat.HasProperty("_GlossyReflections"))
+            {
+                mat.SetFloat("_GlossyReflections", 0f);
+                mat.EnableKeyword("_GLOSSYREFLECTIONS_OFF");
+            }
             SetColor(mat, color);
             return mat;
         }
@@ -93,12 +100,23 @@ namespace DescensoCartas3D.EditorTools
             if (m.HasProperty("_Color")) m.SetColor("_Color", c);
         }
 
+        private static void ConfigureRenderer(MeshRenderer meshRenderer, Material material)
+        {
+            meshRenderer.sharedMaterial = material;
+            meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            meshRenderer.receiveShadows = false;
+            meshRenderer.allowOcclusionWhenDynamic = false;
+            meshRenderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            meshRenderer.lightProbeUsage = LightProbeUsage.Off;
+            meshRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
         private static void BuildSlotPrefab(Material slotMat)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Casilla";
             go.transform.localScale = new Vector3(1.0f, 0.05f, 1.0f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = slotMat;
+            ConfigureRenderer(go.GetComponent<MeshRenderer>(), slotMat);
             go.AddComponent<BoardSlot>();
 
             PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/Casilla.prefab");
@@ -110,7 +128,7 @@ namespace DescensoCartas3D.EditorTools
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Carta";
             go.transform.localScale = new Vector3(0.85f, 0.06f, 0.85f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = cardMat;
+            ConfigureRenderer(go.GetComponent<MeshRenderer>(), cardMat);
             go.AddComponent<Card3D>();
 
             PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/Carta.prefab");
@@ -120,7 +138,7 @@ namespace DescensoCartas3D.EditorTools
         private static void BuildScene(
             GameObject slotPrefab,
             GameObject cardPrefab,
-            Material[] cardMats,
+            Material cardMat,
             Material tableMat,
             Material bossMat,
             CombatCatalog combatCatalog)
@@ -133,13 +151,18 @@ namespace DescensoCartas3D.EditorTools
             camGO.AddComponent<AudioListener>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.05f, 0.05f, 0.07f);
-            cam.fieldOfView = 55f;
+            cam.fieldOfView = 50f;
+            cam.farClipPlane = 50f;
+            cam.allowHDR = false;
+            cam.allowMSAA = false;
+            cam.useOcclusionCulling = false;
             camGO.transform.SetPositionAndRotation(new Vector3(0f, 12.5f, -12.5f), Quaternion.Euler(47f, 0f, 0f));
 
             var lightGO = new GameObject("Directional Light");
             var light = lightGO.AddComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = 1.1f;
+            light.shadows = LightShadows.None;
             lightGO.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
 
             var table = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -147,13 +170,13 @@ namespace DescensoCartas3D.EditorTools
             table.layer = LayerMask.NameToLayer("Ignore Raycast");
             table.transform.localScale = new Vector3(20f, 0.4f, 18f);
             table.transform.position = new Vector3(0f, -0.2f, 0f);
-            table.GetComponent<MeshRenderer>().sharedMaterial = tableMat;
+            ConfigureRenderer(table.GetComponent<MeshRenderer>(), tableMat);
 
             var boss = GameObject.CreatePrimitive(PrimitiveType.Cube);
             boss.name = "Jefe";
             boss.transform.localScale = new Vector3(1.6f, 0.12f, 2.2f);
             boss.transform.position = new Vector3(0f, 0.06f, 0f);
-            boss.GetComponent<MeshRenderer>().sharedMaterial = bossMat;
+            ConfigureRenderer(boss.GetComponent<MeshRenderer>(), bossMat);
             Object.DestroyImmediate(boss.GetComponent<Collider>());
 
             var boardGO = new GameObject("Tablero");
@@ -172,7 +195,7 @@ namespace DescensoCartas3D.EditorTools
                 cardGO.transform.SetParent(handGO.transform, false);
                 cardGO.transform.localPosition = new Vector3(startX + i * gap, 0f, 0f);
                 cardGO.name = $"Carta_{i + 1}";
-                cardGO.GetComponent<MeshRenderer>().sharedMaterial = cardMats[i % cardMats.Length];
+                cardGO.GetComponent<MeshRenderer>().sharedMaterial = cardMat;
                 cardGO.GetComponent<Card3D>().ConfigureIdentity($"Carta_{i + 1}");
             }
 
@@ -188,9 +211,19 @@ namespace DescensoCartas3D.EditorTools
             if (monitor == null) monitor = combatGO.AddComponent<CombatMonitorUI>();
             var actionMenu = combatGO.GetComponent<CombatActionMenuUI>();
             if (actionMenu == null) actionMenu = combatGO.AddComponent<CombatActionMenuUI>();
+            var slotTooltip = combatGO.GetComponent<SpecialSlotTooltipUI>();
+            if (slotTooltip == null) slotTooltip = combatGO.AddComponent<SpecialSlotTooltipUI>();
+            var itemHand = combatGO.GetComponent<CombatItemHandUI>();
+            if (itemHand == null) itemHand = combatGO.AddComponent<CombatItemHandUI>();
+            var itemOffer = combatGO.GetComponent<CombatItemOfferUI>();
+            if (itemOffer == null) itemOffer = combatGO.AddComponent<CombatItemOfferUI>();
             combat.Configure(board, controller, ready, combatCatalog, boss);
             monitor.Configure(combat);
             actionMenu.Configure(combat);
+            slotTooltip.Configure(combat);
+            itemHand.Configure(combat);
+            itemOffer.Configure(combat);
+            CombatCardActionSceneBuilder.BuildForController(combat);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -223,7 +256,7 @@ namespace DescensoCartas3D.EditorTools
             canvasRect.pivot = new Vector2(0.5f, 0.5f);
             var scaler = canvasGO.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.referenceResolution = new Vector2(1600f, 900f);
             scaler.matchWidthOrHeight = 0.5f;
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");

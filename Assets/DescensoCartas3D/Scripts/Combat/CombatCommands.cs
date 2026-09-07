@@ -87,6 +87,7 @@ namespace DescensoCartas3D.Combat
     internal interface IRollResolution
     {
         void Resolve(CombatSession session, PendingRoll pending);
+        string BuildPreview(CombatSession session, PendingRoll pending);
     }
 
     internal sealed class BasicAttackResolution : IRollResolution
@@ -94,6 +95,12 @@ namespace DescensoCartas3D.Combat
         public void Resolve(CombatSession session, PendingRoll pending)
         {
             session.ApplyDamage(pending.Actor, session.Boss, pending.Roll.Total, DamageType.Normal);
+        }
+
+        public string BuildPreview(CombatSession session, PendingRoll pending)
+        {
+            string target = session?.Boss?.DisplayName ?? "el jefe";
+            return $"Infligirá {pending.Roll.Total} de daño a {target}.";
         }
     }
 
@@ -132,6 +139,11 @@ namespace DescensoCartas3D.Combat
                 }
             }
         }
+
+        public string BuildPreview(CombatSession session, PendingRoll pending)
+        {
+            return _ability.Description;
+        }
     }
 
     internal sealed class GlassCannonResolution : IRollResolution
@@ -139,6 +151,19 @@ namespace DescensoCartas3D.Combat
         public void Resolve(CombatSession session, PendingRoll pending)
         {
             session.ResolveGlassCannon(pending.Actor, pending.Roll.Total);
+        }
+
+        public string BuildPreview(CombatSession session, PendingRoll pending)
+        {
+            int total = pending.Roll.Total;
+            return total <= 50
+                ? "Fallará y todos los héroes recibirán 1d6 de retroceso."
+                : $"Infligirá {ResolveDamage(total)} de daño al jefe.";
+        }
+
+        internal static int ResolveDamage(int total)
+        {
+            return total <= 60 ? 15 : total <= 70 ? 25 : total <= 80 ? 35 : total <= 90 ? 50 : 70;
         }
     }
 

@@ -67,12 +67,12 @@ namespace DescensoCartas3D.Combat
                         "Amor Dorado", 2, new DiceSpec(1, 8), CombatTargetPattern.AdjacentAllies,
                         new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal))),
                 new HeroDefinition(
-                    "Carta_4", "alma_iracunda", "Alma Iracunda", "DPS", 24, 4, new DiceSpec(1, 8),
+                    "Carta_4", "pecador_1", "Pecador 1", "DPS", 24, 4, new DiceSpec(1, 8),
                     new AbilityDefinition(
                         "Golpe Condenado", 2, new DiceSpec(2, 6), CombatTargetPattern.Boss,
                         new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.RollTotal))),
                 new HeroDefinition(
-                    "Carta_5", "alma_guardiana", "Alma Guardiana", "Soporte", 24, 1, new DiceSpec(1, 6),
+                    "Carta_5", "pecador_2", "Pecador 2", "Soporte", 24, 1, new DiceSpec(1, 6),
                     new AbilityDefinition(
                         "Pacto de Hierro", 2, new DiceSpec(1, 6), CombatTargetPattern.AdjacentAllies,
                         new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)))
@@ -97,13 +97,13 @@ namespace DescensoCartas3D.Combat
             return new[]
             {
                 new SlotEffectDefinition(
-                    "potencia", "Potencia", new Color(0.75f, 0.25f, 0.95f), new DiceSpec(1, 2),
+                    "potencia", "Potencia", CombatColorPalette.Utility, new DiceSpec(1, 2),
                     new CombatEffectDefinition(CombatEffectKind.NextRollBonus, EffectAmountMode.Fixed, 2)),
                 new SlotEffectDefinition(
-                    "restauracion", "Restauración", new Color(0.2f, 0.85f, 0.45f), new DiceSpec(1, 6),
+                    "restauracion", "Restauración", CombatColorPalette.Heal, new DiceSpec(1, 6),
                     new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal)),
                 new SlotEffectDefinition(
-                    "baluarte", "Baluarte", new Color(0.2f, 0.55f, 1f), new DiceSpec(1, 6),
+                    "baluarte", "Baluarte", CombatColorPalette.Shield, new DiceSpec(1, 6),
                     new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal))
             };
         }
@@ -112,14 +112,14 @@ namespace DescensoCartas3D.Combat
         {
             return new[]
             {
-                new CombatItemDefinition(CombatItemKind.Rewinder, "Rebobinador temporal"),
-                new CombatItemDefinition(CombatItemKind.DarkSeal, "Sello del oscuro"),
-                new CombatItemDefinition(CombatItemKind.LoadedDie, "Dado trucado"),
-                new CombatItemDefinition(CombatItemKind.Poison, "Una pizca de veneno"),
-                new CombatItemDefinition(CombatItemKind.StepBack, "Un paso atrás"),
-                new CombatItemDefinition(CombatItemKind.LightFragment, "Fragmento de luz"),
-                new CombatItemDefinition(CombatItemKind.LightBoots, "Botas ligeras"),
-                new CombatItemDefinition(CombatItemKind.GlassCannon, "Cañón de cristal")
+                new CombatItemDefinition(CombatItemKind.Rewinder),
+                new CombatItemDefinition(CombatItemKind.DarkSeal),
+                new CombatItemDefinition(CombatItemKind.LoadedDie),
+                new CombatItemDefinition(CombatItemKind.Poison),
+                new CombatItemDefinition(CombatItemKind.StepBack),
+                new CombatItemDefinition(CombatItemKind.LightFragment),
+                new CombatItemDefinition(CombatItemKind.LightBoots),
+                new CombatItemDefinition(CombatItemKind.GlassCannon)
             };
         }
     }
