@@ -3,11 +3,33 @@ using UnityEngine.UI;
 
 public class MainMenuManager : MonoBehaviour
 {
+    [Header ("Cards Zoom")]
+    [SerializeField] private GameObject dpsCardZoom;
+    [SerializeField] private GameObject tnkCardZoom;
+    [SerializeField] private GameObject hlrCardZoom;
+
+    [Header("Panels")]
     [SerializeField] private GameObject mainMenuPanel;
     [SerializeField] private GameObject ajustesPanel;
     [SerializeField] private GameObject characterSelectPanel;
 
+    [SerializeField] private GameObject screenDarkener;
+
     int panelOption;
+
+    public static MainMenuManager Instance;
+
+    private void Awake()
+    {
+        if (Instance == null)
+        {
+            Instance = this;
+        }
+        else
+        {
+            Destroy(this);
+        }
+    }
 
     public void ChangeMenuScreens(int screen)
     {
@@ -34,6 +56,39 @@ public class MainMenuManager : MonoBehaviour
                 break;
             case 4: //Exit
                 Application.Quit();
+                break;
+        }
+    }
+
+    public void ScreenDarkenControl(bool interruptor)
+    {
+        screenDarkener.SetActive(interruptor);
+    }
+
+    public void ShowCardZoomIn(int ID, bool show)
+    {
+        switch (ID)
+        {
+            case 0:
+                if (show == true)
+                {
+                    dpsCardZoom.SetActive(true);
+                }
+                else dpsCardZoom.SetActive(false);
+                    break;
+            case 1:
+                if (show == true)
+                {
+                    tnkCardZoom.SetActive(true);
+                }
+                else tnkCardZoom.SetActive(false);
+                break;
+            case 2:
+                if (show == true)
+                {
+                    hlrCardZoom.SetActive(true);
+                }
+                else hlrCardZoom.SetActive(false);
                 break;
         }
     }
