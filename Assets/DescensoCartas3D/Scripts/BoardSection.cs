@@ -3,6 +3,14 @@ using UnityEngine;
 
 namespace DescensoCartas3D
 {
+    /// <summary>
+    /// One side of the board. The slots live in the scene (see <see cref="BoardGrid"/>) with
+    /// their section and local coordinate serialized; at play time the section only chooses a
+    /// connected polyomino of <see cref="minCells"/>–<see cref="maxCells"/> cells inside its
+    /// <see cref="gridSize"/> and shows those slots, hiding the rest. If no scene slot is
+    /// assigned to the section it falls back to instantiating <see cref="slotPrefab"/> (older
+    /// scenes and the automatic scene builder).
+    /// </summary>
     public class BoardSection : MonoBehaviour
     {
         public enum Side { Left, Right, Down, Up }
@@ -14,13 +22,13 @@ namespace DescensoCartas3D
 
         [Header("Colocación")]
         [SerializeField] private Side side = Side.Down;
-        [Tooltip("Distancia del centro del jefe a la fila frontal de la sección.")]
-        [SerializeField] private float bossClearance = 3f;
+        [Tooltip("Distancia del centro del jefe a la fila frontal de la sección (solo para la generación de respaldo; las casillas de escena mandan).")]
+        [SerializeField] private float bossClearance = 2.4f;
 
         [Header("Rejilla (ancho perpendicular x profundidad)")]
         [SerializeField] private Vector2Int gridSize = new Vector2Int(3, 2);
-        [SerializeField] private Vector2 cellSize = new Vector2(1f, 1f);
-        [SerializeField] private float spacing = 0.2f;
+        [SerializeField] private Vector2 cellSize = new Vector2(0.8f, 0.8f);
+        [SerializeField] private float spacing = 0.4f;
 
         [Header("Aleatoriedad")]
         [SerializeField] private int minCells = 4;
@@ -28,11 +36,45 @@ namespace DescensoCartas3D
         [Tooltip("0 = semilla aleatoria por partida; otro valor = patrón reproducible.")]
         [SerializeField] private int seed;
 
+        public Side SectionSide => side;
+        public Vector2Int GridSize => gridSize;
+
         private void Awake()
         {
             NormalizeSettings();
             if (board == null) board = FindAnyObjectByType<BoardManager3D>();
-            Generate();
+            if (!ActivateSceneSlots()) Generate();
+        }
+
+        /// <summary>
+        /// Scene mode: the slots already exist. Pick the polyomino and show only those slots;
+        /// returns false when no slot in the scene is assigned to this section.
+        /// </summary>
+        private bool ActivateSceneSlots()
+        {
+            BoardSlot[] all = FindObjectsByType<BoardSlot>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            var mine = new List<BoardSlot>();
+            for (int i = 0; i < all.Length; i++)
+                if (all[i] != null && all[i].Section == this) mine.Add(all[i]);
+            if (mine.Count == 0) return false;
+
+            var random = new System.Random(ResolveSeed());
+            var chosen = new HashSet<Vector2Int>(GrowPolyomino(random));
+            for (int i = 0; i < mine.Count; i++)
+            {
+                BoardSlot slot = mine[i];
+                bool show = chosen.Contains(slot.GridPosition);
+                if (slot.gameObject.activeSelf != show) slot.gameObject.SetActive(show);
+                if (show && board != null) board.Register(slot);
+            }
+            return true;
+        }
+
+        private int ResolveSeed()
+        {
+            return seed == 0
+                ? unchecked(System.Environment.TickCount * 397 ^ GetInstanceID())
+                : unchecked(seed * 397 ^ (int)side);
         }
 
         private void OnValidate()
@@ -62,10 +104,7 @@ namespace DescensoCartas3D
             Quaternion facing = Quaternion.LookRotation(-outward, Vector3.up);
             float y = transform.position.y;
 
-            int resolvedSeed = seed == 0
-                ? unchecked(System.Environment.TickCount * 397 ^ GetInstanceID())
-                : unchecked(seed * 397 ^ (int)side);
-            var random = new System.Random(resolvedSeed);
+            var random = new System.Random(ResolveSeed());
             List<Vector2Int> cells = GrowPolyomino(random);
 
             float perpendicularStep = cellSize.x + spacing;
@@ -82,6 +121,9 @@ namespace DescensoCartas3D
 
                 GameObject instance = Instantiate(slotPrefab, position, facing, transform);
                 instance.name = $"Slot_{cell.x}_{cell.y}";
+                // The slot's visual size follows cellSize, so the scene values are the whole truth.
+                Vector3 prefabScale = instance.transform.localScale;
+                instance.transform.localScale = new Vector3(cellSize.x, prefabScale.y, cellSize.y);
 
                 BoardSlot slot = instance.GetComponent<BoardSlot>();
                 if (slot == null) continue;
@@ -90,7 +132,7 @@ namespace DescensoCartas3D
             }
         }
 
-        private static Vector3 SideToDirection(Side value)
+        public static Vector3 SideToDirection(Side value)
         {
             switch (value)
             {

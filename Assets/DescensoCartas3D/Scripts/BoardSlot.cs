@@ -16,14 +16,20 @@ namespace DescensoCartas3D
         [Header("Colocación")]
         [SerializeField, Min(0f)] private float restHeight = 0.06f;
 
+        [Header("Rejilla (valores de escena)")]
+        [Tooltip("Sección a la que pertenece esta casilla. Vacío = casilla libre: existe en la escena pero se oculta al jugar.")]
+        [SerializeField] private BoardSection section;
+        [Tooltip("Coordenada local dentro de la sección: x a lo ancho, y en profundidad (0 = fila más cercana al jefe).")]
+        [SerializeField] private Vector2Int gridPosition;
+
         public bool IsOccupied => Occupant != null;
         public Card3D Occupant { get; private set; }
         public Vector3 PlacePoint => transform.position + Vector3.up * restHeight;
         public Quaternion PlaceRotation => transform.rotation;
         public BoardManager3D Board { get; private set; }
-        public BoardSection Section { get; private set; }
-        public Vector2Int GridPosition { get; private set; }
-        public bool HasGridPosition { get; private set; }
+        public BoardSection Section => section;
+        public Vector2Int GridPosition => gridPosition;
+        public bool HasGridPosition => _initialized || section != null;
         public bool HasSpecialEffect { get; private set; }
         public Color ActiveSpecialEffectColor { get; private set; }
 
@@ -32,6 +38,7 @@ namespace DescensoCartas3D
         private Highlight _state;
         private bool _supportsBaseColor;
         private bool _supportsColor;
+        private bool _initialized;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -84,14 +91,15 @@ namespace DescensoCartas3D
 
         private void OnValidate() => restHeight = Mathf.Max(0f, restHeight);
 
-        public void Initialize(BoardSection section, Vector2Int gridPosition)
+        /// <summary>Runtime assignment (legacy generated boards). Scene-placed slots carry these values serialized.</summary>
+        public void Initialize(BoardSection newSection, Vector2Int newGridPosition)
         {
-            BoardSection previousSection = Section;
-            Vector2Int previousPosition = GridPosition;
+            BoardSection previousSection = section;
+            Vector2Int previousPosition = gridPosition;
             bool previouslyHadGridPosition = HasGridPosition;
-            Section = section;
-            GridPosition = gridPosition;
-            HasGridPosition = true;
+            section = newSection;
+            gridPosition = newGridPosition;
+            _initialized = true;
             if (Board != null)
                 Board.OnSlotCoordinatesChanged(this, previousSection, previousPosition, previouslyHadGridPosition);
         }
@@ -185,6 +193,5 @@ namespace DescensoCartas3D
             if (_supportsColor) _propertyBlock.SetColor(ColorId, color);
             _renderer.SetPropertyBlock(_propertyBlock);
         }
-
     }
 }

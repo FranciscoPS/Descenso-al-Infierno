@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 1425091104004965824}
   - component: {fileID: 7560468481696536397}
   - component: {fileID: 924271342670667851}
+  - component: {fileID: 8100000000000001}
   m_Layer: 0
   m_Name: Carta
   m_TagString: Untagged
@@ -30,7 +31,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.85, y: 0.06, z: 0.85}
+  m_LocalScale: {x: 0.72, y: 0.06, z: 0.72}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -128,3 +129,24 @@ MonoBehaviour:
   moveSpeed: 30
   rotateSpeed: 22
   restThreshold: 0.02
+--- !u!114 &8100000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7745119466016146231}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5972b582f8d4fb9a696390bb6c4cc64, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCardStatusUI
+  platePrefab: {fileID: 7100000000000008, guid: db11fd7167cd4beb88aa13454afac134, type: 3}
+  card: {fileID: 924271342670667851}
+  target: {fileID: 0}
+  controller: {fileID: 0}
+  viewRoot: {fileID: 0}
+  nameText: {fileID: 0}
+  healthText: {fileID: 0}
+  shieldText: {fileID: 0}
+  healthFill: {fileID: 0}

@@ -115,7 +115,7 @@ namespace DescensoCartas3D.EditorTools
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Casilla";
-            go.transform.localScale = new Vector3(1.0f, 0.05f, 1.0f);
+            go.transform.localScale = new Vector3(0.8f, 0.05f, 0.8f);
             ConfigureRenderer(go.GetComponent<MeshRenderer>(), slotMat);
             go.AddComponent<BoardSlot>();
 
@@ -127,9 +127,17 @@ namespace DescensoCartas3D.EditorTools
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Carta";
-            go.transform.localScale = new Vector3(0.85f, 0.06f, 0.85f);
+            go.transform.localScale = new Vector3(0.72f, 0.06f, 0.72f);
             ConfigureRenderer(go.GetComponent<MeshRenderer>(), cardMat);
             go.AddComponent<Card3D>();
+            var status = go.AddComponent<DescensoCartas3D.Combat.CombatCardStatusUI>();
+            var heroPlate = Resources.Load<DescensoCartas3D.Combat.CombatStatusPlate>("UI/PlacaEstadoHeroe");
+            if (heroPlate != null)
+            {
+                var statusSerialized = new SerializedObject(status);
+                statusSerialized.FindProperty("platePrefab").objectReferenceValue = heroPlate;
+                statusSerialized.ApplyModifiedPropertiesWithoutUndo();
+            }
 
             PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/Carta.prefab");
             Object.DestroyImmediate(go);
@@ -151,12 +159,13 @@ namespace DescensoCartas3D.EditorTools
             camGO.AddComponent<AudioListener>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.05f, 0.05f, 0.07f);
-            cam.fieldOfView = 50f;
+            cam.fieldOfView = 36f;
             cam.farClipPlane = 50f;
             cam.allowHDR = false;
             cam.allowMSAA = false;
             cam.useOcclusionCulling = false;
-            camGO.transform.SetPositionAndRotation(new Vector3(0f, 12.5f, -12.5f), Quaternion.Euler(47f, 0f, 0f));
+            // Same pose CameraFramingTool computes for the default 7 × 7 grid (front rows at 2.4, cells 0.8, pitch 1.2).
+            camGO.transform.SetPositionAndRotation(new Vector3(0f, 10.596f, -9.37f), Quaternion.Euler(55f, 0f, 0f));
 
             var lightGO = new GameObject("Directional Light");
             var light = lightGO.AddComponent<Light>();
@@ -178,12 +187,22 @@ namespace DescensoCartas3D.EditorTools
             boss.transform.position = new Vector3(0f, 0.06f, 0f);
             ConfigureRenderer(boss.GetComponent<MeshRenderer>(), bossMat);
             Object.DestroyImmediate(boss.GetComponent<Collider>());
+            var bossStatus = boss.AddComponent<DescensoCartas3D.Combat.CombatCardStatusUI>();
+            var bossPlate = Resources.Load<DescensoCartas3D.Combat.CombatStatusPlate>("UI/PlacaEstadoJefe");
+            if (bossPlate != null)
+            {
+                var bossSerialized = new SerializedObject(bossStatus);
+                bossSerialized.FindProperty("platePrefab").objectReferenceValue = bossPlate;
+                bossSerialized.ApplyModifiedPropertiesWithoutUndo();
+            }
 
             var boardGO = new GameObject("Tablero");
             var board = boardGO.AddComponent<BoardManager3D>();
             CreateSection("Seccion_Izquierda", BoardSection.Side.Left, boardGO.transform, slotPrefab, boss.transform, board);
             CreateSection("Seccion_Derecha", BoardSection.Side.Right, boardGO.transform, slotPrefab, boss.transform, board);
             CreateSection("Seccion_Abajo", BoardSection.Side.Down, boardGO.transform, slotPrefab, boss.transform, board);
+            // The slots live in the scene: a 7 × 7 grid of Casilla instances, sections pick from it at play time.
+            BoardGridBuilder.Build(boardGO.transform, slotPrefab, boardGO.GetComponentsInChildren<BoardSection>(), boss.transform, false);
 
             var handGO = new GameObject("Mano");
             handGO.transform.position = new Vector3(0f, 0.06f, -7.2f);
