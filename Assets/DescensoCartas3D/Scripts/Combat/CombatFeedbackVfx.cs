@@ -532,16 +532,21 @@ namespace DescensoCartas3D.Combat
                     Vector2 center = Anchor.Screen;
                     float radius = Anchor.Radius;
                     float exit = Mathf.Clamp01((Duration - elapsed) / 0.2f);
-                    // Motes pulled into the body, faster and denser as the charge builds.
-                    _spawnAccumulator += delta * Mathf.Lerp(22f, 150f, ramp);
-                    while (_spawnAccumulator >= 1f)
+                    // Motes pulled into the body, faster and denser as the charge builds. Stop spawning
+                    // once the charge is spent so the last sparks can die out and the actor can end:
+                    // without this gate the loop kept emitting forever and the effect never disappeared.
+                    if (elapsed < Duration)
                     {
-                        _spawnAccumulator -= 1f;
-                        float distance = radius * Random.Range(4.5f, 7.5f);
-                        Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
-                        float life = Random.Range(0.4f, 0.65f);
-                        Emit(center + direction * distance, -direction * (distance / life), life, Random.Range(10f, 24f),
-                            Color.Lerp(Color, Color.white, Random.value * 0.5f), VfxTexture.Spark, 0f, 0f, true);
+                        _spawnAccumulator += delta * Mathf.Lerp(22f, 150f, ramp);
+                        while (_spawnAccumulator >= 1f)
+                        {
+                            _spawnAccumulator -= 1f;
+                            float distance = radius * Random.Range(4.5f, 7.5f);
+                            Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
+                            float life = Random.Range(0.4f, 0.65f);
+                            Emit(center + direction * distance, -direction * (distance / life), life, Random.Range(10f, 24f),
+                                Color.Lerp(Color, Color.white, Random.value * 0.5f), VfxTexture.Spark, 0f, 0f, true);
+                        }
                     }
                     // Rings collapsing into the core.
                     _ringClock += delta * Mathf.Lerp(1.2f, 3.4f, ramp);
