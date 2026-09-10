@@ -4,16 +4,18 @@ using UnityEngine.UI;
 namespace DescensoCartas3D.Combat
 {
     /// <summary>
-    /// Root of a name/health plate prefab (Resources/UI/PlacaEstadoHeroe and PlacaEstadoJefe).
-    /// The prefab owns the look: size, fonts, colours, the bar, the shield chip. The code only
-    /// writes values into these references and moves the plate above its card, so anything you
-    /// change in the prefab shows up as is. Leave a reference empty to drop that element.
+    /// Root of a name/health plate (Resources/UI/PlacaEstadoHeroe and PlacaEstadoJefe). Each card
+    /// prefab and the boss carry one as a child, placed by hand: position, rotation, size, fonts and
+    /// colours are yours. The code only writes values into these references (and pulses the scale
+    /// on impacts). Leave a reference empty to drop that element.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatStatusPlate : MonoBehaviour
     {
-        [Tooltip("Elevación de la placa sobre el centro de la carta, a lo largo del 'arriba' de la cámara (unidades de mundo).")]
+        [Tooltip("Solo si la placa se instancia desde Resources (sin placa hija en la carta): elevación sobre el centro de la carta a lo largo del 'arriba' de la cámara.")]
         [SerializeField, Min(0f)] private float lift = 0.32f;
+        [Tooltip("Si está activo, la placa gira cada vez para mirar a la cámara; si no, conserva la rotación con la que la colocaste.")]
+        [SerializeField] private bool faceCamera;
         [SerializeField] private Text nameText;
         [SerializeField] private Text healthText;
         [SerializeField] private Text shieldText;
@@ -24,6 +26,7 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private RawImage shieldIcon;
 
         public float Lift => lift;
+        public bool FaceCamera => faceCamera;
         public RectTransform Rect => (RectTransform)transform;
         public Text NameText => nameText;
         public Text HealthText => healthText;

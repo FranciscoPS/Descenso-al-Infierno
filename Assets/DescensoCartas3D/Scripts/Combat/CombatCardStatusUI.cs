@@ -62,9 +62,11 @@ namespace DescensoCartas3D.Combat
         private bool _hasDisplayedAlive;
         private static Transform _worldRoot;
 
-        // Prefab plate
+        // Plate: a child placed by hand in the card prefab / on the boss (authored pose), or an
+        // instance of the Resources prefab kept above the card by code.
         private CombatStatusPlate _plate;
         private bool _fromPrefab;
+        private bool _isChildPlate;
         private bool _plateIsBoss;
         private Vector3 _baseScale = Vector3.one;
         private float _lift;
@@ -139,7 +141,7 @@ namespace DescensoCartas3D.Combat
         {
             UnbindController();
             UnbindCard();
-            if (viewRoot != null) Destroy(viewRoot.gameObject);
+            if (viewRoot != null && !_isChildPlate) Destroy(viewRoot.gameObject);
         }
 
         public void Configure(Card3D cardView, HeroCombatantState hero, CombatController combatController)
@@ -196,7 +198,7 @@ namespace DescensoCartas3D.Combat
             _presentationConfigured = false;
             InvalidatePresentationState();
             // A plate loaded from Resources before we knew the kind of combatant is swapped for the right one.
-            if (_fromPrefab && platePrefab == null && _plateIsBoss != _isBoss) DiscardView();
+            if (_fromPrefab && !_isChildPlate && platePrefab == null && _plateIsBoss != _isBoss) DiscardView();
             EnsureView();
             if (isActiveAndEnabled)
             {
@@ -439,14 +441,15 @@ namespace DescensoCartas3D.Combat
             if (target == null) target = card != null ? card.transform : transform;
             if (target == null) return;
 
-            if (viewRoot == null && !TryInstantiatePlate()) CreateFallbackView();
+            if (viewRoot == null && !TryAdoptChildPlate() && !TryInstantiatePlate()) CreateFallbackView();
             if (!_fromPrefab) EnsureFallbackAnimationGraphics();
             ConfigurePresentation();
         }
 
         private void DiscardView()
         {
-            if (viewRoot != null) Destroy(viewRoot.gameObject);
+            if (viewRoot != null && !_isChildPlate) Destroy(viewRoot.gameObject);
+            _isChildPlate = false;
             viewRoot = null;
             nameText = null;
             healthText = null;
@@ -461,40 +464,61 @@ namespace DescensoCartas3D.Combat
             _presentationConfigured = false;
         }
 
-        /// <summary>The plate prefab is the source of truth for the look; this only wires it up.</summary>
+        /// <summary>A plate placed by hand under the card (or the boss): its pose is the truth, we only wire it.</summary>
+        private bool TryAdoptChildPlate()
+        {
+            CombatStatusPlate plate = target != null ? target.GetComponentInChildren<CombatStatusPlate>(true) : null;
+            if (plate == null) plate = GetComponentInChildren<CombatStatusPlate>(true);
+            if (plate == null) return false;
+            Wire(plate);
+            _isChildPlate = true;
+            return true;
+        }
+
+        private void Wire(CombatStatusPlate plate)
+        {
+            _plate = plate;
+            viewRoot = plate.Rect;
+            nameText = plate.NameText;
+            healthText = plate.HealthText;
+            shieldText = plate.ShieldText;
+            healthFill = plate.HealthFill;
+            _ghostFill = plate.GhostFill;
+            _flashOverlay = plate.FlashOverlay;
+            _shieldChip = plate.ShieldChip;
+            _shieldIcon = plate.ShieldIcon;
+            if (_shieldIcon != null && _shieldIcon.texture == null) _shieldIcon.texture = CombatVfxIcons.Get(VfxIcon.Shield);
+            if (_flashOverlay != null) _flashOverlay.color = new Color(1f, 1f, 1f, 0f);
+            _baseScale = viewRoot.localScale;
+            _lift = plate.Lift;
+            _healthAnchorMaxX = healthText != null ? healthText.rectTransform.anchorMax.x : 1f;
+            _fromPrefab = true;
+            _plateIsBoss = _isBoss;
+            if (nameText == null || healthText == null || healthFill == null)
+                Debug.LogWarning($"[CombatCardStatusUI] La placa '{plate.name}' necesita nombre, texto de vida y relleno de barra asignados.", plate);
+        }
+
+        /// <summary>No child plate: instantiate the Resources prefab and keep it above the card by code.</summary>
         private bool TryInstantiatePlate()
         {
             CombatStatusPlate prefab = platePrefab;
             if (prefab == null) prefab = Resources.Load<CombatStatusPlate>(_isBoss ? BossPlateResource : HeroPlateResource);
             if (prefab == null) return false;
-            _plate = Instantiate(prefab, GetWorldRoot(), false);
-            _plate.name = $"CardStatusUI_{target.GetInstanceID()}";
-            viewRoot = _plate.Rect;
-            nameText = _plate.NameText;
-            healthText = _plate.HealthText;
-            shieldText = _plate.ShieldText;
-            healthFill = _plate.HealthFill;
-            _ghostFill = _plate.GhostFill;
-            _flashOverlay = _plate.FlashOverlay;
-            _shieldChip = _plate.ShieldChip;
-            _shieldIcon = _plate.ShieldIcon;
-            if (_shieldIcon != null && _shieldIcon.texture == null) _shieldIcon.texture = CombatVfxIcons.Get(VfxIcon.Shield);
-            if (_flashOverlay != null) _flashOverlay.color = new Color(1f, 1f, 1f, 0f);
-            _baseScale = viewRoot.localScale;
-            _lift = _plate.Lift;
-            _healthAnchorMaxX = healthText != null ? healthText.rectTransform.anchorMax.x : 1f;
-            _fromPrefab = true;
-            _plateIsBoss = _isBoss;
-            if (nameText == null || healthText == null || healthFill == null)
-                Debug.LogWarning($"[CombatCardStatusUI] El prefab de placa '{prefab.name}' necesita nombre, texto de vida y relleno de barra asignados.", prefab);
+            CombatStatusPlate instance = Instantiate(prefab, GetWorldRoot(), false);
+            instance.name = $"CardStatusUI_{target.GetInstanceID()}";
+            Wire(instance);
+            _isChildPlate = false;
             return true;
         }
 
         private void ConfigurePresentation()
         {
             if (_presentationConfigured || viewRoot == null) return;
-            viewRoot.SetParent(GetWorldRoot(), false);
-            viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
+            if (!_isChildPlate)
+            {
+                viewRoot.SetParent(GetWorldRoot(), false);
+                viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
+            }
             if (!_fromPrefab) ConfigureFallbackPresentation();
             ConfigureVitalsLayout(_combatant != null && _combatant.Shield > 0);
             _presentationConfigured = true;
@@ -531,6 +555,13 @@ namespace DescensoCartas3D.Combat
 
             float lift = _fromPrefab ? _lift : _isBoss ? BossLift : HeroLift;
             Vector3 scale = _fromPrefab ? _baseScale * _punch : Vector3.one * ((_isBoss ? BossWidth : HeroWidth) / CanvasWidth * _punch);
+            if (_isChildPlate)
+            {
+                // Authored pose: the plate moves with its card; only the impact punch and the optional billboard touch it.
+                viewRoot.localScale = scale;
+                if (_plate != null && _plate.FaceCamera && _camera != null) viewRoot.rotation = _camera.transform.rotation;
+                return;
+            }
             if (_camera == null)
             {
                 viewRoot.SetPositionAndRotation(target.position + new Vector3(0f, 0.3f, 0.2f), Quaternion.Euler(45f, 0f, 0f));

@@ -123,24 +123,44 @@ namespace DescensoCartas3D.EditorTools
             Object.DestroyImmediate(go);
         }
 
+        /// <summary>
+        /// Card = root at scale 1 (Card3D, collider, status component) + "Cuerpo" child with the
+        /// scaled cube + "Placa" child (nested PlacaEstadoHeroe prefab) placed by hand above the card.
+        /// </summary>
         private static void BuildCardPrefab(Material cardMat)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = "Carta";
-            go.transform.localScale = new Vector3(0.72f, 0.06f, 0.72f);
-            ConfigureRenderer(go.GetComponent<MeshRenderer>(), cardMat);
+            var go = new GameObject("Carta");
+            var collider = go.AddComponent<BoxCollider>();
+            collider.size = new Vector3(0.72f, 0.06f, 0.72f);
             go.AddComponent<Card3D>();
-            var status = go.AddComponent<DescensoCartas3D.Combat.CombatCardStatusUI>();
-            var heroPlate = Resources.Load<DescensoCartas3D.Combat.CombatStatusPlate>("UI/PlacaEstadoHeroe");
-            if (heroPlate != null)
-            {
-                var statusSerialized = new SerializedObject(status);
-                statusSerialized.FindProperty("platePrefab").objectReferenceValue = heroPlate;
-                statusSerialized.ApplyModifiedPropertiesWithoutUndo();
-            }
+            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            body.name = "Cuerpo";
+            Object.DestroyImmediate(body.GetComponent<Collider>());
+            body.transform.SetParent(go.transform, false);
+            body.transform.localScale = new Vector3(0.72f, 0.06f, 0.72f);
+            ConfigureRenderer(body.GetComponent<MeshRenderer>(), cardMat);
+            AttachPlate(go.transform, "UI/PlacaEstadoHeroe", 0.32f);
+            go.AddComponent<DescensoCartas3D.Combat.CombatCardStatusUI>();
 
             PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/Carta.prefab");
             Object.DestroyImmediate(go);
+        }
+
+        /// <summary>Nested plate prefab as a child, tilted like the 55° camera and lifted above the body.</summary>
+        private static void AttachPlate(Transform parent, string resource, float lift)
+        {
+            var plate = Resources.Load<DescensoCartas3D.Combat.CombatStatusPlate>(resource);
+            if (plate == null)
+            {
+                Debug.LogWarning($"[SceneAutoBuilder] Falta Resources/{resource}; la placa se creará por código al jugar.");
+                return;
+            }
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(plate.gameObject);
+            instance.name = "Placa";
+            instance.transform.SetParent(parent, false);
+            Quaternion tilt = Quaternion.Euler(55f, 0f, 0f);
+            instance.transform.localRotation = tilt;
+            instance.transform.localPosition = tilt * Vector3.up * lift;
         }
 
         private static void BuildScene(
@@ -181,28 +201,25 @@ namespace DescensoCartas3D.EditorTools
             table.transform.position = new Vector3(0f, -0.2f, 0f);
             ConfigureRenderer(table.GetComponent<MeshRenderer>(), tableMat);
 
-            var boss = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            boss.name = "Jefe";
-            boss.transform.localScale = new Vector3(1.6f, 0.12f, 2.2f);
+            var boss = new GameObject("Jefe");
             boss.transform.position = new Vector3(0f, 0.06f, 0f);
-            ConfigureRenderer(boss.GetComponent<MeshRenderer>(), bossMat);
-            Object.DestroyImmediate(boss.GetComponent<Collider>());
-            var bossStatus = boss.AddComponent<DescensoCartas3D.Combat.CombatCardStatusUI>();
-            var bossPlate = Resources.Load<DescensoCartas3D.Combat.CombatStatusPlate>("UI/PlacaEstadoJefe");
-            if (bossPlate != null)
-            {
-                var bossSerialized = new SerializedObject(bossStatus);
-                bossSerialized.FindProperty("platePrefab").objectReferenceValue = bossPlate;
-                bossSerialized.ApplyModifiedPropertiesWithoutUndo();
-            }
+            var bossBody = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bossBody.name = "Cuerpo";
+            Object.DestroyImmediate(bossBody.GetComponent<Collider>());
+            bossBody.transform.SetParent(boss.transform, false);
+            bossBody.transform.localScale = new Vector3(1.6f, 0.12f, 2.2f);
+            ConfigureRenderer(bossBody.GetComponent<MeshRenderer>(), bossMat);
+            AttachPlate(boss.transform, "UI/PlacaEstadoJefe", 0.5f);
+            boss.AddComponent<DescensoCartas3D.Combat.CombatCardStatusUI>();
 
             var boardGO = new GameObject("Tablero");
             var board = boardGO.AddComponent<BoardManager3D>();
             CreateSection("Seccion_Izquierda", BoardSection.Side.Left, boardGO.transform, slotPrefab, boss.transform, board);
             CreateSection("Seccion_Derecha", BoardSection.Side.Right, boardGO.transform, slotPrefab, boss.transform, board);
             CreateSection("Seccion_Abajo", BoardSection.Side.Down, boardGO.transform, slotPrefab, boss.transform, board);
-            // The slots live in the scene: a 7 × 7 grid of Casilla instances, sections pick from it at play time.
-            BoardGridBuilder.Build(boardGO.transform, slotPrefab, boardGO.GetComponentsInChildren<BoardSection>(), boss.transform, false);
+            // The slots live in the scene as children of each section (3 × 2); sections only show a subset at play time.
+            foreach (BoardSection section in boardGO.GetComponentsInChildren<BoardSection>())
+                BoardGridBuilder.Build(section, slotPrefab, boss.transform, false);
 
             var handGO = new GameObject("Mano");
             handGO.transform.position = new Vector3(0f, 0.06f, -7.2f);

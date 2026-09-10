@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -7,110 +6,83 @@ using UnityEngine.SceneManagement;
 namespace DescensoCartas3D.EditorTools
 {
     /// <summary>
-    /// Builds the scene grid of slots: a "Rejilla" object under the board with one Casilla
-    /// prefab instance per cell (7 × 7, 1.2 apart). The cells that fall on each section's
-    /// 3 × 2 area get that section and local coordinate assigned, so the section only has to
-    /// choose which of them to show at play time. Everything is a real scene object you can
-    /// move, delete or reassign afterwards; run the command again to start over.
+    /// Places the slots of every section in the scene: one Casilla prefab instance per cell
+    /// of the section's 3 × 2 grid, as children of the section, with the section and the
+    /// local coordinate serialized on each slot. At play time the section only decides which
+    /// of them are shown. Everything is a real scene object you can move, delete or reassign
+    /// afterwards; run the command again to start over.
     /// </summary>
     public static class BoardGridBuilder
     {
-        public const int Columns = 7;
-        public const int Rows = 7;
         public const float Pitch = 1.2f;
-        public const string GridName = "Rejilla";
+        public const float FrontRowDistance = 2.4f;
         private const string SlotPrefabPath = "Assets/DescensoCartas3D/Prefabs/Casilla.prefab";
 
-        [MenuItem("Tools/Descenso al Infierno/Generar rejilla de casillas (7 × 7) en escena")]
+        [MenuItem("Tools/Descenso al Infierno/Generar casillas de las secciones (3 × 2) en escena")]
         public static void BuildInOpenScene()
         {
-            BoardManager3D board = Object.FindAnyObjectByType<BoardManager3D>();
             BoardSection[] sections = Object.FindObjectsByType<BoardSection>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             var slotPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SlotPrefabPath);
-            if (board == null || sections.Length == 0 || slotPrefab == null)
+            if (sections.Length == 0 || slotPrefab == null)
             {
-                Debug.LogWarning("[BoardGridBuilder] Hacen falta un BoardManager3D, al menos una BoardSection y el prefab Casilla.");
+                Debug.LogWarning("[BoardGridBuilder] Hacen falta al menos una BoardSection y el prefab Casilla.");
                 return;
             }
             GameObject bossObject = GameObject.Find("Jefe");
             Transform boss = bossObject != null ? bossObject.transform : null;
-            BoardGrid grid = Build(board.transform, slotPrefab, sections, boss, true);
-            Selection.activeGameObject = grid.gameObject;
-            Debug.Log($"[BoardGridBuilder] Rejilla de {Columns} × {Rows} generada; guarda la escena para conservarla.");
+            int total = 0;
+            for (int i = 0; i < sections.Length; i++) total += Build(sections[i], slotPrefab, boss, true);
+            Debug.Log($"[BoardGridBuilder] {total} casillas colocadas en {sections.Length} secciones; guarda la escena para conservarlas.");
         }
 
-        public static BoardGrid Build(Transform boardRoot, GameObject slotPrefab, BoardSection[] sections, Transform boss, bool withUndo)
+        /// <summary>Rebuilds the slots of one section as its children. Returns how many were placed.</summary>
+        public static int Build(BoardSection section, GameObject slotPrefab, Transform boss, bool withUndo)
         {
-            Transform existing = boardRoot.Find(GridName);
-            if (existing != null)
+            for (int i = section.transform.childCount - 1; i >= 0; i--)
             {
-                if (withUndo) Undo.DestroyObjectImmediate(existing.gameObject);
-                else Object.DestroyImmediate(existing.gameObject);
+                Transform child = section.transform.GetChild(i);
+                if (child.GetComponent<BoardSlot>() == null) continue;
+                if (withUndo) Undo.DestroyObjectImmediate(child.gameObject);
+                else Object.DestroyImmediate(child.gameObject);
             }
 
-            var gridObject = new GameObject(GridName, typeof(BoardGrid));
-            if (withUndo) Undo.RegisterCreatedObjectUndo(gridObject, "Generar rejilla de casillas");
-            gridObject.transform.SetParent(boardRoot, false);
             Vector3 origin = boss != null ? boss.position : Vector3.zero;
-            origin.y = boardRoot.position.y;
-            gridObject.transform.position = origin;
-            var grid = gridObject.GetComponent<BoardGrid>();
-
-            // Which grid cell belongs to which section, using the section's own layout math
-            // with the front row two pitches away from the boss centre.
-            var owners = new Dictionary<Vector2Int, (BoardSection section, Vector2Int cell, Quaternion facing)>();
-            for (int s = 0; s < sections.Length; s++)
+            origin.y = section.transform.position.y;
+            Vector3 outward = BoardSection.SideToDirection(section.SectionSide);
+            Vector3 perpendicular = new Vector3(-outward.z, 0f, outward.x);
+            Vector2Int size = section.GridSize;
+            float perpendicularOrigin = -(size.x - 1) * Pitch * 0.5f;
+            Scene scene = section.gameObject.scene;
+            int placed = 0;
+            for (int y = 0; y < size.y; y++)
+            for (int x = 0; x < size.x; x++)
             {
-                BoardSection section = sections[s];
-                Vector3 outward = BoardSection.SideToDirection(section.SectionSide);
-                Vector3 perpendicular = new Vector3(-outward.z, 0f, outward.x);
-                Quaternion facing = Quaternion.LookRotation(-outward, Vector3.up);
-                Vector2Int size = section.GridSize;
-                float perpendicularOrigin = -(size.x - 1) * Pitch * 0.5f;
-                for (int x = 0; x < size.x; x++)
-                for (int y = 0; y < size.y; y++)
-                {
-                    Vector3 world = origin + outward * (Pitch * 2f + y * Pitch) + perpendicular * (perpendicularOrigin + x * Pitch);
-                    int column = Mathf.RoundToInt((world.x - origin.x) / Pitch + (Columns - 1) * 0.5f);
-                    int row = Mathf.RoundToInt((world.z - origin.z) / Pitch + (Rows - 1) * 0.5f);
-                    if (column < 0 || column >= Columns || row < 0 || row >= Rows) continue;
-                    owners[new Vector2Int(column, row)] = (section, new Vector2Int(x, y), facing);
-                }
-                AlignSectionSettings(section, withUndo);
-            }
-
-            Scene scene = boardRoot.gameObject.scene;
-            for (int row = 0; row < Rows; row++)
-            for (int column = 0; column < Columns; column++)
-            {
+                Vector3 world = origin + outward * (FrontRowDistance + y * Pitch) + perpendicular * (perpendicularOrigin + x * Pitch);
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(slotPrefab, scene);
-                if (withUndo) Undo.RegisterCreatedObjectUndo(instance, "Generar rejilla de casillas");
-                instance.name = $"Casilla_{column}_{row}";
-                instance.transform.SetParent(gridObject.transform, false);
-                instance.transform.position = grid.CellCenter(column, row);
-                bool owned = owners.TryGetValue(new Vector2Int(column, row), out var owner);
-                instance.transform.rotation = owned ? owner.facing : Quaternion.identity;
+                if (withUndo) Undo.RegisterCreatedObjectUndo(instance, "Generar casillas de la sección");
+                instance.name = $"Casilla_{x}_{y}";
+                instance.transform.SetParent(section.transform, false);
+                instance.transform.SetPositionAndRotation(world, Quaternion.identity);
                 BoardSlot slot = instance.GetComponent<BoardSlot>();
-                if (slot == null) continue;
-                var serialized = new SerializedObject(slot);
-                serialized.FindProperty("section").objectReferenceValue = owned ? owner.section : null;
-                serialized.FindProperty("gridPosition").vector2IntValue = owned ? owner.cell : Vector2Int.zero;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
+                if (slot != null)
+                {
+                    var serialized = new SerializedObject(slot);
+                    serialized.FindProperty("section").objectReferenceValue = section;
+                    serialized.FindProperty("gridPosition").vector2IntValue = new Vector2Int(x, y);
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+                placed++;
             }
 
+            // Keep the section's fallback generator consistent with what was placed.
+            var sectionSerialized = new SerializedObject(section);
+            sectionSerialized.FindProperty("bossClearance").floatValue = FrontRowDistance;
+            sectionSerialized.FindProperty("cellSize").vector2Value = new Vector2(0.8f, 0.8f);
+            sectionSerialized.FindProperty("spacing").floatValue = Pitch - 0.8f;
+            if (withUndo) sectionSerialized.ApplyModifiedProperties();
+            else sectionSerialized.ApplyModifiedPropertiesWithoutUndo();
             if (scene.IsValid()) EditorSceneManager.MarkSceneDirty(scene);
-            return grid;
-        }
-
-        /// <summary>Keep the section's fallback generator consistent with the grid (front row at two pitches).</summary>
-        private static void AlignSectionSettings(BoardSection section, bool withUndo)
-        {
-            var serialized = new SerializedObject(section);
-            serialized.FindProperty("bossClearance").floatValue = Pitch * 2f;
-            serialized.FindProperty("cellSize").vector2Value = new Vector2(0.8f, 0.8f);
-            serialized.FindProperty("spacing").floatValue = Pitch - 0.8f;
-            if (withUndo) serialized.ApplyModifiedProperties();
-            else serialized.ApplyModifiedPropertiesWithoutUndo();
+            return placed;
         }
     }
 }
