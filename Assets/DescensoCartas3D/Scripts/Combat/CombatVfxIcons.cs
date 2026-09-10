@@ -22,7 +22,9 @@ namespace DescensoCartas3D.Combat
         Flask,         // objeto
         Boots,         // movimiento
         Flame,         // turno y habilidad del jefe
-        Warning        // fase del jefe, ataque de área armado
+        Warning,       // fase del jefe, golpe cargado
+        Chain,         // pecador encadenado
+        Lock           // cadenas cerradas: sin movimiento
     }
 
     /// <summary>
@@ -86,6 +88,8 @@ namespace DescensoCartas3D.Combat
                 case VfxIcon.Boots: return Boots(p);
                 case VfxIcon.Flame: return Flame(p);
                 case VfxIcon.Warning: return Warning(p);
+                case VfxIcon.Chain: return ChainLinks(p);
+                case VfxIcon.Lock: return Padlock(p);
                 default: return 1f;
             }
         }
@@ -205,10 +209,37 @@ namespace DescensoCartas3D.Combat
             return Mathf.Max(triangle, -bang);
         }
 
+        /// <summary>Two interlocked oval links on a diagonal.</summary>
+        private static float ChainLinks(Vector2 p)
+        {
+            Vector2 q = Rotate(p, -40f);
+            float first = Mathf.Abs(Capsule(q, V(-0.36f, 0f), 0.24f, 0.2f)) - 0.085f;
+            float second = Mathf.Abs(Capsule(q, V(0.36f, 0f), 0.24f, 0.2f)) - 0.085f;
+            return Mathf.Min(first, second);
+        }
+
+        private static float Padlock(Vector2 p)
+        {
+            float body = Box(p, V(0f, -0.34f), V(0.6f, 0.42f), 0.14f);
+            float shackle = Mathf.Abs(Circle(new Vector2(p.x, Mathf.Max(0.16f, p.y)), V(0f, 0.16f), 0.36f)) - 0.1f;
+            if (p.y < 0.16f && Mathf.Abs(p.x) < 0.26f) shackle = 1f;
+            if (p.y < -0.05f) shackle = 1f;
+            float keyhole = Mathf.Min(Circle(p, V(0f, -0.2f), 0.13f), Box(p, V(0f, -0.42f), V(0.06f, 0.2f), 0.02f));
+            return Mathf.Max(Mathf.Min(body, shackle), -keyhole);
+        }
+
         // -------------------------------------------------------------- primitives
         private static Vector2 V(float x, float y) => new Vector2(x, y);
 
         private static float Circle(Vector2 p, Vector2 center, float radius) => (p - center).magnitude - radius;
+
+        /// <summary>Stadium (capsule) centred at <paramref name="center"/>, horizontal half-length and radius.</summary>
+        private static float Capsule(Vector2 p, Vector2 center, float halfLength, float radius)
+        {
+            Vector2 q = p - center;
+            float ax = Mathf.Max(0f, Mathf.Abs(q.x) - halfLength);
+            return Mathf.Sqrt(ax * ax + q.y * q.y) - radius;
+        }
 
         private static float Segment(Vector2 p, Vector2 a, Vector2 b, float width)
         {

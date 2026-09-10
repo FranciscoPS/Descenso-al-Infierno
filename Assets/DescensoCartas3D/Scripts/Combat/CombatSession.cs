@@ -68,7 +68,6 @@ namespace DescensoCartas3D.Combat
         private readonly HashSet<CombatItemKind> _acquiredItemKinds = new HashSet<CombatItemKind>();
 
         private ICombatState _state;
-        private IBossAbilityBehavior _bossAbilityBehavior;
         private int _heroTurnIndex;
         private int _bossActionBudget;
         private int _bossActionsExecuted;
@@ -230,7 +229,6 @@ namespace DescensoCartas3D.Combat
             for (int i = 0; i < heroes.Count; i++) _heroes.Add(heroes[i]);
 
             Boss = boss;
-            _bossAbilityBehavior = BossAbilityBehaviorFactory.Create(Boss.Definition.TimedAbilityKind);
             BuildBossPhases();
             _inventory.Clear();
             _pendingConfirmationItem = null;
@@ -386,25 +384,36 @@ namespace DescensoCartas3D.Combat
                 return CombatCommandResult.Success();
             }
 
-            bool usedAbility = Boss.IsAbilityReady && _bossAbilityBehavior.CanExecute(Boss);
-            bool rollsAttack = !usedAbility || _bossAbilityBehavior.RollsAttackDice;
-            bool consumesArea = !usedAbility && Boss.AreaAttackArmed;
-            bool area = rollsAttack && (usedAbility || consumesArea);
-            DiceRoll roll = rollsAttack ? CreateBossAttackRoll() : null;
-            HeroCombatantState[] targets = Array.Empty<HeroCombatantState>();
-            if (area) targets = GetLivingHeroesSnapshot();
-            else if (rollsAttack)
+            // Strike turns open with the guaranteed hit on the chained sinners; chain turns close by
+            // binding the next victims. Both cost exactly one action; everything else is a plain attack.
+            BossActionKind kind = BossActionKind.Attack;
+            HeroCombatantState[] targets;
+            if (_bossActionsExecuted == 0 && Boss.IsStrikeTurn && CountChainedHeroes() > 0)
+            {
+                kind = BossActionKind.ChargedStrike;
+                targets = GetChainedHeroesSnapshot();
+            }
+            else if (_bossActionsExecuted == _bossActionBudget - 1 && Boss.IsChainTurn && CountChainedHeroes() == 0)
+            {
+                kind = BossActionKind.Chain;
+                targets = SelectRandomLivingHeroes(Boss.ChainTargets);
+                if (targets.Length == 0) kind = BossActionKind.Attack;
+            }
+            else targets = Array.Empty<HeroCombatantState>();
+
+            if (kind == BossActionKind.Attack)
             {
                 HeroCombatantState target = SelectRandomLivingHero();
-                if (target != null) targets = new[] { target };
+                targets = target != null ? new[] { target } : Array.Empty<HeroCombatantState>();
             }
 
-            string purpose = usedAbility && !rollsAttack
-                ? $"Prepara {Boss.Definition.TimedAbilityName}"
-                : area ? $"{Boss.Definition.TimedAbilityName} — ataque de área" : "Ataque básico";
-            PendingBossAction = new PendingBossAction(Boss, targets, roll, purpose,
-                usedAbility, area, _bossActionsExecuted + 1,
-                rollsAttack ? _nextBossRollModifier : 0, consumesArea);
+            bool rollsAttack = kind != BossActionKind.Chain;
+            DiceRoll roll = rollsAttack ? CreateBossAttackRoll() : null;
+            string purpose = kind == BossActionKind.Chain
+                ? "Encadenar"
+                : kind == BossActionKind.ChargedStrike ? Boss.Definition.ChargedStrikeName : "Ataque básico";
+            PendingBossAction = new PendingBossAction(Boss, kind, targets, roll, purpose,
+                _bossActionsExecuted + 1, rollsAttack ? _nextBossRollModifier : 0);
             return CombatCommandResult.Success();
         }
 
@@ -441,22 +450,22 @@ namespace DescensoCartas3D.Combat
                     Publish(CombatEventType.Roll, $"{Boss.DisplayName} tira {pending.Roll.Describe()}.", Boss);
                 }
 
-                if (pending.IsAbility) _bossAbilityBehavior.Execute(this, pending);
-                else
+                switch (pending.Kind)
                 {
-                    if (pending.ConsumesArmedArea)
-                    {
-                        Boss.ConsumeAreaAttack();
-                        Publish(CombatEventType.Ability,
-                            $"{Boss.Definition.TimedAbilityName} golpea a todos los héroes vivos.", Boss);
-                    }
-                    ApplyPreparedBossDamage(pending);
+                    case BossActionKind.Chain:
+                        ApplyChains(pending);
+                        break;
+                    case BossActionKind.ChargedStrike:
+                        Publish(CombatEventType.State,
+                            $"{Boss.DisplayName} descarga {Boss.Definition.ChargedStrikeName} sobre {DescribeTargets(pending.Targets)}.",
+                            Boss);
+                        ApplyPreparedBossDamage(pending);
+                        ReleaseAllChains("Las cadenas se rompen.");
+                        break;
+                    default:
+                        ApplyPreparedBossDamage(pending);
+                        break;
                 }
-
-                Boss.CompleteAction(pending.IsAbility);
-                if (!IsTerminal)
-                    Publish(CombatEventType.State,
-                        $"Cooldown de {Boss.Definition.TimedAbilityName}: {Boss.AbilityCountdown} acción(es).", Boss);
             }
             finally { _resolvingBossAction = false; }
 
@@ -602,6 +611,8 @@ namespace DescensoCartas3D.Combat
                 return CombatCommandResult.Failure("No hay un héroe activo.");
             if (Phase != CombatPhase.PlayerAction && Phase != CombatPhase.PostAction)
                 return CombatCommandResult.Failure("No hay un movimiento disponible en este momento.");
+            if (CurrentHero.IsChained)
+                return CombatCommandResult.Failure(ChainedMovementReason(CurrentHero));
             if (!CurrentHero.CanMoveThisTurn)
                 return CombatCommandResult.Failure("Esta carta ya se movió durante su turno.");
 
@@ -737,7 +748,10 @@ namespace DescensoCartas3D.Combat
                 Publish(CombatEventType.Item, $"Fragmento de luz salva a {target.DisplayName} con 1 PV.", target, target, 1);
 
             if (result.Died)
+            {
+                if (target is HeroCombatantState fallen) fallen.ReleaseChain();
                 Publish(CombatEventType.Death, $"{target.DisplayName} ha caído.", source, target);
+            }
 
             if (target == Boss && Boss.IsAlive)
             {
@@ -1160,6 +1174,7 @@ namespace DescensoCartas3D.Combat
             _bossActionBudget = Mathf.Max(1, livingCount - 1);
             _bossActionsExecuted = 0;
             PendingBossAction = null;
+            Boss.BeginTurn();
             TransitionTo(CombatPhase.BossTurn);
             Publish(
                 CombatEventType.Turn,
@@ -1178,10 +1193,10 @@ namespace DescensoCartas3D.Combat
             DiceRoll roll;
             if (_physicalBossRolls)
             {
-                roll = new DiceRoll(Boss.Definition.BasicAttackDice);
+                roll = new DiceRoll(Boss.AttackDice);
                 roll.BeginPhysicalRoll();
             }
-            else roll = _dice.Roll(Boss.Definition.BasicAttackDice);
+            else roll = _dice.Roll(Boss.AttackDice);
             if (Boss.AttackBonus != 0) roll.AddModifier("Fase", Boss.AttackBonus);
             if (_nextBossRollModifier != 0)
                 roll.AddModifier("Veneno", _nextBossRollModifier);
@@ -1195,6 +1210,44 @@ namespace DescensoCartas3D.Combat
                 HeroCombatantState target = pending.Targets[i];
                 if (target.IsAlive) ApplyDamage(pending.Actor, target, pending.Roll.Total, DamageType.Normal);
             }
+        }
+
+        private void ApplyChains(PendingBossAction pending)
+        {
+            for (int i = 0; i < pending.Targets.Count; i++)
+            {
+                HeroCombatantState target = pending.Targets[i];
+                if (target == null || !target.IsAlive) continue;
+                target.Chain();
+                Publish(
+                    CombatEventType.Chain,
+                    $"{Boss.DisplayName} encadena a {target.DisplayName}: no podrá moverse y recibirá {Boss.Definition.ChargedStrikeName} en el próximo turno del jefe.",
+                    Boss,
+                    target);
+            }
+        }
+
+        private void ReleaseAllChains(string message)
+        {
+            bool released = false;
+            for (int i = 0; i < _heroes.Count; i++) released |= _heroes[i].ReleaseChain();
+            if (released && !string.IsNullOrEmpty(message)) Publish(CombatEventType.State, message, Boss);
+        }
+
+        public static string ChainedMovementReason(HeroCombatantState hero)
+            => $"{hero.DisplayName} está encadenado y no puede moverse.";
+
+        private static string DescribeTargets(IReadOnlyList<HeroCombatantState> targets)
+        {
+            if (targets == null || targets.Count == 0) return "nadie";
+            if (targets.Count == 1) return targets[0].DisplayName;
+            var builder = new StringBuilder();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                if (i > 0) builder.Append(i == targets.Count - 1 ? " y " : ", ");
+                builder.Append(targets[i].DisplayName);
+            }
+            return builder.ToString();
         }
 
         private void ResolveSlotEffect(HeroCombatantState hero)
@@ -1269,7 +1322,7 @@ namespace DescensoCartas3D.Combat
                 {
                     Publish(
                         CombatEventType.PhaseChange,
-                        $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Bonus de ataque {phase.AttackBonus:+#;-#;0}.",
+                        $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Ataca con {phase.AttackDice.Notation} y encadena a {phase.ChainTargets}.",
                         Boss);
                 }
                 nextIndex++;
@@ -1301,6 +1354,7 @@ namespace DescensoCartas3D.Combat
                 _pendingRewardMilestones.Clear();
                 _finishHeroAfterReward = false;
                 _spatial.ClearEffects();
+                ReleaseAllChains(null);
                 TransitionTo(CombatPhase.Victory);
                 return true;
             }
@@ -1316,6 +1370,7 @@ namespace DescensoCartas3D.Combat
                 _pendingRewardMilestones.Clear();
                 _finishHeroAfterReward = false;
                 _spatial.ClearEffects();
+                ReleaseAllChains(null);
                 TransitionTo(CombatPhase.Defeat);
                 return true;
             }
@@ -1348,6 +1403,37 @@ namespace DescensoCartas3D.Combat
             HeroCombatantState[] living = GetLivingHeroesSnapshot();
             if (living.Length == 0) return null;
             return living[_random.NextInclusive(0, living.Length - 1)];
+        }
+
+        /// <summary>Up to <paramref name="count"/> distinct living heroes, in party order.</summary>
+        private HeroCombatantState[] SelectRandomLivingHeroes(int count)
+        {
+            var pool = new List<HeroCombatantState>(GetLivingHeroesSnapshot());
+            var chosen = new List<HeroCombatantState>(Mathf.Min(count, pool.Count));
+            while (chosen.Count < count && pool.Count > 0)
+            {
+                int index = _random.NextInclusive(0, pool.Count - 1);
+                chosen.Add(pool[index]);
+                pool.RemoveAt(index);
+            }
+            chosen.Sort((left, right) => left.PartyIndex.CompareTo(right.PartyIndex));
+            return chosen.ToArray();
+        }
+
+        private int CountChainedHeroes()
+        {
+            int count = 0;
+            for (int i = 0; i < _heroes.Count; i++)
+                if (_heroes[i].IsAlive && _heroes[i].IsChained) count++;
+            return count;
+        }
+
+        private HeroCombatantState[] GetChainedHeroesSnapshot()
+        {
+            var chained = new List<HeroCombatantState>();
+            for (int i = 0; i < _heroes.Count; i++)
+                if (_heroes[i].IsAlive && _heroes[i].IsChained) chained.Add(_heroes[i]);
+            return chained.ToArray();
         }
 
         private void TransitionTo(CombatPhase phase)

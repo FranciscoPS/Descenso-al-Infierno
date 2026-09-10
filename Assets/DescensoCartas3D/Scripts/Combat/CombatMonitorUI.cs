@@ -188,8 +188,12 @@ namespace DescensoCartas3D.Combat
                     return combatEvent.Target != null
                         ? $"{combatEvent.Target.DisplayName} se movió."
                         : combatEvent.Message;
+                case CombatEventType.Chain:
+                    return combatEvent.Target != null
+                        ? $"{combatEvent.Target.DisplayName} queda encadenado: no puede moverse."
+                        : combatEvent.Message;
                 case CombatEventType.PhaseChange:
-                    return "El jefe cambió de fase.";
+                    return combatEvent.Message;
                 case CombatEventType.Death:
                 case CombatEventType.Victory:
                 case CombatEventType.Defeat:

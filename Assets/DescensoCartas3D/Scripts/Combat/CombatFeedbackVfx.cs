@@ -53,7 +53,7 @@ namespace DescensoCartas3D.Combat
         }
 
         // -------------------------------------------------------------------- beats
-        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move }
+        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge }
 
         private struct Step
         {
@@ -151,6 +151,11 @@ namespace DescensoCartas3D.Combat
                         buffer.Sprite(VfxTexture.Spark, particle.Additive, particle.Position,
                             new Vector2(length, particle.Size * 0.45f) * (0.4f + 0.6f * life), color, rotation);
                     }
+                    else if (particle.Texture == VfxTexture.Link)
+                    {
+                        buffer.Sprite(VfxTexture.Link, particle.Additive, particle.Position,
+                            new Vector2(particle.Size * 1.7f, particle.Size * 0.95f) * (0.6f + 0.4f * life), color, rotation);
+                    }
                     else
                     {
                         buffer.Sprite(particle.Texture, particle.Additive, particle.Position,
@@ -239,6 +244,8 @@ namespace DescensoCartas3D.Combat
             public Anchor Target;
             public float Travel;
             public bool Heavy;
+            /// <summary>The charged strike: a much larger comet with a shockwave halo and a chain-link trail.</summary>
+            public bool Charged;
             private float _spawnAccumulator;
 
             public override void Draw(CombatFeedbackVfx fx, float now, float delta)
@@ -250,25 +257,44 @@ namespace DescensoCartas3D.Combat
                     Vector2 start = Anchor.Screen;
                     Vector2 end = Target.Screen;
                     float t = Mathf.Clamp01(elapsed / Travel);
-                    float head = Mathf.Pow(t, 1.25f);
+                    float head = Charged ? Mathf.Pow(t, 1.6f) : Mathf.Pow(t, 1.25f);
                     Vector2 headPosition = Arc(start, end, head);
-                    float scale = Heavy ? 1.5f : 1.15f;
+                    float scale = Charged ? 2.4f : Heavy ? 1.5f : 1.15f;
                     float launch = Mathf.Clamp01(1f - elapsed / 0.18f);
                     if (launch > 0f) buffer.Sprite(VfxTexture.Dot, true, start, Anchor.Radius * 3.2f * scale, Alpha(Color, 0.6f * launch));
-                    for (int i = 1; i <= 16; i++)
+                    int trail = Charged ? 24 : 16;
+                    for (int i = 1; i <= trail; i++)
                     {
                         float back = head - i * 0.03f;
                         if (back <= 0f) break;
-                        float fraction = 1f - i / 16f;
+                        float fraction = 1f - i / (float)trail;
                         buffer.Sprite(VfxTexture.Dot, true, Arc(start, end, back), (20f + 44f * fraction) * scale, Alpha(Color, fraction * 0.85f));
+                    }
+                    if (Charged)
+                    {
+                        float halo = 1f + 0.12f * Mathf.Sin(elapsed * 40f);
+                        buffer.Sprite(VfxTexture.Ring, true, headPosition, 240f * halo, Alpha(Color, 0.75f));
+                        buffer.Sprite(VfxTexture.Ring, true, headPosition, 150f / halo, Alpha(Color.white, 0.5f));
+                        Vector2 direction = (end - start).normalized;
+                        Vector2 normal = new Vector2(-direction.y, direction.x);
+                        for (int i = 0; i < 6; i++)
+                        {
+                            float back = head - 0.02f - i * 0.035f;
+                            if (back <= 0f) break;
+                            Vector2 point = Arc(start, end, back) + normal * (Mathf.Sin(elapsed * 30f + i * 1.3f) * 10f);
+                            float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+                            Vector2 size = (i & 1) == 0 ? new Vector2(46f, 26f) : new Vector2(40f, 12f);
+                            buffer.Sprite(VfxTexture.Link, false, point, size, new Color(0.16f, 0.06f, 0.05f, 0.95f), angle);
+                            buffer.Sprite(VfxTexture.Link, true, point, size * 1.15f, Alpha(Color, 0.7f), angle);
+                        }
                     }
                     buffer.Sprite(VfxTexture.Dot, true, headPosition, 96f * scale, Alpha(Color, 0.7f));
                     buffer.Sprite(VfxTexture.Dot, true, headPosition, 40f * scale, Color.white);
-                    _spawnAccumulator += delta * 140f;
+                    _spawnAccumulator += delta * (Charged ? 320f : 140f);
                     while (_spawnAccumulator >= 1f)
                     {
                         _spawnAccumulator -= 1f;
-                        Vector2 velocity = Random.insideUnitCircle * 180f;
+                        Vector2 velocity = Random.insideUnitCircle * (Charged ? 320f : 180f);
                         Emit(headPosition + Random.insideUnitCircle * 8f, velocity, Random.Range(0.25f, 0.55f),
                             Random.Range(12f, 22f) * scale, Color, VfxTexture.Spark, 520f, 1.2f, true);
                     }
@@ -280,6 +306,267 @@ namespace DescensoCartas3D.Combat
             {
                 float height = Mathf.Min(150f, (end - start).magnitude * 0.24f + 30f);
                 return Vector2.Lerp(start, end, t) + Vector2.up * (Mathf.Sin(t * Mathf.PI) * height);
+            }
+        }
+
+        /// <summary>A chain of links shot from the boss along an arc to the sinner it is about to bind.</summary>
+        private sealed class ChainFlightActor : Actor
+        {
+            public Anchor Target;
+            public float Travel = 0.7f;
+            private float _spawnAccumulator;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                VfxQuadBuffer buffer = fx._buffer;
+                float elapsed = Elapsed(now);
+                if (Anchor.Visible && Target.Visible)
+                {
+                    Vector2 start = Anchor.Screen;
+                    Vector2 end = Target.Screen;
+                    float t = Mathf.Clamp01(elapsed / Travel);
+                    float head = Mathf.Pow(t, 0.8f);
+                    float fade = Mathf.Clamp01((Duration - elapsed) / 0.25f);
+                    float length = Mathf.Max(1f, (end - start).magnitude);
+                    float linkStep = 30f / length; // one link every 30 px along the arc
+                    int links = Mathf.Max(1, Mathf.CeilToInt(head / linkStep));
+                    for (int i = 0; i < links; i++)
+                    {
+                        float at = head - i * linkStep;
+                        if (at <= 0f) break;
+                        Vector2 point = Arc(start, end, at);
+                        Vector2 ahead = Arc(start, end, Mathf.Min(1f, at + 0.01f));
+                        float angle = Mathf.Atan2(ahead.y - point.y, ahead.x - point.x) * Mathf.Rad2Deg;
+                        float wobble = Mathf.Sin(elapsed * 26f + i * 0.9f) * 3f;
+                        Vector2 normal = VfxQuadBuffer.Polar(angle + 90f);
+                        point += normal * wobble;
+                        Vector2 size = (i & 1) == 0 ? new Vector2(34f, 19f) : new Vector2(30f, 9f);
+                        buffer.Sprite(VfxTexture.Link, true, point, size * 1.25f, Alpha(Color, 0.75f * fade), angle);
+                        buffer.Sprite(VfxTexture.Link, false, point, size, new Color(0.14f, 0.06f, 0.05f, 0.96f * fade), angle);
+                    }
+                    Vector2 headPosition = Arc(start, end, head);
+                    buffer.Sprite(VfxTexture.Dot, true, headPosition, 70f, Alpha(Color, 0.8f * fade));
+                    buffer.Sprite(VfxTexture.Dot, true, headPosition, 26f, Alpha(Color.white, 0.9f * fade));
+                    if (t < 1f)
+                    {
+                        _spawnAccumulator += delta * 90f;
+                        while (_spawnAccumulator >= 1f)
+                        {
+                            _spawnAccumulator -= 1f;
+                            Emit(headPosition + Random.insideUnitCircle * 6f, Random.insideUnitCircle * 160f, Random.Range(0.2f, 0.45f),
+                                Random.Range(10f, 18f), Color, VfxTexture.Spark, 420f, 1.4f, true);
+                        }
+                    }
+                }
+                SimulateParticles(fx, delta);
+            }
+
+            private static Vector2 Arc(Vector2 start, Vector2 end, float t)
+            {
+                float height = Mathf.Min(120f, (end - start).magnitude * 0.2f + 20f);
+                return Vector2.Lerp(start, end, t) + Vector2.up * (Mathf.Sin(t * Mathf.PI) * height);
+            }
+        }
+
+        /// <summary>
+        /// Chains crossing a bound card with a padlock at its centre. Wraps in, then stays for as
+        /// many beats as the hero is chained (idle sway and a pulsing glow), tightens while the boss
+        /// charges its strike (<see cref="Tension"/>) and finally shatters when the strike lands.
+        /// Everything stays inside the card's own screen footprint.
+        /// </summary>
+        private sealed class ChainLockActor : Actor
+        {
+            private const float Forever = 1e6f;
+            public float WrapDuration = 0.9f;
+            public float Tension;
+            public bool Snapped { get; private set; }
+            public bool Broken { get; private set; }
+            private float _brokenAt;
+            private float _seed;
+            private bool _seeded;
+
+            public void Bind(float now, bool instant)
+            {
+                Started = now;
+                Duration = Forever;
+                if (instant) WrapDuration = 0.01f;
+            }
+
+            /// <summary>Shatter the chains and burst the lock; the actor ends by itself afterwards.</summary>
+            public void Break(float now, bool violent)
+            {
+                if (Broken) return;
+                Broken = true;
+                _brokenAt = now;
+                Duration = Elapsed(now) + (violent ? 1.3f : 0.6f);
+                BlockUntil = 0f;
+                if (!Anchor.Visible) return;
+                Vector2 center = Anchor.Screen;
+                float radius = Anchor.Radius;
+                int links = violent ? 18 : 10;
+                for (int i = 0; i < links; i++)
+                {
+                    Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
+                    float speed = Random.Range(260f, 640f) * (violent ? 1.25f : 0.8f);
+                    Emit(center + direction * (radius * Random.Range(0.2f, 0.8f)), direction * speed, Random.Range(0.6f, 1.1f),
+                        Random.Range(18f, 30f), new Color(0.2f, 0.08f, 0.06f, 1f), VfxTexture.Link, 900f, 0.6f, false, false, Random.Range(-720f, 720f));
+                }
+                int sparks = violent ? 26 : 12;
+                for (int i = 0; i < sparks; i++)
+                {
+                    Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
+                    Emit(center, direction * Random.Range(240f, 620f), Random.Range(0.35f, 0.8f), Random.Range(12f, 26f),
+                        Color.Lerp(Color, Color.white, Random.value * 0.6f), VfxTexture.Spark, 700f, 1.5f, true);
+                }
+            }
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                VfxQuadBuffer buffer = fx._buffer;
+                float elapsed = Elapsed(now);
+                if (!_seeded)
+                {
+                    _seeded = true;
+                    _seed = Random.Range(0f, 100f);
+                }
+                if (Anchor.Visible)
+                {
+                    Vector2 center = Anchor.Screen;
+                    float radius = Anchor.Radius;
+                    float wrap = Mathf.Clamp01(elapsed / WrapDuration);
+                    float tension = Mathf.Clamp01(Tension);
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(elapsed * (2.6f + 9f * tension) + _seed);
+                    float glow = 0.45f + 0.35f * pulse + 0.5f * tension;
+                    if (Broken)
+                    {
+                        float gone = Mathf.Clamp01((now - _brokenAt) / 0.35f);
+                        // Lock bursts: swells and fades; the loose links are already particles.
+                        float burst = 1f - gone;
+                        buffer.Sprite(VfxTexture.Dot, true, center, radius * 3.6f * (1f + gone), Alpha(Color.white, 0.8f * burst));
+                        buffer.Sprite(VfxTexture.Lock, true, center, radius * 1.15f * (1f + 1.6f * gone), Alpha(Color, burst));
+                        buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(1.2f, 5f, EaseOut(gone)), Alpha(Color, burst * burst));
+                    }
+                    else
+                    {
+                        // Two diagonal chains across the card face, growing from the top corners.
+                        float ax = radius * 0.8f;
+                        float ay = radius * 0.64f;
+                        DrawChain(buffer, center + new Vector2(-ax, ay), center + new Vector2(ax, -ay), wrap, elapsed, tension, radius, 0f);
+                        DrawChain(buffer, center + new Vector2(ax, ay), center + new Vector2(-ax, -ay), wrap, elapsed, tension, radius, 2.1f);
+
+                        float snapAt = 0.85f;
+                        if (wrap >= snapAt)
+                        {
+                            if (!Snapped) Snapped = true;
+                            float snap = BackOut(Mathf.Clamp01((elapsed - WrapDuration * snapAt) / 0.3f));
+                            float size = radius * 1.05f * Mathf.Lerp(2.6f, 1f, snap);
+                            float jitter = tension * 5f;
+                            Vector2 lockCenter = center + new Vector2(Mathf.Sin(elapsed * 47f + _seed) * jitter, Mathf.Cos(elapsed * 39f) * jitter);
+                            buffer.Sprite(VfxTexture.Dot, true, lockCenter, size * 2.4f, Alpha(Color, 0.28f * glow * snap));
+                            buffer.Sprite(VfxTexture.Lock, true, lockCenter, size * 1.18f, Alpha(Color, glow * snap));
+                            buffer.Sprite(VfxTexture.Lock, false, lockCenter, size, new Color(0.12f, 0.05f, 0.05f, 0.97f * snap));
+                            buffer.Sprite(VfxTexture.Lock, true, lockCenter, size * 0.82f, Alpha(Color, 0.35f * glow * snap));
+                            float flash = Mathf.Clamp01(1f - (elapsed - WrapDuration * snapAt) / 0.35f);
+                            if (flash > 0f && WrapDuration > 0.05f)
+                            {
+                                buffer.Sprite(VfxTexture.Dot, true, lockCenter, radius * 3.4f, Alpha(Color.white, 0.7f * flash));
+                                buffer.Sprite(VfxTexture.Ring, true, lockCenter, radius * Mathf.Lerp(1f, 3.4f, 1f - flash), Alpha(Color, flash));
+                            }
+                        }
+                    }
+                }
+                SimulateParticles(fx, delta);
+            }
+
+            private void DrawChain(VfxQuadBuffer buffer, Vector2 from, Vector2 to, float wrap, float elapsed, float tension, float radius, float phase)
+            {
+                Vector2 delta = to - from;
+                float length = delta.magnitude;
+                if (length < 1f) return;
+                Vector2 direction = delta / length;
+                Vector2 normal = new Vector2(-direction.y, direction.x);
+                float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+                float linkLength = Mathf.Clamp(radius * 0.36f, 16f, 34f);
+                float step = linkLength * 0.74f;
+                float reach = length * Mathf.Clamp01(wrap / 0.85f);
+                int count = Mathf.CeilToInt(length / step) + 1;
+                for (int i = 0; i < count; i++)
+                {
+                    float at = i * step;
+                    if (at > reach) break;
+                    float sway = Mathf.Sin(elapsed * 3f + i * 0.8f + phase) * (1.5f + 0.5f * tension)
+                                 + Mathf.Sin(elapsed * 41f + i * 2.3f) * (7f * tension);
+                    Vector2 point = from + direction * Mathf.Min(at, length) + normal * sway;
+                    bool flat = (i & 1) == 0;
+                    Vector2 size = flat ? new Vector2(linkLength, linkLength * 0.56f) : new Vector2(linkLength * 0.9f, linkLength * 0.26f);
+                    buffer.Sprite(VfxTexture.Link, true, point, size * 1.28f, Alpha(Color, 0.55f + 0.45f * tension), angle);
+                    buffer.Sprite(VfxTexture.Link, false, point, size, new Color(0.15f, 0.06f, 0.05f, 0.96f), angle);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The boss gathering power before its charged strike: motes and shrinking rings sucked into
+        /// its body, a swelling core and cracks of light, all ramping up with the beat. It also pulls
+        /// the chains of its victims tight through their <see cref="ChainLockActor.Tension"/>.
+        /// </summary>
+        private sealed class ChargeActor : Actor
+        {
+            public readonly List<ChainLockActor> Locks = new List<ChainLockActor>();
+            private float _spawnAccumulator;
+            private float _ringClock;
+            private float _seed;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                VfxQuadBuffer buffer = fx._buffer;
+                float elapsed = Elapsed(now);
+                float t = Progress(now);
+                float ramp = t * t;
+                if (_seed == 0f) _seed = Random.Range(1f, 100f);
+                for (int i = 0; i < Locks.Count; i++) Locks[i].Tension = Mathf.Max(Locks[i].Tension, t);
+                if (Anchor.Visible)
+                {
+                    Vector2 center = Anchor.Screen;
+                    float radius = Anchor.Radius;
+                    float exit = Mathf.Clamp01((Duration - elapsed) / 0.2f);
+                    // Motes pulled into the body, faster and denser as the charge builds.
+                    _spawnAccumulator += delta * Mathf.Lerp(22f, 150f, ramp);
+                    while (_spawnAccumulator >= 1f)
+                    {
+                        _spawnAccumulator -= 1f;
+                        float distance = radius * Random.Range(4.5f, 7.5f);
+                        Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
+                        float life = Random.Range(0.4f, 0.65f);
+                        Emit(center + direction * distance, -direction * (distance / life), life, Random.Range(10f, 24f),
+                            Color.Lerp(Color, Color.white, Random.value * 0.5f), VfxTexture.Spark, 0f, 0f, true);
+                    }
+                    // Rings collapsing into the core.
+                    _ringClock += delta * Mathf.Lerp(1.2f, 3.4f, ramp);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float local = Mathf.Repeat(_ringClock + i / 3f, 1f);
+                        float size = radius * Mathf.Lerp(8f, 1.2f, EaseOut(local));
+                        buffer.Sprite(VfxTexture.Ring, true, center, size, Alpha(Color, (0.25f + 0.55f * ramp) * local * exit));
+                    }
+                    // Swelling, flickering core.
+                    float flicker = 0.85f + 0.15f * Mathf.Sin(elapsed * (20f + 40f * ramp) + _seed);
+                    buffer.Sprite(VfxTexture.Dot, true, center, radius * (2.2f + 3.6f * ramp) * flicker, Alpha(Color, (0.25f + 0.55f * ramp) * exit));
+                    buffer.Sprite(VfxTexture.Dot, true, center, radius * (0.8f + 1.6f * ramp) * flicker, Alpha(Color.white, (0.2f + 0.6f * ramp) * exit));
+                    // Cracks of light around the body once the charge is high.
+                    if (t > 0.45f)
+                    {
+                        int cracks = 3 + Mathf.RoundToInt(6f * ramp);
+                        for (int i = 0; i < cracks; i++)
+                        {
+                            float angle = _seed * 13f + i * (360f / cracks) + Mathf.Sin(elapsed * 9f + i) * 20f;
+                            Vector2 a = center + VfxQuadBuffer.Polar(angle) * (radius * Random.Range(0.6f, 1.4f));
+                            Vector2 b = a + VfxQuadBuffer.Polar(angle + Random.Range(-35f, 35f)) * (radius * Random.Range(0.8f, 2.2f) * ramp);
+                            buffer.SoftLine(a, b, Random.Range(4f, 9f), Alpha(Color.Lerp(Color, Color.white, 0.5f), Random.Range(0.4f, 0.9f) * exit));
+                        }
+                    }
+                }
+                SimulateParticles(fx, delta);
             }
         }
 
@@ -841,6 +1128,8 @@ namespace DescensoCartas3D.Combat
         private float _threatTarget;
         private CombatantState _lastTravelSource;
         private float _lastTravelAt = -100f;
+        private bool _lastTravelCharged;
+        private readonly Dictionary<CombatantState, ChainLockActor> _locks = new Dictionary<CombatantState, ChainLockActor>();
         private int _generation;
 
         public bool IsBusy => isActiveAndEnabled && (_current != null || _queue.Count > 0 || HasBlockingActor()
@@ -896,13 +1185,153 @@ namespace DescensoCartas3D.Combat
             while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
         }
 
-        /// <summary>Finish the projectile flight before the controller commits damage. No text: the impact beat carries it.</summary>
-        public IEnumerator Travel(CombatantState source, IReadOnlyList<HeroCombatantState> targets)
+        /// <summary>
+        /// The boss binds the victims of its next charged strike: chains fly from its body, wrap the
+        /// cards and a padlock snaps shut on each one. The lock stays on the card (through the heroes'
+        /// turns) until the strike lands or the hero falls. One line: "EL JUEZ ENCADENA A FILIPPO".
+        /// </summary>
+        public IEnumerator Chain(CombatantState source, IReadOnlyList<HeroCombatantState> targets, int actionNumber = 0, int actionBudget = 0)
         {
             if (!isActiveAndEnabled) yield break;
             EnsureView();
             int generation = _generation;
-            var beat = new Beat { Kind = BeatKind.Travel, Source = source, Duration = CombatPacing.Travel, Label = "travel" };
+            var beat = new Beat { Kind = BeatKind.Chain, Source = source, Duration = CombatPacing.Readable(CombatPacing.Telegraph), Label = "chain" };
+            beat.Build = b =>
+            {
+                Anchor origin = Capture(source);
+                int count = targets?.Count ?? 0;
+                string suffix = actionBudget > 1 && actionNumber > 0 ? $" · ACCIÓN {actionNumber}/{actionBudget}" : string.Empty;
+                Title(b, 0f, Name(source) + " ENCADENA " + Dative(targets) + suffix, AttackColor, VfxIcon.Chain);
+                const float flight = 0.7f;
+                const float launchAt = 0.15f;
+                float wrapAt = launchAt + flight;
+                float snapAt = wrapAt + 0.9f * 0.85f;
+                At(b, 0f, () =>
+                {
+                    Add(new VignetteActor { Color = new Color(0.4f, 0f, 0.02f, 1f), Peak = 0.55f, Duration = b.Duration });
+                    if (origin == null) return;
+                    Add(new AuraActor { Anchor = origin, Color = AttackColor, Duration = b.Duration, Strength = 1.2f });
+                    Add(new ShockwaveActor { Anchor = origin, Color = AttackColor, Duration = 1.1f, Waves = 2f, Size = 9f });
+                    CombatantVisualFx visual = Visual(source);
+                    visual?.Flash(Color.Lerp(AttackColor, Color.white, 0.4f), 0.6f, 1f);
+                    visual?.Hop(0.3f, 0.55f);
+                    _cameraShake?.Punch(-2.5f, 0.6f);
+                    _cameraShake?.Shake(0.3f, 0.5f);
+                });
+                At(b, launchAt, () =>
+                {
+                    if (origin == null) return;
+                    for (int i = 0; i < count; i++)
+                    {
+                        Anchor target = Capture(targets[i]);
+                        if (target == null) continue;
+                        Add(new ChainFlightActor { Anchor = origin, Target = target, Color = AttackColor, Travel = flight, Duration = flight + 0.35f, BlockUntil = flight + 0.35f });
+                    }
+                });
+                At(b, wrapAt, () =>
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        BindLock(targets[i], false);
+                        Visual(targets[i])?.Shake(0.12f, 0.9f);
+                        Visual(targets[i])?.Flash(Color.Lerp(AttackColor, Color.white, 0.3f), 0.5f, 0.6f);
+                    }
+                    _cameraShake?.Shake(0.25f, 0.9f);
+                });
+                At(b, snapAt, () =>
+                {
+                    _hitStop = Mathf.Min(0.08f, CombatPacing.HitStop);
+                    _cameraShake?.Shake(0.45f, 0.5f);
+                    _cameraShake?.Punch(2.2f, 0.35f);
+                    Add(new ScreenFlashActor { Color = AttackColor, Peak = 0.18f, Duration = 0.3f });
+                    for (int i = 0; i < count; i++)
+                    {
+                        Anchor target = Capture(targets[i]);
+                        if (target == null) continue;
+                        Add(new ShockwaveActor { Anchor = target, Color = AttackColor, Duration = 0.8f, Waves = 1f, Size = 5f });
+                        Visual(targets[i])?.Shake(0.22f, 0.45f);
+                        Visual(targets[i])?.Flash(Color.white, 0.35f, 0.9f);
+                    }
+                });
+            };
+            Enqueue(beat);
+            while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+        }
+
+        /// <summary>
+        /// The boss gathers power for its guaranteed strike on the chained sinners: motes and rings
+        /// collapse into its body, the ground shakes harder and harder, the chains pull tight, and
+        /// the beat ends on a flash and a punch. Then the dice open.
+        /// </summary>
+        public IEnumerator Charge(CombatantState source, IReadOnlyList<HeroCombatantState> targets, string purpose, int actionNumber = 0, int actionBudget = 0)
+        {
+            if (!isActiveAndEnabled) yield break;
+            EnsureView();
+            int generation = _generation;
+            var beat = new Beat { Kind = BeatKind.Charge, Source = source, Duration = CombatPacing.Readable(CombatPacing.Telegraph), Label = "charge" };
+            beat.Build = b =>
+            {
+                Anchor origin = Capture(source);
+                int count = targets?.Count ?? 0;
+                string suffix = actionBudget > 1 && actionNumber > 0 ? $" · ACCIÓN {actionNumber}/{actionBudget}" : string.Empty;
+                string strike = string.IsNullOrWhiteSpace(purpose) ? "SU GOLPE" : purpose.ToUpperInvariant();
+                Title(b, 0f, Name(source) + " CARGA " + strike + " CONTRA " + Names(targets) + suffix, AttackColor, VfxIcon.Warning, AnnouncementStyle.Major);
+                float climax = b.Duration - 0.45f;
+                At(b, 0f, () =>
+                {
+                    Add(new VignetteActor { Color = new Color(0.5f, 0.02f, 0.02f, 1f), Peak = 0.8f, Duration = b.Duration + 0.5f });
+                    var charge = new ChargeActor { Color = AttackColor, Duration = climax, BlockUntil = climax };
+                    for (int i = 0; i < count; i++)
+                    {
+                        BindLock(targets[i], true);
+                        if (_locks.TryGetValue(targets[i], out ChainLockActor chainLock)) charge.Locks.Add(chainLock);
+                        Anchor target = Capture(targets[i]);
+                        if (target != null) Add(new ReticleActor { Anchor = target, Color = AttackColor, Duration = b.Duration });
+                    }
+                    if (origin == null) return;
+                    charge.Anchor = origin;
+                    Add(charge);
+                    Add(new AuraActor { Anchor = origin, Color = AttackColor, Duration = b.Duration, Strength = 1.6f });
+                    Visual(source)?.Flash(Color.Lerp(AttackColor, Color.white, 0.2f), 1.2f, 0.7f);
+                    _cameraShake?.Punch(-1.5f, 1f);
+                });
+                // Rumble that keeps building: the card and the camera tremble more at every step.
+                for (int step = 1; step <= 6; step++)
+                {
+                    float at = climax * step / 7f;
+                    float strength = step / 6f;
+                    At(b, at, () =>
+                    {
+                        Visual(source)?.Shake(0.08f + 0.3f * strength, 0.7f);
+                        Visual(source)?.Flash(Color.Lerp(AttackColor, Color.white, 0.5f), 0.4f, 0.4f + 0.5f * strength);
+                        _cameraShake?.Shake(0.12f + 0.45f * strength, 0.8f);
+                        for (int i = 0; i < count; i++) Visual(targets[i])?.Shake(0.04f + 0.12f * strength, 0.6f);
+                    });
+                }
+                At(b, climax, () =>
+                {
+                    _hitStop = Mathf.Min(0.1f, CombatPacing.HitStop);
+                    Add(new ScreenFlashActor { Color = Color.white, Peak = 0.5f, Duration = 0.45f });
+                    _cameraShake?.Shake(0.9f, 0.7f);
+                    _cameraShake?.Punch(-7f, 0.5f);
+                    if (origin == null) return;
+                    Add(new ShockwaveActor { Anchor = origin, Color = AttackColor, Duration = 1.4f, Waves = 3f, Size = 14f });
+                    Visual(source)?.Hop(0.5f, 0.45f);
+                    Visual(source)?.Flash(Color.white, 0.5f, 1f);
+                });
+            };
+            Enqueue(beat);
+            while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+        }
+
+        /// <summary>Finish the projectile flight before the controller commits damage. No text: the impact beat carries it.</summary>
+        public IEnumerator Travel(CombatantState source, IReadOnlyList<HeroCombatantState> targets, bool charged = false)
+        {
+            if (!isActiveAndEnabled) yield break;
+            EnsureView();
+            int generation = _generation;
+            float travel = charged ? CombatPacing.Travel * 1.4f : CombatPacing.Travel;
+            var beat = new Beat { Kind = BeatKind.Travel, Source = source, Duration = travel, Label = "travel" };
             beat.Build = b =>
             {
                 Color color = source is BossCombatantState ? AttackColor : HeroColor;
@@ -911,21 +1340,28 @@ namespace DescensoCartas3D.Combat
                 {
                     if (origin == null) return;
                     Visual(source)?.Flash(Color.Lerp(color, Color.white, 0.4f), 0.35f, 0.9f);
+                    if (charged)
+                    {
+                        _cameraShake?.Shake(0.5f, travel + 0.2f);
+                        Add(new ShockwaveActor { Anchor = origin, Color = color, Duration = 0.9f, Waves = 2f, Size = 10f });
+                        Add(new ScreenFlashActor { Color = color, Peak = 0.2f, Duration = 0.3f });
+                    }
                     for (int i = 0; i < (targets?.Count ?? 0); i++)
                     {
                         Anchor target = Capture(targets[i]);
                         if (target == null) continue;
-                        if (i == 0) Visual(source)?.Lunge(target.World - origin.World, 0.7f, CombatPacing.Travel + 0.2f);
+                        if (i == 0) Visual(source)?.Lunge(target.World - origin.World, charged ? 1f : 0.7f, travel + 0.2f);
                         Add(new ProjectileActor
                         {
-                            Anchor = origin, Target = target, Color = color, Travel = CombatPacing.Travel,
-                            Duration = CombatPacing.Travel + 0.6f, BlockUntil = CombatPacing.Travel, Heavy = source is BossCombatantState
+                            Anchor = origin, Target = target, Color = color, Travel = travel,
+                            Duration = travel + 0.6f, BlockUntil = travel, Heavy = source is BossCombatantState, Charged = charged
                         });
                     }
                 });
             };
             Enqueue(beat);
             _lastTravelSource = source;
+            _lastTravelCharged = charged;
             _lastTravelAt = float.MaxValue;
             while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
             _lastTravelAt = _clock;
@@ -977,6 +1413,7 @@ namespace DescensoCartas3D.Combat
                 case CombatEventType.Round: EnqueueRound(combatEvent); break;
                 case CombatEventType.Movement: EnqueueMovement(combatEvent); break;
                 case CombatEventType.SlotEffect: EnqueueSlotEffect(combatEvent); break;
+                case CombatEventType.Chain: EnqueueChain(combatEvent); break;
                 case CombatEventType.Item: EnqueueItem(combatEvent); break;
                 case CombatEventType.Victory:
                 case CombatEventType.Defeat: EnqueueOutcome(combatEvent); break;
@@ -1004,6 +1441,7 @@ namespace DescensoCartas3D.Combat
             for (int i = 0; i < _actors.Count; i++) _actors[i].Dispose(this);
             _actors.Clear();
             _labels.Clear();
+            _locks.Clear();
             _queue.Clear();
             _current = null;
             _lastQueued = null;
@@ -1060,8 +1498,12 @@ namespace DescensoCartas3D.Combat
                     actor.Dispose(this);
                     _actors.RemoveAt(i);
                     if (actor is LabelActor label) _labels.Remove(label);
+                    if (actor is ChainLockActor chainLock && chainLock.Anchor?.Combatant != null
+                        && _locks.TryGetValue(chainLock.Anchor.Combatant, out ChainLockActor tracked) && tracked == chainLock)
+                        _locks.Remove(chainLock.Anchor.Combatant);
                     continue;
                 }
+                if (actor.Started > _clock) continue;
                 actor.Draw(this, _clock, delta);
             }
             ArrangeLabels();
@@ -1160,15 +1602,16 @@ namespace DescensoCartas3D.Combat
             HoldStatus(combatEvent.Target);
             bool fromTravel = combatEvent.Source is BossCombatantState && _lastTravelSource == combatEvent.Source
                               && (_lastTravelAt == float.MaxValue || _clock - _lastTravelAt < 2.5f);
+            bool charged = fromTravel && _lastTravelCharged;
             bool selfHit = combatEvent.Source == null || combatEvent.Source == combatEvent.Target;
             bool projectile = !fromTravel && !selfHit;
             float impactAt = projectile ? CombatPacing.Travel : fromTravel ? 0.02f : 0.2f;
-            beat.Duration = impactAt + CombatPacing.Readable(CombatPacing.ImpactHold);
-            beat.Build = b => BuildDamage(b, projectile, impactAt);
+            beat.Duration = impactAt + CombatPacing.Readable(CombatPacing.ImpactHold) + (charged ? 0.6f : 0f);
+            beat.Build = b => BuildDamage(b, projectile, impactAt, charged);
             Enqueue(beat);
         }
 
-        private void BuildDamage(Beat beat, bool projectile, float impactAt)
+        private void BuildDamage(Beat beat, bool projectile, float impactAt, bool charged = false)
         {
             CombatantState source = beat.Source;
             bool heroSource = source is HeroCombatantState;
@@ -1193,7 +1636,8 @@ namespace DescensoCartas3D.Combat
                 });
             }
 
-            Title(beat, impactAt, DamageTitle(beat), DamageTitleColor(beat), DamageIcon(beat));
+            Title(beat, impactAt, charged ? ChargedDamageTitle(beat) : DamageTitle(beat), DamageTitleColor(beat), charged ? VfxIcon.Chain : DamageIcon(beat),
+                charged ? AnnouncementStyle.Major : AnnouncementStyle.Event);
             At(beat, impactAt, () =>
             {
                 int totalDamage = 0;
@@ -1202,12 +1646,23 @@ namespace DescensoCartas3D.Combat
                 for (int i = 0; i < beat.Events.Count; i++)
                 {
                     CombatEvent hit = beat.Events[i];
-                    PresentHit(hit, out float magnitude);
+                    PresentHit(hit, out float magnitude, charged);
                     totalDamage += hit.Amount;
                     strongest = Mathf.Max(strongest, magnitude);
                     if (hit.Amount > 0 && hit.Target is HeroCombatantState) heroesHurt = true;
                 }
-                if (totalDamage > 0)
+                if (charged)
+                {
+                    // The guaranteed strike lands like a meteor: long freeze, double flash, deep rumble.
+                    _hitStop = CombatPacing.HitStop * 2.4f;
+                    _cameraShake?.Shake(1f, 1.1f);
+                    _cameraShake?.Punch(7f, 0.5f);
+                    Add(new ScreenFlashActor { Color = Color.white, Peak = 0.55f, Duration = 0.35f });
+                    Add(new VignetteActor { Color = new Color(0.5f, 0f, 0.02f, 1f), Peak = 0.85f, Duration = 1.6f });
+                    Anchor origin = Capture(beat.Source);
+                    if (origin != null) Add(new ShockwaveActor { Anchor = origin, Color = AttackColor, Duration = 1.2f, Waves = 2f, Size = 10f });
+                }
+                else if (totalDamage > 0)
                 {
                     _hitStop = CombatPacing.HitStop * (0.8f + 0.7f * strongest);
                     _cameraShake?.Shake(0.4f + 0.75f * strongest, 0.5f + 0.3f * strongest);
@@ -1221,24 +1676,40 @@ namespace DescensoCartas3D.Combat
                     Add(new ScreenFlashActor { Color = BlockColor, Peak = 0.1f, Duration = 0.25f });
                 }
             });
+            if (charged)
+            {
+                At(beat, impactAt + 0.25f, () => Add(new ScreenFlashActor { Color = AttackColor, Peak = 0.35f, Duration = 0.4f }));
+                At(beat, impactAt + 0.3f, () =>
+                {
+                    for (int i = 0; i < beat.Events.Count; i++)
+                    {
+                        Anchor target = Capture(beat.Events[i].Target);
+                        if (target != null) Add(new ShockwaveActor { Anchor = target, Color = AttackColor, Duration = 1.1f, Waves = 3f, Size = 12f });
+                    }
+                });
+            }
         }
 
-        private void PresentHit(CombatEvent hit, out float magnitude)
+        private void PresentHit(CombatEvent hit, out float magnitude, bool charged = false)
         {
             magnitude = 0f;
             Anchor target = Capture(hit.Target);
             bool defended = hit.PreventedByImmunity || (hit.Amount <= 0 && hit.AbsorbedAmount > 0);
             int reference = hit.Target != null ? Mathf.Max(1, hit.Target.MaxHealth) : 20;
             magnitude = Mathf.Clamp01(hit.Amount / (reference * 0.45f));
+            if (charged) magnitude = Mathf.Clamp01(magnitude + 0.5f);
             ReleaseStatus(hit.Target);
+            // Only the charged strike (or death) frees a bound sinner; other hits leave the lock in place.
+            if (charged) BreakLock(hit.Target, true);
             if (target == null) return;
             CombatantVisualFx visual = Visual(hit.Target);
             if (hit.Amount > 0)
             {
                 Add(new ImpactActor { Anchor = target, Color = AttackColor, Duration = 1.3f, BlockUntil = 0.5f, Magnitude = magnitude });
+                if (charged) Add(new ImpactActor { Anchor = target, Color = Color.Lerp(AttackColor, Color.white, 0.4f), Duration = 1.4f, BlockUntil = 0.6f, Magnitude = 1f, Started = _clock + 0.14f });
                 visual?.Flash(Color.Lerp(Color.white, AttackColor, 0.35f), 0.5f, 1f);
-                visual?.Shake(0.12f + 0.24f * magnitude, 0.5f);
-                AddLabel(target, "−" + hit.Amount, AttackColor, VfxIcon.HeartBroken, CombatPacing.FloatingValue, 50);
+                visual?.Shake(0.12f + 0.24f * magnitude + (charged ? 0.2f : 0f), charged ? 0.8f : 0.5f);
+                AddLabel(target, "−" + hit.Amount, AttackColor, VfxIcon.HeartBroken, CombatPacing.FloatingValue, charged ? 60 : 50);
                 if (hit.AbsorbedAmount > 0)
                 {
                     Add(new ShieldActor { Anchor = target, Color = ShieldColor, Duration = 1.1f, Hit = true });
@@ -1353,6 +1824,7 @@ namespace DescensoCartas3D.Combat
                     ReleaseStatus(combatEvent.Target);
                     Add(new VignetteActor { Color = new Color(0.45f, 0f, 0.02f, 1f), Peak = 0.85f, Duration = b.Duration });
                     Add(new ScreenFlashActor { Color = DeathColor, Peak = 0.25f, Duration = 0.4f });
+                    BreakLock(combatEvent.Target, false);
                     Anchor target = Capture(combatEvent.Target);
                     if (target == null) return;
                     Add(new DeathActor { Anchor = target, Color = DeathColor, Duration = 2.2f, BlockUntil = 1.4f });
@@ -1381,13 +1853,9 @@ namespace DescensoCartas3D.Combat
                     return;
                 }
                 bool boss = source is BossCombatantState;
-                bool armed = source is BossCombatantState armedBoss && armedBoss.AreaAttackArmed;
                 Color color = boss ? AttackColor : HeroColor;
                 string ability = AbilityName(source).ToUpperInvariant();
-                string title = armed
-                    ? ability + ": SU PRÓXIMO ATAQUE GOLPEARÁ A TODOS"
-                    : Name(source) + " USA " + ability;
-                Title(b, 0f, title, color, armed ? VfxIcon.Warning : boss ? VfxIcon.Flame : VfxIcon.Star, armed ? AnnouncementStyle.Major : AnnouncementStyle.Event);
+                Title(b, 0f, Name(source) + " USA " + ability, color, boss ? VfxIcon.Flame : VfxIcon.Star);
                 At(b, 0f, () =>
                 {
                     Anchor origin = Capture(source);
@@ -1399,20 +1867,6 @@ namespace DescensoCartas3D.Combat
                     visual?.Hop(0.4f, 0.6f);
                     _cameraShake?.Punch(-1.8f, 0.5f);
                     Add(new ScreenFlashActor { Color = color, Peak = 0.1f, Duration = 0.35f });
-                    if (armed)
-                    {
-                        Add(new VignetteActor { Color = new Color(0.5f, 0.02f, 0.02f, 1f), Peak = 0.6f, Duration = b.Duration });
-                        _cameraShake?.Shake(0.4f, 0.6f);
-                        IReadOnlyList<HeroCombatantState> heroes = _controller != null && _controller.Session != null ? _controller.Session.Heroes : null;
-                        for (int i = 0; heroes != null && i < heroes.Count; i++)
-                        {
-                            if (!heroes[i].IsAlive) continue;
-                            Anchor target = Capture(heroes[i]);
-                            if (target == null) continue;
-                            Add(new ReticleActor { Anchor = target, Color = AttackColor, Duration = b.Duration });
-                            Add(new AimActor { Anchor = origin, Target = target, Color = AttackColor, Duration = b.Duration });
-                        }
-                    }
                 });
             };
             Enqueue(beat);
@@ -1441,7 +1895,10 @@ namespace DescensoCartas3D.Combat
             beat.Build = b =>
             {
                 string phase = PhaseName(combatEvent);
-                Title(b, 0f, Name(combatEvent.Source) + " ENTRA EN " + phase, AttackColor, VfxIcon.Warning, AnnouncementStyle.Major);
+                BossCombatantState boss = combatEvent.Source as BossCombatantState;
+                string dice = boss != null ? $" · {boss.AttackDice.Count} DADOS" : string.Empty;
+                string chains = boss != null ? $" · {boss.ChainTargets} {(boss.ChainTargets == 1 ? "CADENA" : "CADENAS")}" : string.Empty;
+                Title(b, 0f, Name(combatEvent.Source) + " ENTRA EN " + phase + dice + chains, AttackColor, VfxIcon.Warning, AnnouncementStyle.Major);
                 At(b, 0f, () =>
                 {
                     Add(new VignetteActor { Color = new Color(0.5f, 0.02f, 0.02f, 1f), Peak = 0.8f, Duration = b.Duration });
@@ -1450,8 +1907,12 @@ namespace DescensoCartas3D.Combat
                     if (origin == null) return;
                     Add(new ShockwaveActor { Anchor = origin, Color = AttackColor, Duration = 1.6f, Waves = 3f, Size = 11f });
                     Add(new AuraActor { Anchor = origin, Color = AttackColor, Duration = b.Duration, Strength = 1.4f });
-                    int attackBonus = combatEvent.Source is BossCombatantState boss ? boss.AttackBonus : 0;
-                    if (attackBonus > 0) AddLabel(origin, "+" + attackBonus, AttackColor, VfxIcon.Sword, CombatPacing.FloatingValue, 48);
+                    if (boss != null)
+                    {
+                        AddLabel(origin, boss.AttackDice.Notation, AttackColor, VfxIcon.Dice, CombatPacing.FloatingValue, 46);
+                        AddLabel(origin, "×" + boss.ChainTargets, AttackColor, VfxIcon.Chain, CombatPacing.FloatingValue, 46);
+                        if (boss.AttackBonus > 0) AddLabel(origin, "+" + boss.AttackBonus, AttackColor, VfxIcon.Sword, CombatPacing.FloatingValue, 46);
+                    }
                     CombatantVisualFx visual = Visual(combatEvent.Source);
                     visual?.Flash(Color.Lerp(AttackColor, Color.white, 0.4f), 0.9f, 1f);
                     visual?.Shake(0.35f, 0.9f);
@@ -1484,6 +1945,7 @@ namespace DescensoCartas3D.Combat
             Title(beat, 0f, titleOverride ?? TurnTitle(actor, boss), color, boss ? VfxIcon.Flame : VfxIcon.Dice, AnnouncementStyle.Major);
             At(beat, 0f, () =>
             {
+                SyncLocks(); // every earlier beat (impacts included) has played: locks now mirror the rules
                 Anchor origin = Capture(actor);
                 if (origin == null) return;
                 Add(new AuraActor { Anchor = origin, Color = color, Duration = beat.Duration, Strength = boss ? 1.1f : 1f });
@@ -1517,6 +1979,7 @@ namespace DescensoCartas3D.Combat
                     return;
                 }
                 Title(b, 0f, $"RONDA {round}", NeutralColor, VfxIcon.Star, AnnouncementStyle.Major);
+                At(b, 0f, SyncLocks);
             };
             Enqueue(beat);
         }
@@ -1694,6 +2157,62 @@ namespace DescensoCartas3D.Combat
             Enqueue(beat);
         }
 
+        /// <summary>
+        /// The session confirmed a chain. The controller's chain beat normally showed it already, so
+        /// this only guarantees the lock exists; without that beat it plays a short wrap of its own.
+        /// </summary>
+        private void EnqueueChain(CombatEvent combatEvent)
+        {
+            CombatantState target = combatEvent.Target;
+            if (target == null || (_locks.TryGetValue(target, out ChainLockActor existing) && !existing.Broken)) return;
+            var beat = new Beat { Kind = BeatKind.Chain, Source = combatEvent.Source, Target = target, Duration = CombatPacing.Readable(CombatPacing.Caption), Label = "chained" };
+            beat.Build = b =>
+            {
+                Title(b, 0f, Name(target) + " ENCADENADO · NO PUEDE MOVERSE", AttackColor, VfxIcon.Lock);
+                At(b, 0f, () =>
+                {
+                    BindLock(target, false);
+                    Visual(target)?.Shake(0.15f, 0.8f);
+                    _cameraShake?.Shake(0.3f, 0.5f);
+                });
+            };
+            Enqueue(beat);
+        }
+
+        /// <summary>Chains and padlock on a card; <paramref name="instant"/> skips the wrap (state restored quietly).</summary>
+        private void BindLock(CombatantState combatant, bool instant)
+        {
+            if (combatant == null) return;
+            if (_locks.TryGetValue(combatant, out ChainLockActor existing) && !existing.Broken) return;
+            Anchor anchor = Capture(combatant);
+            if (anchor == null) return;
+            var chainLock = new ChainLockActor { Anchor = anchor, Color = AttackColor, BlockUntil = instant ? 0f : 1.2f };
+            Add(chainLock);
+            chainLock.Bind(_clock, instant);
+            _locks[combatant] = chainLock;
+        }
+
+        private void BreakLock(CombatantState combatant, bool violent)
+        {
+            if (combatant == null || !_locks.TryGetValue(combatant, out ChainLockActor chainLock)) return;
+            chainLock.Break(_clock, violent);
+            _locks.Remove(combatant);
+        }
+
+        /// <summary>Locks follow the rules: every chained living hero shows one, nobody else does.</summary>
+        private void SyncLocks()
+        {
+            IReadOnlyList<HeroCombatantState> heroes = _controller != null && _controller.Session != null ? _controller.Session.Heroes : null;
+            if (heroes == null) return;
+            for (int i = 0; i < heroes.Count; i++)
+            {
+                HeroCombatantState hero = heroes[i];
+                bool bound = _locks.TryGetValue(hero, out ChainLockActor chainLock) && !chainLock.Broken;
+                if (hero.IsAlive && hero.IsChained && !bound) BindLock(hero, true);
+                else if ((!hero.IsAlive || !hero.IsChained) && bound) BreakLock(hero, false);
+            }
+        }
+
         private void EnqueueOutcome(CombatEvent combatEvent)
         {
             bool victory = combatEvent.Type == CombatEventType.Victory;
@@ -1704,6 +2223,7 @@ namespace DescensoCartas3D.Combat
                 Title(b, 0f, victory ? "VICTORIA" : "DERROTA", color, victory ? VfxIcon.Star : VfxIcon.Skull, AnnouncementStyle.Outcome);
                 At(b, 0f, () =>
                 {
+                    SyncLocks();
                     Add(new VignetteActor { Color = victory ? new Color(0.35f, 0.2f, 0f, 1f) : new Color(0.3f, 0f, 0.02f, 1f), Peak = 0.85f, Duration = b.Duration });
                     Add(new ScreenFlashActor { Color = color, Peak = 0.45f, Duration = 0.6f });
                     _cameraShake?.Shake(victory ? 0.5f : 0.75f, 1f);
@@ -1728,7 +2248,30 @@ namespace DescensoCartas3D.Combat
                 return Name(source) + " PREPARA " + prepared + suffix;
             }
             if (count == 1) return Name(source) + " APUNTA " + Dative(targets[0]) + suffix;
-            return Name(source) + " APUNTA A TODOS LOS PECADORES";
+            return Name(source) + " APUNTA " + Dative(targets) + suffix;
+        }
+
+        /// <summary>"JUICIO ENCADENADO · FILIPPO −14 PV"; a blocked or immune target keeps the standard wording.</summary>
+        private static string ChargedDamageTitle(Beat beat)
+        {
+            string strike = beat.Source is BossCombatantState boss && boss.Definition != null
+                ? boss.Definition.ChargedStrikeName.ToUpperInvariant()
+                : "GOLPE CARGADO";
+            int amount = -1;
+            bool uniform = true;
+            for (int i = 0; i < beat.Events.Count; i++)
+            {
+                CombatEvent hit = beat.Events[i];
+                if (hit.Amount <= 0) { uniform = false; break; }
+                if (amount < 0) amount = hit.Amount;
+                else if (amount != hit.Amount) uniform = false;
+            }
+            if (!uniform && beat.Events.Count == 1) return DamageTitle(beat);
+            var names = new List<CombatantState>(beat.Events.Count);
+            for (int i = 0; i < beat.Events.Count; i++) names.Add(beat.Events[i].Target);
+            return uniform
+                ? strike + " · " + Names(names) + " −" + amount + " PV"
+                : strike + " GOLPEA " + Dative(names);
         }
 
         private static string DamageTitle(Beat beat)
@@ -1738,7 +2281,14 @@ namespace DescensoCartas3D.Combat
             if (beat.Events.Count > 1)
             {
                 if (heroSource) return "RETROCESO · TODOS LOS PECADORES −" + first.Amount + " PV";
-                return Name(beat.Source) + " GOLPEA A TODOS LOS PECADORES";
+                var names = new List<CombatantState>(beat.Events.Count);
+                bool uniform = true;
+                for (int i = 0; i < beat.Events.Count; i++)
+                {
+                    names.Add(beat.Events[i].Target);
+                    if (beat.Events[i].Amount <= 0 || beat.Events[i].Amount != first.Amount) uniform = false;
+                }
+                return Name(beat.Source) + " GOLPEA " + Dative(names) + (uniform ? " · −" + first.Amount + " PV" : string.Empty);
             }
             if (beat.Source == null || beat.Source == first.Target)
             {
@@ -1868,12 +2418,30 @@ namespace DescensoCartas3D.Combat
         {
             if (source is HeroCombatantState hero && hero.Definition != null && hero.Definition.Ability != null)
                 return hero.Definition.Ability.DisplayName;
-            if (source is BossCombatantState boss && boss.Definition != null && !string.IsNullOrWhiteSpace(boss.Definition.TimedAbilityName))
-                return boss.Definition.TimedAbilityName;
+            if (source is BossCombatantState boss && boss.Definition != null)
+                return boss.Definition.ChargedStrikeName;
             return "SU HABILIDAD";
         }
 
         private static string Name(CombatantState state) => state?.DisplayName?.ToUpperInvariant() ?? "EFECTO";
+
+        /// <summary>"FILIPPO", "FILIPPO Y CLEOPATRA", or "TODOS LOS PECADORES" for three or more.</summary>
+        private static string Names<T>(IReadOnlyList<T> states) where T : CombatantState
+        {
+            int count = states?.Count ?? 0;
+            if (count == 0) return "NADIE";
+            if (count == 1) return Name(states[0]);
+            if (count >= 3) return "TODOS LOS PECADORES";
+            return Name(states[0]) + " Y " + Name(states[1]);
+        }
+
+        /// <summary>"A FILIPPO", "A FILIPPO Y CLEOPATRA", "A TODOS LOS PECADORES".</summary>
+        private static string Dative<T>(IReadOnlyList<T> states) where T : CombatantState
+        {
+            int count = states?.Count ?? 0;
+            if (count == 1) return Dative(states[0]);
+            return "A " + Names(states);
+        }
 
         /// <summary>"A FILIPPO", "AL JUEZ".</summary>
         private static string Dative(CombatantState state)
@@ -1894,7 +2462,8 @@ namespace DescensoCartas3D.Combat
         // -------------------------------------------------------- actor helpers
         private void Add(Actor actor)
         {
-            actor.Started = _clock;
+            // An actor may be created with a start in the near future (delayed second impact).
+            if (actor.Started <= _clock) actor.Started = _clock;
             if (actor.Duration <= 0f) actor.Duration = 1f;
             _actors.Add(actor);
             PerformanceFrameBudget.RequestFullRate(actor.Duration + 0.2f);
@@ -2161,6 +2730,11 @@ namespace DescensoCartas3D.Combat
             CreateGraphic(VfxTexture.Ring, true);
             CreateGraphic(VfxTexture.Dot, true);
             CreateGraphic(VfxTexture.Spark, true);
+            // Chains: the glow goes under the dark iron so every link keeps a lit rim; the lock on top.
+            CreateGraphic(VfxTexture.Link, true);
+            CreateGraphic(VfxTexture.Link, false);
+            CreateGraphic(VfxTexture.Lock, true);
+            CreateGraphic(VfxTexture.Lock, false);
 
             _announcer = CombatAnnouncementUI.Create(parentCanvas);
             _camera = Camera.main;

@@ -364,7 +364,9 @@ namespace DescensoCartas3D.Combat
                 return true;
             }
 
-            reason = "Esta carta ya se movió durante su turno.";
+            reason = _session.CurrentHero != null && _session.CurrentHero.IsChained
+                ? CombatSession.ChainedMovementReason(_session.CurrentHero)
+                : "Esta carta ya se movió durante su turno.";
             return false;
         }
 
@@ -802,8 +804,21 @@ namespace DescensoCartas3D.Combat
                 if (!prepared.Succeeded || action == null) break;
 
                 // The target is fixed before showing it; the dice cannot choose another victim later.
-                if (_feedback != null) yield return _feedback.Telegraph(action.Actor, action.Targets,
-                    action.Purpose, action.ActionNumber, session.BossActionBudget);
+                if (_feedback != null)
+                {
+                    switch (action.Kind)
+                    {
+                        case BossActionKind.Chain:
+                            yield return _feedback.Chain(action.Actor, action.Targets, action.ActionNumber, session.BossActionBudget);
+                            break;
+                        case BossActionKind.ChargedStrike:
+                            yield return _feedback.Charge(action.Actor, action.Targets, action.Purpose, action.ActionNumber, session.BossActionBudget);
+                            break;
+                        default:
+                            yield return _feedback.Telegraph(action.Actor, action.Targets, action.Purpose, action.ActionNumber, session.BossActionBudget);
+                            break;
+                    }
+                }
                 if (!IsCurrentBossAction(session, action)) break;
                 if (action.Roll != null)
                 {
@@ -817,8 +832,8 @@ namespace DescensoCartas3D.Combat
                     _bossDiceStage.Hide();
                 }
 
-                if (_feedback != null && action.Targets.Count > 0)
-                    yield return _feedback.Travel(action.Actor, action.Targets);
+                if (_feedback != null && action.Roll != null && action.Targets.Count > 0)
+                    yield return _feedback.Travel(action.Actor, action.Targets, action.Kind == BossActionKind.ChargedStrike);
                 if (!IsCurrentBossAction(session, action)) break;
                 Report(session.ResolvePendingBossAction(action));
                 _presentedBossAction = null;
@@ -855,11 +870,25 @@ namespace DescensoCartas3D.Combat
         {
             _presentedBossAction = action;
             int revision = action.Roll.Revision;
-            string targets = action.Targets.Count == 1 ? action.Targets[0].DisplayName : "TODOS LOS PECADORES";
+            string targets = DescribeTargets(action.Targets);
             _bossDiceStage.Begin($"{action.Actor.DisplayName} · Acción {action.ActionNumber}/{session.BossActionBudget}",
                 $"{action.Purpose}  →  {targets}", action.Roll, CombatColorPalette.Damage,
                 faces => session.CompletePhysicalBossRoll(action, revision, faces));
             RefreshPresentationState();
+        }
+
+        private static string DescribeTargets(IReadOnlyList<HeroCombatantState> targets)
+        {
+            if (targets == null || targets.Count == 0) return "NADIE";
+            if (targets.Count == 1) return targets[0].DisplayName.ToUpperInvariant();
+            if (targets.Count >= 3) return "TODOS LOS PECADORES";
+            var builder = new System.Text.StringBuilder();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                if (i > 0) builder.Append(i == targets.Count - 1 ? " Y " : ", ");
+                builder.Append(targets[i].DisplayName.ToUpperInvariant());
+            }
+            return builder.ToString();
         }
 
         private void RetryBossThrow()

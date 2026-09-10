@@ -103,9 +103,13 @@ namespace DescensoCartas3D.Combat
         public override CombatItemKind Kind => CombatItemKind.LightBoots;
 
         public override string Validate(CombatSession session)
-            => session.Phase == CombatPhase.PlayerAction
-                ? string.Empty
-                : "Las botas ligeras deben usarse antes de la acción principal.";
+        {
+            if (session.Phase != CombatPhase.PlayerAction)
+                return "Las botas ligeras deben usarse antes de la acción principal.";
+            if (session.CurrentHero != null && session.CurrentHero.IsChained)
+                return CombatSession.ChainedMovementReason(session.CurrentHero);
+            return string.Empty;
+        }
 
         public override string ValidateTarget(CombatSession session, HeroCombatantState target)
             => target == session.CurrentHero

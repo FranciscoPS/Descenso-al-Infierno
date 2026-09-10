@@ -16,28 +16,31 @@ namespace DescensoCartas3D.EditorTools
             try
             {
                 ValidateDeferredImpact(catalog);
-                ValidateArmedArea(catalog);
-                ValidateImmediateAreaAndDefeat(catalog);
+                ValidateChainCycle(catalog);
+                ValidateChainedHeroFalls(catalog);
+                ValidateSecondPhase(catalog);
                 ValidateSeededCompatibility(catalog);
                 ValidateDamageFeedback(catalog);
                 Debug.Log("[BossPresentationValidation] PASS: objetivos reservados, daño solo al impacto, "
-                    + "caras inválidas/obsoletas/duplicadas, fase, veneno, cooldown, área armada/inmediata, "
-                    + "derrota, escudo/inmunidad y compatibilidad de ejecución con semilla.");
+                    + "caras inválidas/obsoletas/duplicadas, fase, veneno, ciclo de cadenas y golpe cargado, "
+                    + "movimiento bloqueado, encadenado caído, fase 2 (3d8 y 2 cadenas), escudo/inmunidad "
+                    + "y compatibilidad de ejecución con semilla.");
             }
             finally { Object.DestroyImmediate(catalog); }
         }
 
         private static void ValidateDeferredImpact(CombatCatalog catalog)
         {
-            var boss = new BossDefinition("test", "Jefe de prueba", 1000, new DiceSpec(2, 8), "Área",
-                BossAbilityKind.ArmNextAreaAttack, 4, new BossPhaseDefinition("Fase", 1f, 3, 4));
+            // Interval 10 keeps chains out of the first boss turn; the phase at 100% adds +3 after the first hit.
+            var boss = new BossDefinition("test", "Jefe de prueba", 1000, new DiceSpec(2, 8), "Golpe",
+                10, 1, new BossPhaseDefinition("Fase", 1f, new DiceSpec(2, 8), 1, 3));
             CombatSession session = CreateSession(catalog, boss, true, poison: true);
             AdvancePlayers(session);
             int[] health = HealthSnapshot(session);
-            int countdown = session.Boss.AbilityCountdown;
+            Require(session.Boss.TurnsTaken == 1, "No contó el primer turno del jefe.");
             Require(session.PrepareNextBossAction().Succeeded, "No preparó el ataque.");
             PendingBossAction pending = session.PendingBossAction;
-            Require(pending != null && !pending.IsAbility && !pending.IsAreaAttack
+            Require(pending != null && pending.Kind == BossActionKind.Attack
                 && pending.Targets.Count == 1 && pending.ActionNumber == 1, "Preparación de ataque simple incorrecta.");
             Require(pending.Roll.Spec.Count == 2 && pending.Roll.Spec.Sides == 8
                 && !pending.Roll.IsResolved, "El jefe no usa su 2d8 físico.");
@@ -45,7 +48,7 @@ namespace DescensoCartas3D.EditorTools
                 "Preparar nuevamente cambió la acción o su objetivo.");
             Require(!session.ExecuteNextBossAction().Succeeded && session.PendingBossAction == pending,
                 "La ejecución inmediata saltó la espera de dados físicos.");
-            AssertUnchanged(session, health, countdown, 0);
+            AssertUnchanged(session, health, 0);
             int revision = pending.Roll.Revision;
             Require(!session.CompletePhysicalBossRoll(pending, revision, new[] { 0, 8 }), "Aceptó una cara cero.");
             Require(!session.CompletePhysicalBossRoll(pending, revision, new[] { 1, 9 }), "Aceptó una cara mayor que d8.");
@@ -54,7 +57,7 @@ namespace DescensoCartas3D.EditorTools
             Require(!session.ResolvePendingBossAction(pending).Succeeded, "Aplicó daño antes de detener los dados.");
             Require(session.CompletePhysicalBossRoll(pending, revision, new[] { 4, 4 }), "Rechazó las caras físicas.");
             Require(pending.Roll.Total == 6, "No conservó 8 + 3 de fase - 5 de veneno.");
-            AssertUnchanged(session, health, countdown, 0);
+            AssertUnchanged(session, health, 0);
             Require(!session.CompletePhysicalBossRoll(pending, revision, new[] { 8, 8 }), "Aplicó dos veces las caras.");
             bool duplicateAccepted = false;
             session.EventRaised += combatEvent =>
@@ -63,8 +66,7 @@ namespace DescensoCartas3D.EditorTools
                     duplicateAccepted |= session.ResolvePendingBossAction(pending).Succeeded;
             };
             Require(session.ResolvePendingBossAction(pending).Succeeded, "No resolvió el impacto.");
-            Require(!duplicateAccepted && session.BossActionsExecuted == 1
-                && session.Boss.AbilityCountdown == countdown - 1, "El impacto duplicó acciones o cooldown.");
+            Require(!duplicateAccepted && session.BossActionsExecuted == 1, "El impacto duplicó acciones.");
             for (int i = 0; i < session.Heroes.Count; i++)
                 Require(session.Heroes[i].Health == health[i] - (session.Heroes[i] == pending.Targets[0] ? 6 : 0),
                     "El daño no llegó al objetivo reservado.");
@@ -81,57 +83,185 @@ namespace DescensoCartas3D.EditorTools
                 "Aceptó un callback fuera del turno del jefe.");
         }
 
-        private static void ValidateArmedArea(CombatCatalog catalog)
+        /// <summary>
+        /// Interval 3: turn 2 closes by chaining one sinner, the sinner cannot move on its turn, turn 3
+        /// opens with the guaranteed strike on it (one action) and the chains break; then a plain attack.
+        /// </summary>
+        private static void ValidateChainCycle(CombatCatalog catalog)
         {
-            var boss = new BossDefinition("area", "Área armada", 1000, new DiceSpec(2, 8), "Armar área", 1);
-            CombatSession session = CreateSession(catalog, boss, true, poison: true);
+            var boss = new BossDefinition("chain", "Encadenador", 1000, new DiceSpec(2, 8), "Juicio", 3, 1);
+            CombatSession session = CreateSession(catalog, boss, true);
+            var chainEvents = new List<CombatEvent>();
+            session.EventRaised += combatEvent =>
+            {
+                if (combatEvent.Type == CombatEventType.Chain) chainEvents.Add(combatEvent);
+            };
+
+            // Turn 1: two plain attacks.
             AdvancePlayers(session);
+            Require(session.Boss.TurnsTaken == 1 && !session.Boss.IsChainTurn && !session.Boss.IsStrikeTurn
+                && session.Boss.TurnsUntilStrike == 2, "El ciclo no arranca en el turno 1.");
+            RunBossTurn(session, BossActionKind.Attack, BossActionKind.Attack);
+            Require(CountChained(session) == 0 && chainEvents.Count == 0, "Encadenó fuera del turno de cadenas.");
+
+            // Turn 2: an attack, then the chain as the last action (no dice, one target, no damage).
+            AdvancePlayers(session);
+            Require(session.Boss.TurnsTaken == 2 && session.Boss.IsChainTurn && session.Boss.TurnsUntilStrike == 1,
+                "El turno 2 no es turno de cadenas.");
             int[] health = HealthSnapshot(session);
-            Require(session.PrepareNextBossAction().Succeeded, "No preparó la habilidad de armado.");
-            PendingBossAction armed = session.PendingBossAction;
-            Require(armed.IsAbility && armed.Roll == null && armed.Targets.Count == 0 && !session.Boss.AreaAttackArmed,
-                "Armar área lanzó dados o cambió el estado antes del efecto.");
-            Require(!session.CompletePhysicalBossRoll(armed, 1, new[] { 8, 8 }), "Aceptó dados para una habilidad sin tirada.");
-            AssertUnchanged(session, health, 0, 0);
-            Require(session.ResolvePendingBossAction(armed).Succeeded && session.Boss.AreaAttackArmed,
-                "La habilidad no armó el siguiente ataque.");
-            Require(session.PrepareNextBossAction().Succeeded, "No preparó el ataque de área.");
-            PendingBossAction area = session.PendingBossAction;
-            Require(!area.IsAbility && area.IsAreaAttack && area.Targets.Count == 3 && session.Boss.AreaAttackArmed,
-                "Preparar el ataque consumió el área o seleccionó mal sus objetivos.");
-            Require(session.CompletePhysicalBossRoll(area, area.Roll.Revision, new[] { 4, 4 }) && area.Roll.Total == 3,
-                "El veneno se perdió en el armado de área.");
-            AssertUnchanged(session, health, 0, 1);
-            Require(session.ResolvePendingBossAction(area).Succeeded && !session.Boss.AreaAttackArmed,
-                "El ataque no consumió el área armada.");
+            RunBossAttack(session, 1);
+            Require(session.PrepareNextBossAction().Succeeded, "No preparó la acción de encadenar.");
+            PendingBossAction chain = session.PendingBossAction;
+            Require(chain.Kind == BossActionKind.Chain && chain.Roll == null && chain.Targets.Count == 1
+                && chain.ActionNumber == 2 && !chain.Targets[0].IsChained, "Encadenar tiró dados o cambió el estado antes de resolverse.");
+            Require(!session.CompletePhysicalBossRoll(chain, 1, new[] { 8, 8 }), "Aceptó dados para encadenar.");
+            HeroCombatantState victim = chain.Targets[0];
+            int victimHealth = victim.Health;
+            Require(session.ResolvePendingBossAction(chain).Succeeded && victim.IsChained && CountChained(session) == 1
+                && victim.Health == victimHealth, "Encadenar no marcó al pecador o le hizo daño.");
+            Require(chainEvents.Count == 1 && chainEvents[0].Target == victim, "No publicó el evento de cadena.");
+            Require(session.Phase == CombatPhase.PlayerAction && session.Round == 3, "El turno del jefe no terminó tras encadenar.");
+
+            // Heroes' round: only the chained sinner is refused a move; everyone else moves as usual.
+            bool chainedTurnSeen = false;
+            while (session.Phase == CombatPhase.PlayerAction)
+            {
+                HeroCombatantState hero = session.CurrentHero;
+                CombatCommandResult move = session.Execute(new MoveCommand());
+                if (hero.IsChained)
+                {
+                    chainedTurnSeen = true;
+                    Require(!move.Succeeded && !session.CanCurrentHeroMove && session.Phase == CombatPhase.PlayerAction
+                        && move.Error == CombatSession.ChainedMovementReason(hero), "El encadenado pudo moverse.");
+                }
+                else
+                {
+                    Require(move.Succeeded && session.Phase == CombatPhase.Movement, "Un pecador libre no pudo moverse.");
+                    Require(session.CancelMovement().Succeeded, "No canceló el movimiento de prueba.");
+                }
+                Require(session.Execute(new BasicAttackCommand()).Succeeded && session.ConfirmPendingRoll().Succeeded
+                    && session.Execute(new EndTurnCommand()).Succeeded, "No completó el turno del héroe.");
+            }
+            Require(chainedTurnSeen && victim.IsChained, "El encadenado no actuó o perdió las cadenas antes del golpe.");
+
+            // Turn 3: the strike opens the turn, hits only the chained sinner and breaks the chains.
+            Require(session.Phase == CombatPhase.BossTurn && session.Boss.IsStrikeTurn && session.Boss.TurnsUntilStrike == 0,
+                "El turno 3 no es turno de golpe cargado.");
+            health = HealthSnapshot(session);
+            Require(session.PrepareNextBossAction().Succeeded, "No preparó el golpe cargado.");
+            PendingBossAction strike = session.PendingBossAction;
+            Require(strike.Kind == BossActionKind.ChargedStrike && strike.Roll != null && strike.Targets.Count == 1
+                && strike.Targets[0] == victim && strike.ActionNumber == 1, "El golpe cargado no apunta al encadenado.");
+            Require(session.CompletePhysicalBossRoll(strike, strike.Roll.Revision, new[] { 5, 3 }) && strike.Roll.Total == 8,
+                "No aceptó las caras del golpe cargado.");
+            Require(victim.IsChained, "Los dados rompieron las cadenas antes del impacto.");
+            Require(session.ResolvePendingBossAction(strike).Succeeded && !victim.IsChained && CountChained(session) == 0,
+                "El golpe cargado no rompió las cadenas.");
             for (int i = 0; i < session.Heroes.Count; i++)
-                Require(session.Heroes[i].Health == health[i] - 3, "La misma tirada no golpeó a todos los objetivos.");
+                Require(session.Heroes[i].Health == health[i] - (session.Heroes[i] == victim ? 8 : 0),
+                    "El golpe cargado no dañó solo al encadenado.");
+            Require(session.PrepareNextBossAction().Succeeded && session.PendingBossAction.Kind == BossActionKind.Attack
+                && session.PendingBossAction.ActionNumber == 2, "Tras el golpe cargado no siguió un ataque normal.");
+            PendingBossAction plain = session.PendingBossAction;
+            Require(session.CompletePhysicalBossRoll(plain, plain.Roll.Revision, new[] { 1, 1 })
+                && session.ResolvePendingBossAction(plain).Succeeded && session.Round == 4, "No cerró el turno 3.");
+
+            // Turns 4-6 repeat the cycle: plain, chain, strike.
+            AdvancePlayers(session);
+            RunBossTurn(session, BossActionKind.Attack, BossActionKind.Attack);
+            AdvancePlayers(session);
+            RunBossTurn(session, BossActionKind.Attack, BossActionKind.Chain);
+            Require(CountChained(session) == 1, "El segundo ciclo no encadenó.");
+            AdvancePlayers(session);
+            RunBossTurn(session, BossActionKind.ChargedStrike, BossActionKind.Attack);
+            Require(CountChained(session) == 0, "El segundo golpe cargado no liberó las cadenas.");
         }
 
-        private static void ValidateImmediateAreaAndDefeat(CombatCatalog catalog)
+        /// <summary>A chained sinner that falls before the strike frees the boss to attack normally.</summary>
+        private static void ValidateChainedHeroFalls(CombatCatalog catalog)
         {
-            var boss = new BossDefinition("immediate", "Área inmediata", 1000, new DiceSpec(2, 8), "Explosión",
-                BossAbilityKind.ImmediateAreaAttack, 1);
-            CombatSession session = CreateSession(catalog, boss, true, heroHealth: 2);
+            var suicide = new AbilityDefinition("Sacrificio", 0, new DiceSpec(1, 6), CombatTargetPattern.Self,
+                new CombatEffectDefinition(CombatEffectKind.TrueDamage, EffectAmountMode.Fixed, 500));
+            var boss = new BossDefinition("chain2", "Encadenador", 1000, new DiceSpec(2, 8), "Juicio", 2, 1);
+            CombatSession session = CreateSession(catalog, boss, true, ability: suicide);
+            // Interval 2: turn 1 already chains (its last action).
             AdvancePlayers(session);
-            Require(session.PrepareNextBossAction().Succeeded, "No preparó la habilidad inmediata.");
-            PendingBossAction pending = session.PendingBossAction;
-            Require(pending.IsAbility && pending.IsAreaAttack && pending.Targets.Count == 3 && pending.Roll != null,
-                "La habilidad inmediata no reservó todos los objetivos y sus dados.");
-            Require(session.CompletePhysicalBossRoll(pending, pending.Roll.Revision, new[] { 1, 1 })
-                && !session.IsTerminal, "La habilidad aplicó daño antes del impacto.");
-            Require(session.ResolvePendingBossAction(pending).Succeeded && session.Phase == CombatPhase.Defeat
-                && session.PendingBossAction == null, "La derrota no limpió la acción pendiente.");
-            Require(!session.PrepareNextBossAction().Succeeded && !session.ResolvePendingBossAction(pending).Succeeded,
-                "Continuó atacando después de la derrota.");
+            RunBossTurn(session, BossActionKind.Attack, BossActionKind.Chain);
+            HeroCombatantState victim = null;
+            for (int i = 0; i < session.Heroes.Count; i++) if (session.Heroes[i].IsChained) victim = session.Heroes[i];
+            Require(victim != null, "No encadenó en el turno 1 con intervalo 2.");
+            while (session.Phase == CombatPhase.PlayerAction)
+            {
+                bool chained = session.CurrentHero == victim;
+                Require(session.Execute(chained ? (ICombatCommand)new AbilityCommand() : new BasicAttackCommand()).Succeeded
+                    && session.ConfirmPendingRoll().Succeeded, "No resolvió la acción del héroe.");
+                if (session.Phase == CombatPhase.PostAction)
+                    Require(session.Execute(new EndTurnCommand()).Succeeded, "No terminó el turno del héroe.");
+            }
+            Require(!victim.IsAlive && !victim.IsChained && CountChained(session) == 0, "El caído conservó las cadenas.");
+            Require(session.Phase == CombatPhase.BossTurn && session.Boss.IsStrikeTurn, "No llegó al turno de golpe.");
+            Require(session.PrepareNextBossAction().Succeeded && session.PendingBossAction.Kind == BossActionKind.Attack
+                && session.PendingBossAction.Targets[0].IsAlive, "Golpeó a un encadenado muerto en vez de atacar normalmente.");
+        }
+
+        /// <summary>Below 50% the boss rolls 3d8 and chains two sinners; the strike hits both with one roll.</summary>
+        private static void ValidateSecondPhase(CombatCatalog catalog)
+        {
+            var nuke = new AbilityDefinition("Golpe", 0, new DiceSpec(1, 6), CombatTargetPattern.Boss,
+                new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.Fixed, 60));
+            var boss = new BossDefinition("phase", "Juez de prueba", 100, new DiceSpec(2, 8), "Juicio", 3, 1,
+                new BossPhaseDefinition("Veredicto", 0.5f, new DiceSpec(3, 8), 2));
+            CombatSession session = CreateSession(catalog, boss, true, ability: nuke);
+            int phaseChanges = 0;
+            session.EventRaised += combatEvent =>
+            {
+                if (combatEvent.Type == CombatEventType.PhaseChange) phaseChanges++;
+            };
+            Require(session.Boss.AttackDice.Count == 2 && session.Boss.ChainTargets == 1, "La fase base no usa 2d8 y 1 cadena.");
+            CombatCommandResult abilityResult = session.Execute(new AbilityCommand());
+            Require(abilityResult.Succeeded, "No inició la habilidad: " + abilityResult.Error + " fase " + session.Phase);
+            CombatCommandResult confirmResult = session.ConfirmPendingRoll();
+            Require(confirmResult.Succeeded, "No confirmó la habilidad: " + confirmResult.Error + " fase " + session.Phase);
+            AcceptRewards(session); // 100 → 40 PV crosses the 75% and 50% item offers
+            Require(session.Execute(new EndTurnCommand()).Succeeded, "No terminó el turno tras la habilidad.");
+            Require(phaseChanges == 1 && session.Boss.PhaseIndex == 0 && session.Boss.AttackDice.Count == 3
+                && session.Boss.AttackDice.Sides == 8 && session.Boss.ChainTargets == 2, "No entró en la fase 2 al 40%.");
+            AdvancePlayers(session);
+            RunBossTurn(session, BossActionKind.Attack, BossActionKind.Attack);
+            Require(session.PendingBossAction == null, "Quedó una acción pendiente.");
+            AdvancePlayers(session);
+            RunBossAttack(session, 1);
+            Require(session.PrepareNextBossAction().Succeeded, "No preparó las cadenas de fase 2.");
+            PendingBossAction chain = session.PendingBossAction;
+            Require(chain.Kind == BossActionKind.Chain && chain.Targets.Count == 2 && chain.Targets[0] != chain.Targets[1],
+                "La fase 2 no encadena a dos pecadores distintos.");
+            Require(session.ResolvePendingBossAction(chain).Succeeded && CountChained(session) == 2, "No encadenó a los dos.");
+            AdvancePlayers(session);
+            int[] health = HealthSnapshot(session);
+            Require(session.PrepareNextBossAction().Succeeded, "No preparó el golpe cargado de fase 2.");
+            PendingBossAction strike = session.PendingBossAction;
+            Require(strike.Kind == BossActionKind.ChargedStrike && strike.Targets.Count == 2 && strike.Roll.Spec.Count == 3,
+                "El golpe cargado de fase 2 no usa 3d8 sobre los dos encadenados.");
+            Require(!session.CompletePhysicalBossRoll(strike, strike.Roll.Revision, new[] { 4, 4 }), "Aceptó dos caras para 3d8.");
+            Require(session.CompletePhysicalBossRoll(strike, strike.Roll.Revision, new[] { 2, 3, 4 }) && strike.Roll.Total == 9,
+                "No aceptó las tres caras.");
+            Require(session.ResolvePendingBossAction(strike).Succeeded && CountChained(session) == 0, "No rompió las dos cadenas.");
+            for (int i = 0; i < session.Heroes.Count; i++)
+            {
+                bool hit = session.Heroes[i] == strike.Targets[0] || session.Heroes[i] == strike.Targets[1];
+                Require(session.Heroes[i].Health == health[i] - (hit ? 9 : 0), "La misma tirada no golpeó a los dos encadenados.");
+            }
+            Require(session.PrepareNextBossAction().Succeeded && session.PendingBossAction.Kind == BossActionKind.Attack
+                && session.PendingBossAction.Roll.Spec.Count == 3, "El ataque normal de fase 2 no usa 3d8.");
         }
 
         private static void ValidateSeededCompatibility(CombatCatalog catalog)
         {
-            var boss = new BossDefinition("seeded", "Jefe con semilla", 1000, new DiceSpec(2, 8), "Armar área", 3);
+            var boss = new BossDefinition("seeded", "Jefe con semilla", 1000, new DiceSpec(2, 8), "Juicio", 2, 2,
+                new BossPhaseDefinition("Fase", 1f, new DiceSpec(3, 8), 2));
             CombatSession seeded = CreateSession(catalog, boss, false);
             CombatSession physical = CreateSession(catalog, boss, true);
-            for (int round = 0; round < 3; round++)
+            for (int round = 0; round < 5; round++)
             {
                 AdvancePlayers(seeded);
                 AdvancePlayers(physical);
@@ -140,17 +270,21 @@ namespace DescensoCartas3D.EditorTools
                     Require(physical.PrepareNextBossAction().Succeeded, "No preparó la acción equivalente.");
                     PendingBossAction pending = physical.PendingBossAction;
                     if (pending.Roll != null)
-                        Require(physical.CompletePhysicalBossRoll(pending, pending.Roll.Revision, new[] { 1, 1 }),
+                    {
+                        var faces = new int[pending.Roll.Spec.Count];
+                        for (int i = 0; i < faces.Length; i++) faces[i] = 1;
+                        Require(physical.CompletePhysicalBossRoll(pending, pending.Roll.Revision, faces),
                             "No aceptó las mismas caras del generador determinista.");
+                    }
                     Require(seeded.ExecuteNextBossAction().Succeeded && physical.ResolvePendingBossAction(pending).Succeeded,
                         "Falló la ejecución compatible.");
                     Require(seeded.Phase == physical.Phase && seeded.Round == physical.Round
-                        && seeded.Boss.AbilityCountdown == physical.Boss.AbilityCountdown
-                        && seeded.Boss.AreaAttackArmed == physical.Boss.AreaAttackArmed
+                        && seeded.Boss.TurnsTaken == physical.Boss.TurnsTaken
                         && seeded.BossActionsExecuted == physical.BossActionsExecuted,
                         "La presentación física cambió las reglas del turno del jefe.");
                     for (int i = 0; i < seeded.Heroes.Count; i++)
-                        Require(seeded.Heroes[i].Health == physical.Heroes[i].Health, "Cambió el daño frente al modo con semilla.");
+                        Require(seeded.Heroes[i].Health == physical.Heroes[i].Health
+                            && seeded.Heroes[i].IsChained == physical.Heroes[i].IsChained, "Cambió el daño o las cadenas frente al modo con semilla.");
                 }
             }
         }
@@ -218,12 +352,56 @@ namespace DescensoCartas3D.EditorTools
             return values;
         }
 
-        private static void AssertUnchanged(CombatSession session, int[] health, int countdown, int actions)
+        private static void AssertUnchanged(CombatSession session, int[] health, int actions)
         {
             for (int i = 0; i < health.Length; i++)
                 Require(health[i] == session.Heroes[i].Health, "La preparación o los dados aplicaron daño anticipado.");
-            Require(session.Boss.AbilityCountdown == countdown && session.BossActionsExecuted == actions,
-                "La preparación o los dados consumieron cooldown/presupuesto.");
+            Require(session.BossActionsExecuted == actions, "La preparación o los dados consumieron presupuesto.");
+        }
+
+        /// <summary>Play a full boss turn with physical faces of 1, checking the kind of every action in order.</summary>
+        private static void RunBossTurn(CombatSession session, params BossActionKind[] kinds)
+        {
+            Require(session.Phase == CombatPhase.BossTurn, "No es el turno del jefe.");
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                Require(session.PrepareNextBossAction().Succeeded && session.PendingBossAction != null, "No preparó la acción " + (i + 1) + ".");
+                PendingBossAction pending = session.PendingBossAction;
+                Require(pending.Kind == kinds[i] && pending.ActionNumber == i + 1,
+                    $"Acción {i + 1}: se esperaba {kinds[i]} y fue {pending.Kind}.");
+                if (pending.Roll != null)
+                {
+                    var faces = new int[pending.Roll.Spec.Count];
+                    for (int f = 0; f < faces.Length; f++) faces[f] = 1;
+                    Require(session.CompletePhysicalBossRoll(pending, pending.Roll.Revision, faces), "No aceptó las caras.");
+                }
+                Require(session.ResolvePendingBossAction(pending).Succeeded, "No resolvió la acción " + (i + 1) + ".");
+            }
+            Require(session.Phase != CombatPhase.BossTurn, "El turno del jefe no terminó con " + kinds.Length + " acciones.");
+        }
+
+        private static void RunBossAttack(CombatSession session, int actionNumber)
+        {
+            Require(session.PrepareNextBossAction().Succeeded, "No preparó el ataque " + actionNumber + ".");
+            PendingBossAction pending = session.PendingBossAction;
+            Require(pending.Kind == BossActionKind.Attack && pending.ActionNumber == actionNumber, "No era un ataque normal.");
+            var faces = new int[pending.Roll.Spec.Count];
+            for (int f = 0; f < faces.Length; f++) faces[f] = 1;
+            Require(session.CompletePhysicalBossRoll(pending, pending.Roll.Revision, faces)
+                && session.ResolvePendingBossAction(pending).Succeeded, "No resolvió el ataque " + actionNumber + ".");
+        }
+
+        private static void AcceptRewards(CombatSession session)
+        {
+            while (session.Phase == CombatPhase.ItemReward)
+                Require(session.AcceptItemReward(0).Succeeded, "No aceptó la oferta de objeto.");
+        }
+
+        private static int CountChained(CombatSession session)
+        {
+            int count = 0;
+            for (int i = 0; i < session.Heroes.Count; i++) if (session.Heroes[i].IsChained) count++;
+            return count;
         }
 
         private static void Require(bool condition, string message)
