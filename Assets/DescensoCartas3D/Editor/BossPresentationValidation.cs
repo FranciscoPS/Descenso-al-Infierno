@@ -84,8 +84,9 @@ namespace DescensoCartas3D.EditorTools
         }
 
         /// <summary>
-        /// Interval 3: turn 2 closes by chaining one sinner, the sinner cannot move on its turn, turn 3
-        /// opens with the guaranteed strike on it (one action) and the chains break; then a plain attack.
+        /// Interval 3: turn 2 closes, after both attacks, with a free chain step on one sinner; the sinner
+        /// cannot move on its turn; turn 3 opens with the guaranteed strike on it (one action) and the
+        /// chains break; then a plain attack.
         /// </summary>
         private static void ValidateChainCycle(CombatCatalog catalog)
         {
@@ -110,15 +111,19 @@ namespace DescensoCartas3D.EditorTools
                 "El turno 2 no es turno de cadenas.");
             int[] health = HealthSnapshot(session);
             RunBossAttack(session, 1);
-            Require(session.PrepareNextBossAction().Succeeded, "No preparó la acción de encadenar.");
+            RunBossAttack(session, 2);
+            Require(session.Phase == CombatPhase.BossTurn && session.BossActionsExecuted == 2,
+                "El turno terminó antes del paso de cadenas.");
+            Require(session.PrepareNextBossAction().Succeeded, "No preparó el paso de encadenar.");
             PendingBossAction chain = session.PendingBossAction;
             Require(chain.Kind == BossActionKind.Chain && chain.Roll == null && chain.Targets.Count == 1
-                && chain.ActionNumber == 2 && !chain.Targets[0].IsChained, "Encadenar tiró dados o cambió el estado antes de resolverse.");
+                && chain.ActionNumber == 0 && !chain.Targets[0].IsChained,
+                "Encadenar tiró dados, contó como acción o cambió el estado antes de resolverse.");
             Require(!session.CompletePhysicalBossRoll(chain, 1, new[] { 8, 8 }), "Aceptó dados para encadenar.");
             HeroCombatantState victim = chain.Targets[0];
             int victimHealth = victim.Health;
             Require(session.ResolvePendingBossAction(chain).Succeeded && victim.IsChained && CountChained(session) == 1
-                && victim.Health == victimHealth, "Encadenar no marcó al pecador o le hizo daño.");
+                && victim.Health == victimHealth && session.BossActionsExecuted == 2, "Encadenar no marcó al pecador, le hizo daño o consumió una acción.");
             Require(chainEvents.Count == 1 && chainEvents[0].Target == victim, "No publicó el evento de cadena.");
             Require(session.Phase == CombatPhase.PlayerAction && session.Round == 3, "El turno del jefe no terminó tras encadenar.");
 
@@ -170,7 +175,7 @@ namespace DescensoCartas3D.EditorTools
             AdvancePlayers(session);
             RunBossTurn(session, BossActionKind.Attack, BossActionKind.Attack);
             AdvancePlayers(session);
-            RunBossTurn(session, BossActionKind.Attack, BossActionKind.Chain);
+            RunBossTurn(session, BossActionKind.Attack, BossActionKind.Attack, BossActionKind.Chain);
             Require(CountChained(session) == 1, "El segundo ciclo no encadenó.");
             AdvancePlayers(session);
             RunBossTurn(session, BossActionKind.ChargedStrike, BossActionKind.Attack);
@@ -186,7 +191,7 @@ namespace DescensoCartas3D.EditorTools
             CombatSession session = CreateSession(catalog, boss, true, ability: suicide);
             // Interval 2: turn 1 already chains (its last action).
             AdvancePlayers(session);
-            RunBossTurn(session, BossActionKind.Attack, BossActionKind.Chain);
+            RunBossTurn(session, BossActionKind.Attack, BossActionKind.Attack, BossActionKind.Chain);
             HeroCombatantState victim = null;
             for (int i = 0; i < session.Heroes.Count; i++) if (session.Heroes[i].IsChained) victim = session.Heroes[i];
             Require(victim != null, "No encadenó en el turno 1 con intervalo 2.");
@@ -231,6 +236,7 @@ namespace DescensoCartas3D.EditorTools
             Require(session.PendingBossAction == null, "Quedó una acción pendiente.");
             AdvancePlayers(session);
             RunBossAttack(session, 1);
+            RunBossAttack(session, 2);
             Require(session.PrepareNextBossAction().Succeeded, "No preparó las cadenas de fase 2.");
             PendingBossAction chain = session.PendingBossAction;
             Require(chain.Kind == BossActionKind.Chain && chain.Targets.Count == 2 && chain.Targets[0] != chain.Targets[1],
@@ -359,16 +365,18 @@ namespace DescensoCartas3D.EditorTools
             Require(session.BossActionsExecuted == actions, "La preparación o los dados consumieron presupuesto.");
         }
 
-        /// <summary>Play a full boss turn with physical faces of 1, checking the kind of every action in order.</summary>
+        /// <summary>Play a full boss turn with physical faces of 1, checking the kind of every step in order (attacks count, the chain step does not).</summary>
         private static void RunBossTurn(CombatSession session, params BossActionKind[] kinds)
         {
             Require(session.Phase == CombatPhase.BossTurn, "No es el turno del jefe.");
+            int actions = 0;
             for (int i = 0; i < kinds.Length; i++)
             {
-                Require(session.PrepareNextBossAction().Succeeded && session.PendingBossAction != null, "No preparó la acción " + (i + 1) + ".");
+                Require(session.PrepareNextBossAction().Succeeded && session.PendingBossAction != null, "No preparó el paso " + (i + 1) + ".");
                 PendingBossAction pending = session.PendingBossAction;
-                Require(pending.Kind == kinds[i] && pending.ActionNumber == i + 1,
-                    $"Acción {i + 1}: se esperaba {kinds[i]} y fue {pending.Kind}.");
+                int expectedNumber = kinds[i] == BossActionKind.Chain ? 0 : ++actions; // chaining is free
+                Require(pending.Kind == kinds[i] && pending.ActionNumber == expectedNumber,
+                    $"Paso {i + 1}: se esperaba {kinds[i]} y fue {pending.Kind} (número {pending.ActionNumber}).");
                 if (pending.Roll != null)
                 {
                     var faces = new int[pending.Roll.Spec.Count];

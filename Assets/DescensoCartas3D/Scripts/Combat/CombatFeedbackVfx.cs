@@ -122,9 +122,10 @@ namespace DescensoCartas3D.Combat
                 });
             }
 
-            protected void SimulateParticles(CombatFeedbackVfx fx, float delta)
+            protected void SimulateParticles(CombatFeedbackVfx fx, float delta) => SimulateParticles(fx, delta, fx._buffer);
+
+            protected void SimulateParticles(CombatFeedbackVfx fx, float delta, VfxQuadBuffer buffer)
             {
-                VfxQuadBuffer buffer = fx._buffer;
                 for (int i = Particles.Count - 1; i >= 0; i--)
                 {
                     Particle particle = Particles[i];
@@ -422,7 +423,8 @@ namespace DescensoCartas3D.Combat
 
             public override void Draw(CombatFeedbackVfx fx, float now, float delta)
             {
-                VfxQuadBuffer buffer = fx._buffer;
+                // Drawn on the underlay: any panel opened over the card (detail, dice, hand) covers it.
+                VfxQuadBuffer buffer = fx._underBuffer;
                 float elapsed = Elapsed(now);
                 if (!_seeded)
                 {
@@ -475,7 +477,7 @@ namespace DescensoCartas3D.Combat
                         }
                     }
                 }
-                SimulateParticles(fx, delta);
+                SimulateParticles(fx, delta, buffer);
             }
 
             private void DrawChain(VfxQuadBuffer buffer, Vector2 from, Vector2 to, float wrap, float elapsed, float tension, float radius, float phase)
@@ -1106,10 +1108,12 @@ namespace DescensoCartas3D.Combat
         private readonly Queue<Beat> _queue = new Queue<Beat>();
         private readonly List<CombatCardStatusUI> _heldStatus = new List<CombatCardStatusUI>();
         private readonly VfxQuadBuffer _buffer = new VfxQuadBuffer();
+        private readonly VfxQuadBuffer _underBuffer = new VfxQuadBuffer();
         private readonly List<CombatVfxGraphic> _graphics = new List<CombatVfxGraphic>();
         private readonly Vector3[] _corners = new Vector3[4];
         private CombatController _controller;
         private RectTransform _root;
+        private RectTransform _underRoot;
         private Canvas _canvas;
         private RectTransform _vignetteLayer;
         private RectTransform _underLayer;
@@ -1448,6 +1452,7 @@ namespace DescensoCartas3D.Combat
             _hitStop = 0f;
             _lastTravelSource = null;
             _buffer.Clear();
+            _underBuffer.Clear();
             for (int i = 0; i < _heldStatus.Count; i++)
                 if (_heldStatus[i] != null) _heldStatus[i].ReleasePresentation();
             _heldStatus.Clear();
@@ -1471,6 +1476,7 @@ namespace DescensoCartas3D.Combat
             if (_announcer != null) Destroy(_announcer.gameObject);
             CombatVfxLibrary.ReleaseAll();
             if (_root != null) Destroy(_root.gameObject);
+            if (_underRoot != null) Destroy(_underRoot.gameObject);
         }
 
         // --------------------------------------------------------------- playback
@@ -1490,6 +1496,7 @@ namespace DescensoCartas3D.Combat
             RefreshAnchors();
             AdvanceBeats();
             _buffer.Clear();
+            _underBuffer.Clear();
             for (int i = _actors.Count - 1; i >= 0; i--)
             {
                 Actor actor = _actors[i];
@@ -2730,11 +2737,31 @@ namespace DescensoCartas3D.Combat
             CreateGraphic(VfxTexture.Ring, true);
             CreateGraphic(VfxTexture.Dot, true);
             CreateGraphic(VfxTexture.Spark, true);
-            // Chains: the glow goes under the dark iron so every link keeps a lit rim; the lock on top.
+            // Chain links of the flying chain and the charged comet, above everything like the rest.
             CreateGraphic(VfxTexture.Link, true);
             CreateGraphic(VfxTexture.Link, false);
-            CreateGraphic(VfxTexture.Lock, true);
-            CreateGraphic(VfxTexture.Lock, false);
+
+            // Underlay: the bound-card chains and padlock live here, below every uGUI panel: the
+            // card detail sits at 20 and the item hand at 15, so a panel opened over the card hides them.
+            var underObject = new GameObject("CombatFeedbackUnderlay", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+            underObject.transform.SetParent(parentCanvas.transform, false);
+            underObject.transform.SetAsFirstSibling();
+            _underRoot = (RectTransform)underObject.transform;
+            Stretch(_underRoot);
+            Canvas underCanvas = underObject.GetComponent<Canvas>();
+            underCanvas.overrideSorting = true;
+            underCanvas.sortingOrder = 10;
+            CanvasGroup underGroup = underObject.GetComponent<CanvasGroup>();
+            underGroup.interactable = false;
+            underGroup.blocksRaycasts = false;
+            CreateGraphic(VfxTexture.Dot, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Ring, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Spark, true, _underRoot, _underBuffer);
+            // The glow goes under the dark iron so every link keeps a lit rim; the lock on top.
+            CreateGraphic(VfxTexture.Link, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Link, false, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Lock, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Lock, false, _underRoot, _underBuffer);
 
             _announcer = CombatAnnouncementUI.Create(parentCanvas);
             _camera = Camera.main;
@@ -2750,13 +2777,15 @@ namespace DescensoCartas3D.Combat
             return rect;
         }
 
-        private void CreateGraphic(VfxTexture texture, bool additive)
+        private void CreateGraphic(VfxTexture texture, bool additive) => CreateGraphic(texture, additive, _strokeLayer, _buffer);
+
+        private void CreateGraphic(VfxTexture texture, bool additive, RectTransform parent, VfxQuadBuffer buffer)
         {
             var obj = new GameObject($"Layer_{texture}_{(additive ? "Add" : "Blend")}", typeof(RectTransform), typeof(CanvasRenderer), typeof(CombatVfxGraphic));
-            obj.transform.SetParent(_strokeLayer, false);
+            obj.transform.SetParent(parent, false);
             Stretch((RectTransform)obj.transform);
             CombatVfxGraphic graphic = obj.GetComponent<CombatVfxGraphic>();
-            graphic.Buffer = _buffer;
+            graphic.Buffer = buffer;
             graphic.ConfigureLayer(texture, additive);
             _graphics.Add(graphic);
         }

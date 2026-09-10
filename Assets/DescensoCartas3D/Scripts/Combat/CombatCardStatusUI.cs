@@ -30,6 +30,7 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Text nameText;
         [SerializeField] private Text healthText;
         [SerializeField] private Text shieldText;
+        [SerializeField] private Text cooldownText;
         [SerializeField] private Image healthFill;
 
         // Fallback (code-built) plate metrics in world units, only used when no prefab exists.
@@ -58,6 +59,7 @@ namespace DescensoCartas3D.Combat
         private int _displayedHealth = int.MinValue;
         private int _displayedMaximumHealth = int.MinValue;
         private int _displayedShield = int.MinValue;
+        private int _displayedCooldown = int.MinValue;
         private bool _displayedAlive;
         private bool _hasDisplayedAlive;
         private static Transform _worldRoot;
@@ -71,6 +73,7 @@ namespace DescensoCartas3D.Combat
         private Vector3 _baseScale = Vector3.one;
         private float _lift;
         private float _healthAnchorMaxX = 1f;
+        private float _healthAnchorMinX;
 
         // Animated presentation: the bar drains after the impact is shown, a pale ghost
         // segment lags behind it (fighting-game style) and the plate flashes and punches.
@@ -78,6 +81,8 @@ namespace DescensoCartas3D.Combat
         private Image _flashOverlay;
         private Image _shieldChip;
         private RawImage _shieldIcon;
+        private Image _cooldownChip;
+        private RawImage _cooldownIcon;
         private float _shownHealth = -1f;
         private float _healthFrom;
         private float _healthTo;
@@ -286,12 +291,23 @@ namespace DescensoCartas3D.Combat
                 bool showShield = currentShield > 0;
                 if (shieldText != null) shieldText.text = showShield ? currentShield.ToString() : string.Empty;
                 if (_shieldChip != null && _shieldChip.gameObject.activeSelf != showShield) _shieldChip.gameObject.SetActive(showShield);
-                ConfigureVitalsLayout(showShield);
+                ConfigureVitalsLayout(showShield, _displayedCooldown > 0);
                 if (previousShield != int.MinValue && _combatant != null)
                 {
                     Flash(new Color(0.45f, 0.78f, 1f));
                     Punch(0.12f);
                 }
+            }
+
+            // Ability cooldown: a purple chip with an hourglass and the turns left, only while it counts down.
+            int currentCooldown = CurrentCooldown();
+            if (_displayedCooldown != currentCooldown)
+            {
+                _displayedCooldown = currentCooldown;
+                bool showCooldown = currentCooldown > 0;
+                if (cooldownText != null) cooldownText.text = showCooldown ? currentCooldown.ToString() : string.Empty;
+                if (_cooldownChip != null && _cooldownChip.gameObject.activeSelf != showCooldown) _cooldownChip.gameObject.SetActive(showCooldown);
+                ConfigureVitalsLayout(currentShield > 0, showCooldown);
             }
 
             if (!_hasDisplayedAlive || _displayedAlive != alive)
@@ -302,6 +318,7 @@ namespace DescensoCartas3D.Combat
                 if (nameText != null) nameText.color = textColor;
                 if (healthText != null) healthText.color = textColor;
                 if (_shieldChip != null && !alive) _shieldChip.color = new Color(0.4f, 0.42f, 0.5f, 0.95f);
+                if (_cooldownChip != null && !alive) _cooldownChip.gameObject.SetActive(false);
             }
         }
 
@@ -311,6 +328,7 @@ namespace DescensoCartas3D.Combat
             _displayedHealth = int.MinValue;
             _displayedMaximumHealth = int.MinValue;
             _displayedShield = int.MinValue;
+            _displayedCooldown = int.MinValue;
             _hasDisplayedAlive = false;
             _shownHealth = -1f;
             _healthAnimStart = -1f;
@@ -454,11 +472,14 @@ namespace DescensoCartas3D.Combat
             nameText = null;
             healthText = null;
             shieldText = null;
+            cooldownText = null;
             healthFill = null;
             _ghostFill = null;
             _flashOverlay = null;
             _shieldChip = null;
             _shieldIcon = null;
+            _cooldownChip = null;
+            _cooldownIcon = null;
             _plate = null;
             _fromPrefab = false;
             _presentationConfigured = false;
@@ -488,10 +509,17 @@ namespace DescensoCartas3D.Combat
             _shieldChip = plate.ShieldChip;
             _shieldIcon = plate.ShieldIcon;
             if (_shieldIcon != null && _shieldIcon.texture == null) _shieldIcon.texture = CombatVfxIcons.Get(VfxIcon.Shield);
+            cooldownText = plate.CooldownText;
+            _cooldownChip = plate.CooldownChip;
+            _cooldownIcon = plate.CooldownIcon;
+            if (_cooldownIcon != null && _cooldownIcon.texture == null) _cooldownIcon.texture = CombatVfxIcons.Get(VfxIcon.Hourglass);
+            if (_cooldownChip == null && !_isBoss) EnsureFallbackCooldownChip(); // older plate prefab without the chip
+            if (_cooldownChip != null) _cooldownChip.gameObject.SetActive(false);
             if (_flashOverlay != null) _flashOverlay.color = new Color(1f, 1f, 1f, 0f);
             _baseScale = viewRoot.localScale;
             _lift = plate.Lift;
             _healthAnchorMaxX = healthText != null ? healthText.rectTransform.anchorMax.x : 1f;
+            _healthAnchorMinX = healthText != null ? healthText.rectTransform.anchorMin.x : 0f;
             _fromPrefab = true;
             _plateIsBoss = _isBoss;
             if (nameText == null || healthText == null || healthFill == null)
@@ -520,28 +548,52 @@ namespace DescensoCartas3D.Combat
                 viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
             }
             if (!_fromPrefab) ConfigureFallbackPresentation();
-            ConfigureVitalsLayout(_combatant != null && _combatant.Shield > 0);
+            ConfigureVitalsLayout(_combatant != null && _combatant.Shield > 0, CurrentCooldown() > 0);
             _presentationConfigured = true;
             ApplyPose();
         }
 
-        /// <summary>With a shield the health number leaves room for the chip at the right of the bar.</summary>
-        private void ConfigureVitalsLayout(bool showShield)
+        /// <summary>
+        /// The health number leaves room for the chips that share its bar: the shield chip at the
+        /// right and the cooldown chip at the left. Only the anchors of the number move; the chips keep
+        /// the pose given in the prefab.
+        /// </summary>
+        private void ConfigureVitalsLayout(bool showShield, bool showCooldown)
         {
             if (healthText == null) return;
             RectTransform healthRect = healthText.rectTransform;
             if (_fromPrefab)
             {
-                float chipFraction = 0f;
-                if (showShield && _shieldChip != null && viewRoot.sizeDelta.x > 1f)
-                    chipFraction = Mathf.Clamp01((_shieldChip.rectTransform.sizeDelta.x + 16f) / viewRoot.sizeDelta.x);
-                healthRect.anchorMax = new Vector2(showShield ? Mathf.Max(0.3f, _healthAnchorMaxX - chipFraction) : _healthAnchorMaxX, healthRect.anchorMax.y);
+                float shieldFraction = 0f;
+                float cooldownFraction = 0f;
+                if (viewRoot.sizeDelta.x > 1f)
+                {
+                    if (showShield && _shieldChip != null)
+                        shieldFraction = Mathf.Clamp01((_shieldChip.rectTransform.sizeDelta.x + 16f) / viewRoot.sizeDelta.x);
+                    if (showCooldown && _cooldownChip != null)
+                        cooldownFraction = Mathf.Clamp01((_cooldownChip.rectTransform.sizeDelta.x + 16f) / viewRoot.sizeDelta.x);
+                }
+                float minX = showCooldown ? Mathf.Min(0.7f, _healthAnchorMinX + cooldownFraction) : _healthAnchorMinX;
+                float maxX = showShield ? Mathf.Max(0.3f, _healthAnchorMaxX - shieldFraction) : _healthAnchorMaxX;
+                if (maxX - minX < 0.2f)
+                {
+                    minX = _healthAnchorMinX;
+                    maxX = _healthAnchorMaxX;
+                }
+                healthRect.anchorMin = new Vector2(minX, healthRect.anchorMin.y);
+                healthRect.anchorMax = new Vector2(maxX, healthRect.anchorMax.y);
                 return;
             }
-            healthRect.anchorMin = new Vector2(0f, 0.08f);
+            healthRect.anchorMin = new Vector2(showCooldown ? 0.32f : 0f, 0.08f);
             healthRect.anchorMax = new Vector2(showShield ? 0.68f : 1f, 0.5f);
             healthRect.offsetMin = new Vector2(10f, 0f);
             healthRect.offsetMax = new Vector2(-10f, 0f);
+        }
+
+        /// <summary>Turns left on the ability of a living hero; 0 for the boss, the fallen and previews.</summary>
+        private int CurrentCooldown()
+        {
+            return _combatant is HeroCombatantState hero && hero.IsAlive ? hero.AbilityCooldownRemaining : 0;
         }
 
         private void ApplyPose()
@@ -628,6 +680,7 @@ namespace DescensoCartas3D.Combat
             nameText = CreateText("Name", viewRoot, 64, FontStyle.Bold, TextAnchor.MiddleCenter);
             healthText = CreateText("Health", viewRoot, 56, FontStyle.Bold, TextAnchor.MiddleCenter);
             EnsureFallbackShieldChip();
+            if (!_isBoss) EnsureFallbackCooldownChip();
         }
 
         private void EnsureFallbackAnimationGraphics()
@@ -704,6 +757,7 @@ namespace DescensoCartas3D.Combat
             healthText.resizeTextMaxSize = healthText.fontSize;
             healthText.rectTransform.SetAsLastSibling();
             if (_shieldChip != null) _shieldChip.rectTransform.SetAsLastSibling();
+            if (_cooldownChip != null) _cooldownChip.rectTransform.SetAsLastSibling();
             if (_flashOverlay != null) _flashOverlay.rectTransform.SetAsLastSibling();
         }
 
@@ -749,6 +803,52 @@ namespace DescensoCartas3D.Combat
             textRect.offsetMax = new Vector2(-6f, 0f);
             shieldText.color = Color.white;
             _shieldChip.gameObject.SetActive(_combatant != null && _combatant.Shield > 0);
+        }
+
+        /// <summary>Mirror of the shield chip on the left of the bar: hourglass icon and the turns left.</summary>
+        private void EnsureFallbackCooldownChip()
+        {
+            if (viewRoot == null) return;
+            if (_cooldownChip == null)
+            {
+                var chipObject = new GameObject("CooldownChip", typeof(RectTransform), typeof(Image));
+                chipObject.transform.SetParent(viewRoot, false);
+                _cooldownChip = chipObject.GetComponent<Image>();
+                _cooldownChip.color = new Color(0.62f, 0.32f, 0.88f, 0.95f);
+                _cooldownChip.raycastTarget = false;
+                RectTransform chipRect = _cooldownChip.rectTransform;
+                chipRect.anchorMin = new Vector2(0f, 0.06f);
+                chipRect.anchorMax = new Vector2(0f, 0.52f);
+                chipRect.pivot = new Vector2(0f, 0.5f);
+                chipRect.sizeDelta = new Vector2(118f, 0f);
+                chipRect.anchoredPosition = new Vector2(8f, 0f);
+                Outline chipOutline = chipObject.AddComponent<Outline>();
+                chipOutline.effectColor = new Color(0.02f, 0.02f, 0.05f, 0.8f);
+                chipOutline.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+            if (_cooldownIcon == null)
+            {
+                var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+                iconObject.transform.SetParent(_cooldownChip.transform, false);
+                _cooldownIcon = iconObject.GetComponent<RawImage>();
+                _cooldownIcon.texture = CombatVfxIcons.Get(VfxIcon.Hourglass);
+                _cooldownIcon.color = new Color(0.96f, 0.9f, 1f, 1f);
+                _cooldownIcon.raycastTarget = false;
+                RectTransform iconRect = _cooldownIcon.rectTransform;
+                iconRect.anchorMin = iconRect.anchorMax = new Vector2(0f, 0.5f);
+                iconRect.pivot = new Vector2(0f, 0.5f);
+                iconRect.sizeDelta = new Vector2(44f, 44f);
+                iconRect.anchoredPosition = new Vector2(8f, 0f);
+            }
+            if (cooldownText == null)
+                cooldownText = CreateText("Cooldown", _cooldownChip.transform, 46, FontStyle.Bold, TextAnchor.MiddleCenter);
+            RectTransform textRect = cooldownText.rectTransform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(52f, 0f);
+            textRect.offsetMax = new Vector2(-6f, 0f);
+            cooldownText.color = Color.white;
+            _cooldownChip.gameObject.SetActive(CurrentCooldown() > 0);
         }
 
         private Text CreateText(string objectName, Transform parent, int fontSize, FontStyle fontStyle, TextAnchor alignment)

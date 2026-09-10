@@ -24,6 +24,10 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Image flashOverlay;
         [SerializeField] private Image shieldChip;
         [SerializeField] private RawImage shieldIcon;
+        [Tooltip("Chip de cooldown de la habilidad (solo visible mientras la habilidad está en cooldown).")]
+        [SerializeField] private Image cooldownChip;
+        [SerializeField] private RawImage cooldownIcon;
+        [SerializeField] private Text cooldownText;
 
         public float Lift => lift;
         public bool FaceCamera => faceCamera;
@@ -36,5 +40,8 @@ namespace DescensoCartas3D.Combat
         public Image FlashOverlay => flashOverlay;
         public Image ShieldChip => shieldChip;
         public RawImage ShieldIcon => shieldIcon;
+        public Image CooldownChip => cooldownChip;
+        public RawImage CooldownIcon => cooldownIcon;
+        public Text CooldownText => cooldownText;
     }
 }
