@@ -3,6 +3,7 @@ using UnityEngine.UI;
 
 public class MainMenuManager : MonoBehaviour
 {
+    [SerializeField] private GameObject confirmationScreen;
     [Header("Cards Zoom")]
     [SerializeField] private GameObject dpsCardZoom;
     [SerializeField] private GameObject tnkCardZoom;
@@ -13,7 +14,7 @@ public class MainMenuManager : MonoBehaviour
     [SerializeField] private GameObject ajustesPanel;
     [SerializeField] private GameObject characterSelectPanel;
 
-    [Header("Card Darkeners")]
+    [Header("Darkeners")]
     [SerializeField] private GameObject dpsCardDarkener;
     [SerializeField] private GameObject tnkCardDarkener;
     [SerializeField] private GameObject hlrCardDarkener;
@@ -114,5 +115,10 @@ public class MainMenuManager : MonoBehaviour
                 hlrCardDarkener.SetActive(true);
                 break;
         }
+    }
+
+    public void ShowConfirmationScreen(bool show)
+    {
+        confirmationScreen.SetActive(show);
     }
 }
