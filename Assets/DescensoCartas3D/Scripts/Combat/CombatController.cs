@@ -52,7 +52,6 @@ namespace DescensoCartas3D.Combat
         private Coroutine _feedbackRoutine;
         private bool _bossPresentationActive;
         private bool _hideBossAfterFeedback;
-        private readonly List<HeroCombatantState> _fallenAfterFeedback = new List<HeroCombatantState>();
 
         public event Action<CombatEvent> EventRaised;
         public event Action ViewStateChanged;
@@ -156,7 +155,7 @@ namespace DescensoCartas3D.Combat
             _bossPresentationActive = false;
             if (_bossDiceStage != null) _bossDiceStage.Hide();
             _feedback?.Clear();
-            FinalizeFallenVisuals();
+            FinalizeVictoryVisuals();
         }
 
         private void OnDestroy()
@@ -718,15 +717,14 @@ namespace DescensoCartas3D.Combat
             _feedback?.Present(combatEvent);
             if (combatEvent.Type == CombatEventType.Death && combatEvent.Target is HeroCombatantState hero)
             {
-                // Release its slot for the rules now, but leave the card visible for the impact.
+                // The corpse keeps its slot: it stays on the board blocking that space instead of
+                // freeing it up, and is no longer interactive (collider off, never a turn card again).
                 Card3D card = _spatial?.GetCard(hero);
                 if (card != null)
                 {
                     if (card == _turnCard) ClearTurnPresentation();
-                    if (card.Slot != null) board?.Remove(card);
                     card.SetColliderEnabled(false);
                 }
-                if (!_fallenAfterFeedback.Contains(hero)) _fallenAfterFeedback.Add(hero);
             }
             if (combatEvent.Type == CombatEventType.Victory && bossVisual != null)
                 _hideBossAfterFeedback = true;
@@ -743,15 +741,14 @@ namespace DescensoCartas3D.Combat
         {
             yield return null;
             while (_feedback != null && _feedback.IsBusy) yield return null;
-            FinalizeFallenVisuals();
+            FinalizeVictoryVisuals();
             _feedbackRoutine = null;
             RefreshPresentationState();
         }
 
-        private void FinalizeFallenVisuals()
+        /// <summary>Only the boss is hidden after a delay (on victory); fallen heroes stay on the board.</summary>
+        private void FinalizeVictoryVisuals()
         {
-            for (int i = 0; i < _fallenAfterFeedback.Count; i++) RemoveFallenHero(_fallenAfterFeedback[i]);
-            _fallenAfterFeedback.Clear();
             if (_hideBossAfterFeedback && bossVisual != null) bossVisual.SetActive(false);
             _hideBossAfterFeedback = false;
         }
@@ -839,7 +836,7 @@ namespace DescensoCartas3D.Combat
                 _presentedBossAction = null;
                 if (_bossDiceStage != null) _bossDiceStage.Clear();
                 while (_feedback != null && _feedback.IsBusy) yield return null;
-                FinalizeFallenVisuals();
+                FinalizeVictoryVisuals();
                 if (session.Phase != CombatPhase.BossTurn) break;
                 float remaining = CombatPacing.BossActionDelay;
                 while (remaining > 0f)
@@ -896,19 +893,6 @@ namespace DescensoCartas3D.Combat
             PendingBossAction action = _session?.PendingBossAction;
             if (action == null || _bossDiceStage == null || !_bossDiceStage.HasFailed) return;
             BeginBossThrow(_session, action);
-        }
-
-        private void RemoveFallenHero(HeroCombatantState hero)
-        {
-            Card3D card = _spatial?.GetCard(hero);
-            if (card == null) return;
-            if (card == _turnCard) ClearTurnPresentation();
-            if (card.Slot != null) board?.Remove(card);
-            CombatantVisualFx visualFx = card.GetComponent<CombatantVisualFx>();
-            if (visualFx != null) visualFx.ResetAll();
-            card.SetTargetImmediate(card.HomePos, card.HomeRot);
-            card.SetColliderEnabled(false);
-            card.gameObject.SetActive(false);
         }
 
         private void RefreshTurnPresentation()

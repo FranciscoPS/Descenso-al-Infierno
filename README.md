@@ -177,7 +177,7 @@ Es un esquema del ciclo habitual. `ItemTargeting` vuelve a la fase desde la que 
 ### Responsabilidades que conviene preservar
 
 - **`CombatSession` decide qué ocurre:** validación, iniciativa, consumo, daño, objetivos, fases y recompensas. Un botón desactivado no reemplaza una validación del dominio.
-- **`CombatController` conecta la escena:** crea la sesión, registra cartas, escucha READY, cambia la política de interacción y coordina objetivo → dados → vuelo → impacto del jefe. Libera inmediatamente las casillas de los caídos y oculta sus cartas después del efecto visual.
+- **`CombatController` conecta la escena:** crea la sesión, registra cartas, escucha READY, cambia la política de interacción y coordina objetivo → dados → vuelo → impacto del jefe. Al caer un pecador, su carta se queda en su casilla en lugar de liberarla: deja de ser interactiva (colisionador desactivado, nunca vuelve a ser carta de turno) pero sigue bloqueando ese espacio a los demás, con el nombre y la vida atenuados en la placa. `BoardSlot.Occupant` sigue apuntando a la carta caída, así que `CanAccept` rechaza a cualquier otra carta para esa casilla; el resto de reglas (adyacencia, "detrás", presupuesto de acciones del jefe) ya filtraban por `IsAlive`, así que no dependen de si la casilla sigue ocupada.
 - **`BoardManager3D` conserva la ocupación:** `TryPlace` / `Remove` actualizan los dos extremos de la relación `Card3D.Slot` ↔ `BoardSlot.Occupant`. No editar solo uno desde una nueva UI.
 - **`Card3D` presenta movimiento:** interpolación, pose de origen, colisiones y notificaciones. No contiene PV ni reglas de daño.
 - **Las UI leen estado y envían acciones:** no deben asignar PV, gastar objetos o inventar resultados de dados.
