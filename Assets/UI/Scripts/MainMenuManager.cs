@@ -49,6 +49,9 @@ public class MainMenuManager : MonoBehaviour
                 characterSelectPanel.SetActive(false);
                 UI_CardSelectionController.Instance.selectedCharacters.Clear();
                 UI_CardSelectionController.Instance.confirmSelectionButton.SetActive(false);
+                dpsCardDarkener.SetActive(false);
+                tnkCardDarkener.SetActive(false);
+                hlrCardDarkener.SetActive(false);
                 break;
 
             case 1: //Ajustes
