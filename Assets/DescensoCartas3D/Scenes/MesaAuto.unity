@@ -1870,18 +1870,18 @@ MonoBehaviour:
   bossVisual: {fileID: 1004205776}
   randomSeed: 0
   pacing:
-    readHold: 4
+    readHold: 3
     floatingValue: 3.6
-    telegraph: 4
+    telegraph: 3
     travel: 0.75
     windUp: 1.3
-    impactHold: 4
+    impactHold: 3
     hitStop: 0.12
-    caption: 4
+    caption: 3
     turn: 2
-    announcement: 4
-    outcome: 5
-    cast: 4
+    announcement: 3
+    outcome: 4
+    cast: 3
     bossActionDelay: 1
     diceGlow: 2.2
     diceOpening: 0.6
