@@ -297,7 +297,7 @@ namespace DescensoCartas3D.Combat
             Text label = button.GetComponentInChildren<Text>(true);
             if (label != null)
             {
-                label.fontSize = 15;
+                label.fontSize = 17;
                 label.fontStyle = FontStyle.Bold;
             }
         }

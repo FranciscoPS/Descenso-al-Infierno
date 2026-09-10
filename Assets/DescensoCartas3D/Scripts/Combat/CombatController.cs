@@ -89,6 +89,7 @@ namespace DescensoCartas3D.Combat
             if (pacing == null) pacing = new CombatPacingProfile();
             pacing.Apply();
             ResolveReferences();
+            if (GetComponent<CombatCameraRig>() == null) gameObject.AddComponent<CombatCameraRig>();
             _feedback = GetComponent<CombatFeedbackVfx>();
             if (_feedback == null) _feedback = gameObject.AddComponent<CombatFeedbackVfx>();
             _feedback.Configure(this);

@@ -511,7 +511,7 @@ namespace DescensoCartas3D.Combat
             Text confirmText = confirmButton.GetComponentInChildren<Text>(true);
             if (confirmText != null)
             {
-                confirmText.fontSize = 15;
+                confirmText.fontSize = 17;
                 confirmText.fontStyle = FontStyle.Bold;
             }
             confirmButton.onClick.RemoveAllListeners();

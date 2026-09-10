@@ -135,7 +135,7 @@ namespace DescensoCartas3D.Combat
             root.anchorMin = root.anchorMax = new Vector2(0.5f, 1f);
             root.pivot = new Vector2(0.5f, 1f);
             root.anchoredPosition = new Vector2(0f, -18f);
-            root.sizeDelta = new Vector2(720f, 86f);
+            root.sizeDelta = new Vector2(780f, 92f);
             root.localScale = Vector3.one;
 
             _background = root.GetComponent<Image>();
@@ -154,7 +154,7 @@ namespace DescensoCartas3D.Combat
             textRect.anchorMax = Vector2.one;
             textRect.offsetMin = new Vector2(16f, 0f);
             textRect.offsetMax = new Vector2(-16f, -4f);
-            phaseText.fontSize = 25;
+            phaseText.fontSize = 28;
             phaseText.fontStyle = FontStyle.Bold;
             phaseText.alignment = TextAnchor.MiddleCenter;
             phaseText.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -167,7 +167,7 @@ namespace DescensoCartas3D.Combat
             instructionRect.anchorMax = new Vector2(1f, 0.5f);
             instructionRect.offsetMin = new Vector2(16f, 4f);
             instructionRect.offsetMax = new Vector2(-16f, 0f);
-            instructionText.fontSize = 15;
+            instructionText.fontSize = 17;
             instructionText.fontStyle = FontStyle.Normal;
             instructionText.alignment = TextAnchor.MiddleCenter;
             instructionText.color = new Color(0.8f, 0.82f, 0.9f, 1f);

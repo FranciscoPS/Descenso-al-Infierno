@@ -27,12 +27,12 @@ namespace DescensoCartas3D.Combat
         // on-screen footprint is ~0.85 wide and ~0.66 tall (along camera up). The plate stays
         // inside that, lifted so its bottom edge clears the card's top face.
         private const float CanvasWidth = 420f;
-        private const float HeroWidth = 1.15f;
-        private const float HeroHeight = 0.40f;
-        private const float HeroLift = 0.27f;
-        private const float BossWidth = 1.5f;
-        private const float BossHeight = 0.55f;
-        private const float BossLift = 0.45f;
+        private const float HeroWidth = 1.2f;
+        private const float HeroHeight = 0.46f;
+        private const float HeroLift = 0.3f;
+        private const float BossWidth = 1.6f;
+        private const float BossHeight = 0.6f;
+        private const float BossLift = 0.5f;
         private const float HoldTimeout = 12f; // beats hold ≥4 s each; the release always comes from the feedback
         private const float DrainDuration = 0.55f;
         private const float GhostDelay = 0.45f;
@@ -110,11 +110,13 @@ namespace DescensoCartas3D.Combat
         {
             BindController();
             BindCard();
+            CombatCameraRig.CameraFramed += ApplyPose;
             Refresh();
         }
 
         private void OnDisable()
         {
+            CombatCameraRig.CameraFramed -= ApplyPose;
             UnbindController();
             UnbindCard();
             if (viewRoot != null) viewRoot.gameObject.SetActive(false);
@@ -603,10 +605,10 @@ namespace DescensoCartas3D.Combat
             nameRect.anchorMax = Vector2.one;
             nameRect.offsetMin = new Vector2(10f, 0f);
             nameRect.offsetMax = new Vector2(-10f, -3f);
-            nameText.fontSize = _isBoss ? 64 : 60;
+            nameText.fontSize = _isBoss ? 68 : 64;
             nameText.resizeTextForBestFit = true;
-            nameText.resizeTextMinSize = 30;
-            nameText.resizeTextMaxSize = _isBoss ? 64 : 60;
+            nameText.resizeTextMinSize = 34;
+            nameText.resizeTextMaxSize = _isBoss ? 68 : 64;
             nameText.horizontalOverflow = HorizontalWrapMode.Wrap;
             nameText.verticalOverflow = VerticalWrapMode.Truncate;
 
@@ -619,10 +621,10 @@ namespace DescensoCartas3D.Combat
                 barRect.offsetMax = new Vector2(-10f, -4f);
             }
 
-            healthText.fontSize = _isBoss ? 56 : 52;
+            healthText.fontSize = _isBoss ? 60 : 56;
             healthText.resizeTextForBestFit = true;
-            healthText.resizeTextMinSize = 28;
-            healthText.resizeTextMaxSize = _isBoss ? 56 : 52;
+            healthText.resizeTextMinSize = 30;
+            healthText.resizeTextMaxSize = _isBoss ? 60 : 56;
             healthText.rectTransform.SetAsLastSibling();
             if (_shieldChip != null) _shieldChip.rectTransform.SetAsLastSibling();
             if (_flashOverlay != null) _flashOverlay.rectTransform.SetAsLastSibling();

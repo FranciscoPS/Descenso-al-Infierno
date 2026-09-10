@@ -119,7 +119,7 @@ namespace DescensoCartas3D.Combat
                 card.SetClickHandler(OnItemClicked);
                 card.SetHoverHandler(null);
                 card.SetCardSize(new Vector2(178f, 246f));
-                card.SetHoverPresentation(82f, 1.15f);
+                card.SetHoverPresentation(112f, 1.18f);
                 card.SetRestSiblingIndex(cardIndex);
                 card.SetRestPose(Vector2.zero, 0f, 1f, newlyVisible);
                 cardIndex++;
@@ -163,7 +163,9 @@ namespace DescensoCartas3D.Combat
             {
                 float offset = i - half;
                 float normalized = Mathf.Abs(offset) / maximumOffset;
-                Vector2 position = new Vector2(offset * spacing, -38f - normalized * normalized * 6f);
+                // Cards rest low, peeking from the bottom edge, and lift on hover (Hearthstone hand):
+                // this keeps the strip the camera rig reserves for the hand at ~220 px.
+                Vector2 position = new Vector2(offset * spacing, -70f - normalized * normalized * 6f);
                 float rotation = -offset * Mathf.Min(5f, 28f / Mathf.Max(1f, half));
                 _cards[i].SetRestSiblingIndex(i);
                 _cards[i].SetRestPose(position, rotation, 1f, false);

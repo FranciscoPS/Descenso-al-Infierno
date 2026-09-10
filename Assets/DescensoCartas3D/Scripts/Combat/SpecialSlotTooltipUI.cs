@@ -155,7 +155,7 @@ namespace DescensoCartas3D.Combat
 
             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
             panel.pivot = new Vector2(0f, 1f);
-            panel.sizeDelta = new Vector2(360f, 108f);
+            panel.sizeDelta = new Vector2(420f, 124f);
             Image background = panel.GetComponent<Image>();
             if (background == null) background = panel.gameObject.AddComponent<Image>();
             background.color = new Color(0.025f, 0.025f, 0.04f, 0.92f);
@@ -169,7 +169,7 @@ namespace DescensoCartas3D.Combat
             textRect.anchorMax = Vector2.one;
             textRect.offsetMin = new Vector2(12f, 9f);
             textRect.offsetMax = new Vector2(-12f, -9f);
-            tooltipText.fontSize = 14;
+            tooltipText.fontSize = 17;
             tooltipText.alignment = TextAnchor.UpperLeft;
             tooltipText.supportRichText = true;
             tooltipText.horizontalOverflow = HorizontalWrapMode.Wrap;

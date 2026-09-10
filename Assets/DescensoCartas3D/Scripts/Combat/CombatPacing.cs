@@ -36,7 +36,9 @@ namespace DescensoCartas3D.Combat
         [Header("Títulos")]
         [Tooltip("Duración de un título de evento (habilidad, objeto, casilla especial).")]
         [Min(0.5f)] public float caption = 4f;
-        [Tooltip("Duración de un título mayor (turno, ronda, fase, caída).")]
+        [Tooltip("Duración del anuncio de turno o ronda (más corto: solo dice quién actúa).")]
+        [Min(0.5f)] public float turn = 2f;
+        [Tooltip("Duración de un título mayor (fase del jefe, caída).")]
         [Min(0.5f)] public float announcement = 4f;
         [Tooltip("Duración del título de victoria o derrota.")]
         [Min(0.5f)] public float outcome = 5f;
@@ -69,6 +71,7 @@ namespace DescensoCartas3D.Combat
         public static float ImpactHold { get; private set; } = 4f;
         public static float HitStop { get; private set; } = 0.12f;
         public static float Caption { get; private set; } = 4f;
+        public static float Turn { get; private set; } = 2f;
         public static float Announcement { get; private set; } = 4f;
         public static float Outcome { get; private set; } = 5f;
         public static float Cast { get; private set; } = 4f;
@@ -88,6 +91,7 @@ namespace DescensoCartas3D.Combat
             ImpactHold = Mathf.Max(0.3f, profile.impactHold);
             HitStop = Mathf.Clamp(profile.hitStop, 0f, 0.3f);
             Caption = Mathf.Max(0.5f, profile.caption);
+            Turn = Mathf.Max(0.5f, profile.turn);
             Announcement = Mathf.Max(0.5f, profile.announcement);
             Outcome = Mathf.Max(0.5f, profile.outcome);
             Cast = Mathf.Max(0.3f, profile.cast);

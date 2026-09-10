@@ -1473,7 +1473,7 @@ namespace DescensoCartas3D.Combat
                 round.Events.Add(combatEvent);
                 return;
             }
-            var beat = new Beat { Kind = BeatKind.Turn, Source = actor, Duration = CombatPacing.Readable(CombatPacing.Announcement), Label = "turn" };
+            var beat = new Beat { Kind = BeatKind.Turn, Source = actor, Duration = CombatPacing.Turn, Label = "turn" };
             beat.Build = b => BuildTurn(b, actor, boss, null);
             Enqueue(beat);
         }
@@ -1503,7 +1503,7 @@ namespace DescensoCartas3D.Combat
 
         private void EnqueueRound(CombatEvent combatEvent)
         {
-            var beat = new Beat { Kind = BeatKind.Round, Source = null, Duration = CombatPacing.Readable(CombatPacing.Announcement), Label = "round" };
+            var beat = new Beat { Kind = BeatKind.Round, Source = null, Duration = CombatPacing.Turn, Label = "round" };
             int round = combatEvent.Round;
             beat.Build = b =>
             {

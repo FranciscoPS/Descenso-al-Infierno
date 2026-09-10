@@ -121,9 +121,9 @@ namespace DescensoCartas3D.Combat
             if ((cardRect.sizeDelta - size).sqrMagnitude <= 0.0001f) return;
             cardRect.sizeDelta = size;
             bool large = size.y >= 300f;
-            titleText.fontSize = large ? 22 : 16;
-            descriptionText.fontSize = large ? 16 : 12;
-            footerText.fontSize = large ? 13 : 10;
+            titleText.fontSize = large ? 26 : 19;
+            descriptionText.fontSize = large ? 19 : 14;
+            footerText.fontSize = large ? 15 : 12;
         }
 
         public void SetHoverPresentation(float lift, float scale)
