@@ -77,7 +77,7 @@ namespace DescensoCartas3D.Combat
             ItemRewardOffer offer = session != null && session.Phase == CombatPhase.ItemReward
                 ? session.ActiveRewardOffer
                 : null;
-            bool visible = offer != null;
+            bool visible = offer != null && !controller.IsPresentationBusy;
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible)
             {
@@ -250,7 +250,7 @@ namespace DescensoCartas3D.Combat
             promptRect.offsetMin = new Vector2(160f, -177f);
             promptRect.offsetMax = new Vector2(-160f, -126f);
             promptText.alignment = TextAnchor.MiddleCenter;
-            promptText.fontSize = 17;
+            promptText.fontSize = 19;
         }
 
         private void EnsureCardsRoot()
@@ -298,7 +298,7 @@ namespace DescensoCartas3D.Combat
             Text label = confirmButton.GetComponentInChildren<Text>(true);
             if (label != null)
             {
-                label.fontSize = 17;
+                label.fontSize = 19;
                 label.fontStyle = FontStyle.Bold;
             }
             confirmButton.onClick.RemoveAllListeners();

@@ -53,6 +53,8 @@ namespace DescensoCartas3D.Combat
         private readonly IRandomSource _random;
         private readonly IRandomSource _spatialRandom;
         private readonly IDiceRoller _dice;
+        private readonly bool _physicalPlayerRolls;
+        private readonly bool _physicalBossRolls;
         private readonly List<HeroCombatantState> _heroes = new List<HeroCombatantState>();
         private readonly List<HeroCombatantState> _turnOrder = new List<HeroCombatantState>();
         private readonly List<HeroCombatantState> _adjacentHeroes = new List<HeroCombatantState>(4);
@@ -71,6 +73,7 @@ namespace DescensoCartas3D.Combat
         private int _bossActionBudget;
         private int _bossActionsExecuted;
         private int _nextBossRollModifier;
+        private bool _resolvingBossAction;
         private bool _movementUsesBonus;
         private CombatPhase _movementReturnPhase;
         private ICombatItemBehavior _pendingConfirmationItem;
@@ -92,6 +95,7 @@ namespace DescensoCartas3D.Combat
         public HeroCombatantState CurrentHero { get; private set; }
         public HeroCombatantState MovementHero { get; private set; }
         public PendingRoll PendingRoll { get; private set; }
+        public PendingBossAction PendingBossAction { get; private set; }
         public CombatItemKind? PendingItemConfirmation => _pendingConfirmationItem?.Kind;
         public CombatItemKind? PendingTargetItem => _pendingTargetItem?.Kind;
         public ItemRewardOffer ActiveRewardOffer { get; private set; }
@@ -170,13 +174,17 @@ namespace DescensoCartas3D.Combat
             IDiceRoller diceRoller = null,
             IRandomSource spatialRandom = null,
             bool firstRoundEffectPrepared = false,
-            IRandomSource rewardRandom = null)
+            IRandomSource rewardRandom = null,
+            bool physicalPlayerRolls = false,
+            bool physicalBossRolls = false)
         {
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             _spatial = spatial ?? throw new ArgumentNullException(nameof(spatial));
             _random = random ?? throw new ArgumentNullException(nameof(random));
             _spatialRandom = spatialRandom ?? random;
             _dice = diceRoller ?? new SeededDiceRoller(random);
+            _physicalPlayerRolls = physicalPlayerRolls;
+            _physicalBossRolls = physicalBossRolls;
             _firstRoundEffectPrepared = firstRoundEffectPrepared;
             _itemBehaviors = CombatItemBehaviorFactory.Create();
             _rewardOffers = new ItemRewardOfferGenerator(_catalog.StartingItems, rewardRandom ?? random);
@@ -262,6 +270,8 @@ namespace DescensoCartas3D.Combat
                 return CombatCommandResult.Failure("Confirma o cancela el objeto antes de aceptar la tirada.");
             if (Phase != CombatPhase.RollDecision || PendingRoll == null)
                 return CombatCommandResult.Failure("No hay una tirada pendiente.");
+            if (!PendingRoll.Roll.IsResolved)
+                return CombatCommandResult.Failure("Espera a que los dados se detengan.");
 
             PendingRoll pending = PendingRoll;
             PendingRoll = null;
@@ -358,36 +368,97 @@ namespace DescensoCartas3D.Combat
 
         public CombatCommandResult ExecuteNextBossAction()
         {
+            CombatCommandResult prepared = PrepareNextBossAction();
+            if (!prepared.Succeeded || PendingBossAction == null) return prepared;
+            return ResolvePendingBossAction(PendingBossAction);
+        }
+
+        public CombatCommandResult PrepareNextBossAction()
+        {
             if (Phase != CombatPhase.BossTurn)
                 return CombatCommandResult.Failure("No es el turno del jefe.");
+            if (_resolvingBossAction)
+                return CombatCommandResult.Failure("El jefe está resolviendo su acción.");
+            if (PendingBossAction != null) return CombatCommandResult.Success();
             if (_bossActionsExecuted >= _bossActionBudget)
             {
                 EndBossPhase();
                 return CombatCommandResult.Success();
             }
 
-            _bossActionsExecuted++;
-            Publish(
-                CombatEventType.Turn,
-                $"Acción del jefe {_bossActionsExecuted}/{_bossActionBudget}.",
-                Boss);
-
             bool usedAbility = Boss.IsAbilityReady && _bossAbilityBehavior.CanExecute(Boss);
-            if (usedAbility)
+            bool rollsAttack = !usedAbility || _bossAbilityBehavior.RollsAttackDice;
+            bool consumesArea = !usedAbility && Boss.AreaAttackArmed;
+            bool area = rollsAttack && (usedAbility || consumesArea);
+            DiceRoll roll = rollsAttack ? CreateBossAttackRoll() : null;
+            HeroCombatantState[] targets = Array.Empty<HeroCombatantState>();
+            if (area) targets = GetLivingHeroesSnapshot();
+            else if (rollsAttack)
             {
-                _bossAbilityBehavior.Execute(this, Boss);
-            }
-            else
-            {
-                ResolveBossBasicAttack();
+                HeroCombatantState target = SelectRandomLivingHero();
+                if (target != null) targets = new[] { target };
             }
 
-            Boss.CompleteAction(usedAbility);
-            if (!IsTerminal)
+            string purpose = usedAbility && !rollsAttack
+                ? $"Prepara {Boss.Definition.TimedAbilityName}"
+                : area ? $"{Boss.Definition.TimedAbilityName} — ataque de área" : "Ataque básico";
+            PendingBossAction = new PendingBossAction(Boss, targets, roll, purpose,
+                usedAbility, area, _bossActionsExecuted + 1,
+                rollsAttack ? _nextBossRollModifier : 0, consumesArea);
+            return CombatCommandResult.Success();
+        }
+
+        public bool CompletePhysicalBossRoll(PendingBossAction pending, int revision, IReadOnlyList<int> faces)
+        {
+            if (!_physicalBossRolls || Phase != CombatPhase.BossTurn || _resolvingBossAction
+                || pending == null || pending != PendingBossAction || pending.Roll == null
+                || !pending.Roll.TrySetPhysicalFaces(revision, faces)) return false;
+            Publish(CombatEventType.Roll, $"{pending.Actor.DisplayName}: resultado físico {pending.Roll.Describe()}.", pending.Actor);
+            return true;
+        }
+
+        public CombatCommandResult ResolvePendingBossAction(PendingBossAction pending)
+        {
+            if (Phase != CombatPhase.BossTurn || _resolvingBossAction
+                || pending == null || pending != PendingBossAction)
+                return CombatCommandResult.Failure("La acción del jefe ya no está pendiente.");
+            if (pending.Roll != null && !pending.Roll.IsResolved)
+                return CombatCommandResult.Failure("Espera a que los dados del jefe se detengan.");
+
+            // Clear before publishing: event handlers must never commit this impact twice.
+            _resolvingBossAction = true;
+            PendingBossAction = null;
+            _bossActionsExecuted++;
+            try
+            {
                 Publish(
                     CombatEventType.State,
-                    $"Cooldown de {Boss.Definition.TimedAbilityName}: {Boss.AbilityCountdown} acción(es).",
+                    $"Acción del jefe {_bossActionsExecuted}/{_bossActionBudget}.",
                     Boss);
+                if (pending.Roll != null)
+                {
+                    _nextBossRollModifier -= pending.PoisonModifier;
+                    Publish(CombatEventType.Roll, $"{Boss.DisplayName} tira {pending.Roll.Describe()}.", Boss);
+                }
+
+                if (pending.IsAbility) _bossAbilityBehavior.Execute(this, pending);
+                else
+                {
+                    if (pending.ConsumesArmedArea)
+                    {
+                        Boss.ConsumeAreaAttack();
+                        Publish(CombatEventType.Ability,
+                            $"{Boss.Definition.TimedAbilityName} golpea a todos los héroes vivos.", Boss);
+                    }
+                    ApplyPreparedBossDamage(pending);
+                }
+
+                Boss.CompleteAction(pending.IsAbility);
+                if (!IsTerminal)
+                    Publish(CombatEventType.State,
+                        $"Cooldown de {Boss.Definition.TimedAbilityName}: {Boss.AbilityCountdown} acción(es).", Boss);
+            }
+            finally { _resolvingBossAction = false; }
 
             if (!IsTerminal && _bossActionsExecuted >= _bossActionBudget) EndBossPhase();
             return CombatCommandResult.Success();
@@ -398,6 +469,11 @@ namespace DescensoCartas3D.Combat
 
         public bool CanUseItem(CombatItemKind item, out string reason)
         {
+            if (PendingRoll != null && !PendingRoll.Roll.IsResolved)
+            {
+                reason = "Espera a que los dados se detengan.";
+                return false;
+            }
             if (_pendingConfirmationItem != null)
             {
                 reason = "Ya hay un objeto esperando confirmación.";
@@ -500,7 +576,7 @@ namespace DescensoCartas3D.Combat
         {
             if (!CanBeginBasicAttack(out string reason)) return CombatCommandResult.Failure(reason);
 
-            DiceRoll roll = _dice.Roll(CurrentHero.Definition.BasicAttackDice);
+            DiceRoll roll = CreatePlayerRoll(CurrentHero.Definition.BasicAttackDice);
             int attackBonus = CurrentHero.ConsumeNextAttackBonus();
             int rollBonus = CurrentHero.ConsumeNextRollBonus();
             if (attackBonus != 0) roll.AddModifier("Rabia", attackBonus);
@@ -514,7 +590,7 @@ namespace DescensoCartas3D.Combat
             AbilityDefinition ability = CurrentHero.Definition.Ability;
             IReadOnlyList<CombatantState> targets = ResolveTargets(CurrentHero, ability.TargetPattern);
 
-            DiceRoll roll = _dice.Roll(ability.Dice);
+            DiceRoll roll = CreatePlayerRoll(ability.Dice);
             int rollBonus = CurrentHero.ConsumeNextRollBonus();
             if (rollBonus != 0) roll.AddModifier("Casilla", rollBonus);
             return BeginPendingRoll(ability.DisplayName, roll, new AbilityRollResolution(ability, targets), ability);
@@ -646,7 +722,8 @@ namespace DescensoCartas3D.Combat
 
             if (result.PreventedByImmunity)
             {
-                Publish(CombatEventType.Damage, $"{target.DisplayName} es inmune durante el resto del turno.", source, target);
+                Publish(CombatEventType.Damage, $"{target.DisplayName} es inmune durante el resto del turno.",
+                    source, target, preventedByImmunity: true);
                 return;
             }
 
@@ -654,7 +731,7 @@ namespace DescensoCartas3D.Combat
             builder.Append(source?.DisplayName ?? "El efecto").Append(" inflige ").Append(result.HealthLost).Append(" de daño a ").Append(target.DisplayName);
             if (result.Absorbed > 0) builder.Append(" (").Append(result.Absorbed).Append(" absorbido por escudo)");
             builder.Append($". PV {target.Health}/{target.MaxHealth}, escudo {target.Shield}.");
-            Publish(CombatEventType.Damage, builder.ToString(), source, target, result.HealthLost);
+            Publish(CombatEventType.Damage, builder.ToString(), source, target, result.HealthLost, result.Absorbed);
 
             if (result.DeathPrevented)
                 Publish(CombatEventType.Item, $"Fragmento de luz salva a {target.DisplayName} con 1 PV.", target, target, 1);
@@ -701,9 +778,11 @@ namespace DescensoCartas3D.Combat
             string message,
             CombatantState source = null,
             CombatantState target = null,
-            int amount = 0)
+            int amount = 0,
+            int absorbedAmount = 0,
+            bool preventedByImmunity = false)
         {
-            EventRaised?.Invoke(new CombatEvent(type, Round, message, source, target, amount));
+            EventRaised?.Invoke(new CombatEvent(type, Round, message, source, target, amount, absorbedAmount, preventedByImmunity));
         }
 
         internal string BuildPlayerPrompt()
@@ -769,7 +848,7 @@ namespace DescensoCartas3D.Combat
         internal void BeginGlassCannonRoll()
         {
             CombatPhase returnPhase = Phase;
-            DiceRoll roll = _dice.Roll(new DiceSpec(10, 10));
+            DiceRoll roll = CreatePlayerRoll(new DiceSpec(10, 10));
             PendingRoll = new PendingRoll(
                 CurrentHero,
                 "Cañón de cristal",
@@ -783,8 +862,26 @@ namespace DescensoCartas3D.Combat
 
         internal void RerollPending()
         {
-            _dice.Reroll(PendingRoll.Roll);
+            if (_physicalPlayerRolls) PendingRoll.Roll.BeginPhysicalRoll();
+            else _dice.Reroll(PendingRoll.Roll);
             Publish(CombatEventType.Roll, $"Nueva tirada: {PendingRoll.Roll.Describe()}.", CurrentHero);
+        }
+
+        private DiceRoll CreatePlayerRoll(DiceSpec spec)
+        {
+            if (!_physicalPlayerRolls) return _dice.Roll(spec);
+            var roll = new DiceRoll(spec);
+            roll.BeginPhysicalRoll();
+            return roll;
+        }
+
+        public bool CompletePhysicalRoll(PendingRoll pending, int revision, IReadOnlyList<int> faces)
+        {
+            if (!_physicalPlayerRolls || Phase != CombatPhase.RollDecision
+                || pending == null || pending != PendingRoll
+                || !pending.Roll.TrySetPhysicalFaces(revision, faces)) return false;
+            Publish(CombatEventType.Roll, $"Resultado físico: {pending.Roll.Describe()}.", pending.Actor);
+            return true;
         }
 
         internal void MultiplyPendingRoll(int multiplier, string label = null)
@@ -1062,6 +1159,7 @@ namespace DescensoCartas3D.Combat
             int livingCount = CountLivingHeroes();
             _bossActionBudget = Mathf.Max(1, livingCount - 1);
             _bossActionsExecuted = 0;
+            PendingBossAction = null;
             TransitionTo(CombatPhase.BossTurn);
             Publish(
                 CombatEventType.Turn,
@@ -1075,48 +1173,28 @@ namespace DescensoCartas3D.Combat
             BeginRound();
         }
 
-        private void ResolveBossBasicAttack()
+        private DiceRoll CreateBossAttackRoll()
         {
-            DiceRoll roll = RollBossAttack();
-            if (Boss.ConsumeAreaAttack())
+            DiceRoll roll;
+            if (_physicalBossRolls)
             {
-                Publish(
-                    CombatEventType.Ability,
-                    $"{Boss.Definition.TimedAbilityName} golpea a todos los héroes vivos.",
-                    Boss);
-                ApplyBossDamageToAll(roll.Total);
-                return;
+                roll = new DiceRoll(Boss.Definition.BasicAttackDice);
+                roll.BeginPhysicalRoll();
             }
-
-            HeroCombatantState target = SelectRandomLivingHero();
-            if (target != null) ApplyDamage(Boss, target, roll.Total, DamageType.Normal);
-        }
-
-        internal void ResolveImmediateBossAreaAttack()
-        {
-            DiceRoll roll = RollBossAttack();
-            ApplyBossDamageToAll(roll.Total);
-        }
-
-        private DiceRoll RollBossAttack()
-        {
-            DiceRoll roll = _dice.Roll(Boss.Definition.BasicAttackDice);
+            else roll = _dice.Roll(Boss.Definition.BasicAttackDice);
             if (Boss.AttackBonus != 0) roll.AddModifier("Fase", Boss.AttackBonus);
             if (_nextBossRollModifier != 0)
-            {
                 roll.AddModifier("Veneno", _nextBossRollModifier);
-                _nextBossRollModifier = 0;
-            }
-
-            Publish(CombatEventType.Roll, $"{Boss.DisplayName} tira {roll.Describe()}.", Boss);
             return roll;
         }
 
-        private void ApplyBossDamageToAll(int amount)
+        internal void ApplyPreparedBossDamage(PendingBossAction pending)
         {
-            HeroCombatantState[] living = GetLivingHeroesSnapshot();
-            for (int i = 0; i < living.Length && !IsTerminal; i++)
-                ApplyDamage(Boss, living[i], amount, DamageType.Normal);
+            for (int i = 0; i < pending.Targets.Count && !IsTerminal; i++)
+            {
+                HeroCombatantState target = pending.Targets[i];
+                if (target.IsAlive) ApplyDamage(pending.Actor, target, pending.Roll.Total, DamageType.Normal);
+            }
         }
 
         private void ResolveSlotEffect(HeroCombatantState hero)
@@ -1215,6 +1293,7 @@ namespace DescensoCartas3D.Combat
             if (Boss != null && !Boss.IsAlive)
             {
                 PendingRoll = null;
+                PendingBossAction = null;
                 MovementHero = null;
                 _pendingConfirmationItem = null;
                 _pendingTargetItem = null;
@@ -1229,6 +1308,7 @@ namespace DescensoCartas3D.Combat
             if (Boss != null && CountLivingHeroes() == 0)
             {
                 PendingRoll = null;
+                PendingBossAction = null;
                 MovementHero = null;
                 _pendingConfirmationItem = null;
                 _pendingTargetItem = null;

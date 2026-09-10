@@ -56,6 +56,8 @@ namespace DescensoCartas3D.Combat
         public CombatantState Source { get; }
         public CombatantState Target { get; }
         public int Amount { get; }
+        public int AbsorbedAmount { get; }
+        public bool PreventedByImmunity { get; }
 
         public CombatEvent(
             CombatEventType type,
@@ -63,7 +65,9 @@ namespace DescensoCartas3D.Combat
             string message,
             CombatantState source = null,
             CombatantState target = null,
-            int amount = 0)
+            int amount = 0,
+            int absorbedAmount = 0,
+            bool preventedByImmunity = false)
         {
             Type = type;
             Round = round;
@@ -71,6 +75,8 @@ namespace DescensoCartas3D.Combat
             Source = source;
             Target = target;
             Amount = amount;
+            AbsorbedAmount = absorbedAmount;
+            PreventedByImmunity = preventedByImmunity;
         }
     }
 
@@ -123,6 +129,8 @@ namespace DescensoCartas3D.Combat
         public int Multiplier => _multiplier;
         public int Minimum => _minimum;
         public string MinimumLabel => _minimumLabel;
+        public bool IsResolved { get; private set; }
+        public int Revision { get; private set; }
 
         public int FaceTotal
         {
@@ -173,8 +181,29 @@ namespace DescensoCartas3D.Combat
         public void Roll(IRandomSource random)
         {
             if (random == null) throw new ArgumentNullException(nameof(random));
+            BeginPhysicalRoll();
             for (int i = 0; i < _faces.Length; i++)
                 _faces[i] = random.NextInclusive(1, Spec.Sides);
+            IsResolved = true;
+        }
+
+        // A new attempt invalidates earlier callbacks but preserves every item modifier.
+        internal void BeginPhysicalRoll()
+        {
+            Revision++;
+            IsResolved = false;
+            Array.Clear(_faces, 0, _faces.Length);
+        }
+
+        internal bool TrySetPhysicalFaces(int revision, IReadOnlyList<int> faces)
+        {
+            if (IsResolved || revision != Revision || faces == null || faces.Count != _faces.Length)
+                return false;
+            for (int i = 0; i < faces.Count; i++)
+                if (faces[i] < 1 || faces[i] > Spec.Sides) return false;
+            for (int i = 0; i < faces.Count; i++) _faces[i] = faces[i];
+            IsResolved = true;
+            return true;
         }
 
         public void AddModifier(string label, int value)
@@ -199,6 +228,7 @@ namespace DescensoCartas3D.Combat
 
         public string Describe()
         {
+            if (!IsResolved) return $"{Spec.Notation} (dados en movimiento)";
             var builder = new StringBuilder();
             builder.Append(Spec.Notation).Append(" [");
             for (int i = 0; i < _faces.Length; i++)

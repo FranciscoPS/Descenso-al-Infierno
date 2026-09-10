@@ -1,0 +1,2214 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+using UnityEngine.UI;
+using Random = UnityEngine.Random;
+
+namespace DescensoCartas3D.Combat
+{
+    /// <summary>
+    /// Transient board presentation. Combat events are converted into sequential
+    /// "beats" (anticipation → projectile → impact → number → next event) so every
+    /// change of state is shown one at a time, and every beat that puts a title or a
+    /// number on screen holds for at least <see cref="CombatPacing.ReadHold"/> seconds.
+    ///
+    /// Reading language (borrowed from digital card games):
+    ///  · one centred title line per beat, no subtitle, with a pictogram and a colour that
+    ///    repeat its meaning (red = the heroes are hurt, gold = the heroes act or the boss is
+    ///    hurt, green = healing, blue = shield, purple = special slots and items);
+    ///  · numbers "stick" to the top edge of the card they belong to (Hearthstone splats),
+    ///    with an icon instead of a word: heart = PV, shield = escudo, dice = tirada, sword = ataque;
+    ///  · the target of an attack is telegraphed for the whole read hold before the dice.
+    /// Every number comes from a resolved event; effects never change combat state, and the
+    /// only scene objects they touch are the reaction components on the visuals, which
+    /// restore the exact resting pose and colours when they finish.
+    /// </summary>
+    [DisallowMultipleComponent]
+    [DefaultExecutionOrder(200)] // project after camera shake and card reactions moved things
+    public sealed class CombatFeedbackVfx : MonoBehaviour
+    {
+        private static readonly Color AttackColor = new Color(1f, 0.32f, 0.17f);
+        private static readonly Color HeroColor = new Color(1f, 0.80f, 0.38f);
+        private static readonly Color HealColor = new Color(0.38f, 1f, 0.62f);
+        private static readonly Color ShieldColor = new Color(0.42f, 0.78f, 1f);
+        private static readonly Color UtilityColor = new Color(0.80f, 0.55f, 1f);
+        private static readonly Color DeathColor = new Color(0.90f, 0.14f, 0.18f);
+        private static readonly Color BlockColor = new Color(0.66f, 0.88f, 1f);
+        private static readonly Color NeutralColor = new Color(0.94f, 0.90f, 0.82f);
+
+        // ------------------------------------------------------------------ anchors
+        private sealed class Anchor
+        {
+            public CombatantState Combatant;
+            public Transform Transform;
+            public Renderer Renderer;
+            public Vector3 World;
+            public Vector2 Screen;
+            public float Radius = 60f;
+            public float Top;
+            public bool Visible;
+            public int Frame = -1;
+        }
+
+        // -------------------------------------------------------------------- beats
+        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move }
+
+        private struct Step
+        {
+            public float At;
+            public Action Action;
+        }
+
+        private sealed class Beat
+        {
+            public BeatKind Kind;
+            public float Duration;
+            public int Frame;
+            public CombatantState Source;
+            public CombatantState Target;
+            public readonly List<CombatEvent> Events = new List<CombatEvent>();
+            public readonly List<Step> Steps = new List<Step>();
+            public Action<Beat> Build;
+            public bool Started;
+            public bool Finished;
+            public float StartedAt;
+            public int NextStep;
+            public string Label;
+        }
+
+        // ------------------------------------------------------------------- actors
+        private struct Particle
+        {
+            public Vector2 Position;
+            public Vector2 Velocity;
+            public float Age;
+            public float Life;
+            public float Size;
+            public float Gravity;
+            public float Drag;
+            public float Spin;
+            public float Angle;
+            public Color Color;
+            public VfxTexture Texture;
+            public bool Align;
+            public bool Additive;
+        }
+
+        private abstract class Actor
+        {
+            public float Started;
+            public float Duration;
+            public float BlockUntil;
+            public Anchor Anchor;
+            public Color Color;
+            public readonly List<Particle> Particles = new List<Particle>();
+
+            public float Elapsed(float now) => now - Started;
+            public float Progress(float now) => Mathf.Clamp01((now - Started) / Duration);
+            public bool IsFinished(float now) => now - Started >= Duration && Particles.Count == 0;
+            public bool IsBlocking(float now) => now - Started < BlockUntil;
+            public abstract void Draw(CombatFeedbackVfx fx, float now, float delta);
+            public virtual void Dispose(CombatFeedbackVfx fx) { }
+
+            protected void Emit(Vector2 position, Vector2 velocity, float life, float size, Color color,
+                VfxTexture texture, float gravity = 0f, float drag = 0f, bool align = false, bool additive = true, float spin = 0f)
+            {
+                Particles.Add(new Particle
+                {
+                    Position = position, Velocity = velocity, Life = life, Size = size, Color = color, Texture = texture,
+                    Gravity = gravity, Drag = drag, Align = align, Additive = additive, Spin = spin, Angle = Random.Range(0f, 360f)
+                });
+            }
+
+            protected void SimulateParticles(CombatFeedbackVfx fx, float delta)
+            {
+                VfxQuadBuffer buffer = fx._buffer;
+                for (int i = Particles.Count - 1; i >= 0; i--)
+                {
+                    Particle particle = Particles[i];
+                    particle.Age += delta;
+                    if (particle.Age >= particle.Life)
+                    {
+                        Particles.RemoveAt(i);
+                        continue;
+                    }
+                    particle.Velocity += Vector2.down * (particle.Gravity * delta);
+                    particle.Velocity *= Mathf.Max(0f, 1f - particle.Drag * delta);
+                    particle.Position += particle.Velocity * delta;
+                    particle.Angle += particle.Spin * delta;
+                    Particles[i] = particle;
+                    float life = 1f - particle.Age / particle.Life;
+                    Color color = particle.Color;
+                    color.a *= Mathf.Min(1f, life * 2.2f);
+                    float rotation = particle.Align
+                        ? Mathf.Atan2(particle.Velocity.y, particle.Velocity.x) * Mathf.Rad2Deg
+                        : particle.Angle;
+                    if (particle.Texture == VfxTexture.Spark)
+                    {
+                        float length = particle.Size * (1.6f + Mathf.Min(2.5f, particle.Velocity.magnitude / 220f));
+                        buffer.Sprite(VfxTexture.Spark, particle.Additive, particle.Position,
+                            new Vector2(length, particle.Size * 0.45f) * (0.4f + 0.6f * life), color, rotation);
+                    }
+                    else
+                    {
+                        buffer.Sprite(particle.Texture, particle.Additive, particle.Position,
+                            particle.Size * (0.5f + 0.5f * life), color, rotation);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Crosshair over a telegraphed target: spinning arcs, brackets and a pulsing ring.</summary>
+        private sealed class ReticleActor : Actor
+        {
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (!Anchor.Visible) return;
+                VfxQuadBuffer buffer = fx._buffer;
+                float elapsed = Elapsed(now);
+                float enter = BackOut(Mathf.Clamp01(elapsed / 0.5f));
+                float exit = Mathf.Clamp01((Duration - elapsed) / 0.3f);
+                Color color = Alpha(Color, exit);
+                Vector2 center = Anchor.Screen;
+                float radius = Anchor.Radius * (1.6f + 1.8f * (1f - enter));
+                float spin = elapsed * 40f;
+                for (int arc = 0; arc < 3; arc++)
+                    buffer.Arc(center, radius * 1.7f, 4f, spin + arc * 120f, spin + arc * 120f + 68f, Alpha(color, 0.8f));
+                for (int arc = 0; arc < 2; arc++)
+                    buffer.Arc(center, radius * 2.05f, 3f, -spin * 0.6f + arc * 180f, -spin * 0.6f + arc * 180f + 40f, Alpha(color, 0.5f), true);
+                float pulse = 1f + 0.06f * Mathf.Sin(elapsed * 9f);
+                buffer.Sprite(VfxTexture.Ring, true, center, radius * 2.7f * pulse, Alpha(color, 0.95f));
+                buffer.Sprite(VfxTexture.Dot, true, center, radius * 2.2f, Alpha(color, 0.26f + 0.16f * Mathf.Sin(elapsed * 12f)));
+                float bracket = radius * 1.22f;
+                float length = radius * 0.6f;
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    float sx = (corner & 1) == 0 ? -1f : 1f;
+                    float sy = (corner & 2) == 0 ? -1f : 1f;
+                    Vector2 point = center + new Vector2(sx * bracket, sy * bracket);
+                    buffer.Line(point, point + new Vector2(-sx * length, 0f), 5f, color);
+                    buffer.Line(point, point + new Vector2(0f, -sy * length), 5f, color);
+                }
+                for (int tick = 0; tick < 4; tick++)
+                {
+                    Vector2 direction = VfxQuadBuffer.Polar(tick * 90f);
+                    buffer.Line(center + direction * (radius * 0.35f), center + direction * (radius * 0.78f), 3f, Alpha(color, 0.85f));
+                }
+            }
+        }
+
+        /// <summary>Chevrons flowing from attacker to victim while the target is telegraphed.</summary>
+        private sealed class AimActor : Actor
+        {
+            public Anchor Target;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (!Anchor.Visible || !Target.Visible) return;
+                VfxQuadBuffer buffer = fx._buffer;
+                float elapsed = Elapsed(now);
+                float alpha = Mathf.Min(Mathf.Clamp01(elapsed / 0.3f), Mathf.Clamp01((Duration - elapsed) / 0.3f));
+                Vector2 start = Anchor.Screen;
+                Vector2 end = Target.Screen;
+                Vector2 delta2 = end - start;
+                float length = delta2.magnitude;
+                if (length < 40f) return;
+                Vector2 direction = delta2 / length;
+                Vector2 normal = new Vector2(-direction.y, direction.x);
+                float margin = Mathf.Min(length * 0.35f, Anchor.Radius * 1.2f);
+                float endMargin = Mathf.Min(length * 0.35f, Target.Radius * 1.7f);
+                buffer.SoftLine(start + direction * margin, end - direction * endMargin, 18f, Alpha(Color, 0.32f * alpha));
+                const float spacing = 40f;
+                float offset = Mathf.Repeat(elapsed * 300f, spacing);
+                for (float d = margin + offset; d < length - endMargin; d += spacing)
+                {
+                    Vector2 tip = start + direction * d;
+                    float fade = Mathf.Clamp01((d - margin) / 60f) * Mathf.Clamp01((length - endMargin - d) / 60f);
+                    Color color = Alpha(Color, 0.95f * alpha * fade);
+                    buffer.Line(tip - direction * 15f + normal * 12f, tip, 4.5f, color);
+                    buffer.Line(tip - direction * 15f - normal * 12f, tip, 4.5f, color);
+                }
+            }
+        }
+
+        /// <summary>Glowing comet with a spark trail along an arc between two anchors.</summary>
+        private sealed class ProjectileActor : Actor
+        {
+            public Anchor Target;
+            public float Travel;
+            public bool Heavy;
+            private float _spawnAccumulator;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                VfxQuadBuffer buffer = fx._buffer;
+                float elapsed = Elapsed(now);
+                if (elapsed < Travel && Anchor.Visible && Target.Visible)
+                {
+                    Vector2 start = Anchor.Screen;
+                    Vector2 end = Target.Screen;
+                    float t = Mathf.Clamp01(elapsed / Travel);
+                    float head = Mathf.Pow(t, 1.25f);
+                    Vector2 headPosition = Arc(start, end, head);
+                    float scale = Heavy ? 1.5f : 1.15f;
+                    float launch = Mathf.Clamp01(1f - elapsed / 0.18f);
+                    if (launch > 0f) buffer.Sprite(VfxTexture.Dot, true, start, Anchor.Radius * 3.2f * scale, Alpha(Color, 0.6f * launch));
+                    for (int i = 1; i <= 16; i++)
+                    {
+                        float back = head - i * 0.03f;
+                        if (back <= 0f) break;
+                        float fraction = 1f - i / 16f;
+                        buffer.Sprite(VfxTexture.Dot, true, Arc(start, end, back), (20f + 44f * fraction) * scale, Alpha(Color, fraction * 0.85f));
+                    }
+                    buffer.Sprite(VfxTexture.Dot, true, headPosition, 96f * scale, Alpha(Color, 0.7f));
+                    buffer.Sprite(VfxTexture.Dot, true, headPosition, 40f * scale, Color.white);
+                    _spawnAccumulator += delta * 140f;
+                    while (_spawnAccumulator >= 1f)
+                    {
+                        _spawnAccumulator -= 1f;
+                        Vector2 velocity = Random.insideUnitCircle * 180f;
+                        Emit(headPosition + Random.insideUnitCircle * 8f, velocity, Random.Range(0.25f, 0.55f),
+                            Random.Range(12f, 22f) * scale, Color, VfxTexture.Spark, 520f, 1.2f, true);
+                    }
+                }
+                SimulateParticles(fx, delta);
+            }
+
+            private static Vector2 Arc(Vector2 start, Vector2 end, float t)
+            {
+                float height = Mathf.Min(150f, (end - start).magnitude * 0.24f + 30f);
+                return Vector2.Lerp(start, end, t) + Vector2.up * (Mathf.Sin(t * Mathf.PI) * height);
+            }
+        }
+
+        /// <summary>Motes travelling from a healer or protector to each ally.</summary>
+        private sealed class TransferActor : Actor
+        {
+            public Anchor Target;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (!Anchor.Visible || !Target.Visible) return;
+                VfxQuadBuffer buffer = fx._buffer;
+                float t = Progress(now);
+                Vector2 start = Anchor.Screen;
+                Vector2 end = Target.Screen;
+                float height = Mathf.Min(170f, (end - start).magnitude * 0.32f + 36f);
+                for (int i = 0; i < 9; i++)
+                {
+                    float local = Mathf.Clamp01(t * 1.35f - i * 0.045f);
+                    if (local <= 0f) continue;
+                    float eased = local * local * (3f - 2f * local);
+                    Vector2 point = Vector2.Lerp(start, end, eased) + Vector2.up * (Mathf.Sin(eased * Mathf.PI) * height)
+                                    + VfxQuadBuffer.Polar(i * 51f + t * 400f) * (8f + i * 2.5f);
+                    float fade = local >= 1f ? Mathf.Clamp01((1.05f - t) * 8f) : 1f;
+                    buffer.Sprite(VfxTexture.Dot, true, point, 38f - i * 2.5f, Alpha(Color, 0.85f * fade));
+                    buffer.Sprite(VfxTexture.Dot, true, point, 13f, Alpha(Color.white, 0.9f * fade));
+                }
+            }
+        }
+
+        /// <summary>Hit: shader burst, slash, expanding rings, sparks and embers.</summary>
+        private sealed class ImpactActor : Actor
+        {
+            public float Magnitude;
+            private VfxShaderImage _burst;
+            private bool _spawned;
+            private float _seed;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                VfxQuadBuffer buffer = fx._buffer;
+                float elapsed = Elapsed(now);
+                float radius = Anchor.Radius;
+                Vector2 center = Anchor.Screen;
+                if (!_spawned)
+                {
+                    _spawned = true;
+                    _seed = Random.Range(0f, 100f);
+                    _burst = CombatVfxLibrary.Acquire(VfxShader.Impact, fx._burstLayer);
+                    if (_burst != null)
+                    {
+                        _burst.Material.SetColor("_Color", Color);
+                        _burst.Material.SetColor("_CoreColor", Color.Lerp(Color, Color.white, 0.7f));
+                        _burst.Material.SetFloat("_Seed", _seed);
+                        _burst.Material.SetFloat("_Strength", 1.3f + 0.8f * Magnitude);
+                        _burst.Rect.sizeDelta = Vector2.one * (radius * (6.2f + 2.2f * Magnitude));
+                    }
+                    int sparks = 30 + Mathf.RoundToInt(18f * Magnitude);
+                    for (int i = 0; i < sparks; i++)
+                    {
+                        Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
+                        float speed = Random.Range(300f, 720f) * (0.85f + 0.6f * Magnitude);
+                        Emit(center + direction * (radius * 0.25f), direction * speed, Random.Range(0.45f, 0.95f),
+                            Random.Range(14f, 30f), Color.Lerp(Color, Color.white, Random.value * 0.5f), VfxTexture.Spark, 760f, 1.6f, true);
+                    }
+                    for (int i = 0; i < 14; i++)
+                    {
+                        Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
+                        Emit(center + direction * (radius * 0.3f), direction * Random.Range(80f, 220f), Random.Range(0.6f, 1.1f),
+                            Random.Range(22f, 44f), Alpha(Color, 0.55f), VfxTexture.Dot, 140f, 2.4f);
+                    }
+                }
+
+                if (_burst != null)
+                {
+                    float burstProgress = Mathf.Clamp01(elapsed / 1.05f);
+                    _burst.Rect.anchoredPosition = center;
+                    _burst.Material.SetFloat("_Progress", burstProgress);
+                    _burst.Image.color = new Color(1f, 1f, 1f, Anchor.Visible ? 1f : 0f);
+                    if (burstProgress >= 1f)
+                    {
+                        CombatVfxLibrary.Release(_burst);
+                        _burst = null;
+                    }
+                }
+
+                if (Anchor.Visible)
+                {
+                    float slash = Mathf.Clamp01(1f - elapsed / 0.28f);
+                    if (slash > 0f)
+                    {
+                        float length = radius * (2.6f + 0.9f * Magnitude);
+                        Vector2 a = VfxQuadBuffer.Polar(52f + _seed) * length;
+                        Vector2 b = VfxQuadBuffer.Polar(-38f + _seed) * (length * 0.7f);
+                        buffer.SoftLine(center - a, center + a, 24f * slash, Alpha(Color.white, slash));
+                        buffer.SoftLine(center - b, center + b, 13f * slash, Alpha(Color, slash));
+                        buffer.Sprite(VfxTexture.Dot, true, center, radius * 4.2f * (1f + Magnitude * 0.5f), Alpha(Color.white, slash * 0.6f));
+                    }
+                    float ringProgress = Mathf.Clamp01(elapsed / 0.75f);
+                    float ring = 1f - ringProgress;
+                    buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(1.3f, 9f, EaseOut(ringProgress)), Alpha(Color, ring * ring * 0.95f));
+                    float secondProgress = Mathf.Clamp01((elapsed - 0.12f) / 0.7f);
+                    if (secondProgress > 0f)
+                    {
+                        float second = 1f - secondProgress;
+                        buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(1f, 6f, EaseOut(secondProgress)), Alpha(Color.white, second * second * 0.6f));
+                    }
+                }
+                SimulateParticles(fx, delta);
+            }
+
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                if (_burst != null) CombatVfxLibrary.Release(_burst);
+                _burst = null;
+            }
+        }
+
+        /// <summary>Hexagonal dome; cracked and shattering when it absorbs a hit.</summary>
+        private sealed class ShieldActor : Actor
+        {
+            public bool Hit;
+            private VfxShaderImage _dome;
+            private bool _spawned;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                float elapsed = Elapsed(now);
+                float radius = Anchor.Radius;
+                Vector2 center = Anchor.Screen;
+                if (!_spawned)
+                {
+                    _spawned = true;
+                    _dome = CombatVfxLibrary.Acquire(VfxShader.Shield, fx._underLayer);
+                    if (_dome != null)
+                    {
+                        _dome.Material.SetColor("_Color", Color);
+                        _dome.Material.SetColor("_CoreColor", Color.Lerp(Color, Color.white, 0.6f));
+                        _dome.Material.SetFloat("_Scale", 7f);
+                        _dome.Rect.sizeDelta = Vector2.one * (radius * 5.2f);
+                    }
+                    if (Hit)
+                    {
+                        for (int i = 0; i < 20; i++)
+                        {
+                            Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
+                            Emit(center + direction * (radius * 1.2f), direction * Random.Range(160f, 420f), Random.Range(0.5f, 1f),
+                                Random.Range(10f, 20f), Alpha(Color, 0.95f), VfxTexture.Solid, 520f, 1.4f, false, false, Random.Range(-400f, 400f));
+                        }
+                    }
+                }
+                float fadeIn = Mathf.Clamp01(elapsed / 0.3f);
+                float fadeOut = Mathf.Clamp01((Duration - elapsed) / 0.45f);
+                float fade = Mathf.Min(BackOut(fadeIn), fadeOut);
+                if (_dome != null)
+                {
+                    _dome.Rect.anchoredPosition = center;
+                    _dome.Rect.localScale = Vector3.one * (0.7f + 0.3f * BackOut(fadeIn));
+                    _dome.Material.SetFloat("_Fade", Mathf.Clamp01(fade));
+                    _dome.Material.SetFloat("_Angle", elapsed * 0.4f);
+                    _dome.Material.SetFloat("_Crack", Hit ? Mathf.Clamp01(1f - elapsed / 0.6f) : 0f);
+                    _dome.Image.color = new Color(1f, 1f, 1f, Anchor.Visible ? 1f : 0f);
+                }
+                if (Anchor.Visible)
+                {
+                    VfxQuadBuffer buffer = fx._buffer;
+                    buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(1f, 5.4f, EaseOut(Mathf.Clamp01(elapsed / 0.55f))),
+                        Alpha(Color, (1f - Mathf.Clamp01(elapsed / 0.55f)) * 0.85f));
+                    if (Hit) buffer.Sprite(VfxTexture.Dot, true, center, radius * 4.2f, Alpha(Color.white, Mathf.Clamp01(1f - elapsed / 0.22f) * 0.55f));
+                }
+                SimulateParticles(fx, delta);
+            }
+
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                if (_dome != null) CombatVfxLibrary.Release(_dome);
+                _dome = null;
+            }
+        }
+
+        /// <summary>Green wave, rising motes and crosses.</summary>
+        private sealed class HealActor : Actor
+        {
+            private VfxShaderImage _wave;
+            private bool _spawned;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                float elapsed = Elapsed(now);
+                float radius = Anchor.Radius;
+                Vector2 center = Anchor.Screen;
+                if (!_spawned)
+                {
+                    _spawned = true;
+                    _wave = CombatVfxLibrary.Acquire(VfxShader.Shockwave, fx._underLayer);
+                    if (_wave != null)
+                    {
+                        _wave.Material.SetColor("_Color", Color);
+                        _wave.Material.SetColor("_CoreColor", Color.Lerp(Color, Color.white, 0.7f));
+                        _wave.Material.SetFloat("_WaveCount", 2f);
+                        _wave.Material.SetFloat("_WaveDelay", 0.22f);
+                        _wave.Rect.sizeDelta = Vector2.one * (radius * 6f);
+                    }
+                    for (int i = 0; i < 30; i++)
+                    {
+                        Vector2 position = center + new Vector2(Random.Range(-radius * 1.4f, radius * 1.4f), Random.Range(-radius * 0.9f, radius * 0.3f));
+                        Emit(position, new Vector2(Random.Range(-24f, 24f), Random.Range(90f, 190f)), Random.Range(1f, 1.7f),
+                            Random.Range(12f, 26f), Alpha(Color, 0.9f), VfxTexture.Dot, -20f, 0.6f);
+                    }
+                }
+                if (_wave != null)
+                {
+                    float waveProgress = Mathf.Clamp01(elapsed / 1.2f);
+                    _wave.Rect.anchoredPosition = center;
+                    _wave.Material.SetFloat("_Progress", waveProgress);
+                    _wave.Material.SetFloat("_Fade", Mathf.Clamp01((1.15f - waveProgress) * 5f) * (Anchor.Visible ? 1f : 0f));
+                    if (waveProgress >= 1f)
+                    {
+                        CombatVfxLibrary.Release(_wave);
+                        _wave = null;
+                    }
+                }
+                if (Anchor.Visible)
+                {
+                    VfxQuadBuffer buffer = fx._buffer;
+                    float t = Progress(now);
+                    buffer.Sprite(VfxTexture.Dot, true, center, radius * 4.2f, Alpha(Color, 0.3f * Mathf.Sin(t * Mathf.PI)));
+                    for (int i = 0; i < 7; i++)
+                    {
+                        float local = Mathf.Clamp01(t * 1.4f - i * 0.06f);
+                        if (local <= 0f) continue;
+                        float x = (i - 3f) * radius * 0.5f;
+                        float y = -radius * 0.4f + local * radius * 2.6f + Mathf.Sin(i * 3f + local * 6f) * 10f;
+                        Color plus = Alpha(Color.Lerp(Color, Color.white, 0.5f), (1f - local) * Mathf.Clamp01(local * 6f));
+                        float size = 9f + (i % 2) * 5f;
+                        buffer.Line(center + new Vector2(x, y - size), center + new Vector2(x, y + size), 4f, plus);
+                        buffer.Line(center + new Vector2(x - size, y), center + new Vector2(x + size, y), 4f, plus);
+                    }
+                }
+                SimulateParticles(fx, delta);
+            }
+
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                if (_wave != null) CombatVfxLibrary.Release(_wave);
+                _wave = null;
+            }
+        }
+
+        /// <summary>Rotating sunburst under an acting combatant.</summary>
+        private sealed class AuraActor : Actor
+        {
+            public float Strength = 1f;
+            private VfxShaderImage _sunburst;
+            private float _angle;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                float elapsed = Elapsed(now);
+                float radius = Anchor.Radius;
+                if (_sunburst == null)
+                {
+                    _sunburst = CombatVfxLibrary.Acquire(VfxShader.Sunburst, fx._underLayer);
+                    if (_sunburst != null)
+                    {
+                        _sunburst.Material.SetFloat("_RaySegments", 14f);
+                        _sunburst.Material.SetFloat("_RaySharpness", 2.4f);
+                        _sunburst.Material.SetFloat("_CoreIntensity", 0.8f);
+                        _sunburst.Material.SetFloat("_HoleRadius", 0.16f);
+                        _sunburst.Material.SetFloat("_HoleSoftness", 0.12f);
+                    }
+                }
+                _angle += delta * 0.75f;
+                float envelope = Mathf.Min(Mathf.Clamp01(elapsed / 0.3f), Mathf.Clamp01((Duration - elapsed) / 0.45f));
+                if (_sunburst != null)
+                {
+                    _sunburst.Rect.anchoredPosition = Anchor.Screen;
+                    _sunburst.Rect.sizeDelta = Vector2.one * (radius * 8.5f * (1f + 0.06f * Mathf.Sin(elapsed * 4f)));
+                    _sunburst.Material.SetFloat("_Angle", _angle);
+                    _sunburst.Material.SetFloat("_Fade", Anchor.Visible ? 1f : 0f);
+                    _sunburst.Material.SetColor("_RayColor", Alpha(Color, 0.8f * Strength * envelope));
+                }
+                if (Anchor.Visible)
+                {
+                    VfxQuadBuffer buffer = fx._buffer;
+                    buffer.Sprite(VfxTexture.Ring, true, Anchor.Screen, radius * (3.2f + 0.2f * Mathf.Sin(elapsed * 5f)), Alpha(Color, 0.75f * envelope));
+                    buffer.Sprite(VfxTexture.Dot, true, Anchor.Screen, radius * 3.4f, Alpha(Color, 0.26f * envelope));
+                }
+            }
+
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                if (_sunburst != null) CombatVfxLibrary.Release(_sunburst);
+                _sunburst = null;
+            }
+        }
+
+        /// <summary>Two counter-rotating arcs that single out a card (bonus, movement, item).</summary>
+        private sealed class FocusActor : Actor
+        {
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (!Anchor.Visible) return;
+                VfxQuadBuffer buffer = fx._buffer;
+                float elapsed = Elapsed(now);
+                float envelope = Mathf.Min(BackOut(Mathf.Clamp01(elapsed / 0.3f)), Mathf.Clamp01((Duration - elapsed) / 0.35f));
+                float radius = Anchor.Radius * (1.8f + 0.7f * (1f - envelope));
+                Vector2 center = Anchor.Screen;
+                for (int arc = 0; arc < 2; arc++)
+                {
+                    float start = elapsed * 90f * (arc == 0 ? 1f : -1f) + arc * 180f;
+                    buffer.Arc(center, radius * 1.15f, 8f, start, start + 110f, Alpha(Color, 0.95f * envelope), true);
+                }
+                buffer.Sprite(VfxTexture.Dot, true, center, radius * 2.6f, Alpha(Color, 0.24f * envelope));
+            }
+        }
+
+        private sealed class ShockwaveActor : Actor
+        {
+            public float Waves = 3f;
+            public float Size = 8f;
+            private VfxShaderImage _wave;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (_wave == null)
+                {
+                    _wave = CombatVfxLibrary.Acquire(VfxShader.Shockwave, fx._underLayer);
+                    if (_wave != null)
+                    {
+                        _wave.Material.SetColor("_Color", Color);
+                        _wave.Material.SetColor("_CoreColor", Color.Lerp(Color, Color.white, 0.6f));
+                        _wave.Material.SetFloat("_WaveCount", Waves);
+                        _wave.Material.SetFloat("_WaveDelay", 0.16f);
+                        _wave.Rect.sizeDelta = Vector2.one * (Anchor.Radius * Size);
+                    }
+                }
+                float t = Progress(now);
+                if (_wave != null)
+                {
+                    _wave.Rect.anchoredPosition = Anchor.Screen;
+                    _wave.Material.SetFloat("_Progress", t);
+                    _wave.Material.SetFloat("_Fade", Mathf.Clamp01((1.05f - t) * 5f) * (Anchor.Visible ? 1f : 0f));
+                }
+            }
+
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                if (_wave != null) CombatVfxLibrary.Release(_wave);
+                _wave = null;
+            }
+        }
+
+        private sealed class VignetteActor : Actor
+        {
+            public float Peak = 0.6f;
+            private VfxShaderImage _image;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (_image == null)
+                {
+                    _image = CombatVfxLibrary.Acquire(VfxShader.Vignette, fx._vignetteLayer);
+                    if (_image != null)
+                    {
+                        _image.Material.SetFloat("_InnerRadius", 0.52f);
+                        _image.Material.SetFloat("_OuterRadius", 1.5f);
+                        _image.Image.color = Color;
+                    }
+                }
+                float elapsed = Elapsed(now);
+                float envelope = Mathf.Min(Mathf.Clamp01(elapsed / 0.12f), Mathf.Pow(Mathf.Clamp01((Duration - elapsed) / (Duration * 0.7f)), 1.4f));
+                if (_image != null)
+                {
+                    fx.StretchToRoot(_image.Rect);
+                    _image.Material.SetFloat("_Aspect", fx._root.rect.width / Mathf.Max(1f, fx._root.rect.height));
+                    _image.Material.SetFloat("_Fade", Peak * envelope);
+                }
+            }
+
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                if (_image != null) CombatVfxLibrary.Release(_image);
+                _image = null;
+            }
+        }
+
+        private sealed class ScreenFlashActor : Actor
+        {
+            public float Peak = 0.3f;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                float t = Progress(now);
+                float alpha = Peak * (1f - t) * (1f - t);
+                Rect rect = fx._root.rect;
+                fx._buffer.Sprite(VfxTexture.Dot, true, rect.center, new Vector2(rect.width * 1.9f, rect.height * 1.9f), Alpha(Color, alpha), 0f);
+            }
+        }
+
+        /// <summary>Collapse ring, dark shards and a cross over a fallen combatant.</summary>
+        private sealed class DeathActor : Actor
+        {
+            private bool _spawned;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                VfxQuadBuffer buffer = fx._buffer;
+                float elapsed = Elapsed(now);
+                float radius = Anchor.Radius;
+                Vector2 center = Anchor.Screen;
+                if (!_spawned)
+                {
+                    _spawned = true;
+                    for (int i = 0; i < 26; i++)
+                    {
+                        Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
+                        Color shard = Color.Lerp(new Color(0.12f, 0.02f, 0.03f, 1f), Color, Random.value * 0.6f);
+                        Emit(center + direction * (radius * Random.Range(0.2f, 0.9f)), direction * Random.Range(100f, 320f) + Vector2.up * 110f,
+                            Random.Range(0.8f, 1.5f), Random.Range(9f, 19f), shard, VfxTexture.Solid, 620f, 0.6f, false, false, Random.Range(-500f, 500f));
+                    }
+                    for (int i = 0; i < 14; i++)
+                    {
+                        Emit(center + Random.insideUnitCircle * radius * 0.8f, new Vector2(Random.Range(-24f, 24f), Random.Range(50f, 130f)),
+                            Random.Range(1f, 1.7f), Random.Range(24f, 48f), Alpha(Color, 0.6f), VfxTexture.Dot, -10f, 0.8f);
+                    }
+                }
+                if (Anchor.Visible)
+                {
+                    float collapse = Mathf.Clamp01(elapsed / 0.8f);
+                    buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(5.5f, 1.1f, EaseOut(collapse)), Alpha(Color, 0.95f * (1f - collapse * 0.5f)));
+                    buffer.Sprite(VfxTexture.Dot, true, center, radius * 4f, Alpha(Color, 0.45f * Mathf.Clamp01(1f - elapsed / 1.4f)));
+                    float cross = Mathf.Clamp01(elapsed / 0.4f);
+                    float size = radius * 1f * BackOut(cross);
+                    float fade = Mathf.Clamp01((Duration - elapsed) / 0.5f);
+                    buffer.Line(center + new Vector2(-size, -size), center + new Vector2(size, size), 8f, Alpha(Color, fade));
+                    buffer.Line(center + new Vector2(-size, size), center + new Vector2(size, -size), 8f, Alpha(Color, fade));
+                }
+                SimulateParticles(fx, delta);
+            }
+        }
+
+        /// <summary>
+        /// A number (or a short word) with a pictogram, stuck to the top edge of its card:
+        /// pops in, holds for the read time and floats away at the end. Labels of the same
+        /// card stack upwards; labels of neighbouring cards are pushed apart by
+        /// <see cref="ArrangeLabels"/> and keep a leader line to their card.
+        /// </summary>
+        private sealed class LabelActor : Actor
+        {
+            public RectTransform Root;
+            public RawImage Backing;
+            public RawImage Icon;
+            public Text Text;
+            public Outline Outline;
+            public int Lane;
+            public float Size;
+            public Vector2 Bounds;
+            public Vector2 Placement;
+            public bool Placed;
+
+            public Vector2 Preferred => new Vector2(Anchor.Screen.x, Anchor.Top + 10f + Bounds.y * 0.5f + Lane * (Bounds.y + 4f));
+
+            public void Measure()
+            {
+                float iconSize = Icon != null ? Size * 0.95f : 0f;
+                float gap = Icon != null ? Size * 0.16f : 0f;
+                float textWidth = Text.preferredWidth;
+                float height = Mathf.Max(Size * 1.2f, iconSize);
+                float total = iconSize + gap + textWidth;
+                if (Icon != null)
+                {
+                    Icon.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
+                    Icon.rectTransform.anchoredPosition = new Vector2(-total * 0.5f + iconSize * 0.5f, 0f);
+                }
+                Text.rectTransform.sizeDelta = new Vector2(textWidth + 8f, height);
+                Text.rectTransform.anchoredPosition = new Vector2(-total * 0.5f + iconSize + gap + textWidth * 0.5f, 0f);
+                Backing.rectTransform.sizeDelta = new Vector2(total + Size * 1.7f, height + Size * 1f);
+                Bounds = new Vector2(total + 18f, height + 6f);
+            }
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (Root == null) return;
+                float elapsed = Elapsed(now);
+                float t = Progress(now);
+                bool visible = Anchor.Visible;
+                if (Root.gameObject.activeSelf != visible) Root.gameObject.SetActive(visible);
+                if (!visible) return;
+                float pop = BackOut(Mathf.Clamp01(elapsed / 0.3f));
+                float scale = Mathf.Lerp(2.4f, 1f, pop);
+                float exit = Mathf.Clamp01((t - 0.82f) / 0.18f);
+                float rise = 4f * Smooth(Mathf.Clamp01(t / 0.82f)) + 36f * EaseOut(exit);
+                float alpha = Mathf.Min(Mathf.Clamp01(elapsed / 0.06f), 1f - Smooth(exit));
+                Vector2 preferred = Preferred;
+                Vector2 target = Placed ? Placement : preferred;
+                Root.anchoredPosition = target + new Vector2(0f, rise);
+                Root.localScale = Vector3.one * scale;
+                Color color = Color;
+                color.a = alpha;
+                Text.color = color;
+                if (Icon != null)
+                {
+                    Color iconColor = Color.Lerp(Color, Color.white, 0.15f);
+                    iconColor.a = alpha;
+                    Icon.color = iconColor;
+                }
+                Backing.color = new Color(0f, 0f, 0f, 0.62f * alpha);
+                if (Outline != null)
+                {
+                    Color shadow = Outline.effectColor;
+                    shadow.a = 0.96f * alpha;
+                    Outline.effectColor = shadow;
+                }
+                if (Placed && (Placement - preferred).sqrMagnitude > 36f)
+                {
+                    Vector2 from = new Vector2(Anchor.Screen.x, Anchor.Top);
+                    fx._buffer.Line(from, new Vector2(Placement.x, Placement.y - Bounds.y * 0.5f + rise), 2f, Alpha(Color, 0.5f * alpha));
+                }
+            }
+
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                if (Root != null) UnityEngine.Object.Destroy(Root.gameObject);
+                Root = null;
+                Text = null;
+                Icon = null;
+                Backing = null;
+            }
+        }
+
+        // ----------------------------------------------------------------- fields
+        private readonly Dictionary<Transform, Anchor> _anchors = new Dictionary<Transform, Anchor>();
+        private readonly List<Actor> _actors = new List<Actor>();
+        private readonly List<LabelActor> _labels = new List<LabelActor>();
+        private readonly List<Rect> _labelBounds = new List<Rect>();
+        private readonly Queue<Beat> _queue = new Queue<Beat>();
+        private readonly List<CombatCardStatusUI> _heldStatus = new List<CombatCardStatusUI>();
+        private readonly VfxQuadBuffer _buffer = new VfxQuadBuffer();
+        private readonly List<CombatVfxGraphic> _graphics = new List<CombatVfxGraphic>();
+        private readonly Vector3[] _corners = new Vector3[4];
+        private CombatController _controller;
+        private RectTransform _root;
+        private Canvas _canvas;
+        private RectTransform _vignetteLayer;
+        private RectTransform _underLayer;
+        private RectTransform _strokeLayer;
+        private RectTransform _burstLayer;
+        private RectTransform _labelLayer;
+        private CombatAnnouncementUI _announcer;
+        private CombatCameraShake _cameraShake;
+        private VfxShaderImage _threatVignette;
+        private Camera _camera;
+        private Beat _current;
+        private Beat _lastQueued;
+        private float _clock;
+        private float _hitStop;
+        private float _threat;
+        private float _threatTarget;
+        private CombatantState _lastTravelSource;
+        private float _lastTravelAt = -100f;
+        private int _generation;
+
+        public bool IsBusy => isActiveAndEnabled && (_current != null || _queue.Count > 0 || HasBlockingActor()
+                                                      || (_announcer != null && _announcer.IsAnnouncing));
+
+        public void Configure(CombatController controller)
+        {
+            if (_controller != controller) Clear();
+            _controller = controller;
+            EnsureView();
+        }
+
+        // ------------------------------------------------------------ public API
+        /// <summary>
+        /// Show the already selected target(s) before opening the dice stage. The title says
+        /// who is aimed at ("EL JUEZ APUNTA A FILIPPO · ACCIÓN 1/2") and the crosshair stays
+        /// on the victim for the whole read hold.
+        /// </summary>
+        public IEnumerator Telegraph(CombatantState source, IReadOnlyList<HeroCombatantState> targets, string purpose, int actionNumber = 0, int actionBudget = 0)
+        {
+            if (!isActiveAndEnabled) yield break;
+            EnsureView();
+            int generation = _generation;
+            var beat = new Beat { Kind = BeatKind.Telegraph, Source = source, Duration = CombatPacing.Readable(CombatPacing.Telegraph), Label = "telegraph" };
+            beat.Build = b =>
+            {
+                Color color = source is BossCombatantState ? AttackColor : HeroColor;
+                Anchor origin = Capture(source);
+                int count = targets?.Count ?? 0;
+                string title = TelegraphTitle(source, targets, purpose, actionNumber, actionBudget);
+                Title(b, 0f, title, color, count > 0 ? VfxIcon.Target : VfxIcon.Flame);
+                At(b, 0f, () =>
+                {
+                    if (origin != null)
+                    {
+                        Add(new AuraActor { Anchor = origin, Color = color, Duration = b.Duration, Strength = 0.9f });
+                        Visual(source)?.Flash(Color.Lerp(color, Color.white, 0.3f), 0.6f, 0.8f);
+                        Visual(source)?.Hop(0.18f, 0.5f);
+                    }
+                    _cameraShake?.Punch(-2f, 0.6f);
+                    for (int i = 0; i < count; i++)
+                    {
+                        Anchor target = Capture(targets[i]);
+                        if (target == null) continue;
+                        Add(new ReticleActor { Anchor = target, Color = color, Duration = b.Duration, BlockUntil = b.Duration });
+                        Visual(targets[i])?.Flash(Color.Lerp(color, Color.white, 0.5f), 0.5f, 0.45f);
+                        if (origin != null) Add(new AimActor { Anchor = origin, Target = target, Color = color, Duration = b.Duration });
+                    }
+                });
+                At(b, 0.12f, () => _cameraShake?.Shake(0.22f, 0.4f));
+            };
+            Enqueue(beat);
+            while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+        }
+
+        /// <summary>Finish the projectile flight before the controller commits damage. No text: the impact beat carries it.</summary>
+        public IEnumerator Travel(CombatantState source, IReadOnlyList<HeroCombatantState> targets)
+        {
+            if (!isActiveAndEnabled) yield break;
+            EnsureView();
+            int generation = _generation;
+            var beat = new Beat { Kind = BeatKind.Travel, Source = source, Duration = CombatPacing.Travel, Label = "travel" };
+            beat.Build = b =>
+            {
+                Color color = source is BossCombatantState ? AttackColor : HeroColor;
+                Anchor origin = Capture(source);
+                At(b, 0f, () =>
+                {
+                    if (origin == null) return;
+                    Visual(source)?.Flash(Color.Lerp(color, Color.white, 0.4f), 0.35f, 0.9f);
+                    for (int i = 0; i < (targets?.Count ?? 0); i++)
+                    {
+                        Anchor target = Capture(targets[i]);
+                        if (target == null) continue;
+                        if (i == 0) Visual(source)?.Lunge(target.World - origin.World, 0.7f, CombatPacing.Travel + 0.2f);
+                        Add(new ProjectileActor
+                        {
+                            Anchor = origin, Target = target, Color = color, Travel = CombatPacing.Travel,
+                            Duration = CombatPacing.Travel + 0.6f, BlockUntil = CombatPacing.Travel, Heavy = source is BossCombatantState
+                        });
+                    }
+                });
+            };
+            Enqueue(beat);
+            _lastTravelSource = source;
+            _lastTravelAt = float.MaxValue;
+            while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+            _lastTravelAt = _clock;
+        }
+
+        /// <summary>
+        /// The player accepted a roll: anticipate before the events resolve it. No sentence
+        /// here (the player just read the total); the card lights up and carries the number
+        /// with a dice icon until the effect lands.
+        /// </summary>
+        public void PresentRollCommitted(PendingRoll pending)
+        {
+            if (!isActiveAndEnabled || pending == null || pending.Actor == null) return;
+            EnsureView();
+            HeroCombatantState actor = pending.Actor;
+            int total = pending.Roll != null ? pending.Roll.Total : 0;
+            var beat = new Beat { Kind = BeatKind.WindUp, Source = actor, Duration = CombatPacing.WindUp, Label = "windup" };
+            beat.Build = b =>
+            {
+                At(b, 0f, () =>
+                {
+                    Anchor origin = Capture(actor);
+                    if (origin == null) return;
+                    Add(new AuraActor { Anchor = origin, Color = HeroColor, Duration = CombatPacing.WindUp + 0.4f, Strength = 1.1f });
+                    Add(new ShockwaveActor { Anchor = origin, Color = HeroColor, Duration = 0.9f, Waves = 1f, Size = 6f });
+                    AddLabel(origin, total.ToString(), HeroColor, VfxIcon.Dice, CombatPacing.WindUp + CombatPacing.Travel + 0.5f, 36);
+                    CombatantVisualFx visual = Visual(actor);
+                    visual?.Flash(Color.Lerp(HeroColor, Color.white, 0.4f), 0.6f, 0.9f);
+                    visual?.Hop(0.36f, 0.5f);
+                    _cameraShake?.Punch(-1.2f, 0.4f);
+                });
+            };
+            Enqueue(beat);
+        }
+
+        public void Present(CombatEvent combatEvent)
+        {
+            if (!isActiveAndEnabled) return;
+            EnsureView();
+            switch (combatEvent.Type)
+            {
+                case CombatEventType.Damage: EnqueueDamage(combatEvent); break;
+                case CombatEventType.Heal: EnqueueValue(combatEvent, BeatKind.Heal); break;
+                case CombatEventType.Shield: EnqueueValue(combatEvent, BeatKind.Shield); break;
+                case CombatEventType.Death: EnqueueDeath(combatEvent); break;
+                case CombatEventType.Ability: EnqueueAbility(combatEvent); break;
+                case CombatEventType.PhaseChange: EnqueuePhase(combatEvent); break;
+                case CombatEventType.Turn: EnqueueTurn(combatEvent); break;
+                case CombatEventType.Round: EnqueueRound(combatEvent); break;
+                case CombatEventType.Movement: EnqueueMovement(combatEvent); break;
+                case CombatEventType.SlotEffect: EnqueueSlotEffect(combatEvent); break;
+                case CombatEventType.Item: EnqueueItem(combatEvent); break;
+                case CombatEventType.Victory:
+                case CombatEventType.Defeat: EnqueueOutcome(combatEvent); break;
+            }
+        }
+
+        public void ShowMessage(string message, Color color, float duration = 0f)
+        {
+            if (!isActiveAndEnabled || string.IsNullOrWhiteSpace(message)) return;
+            EnsureView();
+            _announcer.Show(Headline(message), color, VfxIcon.None, duration > 0f ? duration : CombatPacing.Caption, AnnouncementStyle.Event);
+        }
+
+        /// <summary>Persistent red vignette while the boss is acting.</summary>
+        public void SetThreat(bool active)
+        {
+            _threatTarget = active ? 1f : 0f;
+            if (active) PerformanceFrameBudget.RequestFullRate(1f);
+        }
+
+        /// <summary>Cancel presentation without undoing any resolved game events.</summary>
+        public void Clear()
+        {
+            _generation++;
+            for (int i = 0; i < _actors.Count; i++) _actors[i].Dispose(this);
+            _actors.Clear();
+            _labels.Clear();
+            _queue.Clear();
+            _current = null;
+            _lastQueued = null;
+            _hitStop = 0f;
+            _lastTravelSource = null;
+            _buffer.Clear();
+            for (int i = 0; i < _heldStatus.Count; i++)
+                if (_heldStatus[i] != null) _heldStatus[i].ReleasePresentation();
+            _heldStatus.Clear();
+            if (_announcer != null) _announcer.Clear();
+            if (_cameraShake != null) _cameraShake.Stop();
+            if (_threatVignette != null)
+            {
+                CombatVfxLibrary.Release(_threatVignette);
+                _threatVignette = null;
+            }
+            _threat = 0f;
+            _threatTarget = 0f;
+            MarkGraphicsDirty();
+        }
+
+        private void OnDisable() => Clear();
+
+        private void OnDestroy()
+        {
+            Clear();
+            if (_announcer != null) Destroy(_announcer.gameObject);
+            CombatVfxLibrary.ReleaseAll();
+            if (_root != null) Destroy(_root.gameObject);
+        }
+
+        // --------------------------------------------------------------- playback
+        private void LateUpdate()
+        {
+            if (_root == null) return;
+            float delta = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            if (_hitStop > 0f)
+            {
+                _hitStop -= delta;
+                delta = 0f;
+            }
+            _clock += delta;
+            bool active = _current != null || _queue.Count > 0 || _actors.Count > 0 || _threat > 0.001f || _threatTarget > 0f;
+            if (!active) return;
+            PerformanceFrameBudget.RequestFullRate();
+            RefreshAnchors();
+            AdvanceBeats();
+            _buffer.Clear();
+            for (int i = _actors.Count - 1; i >= 0; i--)
+            {
+                Actor actor = _actors[i];
+                if (actor.IsFinished(_clock))
+                {
+                    actor.Dispose(this);
+                    _actors.RemoveAt(i);
+                    if (actor is LabelActor label) _labels.Remove(label);
+                    continue;
+                }
+                actor.Draw(this, _clock, delta);
+            }
+            ArrangeLabels();
+            UpdateThreat(Mathf.Min(Time.unscaledDeltaTime, 0.1f));
+            MarkGraphicsDirty();
+        }
+
+        private void AdvanceBeats()
+        {
+            if (_current == null && _queue.Count > 0) StartBeat(_queue.Dequeue());
+            int guard = 0;
+            while (_current != null && guard++ < 8)
+            {
+                Beat beat = _current;
+                float elapsed = _clock - beat.StartedAt;
+                while (beat.NextStep < beat.Steps.Count && beat.Steps[beat.NextStep].At <= elapsed)
+                {
+                    Step step = beat.Steps[beat.NextStep++];
+                    step.Action?.Invoke();
+                    if (_current != beat) return;
+                }
+                if (elapsed < beat.Duration) return;
+                beat.Finished = true;
+                _current = null;
+                if (_lastQueued == beat) _lastQueued = null;
+                if (_queue.Count > 0) StartBeat(_queue.Dequeue());
+            }
+        }
+
+        private void StartBeat(Beat beat)
+        {
+            _current = beat;
+            beat.Started = true;
+            beat.StartedAt = _clock;
+            beat.NextStep = 0;
+            beat.Build?.Invoke(beat);
+            // Builders add steps in chronological order; no sort so equal times keep their order.
+            PerformanceFrameBudget.RequestFullRate(beat.Duration + 0.2f);
+        }
+
+        private void Enqueue(Beat beat)
+        {
+            beat.Frame = Time.frameCount;
+            _queue.Enqueue(beat);
+            _lastQueued = beat;
+            PerformanceFrameBudget.RequestFullRate(beat.Duration + 0.2f);
+        }
+
+        private static void At(Beat beat, float time, Action action)
+        {
+            beat.Steps.Add(new Step { At = time, Action = action });
+        }
+
+        /// <summary>Show the beat's single title line from <paramref name="at"/> until the beat ends.</summary>
+        private void Title(Beat beat, float at, string text, Color color, VfxIcon icon, AnnouncementStyle style = AnnouncementStyle.Event)
+        {
+            At(beat, at, () => _announcer.Show(text, color, icon, Mathf.Max(0.8f, beat.Duration - at), style));
+        }
+
+        private Beat FindMergeable(BeatKind kind, CombatantState source)
+        {
+            Beat candidate = _lastQueued;
+            if (candidate == null || candidate.Started || candidate.Kind != kind) return null;
+            if (candidate.Frame != Time.frameCount || candidate.Source != source) return null;
+            return candidate;
+        }
+
+        /// <summary>The special-slot beat queued this frame for the same hero, so its effect joins it.</summary>
+        private Beat FindSlotBeat(CombatantState target)
+        {
+            Beat candidate = _lastQueued;
+            if (candidate == null || candidate.Started || candidate.Kind != BeatKind.Slot) return null;
+            if (candidate.Frame != Time.frameCount || candidate.Target != target) return null;
+            return candidate;
+        }
+
+        private bool HasBlockingActor()
+        {
+            for (int i = 0; i < _actors.Count; i++)
+                if (_actors[i].IsBlocking(_clock)) return true;
+            return false;
+        }
+
+        // --------------------------------------------------------- beat builders
+        private void EnqueueDamage(CombatEvent combatEvent)
+        {
+            Beat beat = FindMergeable(BeatKind.Damage, combatEvent.Source);
+            if (beat != null)
+            {
+                beat.Events.Add(combatEvent);
+                HoldStatus(combatEvent.Target);
+                return;
+            }
+            beat = new Beat { Kind = BeatKind.Damage, Source = combatEvent.Source, Target = combatEvent.Target, Label = "damage" };
+            beat.Events.Add(combatEvent);
+            HoldStatus(combatEvent.Target);
+            bool fromTravel = combatEvent.Source is BossCombatantState && _lastTravelSource == combatEvent.Source
+                              && (_lastTravelAt == float.MaxValue || _clock - _lastTravelAt < 2.5f);
+            bool selfHit = combatEvent.Source == null || combatEvent.Source == combatEvent.Target;
+            bool projectile = !fromTravel && !selfHit;
+            float impactAt = projectile ? CombatPacing.Travel : fromTravel ? 0.02f : 0.2f;
+            beat.Duration = impactAt + CombatPacing.Readable(CombatPacing.ImpactHold);
+            beat.Build = b => BuildDamage(b, projectile, impactAt);
+            Enqueue(beat);
+        }
+
+        private void BuildDamage(Beat beat, bool projectile, float impactAt)
+        {
+            CombatantState source = beat.Source;
+            bool heroSource = source is HeroCombatantState;
+            Color sourceColor = heroSource ? HeroColor : AttackColor;
+            Anchor origin = Capture(source);
+            if (projectile && origin != null)
+            {
+                At(beat, 0f, () =>
+                {
+                    Visual(source)?.Flash(Color.Lerp(sourceColor, Color.white, 0.4f), 0.4f, 0.9f);
+                    for (int i = 0; i < beat.Events.Count; i++)
+                    {
+                        Anchor target = Capture(beat.Events[i].Target);
+                        if (target == null) continue;
+                        if (i == 0) Visual(source)?.Lunge(target.World - origin.World, 0.7f, CombatPacing.Travel + 0.25f);
+                        Add(new ProjectileActor
+                        {
+                            Anchor = origin, Target = target, Color = sourceColor, Travel = CombatPacing.Travel,
+                            Duration = CombatPacing.Travel + 0.6f, BlockUntil = CombatPacing.Travel, Heavy = !heroSource
+                        });
+                    }
+                });
+            }
+
+            Title(beat, impactAt, DamageTitle(beat), DamageTitleColor(beat), DamageIcon(beat));
+            At(beat, impactAt, () =>
+            {
+                int totalDamage = 0;
+                float strongest = 0f;
+                bool heroesHurt = false;
+                for (int i = 0; i < beat.Events.Count; i++)
+                {
+                    CombatEvent hit = beat.Events[i];
+                    PresentHit(hit, out float magnitude);
+                    totalDamage += hit.Amount;
+                    strongest = Mathf.Max(strongest, magnitude);
+                    if (hit.Amount > 0 && hit.Target is HeroCombatantState) heroesHurt = true;
+                }
+                if (totalDamage > 0)
+                {
+                    _hitStop = CombatPacing.HitStop * (0.8f + 0.7f * strongest);
+                    _cameraShake?.Shake(0.4f + 0.75f * strongest, 0.5f + 0.3f * strongest);
+                    _cameraShake?.Punch(1.5f + 2.5f * strongest, 0.35f);
+                    Add(new ScreenFlashActor { Color = heroesHurt ? AttackColor : HeroColor, Peak = 0.12f + 0.22f * strongest, Duration = 0.3f });
+                    if (heroesHurt) Add(new VignetteActor { Color = new Color(0.45f, 0f, 0.02f, 1f), Peak = 0.35f + 0.3f * strongest, Duration = 0.9f });
+                }
+                else
+                {
+                    _cameraShake?.Shake(0.18f, 0.35f);
+                    Add(new ScreenFlashActor { Color = BlockColor, Peak = 0.1f, Duration = 0.25f });
+                }
+            });
+        }
+
+        private void PresentHit(CombatEvent hit, out float magnitude)
+        {
+            magnitude = 0f;
+            Anchor target = Capture(hit.Target);
+            bool defended = hit.PreventedByImmunity || (hit.Amount <= 0 && hit.AbsorbedAmount > 0);
+            int reference = hit.Target != null ? Mathf.Max(1, hit.Target.MaxHealth) : 20;
+            magnitude = Mathf.Clamp01(hit.Amount / (reference * 0.45f));
+            ReleaseStatus(hit.Target);
+            if (target == null) return;
+            CombatantVisualFx visual = Visual(hit.Target);
+            if (hit.Amount > 0)
+            {
+                Add(new ImpactActor { Anchor = target, Color = AttackColor, Duration = 1.3f, BlockUntil = 0.5f, Magnitude = magnitude });
+                visual?.Flash(Color.Lerp(Color.white, AttackColor, 0.35f), 0.5f, 1f);
+                visual?.Shake(0.12f + 0.24f * magnitude, 0.5f);
+                AddLabel(target, "−" + hit.Amount, AttackColor, VfxIcon.HeartBroken, CombatPacing.FloatingValue, 50);
+                if (hit.AbsorbedAmount > 0)
+                {
+                    Add(new ShieldActor { Anchor = target, Color = ShieldColor, Duration = 1.1f, Hit = true });
+                    AddLabel(target, "−" + hit.AbsorbedAmount, ShieldColor, VfxIcon.ShieldCracked, CombatPacing.FloatingValue, 38);
+                }
+            }
+            else if (hit.PreventedByImmunity)
+            {
+                Add(new ShieldActor { Anchor = target, Color = BlockColor, Duration = 1.5f, BlockUntil = 0.4f, Hit = true });
+                visual?.Flash(BlockColor, 0.45f, 0.7f);
+                AddLabel(target, "INMUNE", BlockColor, VfxIcon.Shield, CombatPacing.FloatingValue, 36);
+            }
+            else if (defended)
+            {
+                Add(new ShieldActor { Anchor = target, Color = ShieldColor, Duration = 1.5f, BlockUntil = 0.4f, Hit = true });
+                visual?.Flash(ShieldColor, 0.45f, 0.8f);
+                visual?.Shake(0.07f, 0.35f);
+                AddLabel(target, "−" + hit.AbsorbedAmount, ShieldColor, VfxIcon.ShieldCracked, CombatPacing.FloatingValue, 46);
+            }
+            else
+            {
+                Add(new FocusActor { Anchor = target, Color = NeutralColor, Duration = 1f });
+                AddLabel(target, "SIN DAÑO", NeutralColor, VfxIcon.None, CombatPacing.FloatingValue, 34);
+            }
+        }
+
+        private void EnqueueValue(CombatEvent combatEvent, BeatKind kind)
+        {
+            Beat slot = FindSlotBeat(combatEvent.Target);
+            if (slot != null)
+            {
+                slot.Events.Add(combatEvent);
+                HoldStatus(combatEvent.Target);
+                return;
+            }
+            Beat beat = FindMergeable(kind, combatEvent.Source);
+            if (beat != null)
+            {
+                beat.Events.Add(combatEvent);
+                HoldStatus(combatEvent.Target);
+                return;
+            }
+            beat = new Beat { Kind = kind, Source = combatEvent.Source, Target = combatEvent.Target, Label = kind.ToString() };
+            beat.Events.Add(combatEvent);
+            HoldStatus(combatEvent.Target);
+            bool transfer = combatEvent.Source != null && combatEvent.Source != combatEvent.Target;
+            float applyAt = transfer ? 0.6f : 0.15f;
+            beat.Duration = applyAt + CombatPacing.Readable(CombatPacing.ImpactHold);
+            beat.Build = b => BuildValue(b, kind == BeatKind.Heal, transfer, applyAt);
+            Enqueue(beat);
+        }
+
+        private void BuildValue(Beat beat, bool heal, bool transfer, float applyAt)
+        {
+            Color color = heal ? HealColor : ShieldColor;
+            CombatantState source = beat.Source;
+            Anchor origin = Capture(source);
+            if (transfer && origin != null)
+            {
+                At(beat, 0f, () =>
+                {
+                    Visual(source)?.Flash(Color.Lerp(color, Color.white, 0.4f), 0.4f, 0.8f);
+                    Visual(source)?.Hop(0.22f, 0.4f);
+                    Add(new AuraActor { Anchor = origin, Color = color, Duration = applyAt + 0.5f, Strength = 0.8f });
+                    for (int i = 0; i < beat.Events.Count; i++)
+                    {
+                        Anchor target = Capture(beat.Events[i].Target);
+                        if (target != null && target != origin)
+                            Add(new TransferActor { Anchor = origin, Target = target, Color = color, Duration = applyAt + 0.15f, BlockUntil = applyAt });
+                    }
+                });
+            }
+            Title(beat, applyAt, ValueTitle(beat, heal), color, heal ? VfxIcon.Cross : VfxIcon.Shield);
+            At(beat, applyAt, () =>
+            {
+                for (int i = 0; i < beat.Events.Count; i++) ApplyValue(beat.Events[i], heal, color);
+                _cameraShake?.Shake(0.14f, 0.3f);
+                Add(new ScreenFlashActor { Color = color, Peak = 0.07f, Duration = 0.3f });
+            });
+        }
+
+        /// <summary>The number, the wave or the dome on one card after a heal or a shield.</summary>
+        private void ApplyValue(CombatEvent change, bool heal, Color color)
+        {
+            ReleaseStatus(change.Target);
+            Anchor target = Capture(change.Target);
+            if (target == null) return;
+            CombatantVisualFx visual = Visual(change.Target);
+            visual?.Flash(Color.Lerp(color, Color.white, 0.35f), 0.55f, 0.9f);
+            visual?.Hop(0.2f, 0.5f);
+            if (heal)
+            {
+                Add(new HealActor { Anchor = target, Color = color, Duration = 1.9f, BlockUntil = 0.5f });
+                AddLabel(target, change.Amount > 0 ? "+" + change.Amount : "MÁXIMO", color, VfxIcon.Cross, CombatPacing.FloatingValue, change.Amount > 0 ? 46 : 32);
+            }
+            else
+            {
+                Add(new ShieldActor { Anchor = target, Color = color, Duration = 1.8f, BlockUntil = 0.5f });
+                AddLabel(target, "+" + change.Amount, color, VfxIcon.Shield, CombatPacing.FloatingValue, 46);
+            }
+        }
+
+        private void EnqueueDeath(CombatEvent combatEvent)
+        {
+            var beat = new Beat { Kind = BeatKind.Generic, Source = combatEvent.Target, Target = combatEvent.Target, Duration = CombatPacing.Readable(CombatPacing.Announcement), Label = "death" };
+            HoldStatus(combatEvent.Target);
+            beat.Build = b =>
+            {
+                Title(b, 0f, Name(combatEvent.Target) + " HA CAÍDO", DeathColor, VfxIcon.Skull, AnnouncementStyle.Major);
+                At(b, 0f, () =>
+                {
+                    ReleaseStatus(combatEvent.Target);
+                    Add(new VignetteActor { Color = new Color(0.45f, 0f, 0.02f, 1f), Peak = 0.85f, Duration = b.Duration });
+                    Add(new ScreenFlashActor { Color = DeathColor, Peak = 0.25f, Duration = 0.4f });
+                    Anchor target = Capture(combatEvent.Target);
+                    if (target == null) return;
+                    Add(new DeathActor { Anchor = target, Color = DeathColor, Duration = 2.2f, BlockUntil = 1.4f });
+                    AddLabel(target, "CAÍDO", DeathColor, VfxIcon.Skull, CombatPacing.FloatingValue, 40);
+                    CombatantVisualFx visual = Visual(combatEvent.Target);
+                    visual?.Flash(DeathColor, 0.6f, 1f);
+                    visual?.Shake(0.3f, 0.7f);
+                    visual?.SetTint(new Color(0.05f, 0.02f, 0.03f), 0.85f, 1.4f);
+                    _cameraShake?.Shake(0.75f, 0.7f);
+                    _cameraShake?.Punch(2.5f, 0.6f);
+                });
+            };
+            Enqueue(beat);
+        }
+
+        private void EnqueueAbility(CombatEvent combatEvent)
+        {
+            CombatantState source = combatEvent.Source;
+            bool bonus = combatEvent.Target != null && combatEvent.Amount > 0;
+            var beat = new Beat { Kind = BeatKind.Cast, Source = source, Target = combatEvent.Target, Duration = CombatPacing.Readable(CombatPacing.Cast), Label = "ability" };
+            beat.Build = b =>
+            {
+                if (bonus)
+                {
+                    BuildBonus(b, combatEvent.Target, combatEvent.Amount, "A SU PRÓXIMO ATAQUE", HeroColor, VfxIcon.Sword);
+                    return;
+                }
+                bool boss = source is BossCombatantState;
+                bool armed = source is BossCombatantState armedBoss && armedBoss.AreaAttackArmed;
+                Color color = boss ? AttackColor : HeroColor;
+                string ability = AbilityName(source).ToUpperInvariant();
+                string title = armed
+                    ? ability + ": SU PRÓXIMO ATAQUE GOLPEARÁ A TODOS"
+                    : Name(source) + " USA " + ability;
+                Title(b, 0f, title, color, armed ? VfxIcon.Warning : boss ? VfxIcon.Flame : VfxIcon.Star, armed ? AnnouncementStyle.Major : AnnouncementStyle.Event);
+                At(b, 0f, () =>
+                {
+                    Anchor origin = Capture(source);
+                    if (origin == null) return;
+                    Add(new AuraActor { Anchor = origin, Color = color, Duration = b.Duration, BlockUntil = b.Duration * 0.5f, Strength = 1.3f });
+                    Add(new ShockwaveActor { Anchor = origin, Color = color, Duration = 1.3f, Waves = 2f, Size = 9f });
+                    CombatantVisualFx visual = Visual(source);
+                    visual?.Flash(Color.Lerp(color, Color.white, 0.5f), 0.7f, 1f);
+                    visual?.Hop(0.4f, 0.6f);
+                    _cameraShake?.Punch(-1.8f, 0.5f);
+                    Add(new ScreenFlashActor { Color = color, Peak = 0.1f, Duration = 0.35f });
+                    if (armed)
+                    {
+                        Add(new VignetteActor { Color = new Color(0.5f, 0.02f, 0.02f, 1f), Peak = 0.6f, Duration = b.Duration });
+                        _cameraShake?.Shake(0.4f, 0.6f);
+                        IReadOnlyList<HeroCombatantState> heroes = _controller != null && _controller.Session != null ? _controller.Session.Heroes : null;
+                        for (int i = 0; heroes != null && i < heroes.Count; i++)
+                        {
+                            if (!heroes[i].IsAlive) continue;
+                            Anchor target = Capture(heroes[i]);
+                            if (target == null) continue;
+                            Add(new ReticleActor { Anchor = target, Color = AttackColor, Duration = b.Duration });
+                            Add(new AimActor { Anchor = origin, Target = target, Color = AttackColor, Duration = b.Duration });
+                        }
+                    }
+                });
+            };
+            Enqueue(beat);
+        }
+
+        /// <summary>"+N" with its icon on the card, and a one-line title saying what the bonus applies to.</summary>
+        private void BuildBonus(Beat beat, CombatantState target, int amount, string appliesTo, Color color, VfxIcon icon)
+        {
+            Title(beat, 0f, $"{Name(target)} · +{amount} {appliesTo}", color, icon);
+            At(beat, 0f, () =>
+            {
+                Anchor anchor = Capture(target);
+                if (anchor == null) return;
+                Add(new FocusActor { Anchor = anchor, Color = color, Duration = beat.Duration });
+                Add(new ShockwaveActor { Anchor = anchor, Color = color, Duration = 1f, Waves = 1f, Size = 6f });
+                AddLabel(anchor, "+" + amount, color, icon, CombatPacing.FloatingValue, 44);
+                CombatantVisualFx visual = Visual(target);
+                visual?.Flash(Color.Lerp(color, Color.white, 0.4f), 0.5f, 0.8f);
+                visual?.Hop(0.24f, 0.45f);
+            });
+        }
+
+        private void EnqueuePhase(CombatEvent combatEvent)
+        {
+            var beat = new Beat { Kind = BeatKind.Generic, Source = combatEvent.Source, Duration = CombatPacing.Readable(CombatPacing.Announcement), Label = "phase" };
+            beat.Build = b =>
+            {
+                string phase = PhaseName(combatEvent);
+                Title(b, 0f, Name(combatEvent.Source) + " ENTRA EN " + phase, AttackColor, VfxIcon.Warning, AnnouncementStyle.Major);
+                At(b, 0f, () =>
+                {
+                    Add(new VignetteActor { Color = new Color(0.5f, 0.02f, 0.02f, 1f), Peak = 0.8f, Duration = b.Duration });
+                    Add(new ScreenFlashActor { Color = AttackColor, Peak = 0.3f, Duration = 0.45f });
+                    Anchor origin = Capture(combatEvent.Source);
+                    if (origin == null) return;
+                    Add(new ShockwaveActor { Anchor = origin, Color = AttackColor, Duration = 1.6f, Waves = 3f, Size = 11f });
+                    Add(new AuraActor { Anchor = origin, Color = AttackColor, Duration = b.Duration, Strength = 1.4f });
+                    int attackBonus = combatEvent.Source is BossCombatantState boss ? boss.AttackBonus : 0;
+                    if (attackBonus > 0) AddLabel(origin, "+" + attackBonus, AttackColor, VfxIcon.Sword, CombatPacing.FloatingValue, 48);
+                    CombatantVisualFx visual = Visual(combatEvent.Source);
+                    visual?.Flash(Color.Lerp(AttackColor, Color.white, 0.4f), 0.9f, 1f);
+                    visual?.Shake(0.35f, 0.9f);
+                    visual?.Hop(0.3f, 0.6f);
+                    _cameraShake?.Shake(0.9f, 0.9f);
+                    _cameraShake?.Punch(-3.5f, 0.8f);
+                });
+            };
+            Enqueue(beat);
+        }
+
+        private void EnqueueTurn(CombatEvent combatEvent)
+        {
+            CombatantState actor = combatEvent.Source;
+            bool boss = actor is BossCombatantState;
+            Beat round = FindMergeable(BeatKind.Round, null);
+            if (round != null && !boss)
+            {
+                round.Events.Add(combatEvent);
+                return;
+            }
+            var beat = new Beat { Kind = BeatKind.Turn, Source = actor, Duration = CombatPacing.Turn, Label = "turn" };
+            beat.Build = b => BuildTurn(b, actor, boss, null);
+            Enqueue(beat);
+        }
+
+        private void BuildTurn(Beat beat, CombatantState actor, bool boss, string titleOverride)
+        {
+            Color color = boss ? AttackColor : HeroColor;
+            Title(beat, 0f, titleOverride ?? TurnTitle(actor, boss), color, boss ? VfxIcon.Flame : VfxIcon.Dice, AnnouncementStyle.Major);
+            At(beat, 0f, () =>
+            {
+                Anchor origin = Capture(actor);
+                if (origin == null) return;
+                Add(new AuraActor { Anchor = origin, Color = color, Duration = beat.Duration, Strength = boss ? 1.1f : 1f });
+                Add(new ShockwaveActor { Anchor = origin, Color = color, Duration = 1.2f, Waves = 2f, Size = 8f });
+                CombatantVisualFx visual = Visual(actor);
+                visual?.Flash(Color.Lerp(color, Color.white, 0.5f), 0.7f, 0.8f);
+                visual?.Hop(boss ? 0.26f : 0.36f, 0.55f);
+                Add(new ScreenFlashActor { Color = color, Peak = boss ? 0.16f : 0.08f, Duration = 0.4f });
+                if (boss)
+                {
+                    Add(new VignetteActor { Color = new Color(0.4f, 0f, 0.02f, 1f), Peak = 0.6f, Duration = beat.Duration });
+                    _cameraShake?.Shake(0.45f, 0.6f);
+                    _cameraShake?.Punch(-2f, 0.6f);
+                }
+            });
+        }
+
+        private void EnqueueRound(CombatEvent combatEvent)
+        {
+            var beat = new Beat { Kind = BeatKind.Round, Source = null, Duration = CombatPacing.Turn, Label = "round" };
+            int round = combatEvent.Round;
+            beat.Build = b =>
+            {
+                CombatEvent turn = default;
+                bool hasTurn = false;
+                for (int i = 0; i < b.Events.Count; i++)
+                    if (b.Events[i].Type == CombatEventType.Turn) { turn = b.Events[i]; hasTurn = true; }
+                if (hasTurn && turn.Source != null)
+                {
+                    BuildTurn(b, turn.Source, turn.Source is BossCombatantState, $"RONDA {round} · " + TurnTitle(turn.Source, false));
+                    return;
+                }
+                Title(b, 0f, $"RONDA {round}", NeutralColor, VfxIcon.Star, AnnouncementStyle.Major);
+            };
+            Enqueue(beat);
+        }
+
+        /// <summary>The player moved their own card: a short focus ring, no sentence.</summary>
+        private void EnqueueMovement(CombatEvent combatEvent)
+        {
+            CombatantState mover = combatEvent.Target ?? combatEvent.Source;
+            var beat = new Beat { Kind = BeatKind.Move, Source = mover, Target = mover, Duration = 0.6f, Label = "move" };
+            beat.Build = b =>
+            {
+                At(b, 0f, () =>
+                {
+                    Anchor target = Capture(mover);
+                    if (target != null) Add(new FocusActor { Anchor = target, Color = HeroColor, Duration = 1.2f });
+                });
+            };
+            Enqueue(beat);
+        }
+
+        /// <summary>
+        /// A special slot fires: the activation and the effect that follows it in the same
+        /// frame (heal, shield or roll bonus) form one beat with one title, e.g.
+        /// "CASILLA RESTAURACIÓN · CLEOPATRA +4 PV".
+        /// </summary>
+        private void EnqueueSlotEffect(CombatEvent combatEvent)
+        {
+            if (combatEvent.Target == null) return; // round spawns: the board already colours the slot
+            if (combatEvent.Amount > 0)
+            {
+                Beat slot = FindSlotBeat(combatEvent.Target);
+                if (slot != null)
+                {
+                    slot.Events.Add(combatEvent);
+                    return;
+                }
+            }
+            var beat = new Beat { Kind = BeatKind.Slot, Source = combatEvent.Target, Target = combatEvent.Target, Label = "slot" };
+            beat.Events.Add(combatEvent);
+            const float applyAt = 1.3f;
+            beat.Duration = applyAt + CombatPacing.Readable(CombatPacing.ImpactHold);
+            beat.Build = b => BuildSlot(b, applyAt);
+            Enqueue(beat);
+        }
+
+        private void BuildSlot(Beat beat, float applyAt)
+        {
+            CombatEvent activation = beat.Events[0];
+            CombatantState hero = activation.Target;
+            string slotName = activation.Amount > 0 ? "ESPECIAL" : SlotName(activation.Message);
+            CombatEvent effect = default;
+            bool hasEffect = false;
+            for (int i = 0; i < beat.Events.Count; i++)
+            {
+                CombatEvent candidate = beat.Events[i];
+                if (i == 0 && candidate.Amount <= 0 && candidate.Type == CombatEventType.SlotEffect) continue;
+                effect = candidate;
+                hasEffect = true;
+                break;
+            }
+
+            Color color = UtilityColor;
+            VfxIcon icon = VfxIcon.Star;
+            string outcome = string.Empty;
+            if (hasEffect)
+            {
+                switch (effect.Type)
+                {
+                    case CombatEventType.Heal:
+                        color = HealColor; icon = VfxIcon.Cross;
+                        outcome = effect.Amount > 0 ? $" · {Name(hero)} +{effect.Amount} PV" : $" · {Name(hero)} YA AL MÁXIMO";
+                        break;
+                    case CombatEventType.Shield:
+                        color = ShieldColor; icon = VfxIcon.Shield;
+                        outcome = $" · {Name(hero)} +{effect.Amount} ESCUDO";
+                        break;
+                    default:
+                        color = UtilityColor; icon = VfxIcon.Dice;
+                        outcome = $" · +{effect.Amount} A LA PRÓXIMA TIRADA";
+                        break;
+                }
+            }
+            else
+            {
+                outcome = " · " + Name(hero);
+            }
+
+            Title(beat, 0f, "CASILLA " + slotName + outcome, color, icon);
+            At(beat, 0f, () =>
+            {
+                Anchor target = Capture(hero);
+                if (target == null) return;
+                Add(new ShockwaveActor { Anchor = target, Color = UtilityColor, Duration = 1.4f, Waves = 3f, Size = 10f });
+                Add(new AuraActor { Anchor = target, Color = color, Duration = beat.Duration, Strength = 1f });
+                Add(new FocusActor { Anchor = target, Color = UtilityColor, Duration = applyAt + 0.3f });
+                CombatantVisualFx visual = Visual(hero);
+                visual?.Flash(Color.Lerp(UtilityColor, Color.white, 0.4f), 0.6f, 0.9f);
+                visual?.Hop(0.3f, 0.5f);
+                _cameraShake?.Punch(-1.5f, 0.45f);
+                Add(new ScreenFlashActor { Color = UtilityColor, Peak = 0.1f, Duration = 0.35f });
+            });
+            if (!hasEffect) return;
+            At(beat, applyAt, () =>
+            {
+                switch (effect.Type)
+                {
+                    case CombatEventType.Heal:
+                        ApplyValue(effect, true, HealColor);
+                        break;
+                    case CombatEventType.Shield:
+                        ApplyValue(effect, false, ShieldColor);
+                        break;
+                    default:
+                        Anchor target = Capture(hero);
+                        if (target == null) return;
+                        AddLabel(target, "+" + effect.Amount, UtilityColor, VfxIcon.Dice, CombatPacing.FloatingValue, 44);
+                        Add(new ShockwaveActor { Anchor = target, Color = UtilityColor, Duration = 1f, Waves = 1f, Size = 6f });
+                        Visual(hero)?.Flash(Color.Lerp(UtilityColor, Color.white, 0.5f), 0.5f, 0.8f);
+                        Visual(hero)?.Hop(0.22f, 0.45f);
+                        break;
+                }
+                _cameraShake?.Shake(0.14f, 0.3f);
+            });
+        }
+
+        /// <summary>
+        /// An item: the usage line is the title ("FILIPPO USA DADO TRUCADO"); effects published in
+        /// the same frame become numbers on their targets. A bonus move that comes with a
+        /// movement stays silent, and items used on the dice window read faster.
+        /// </summary>
+        private void EnqueueItem(CombatEvent combatEvent)
+        {
+            if (_lastQueued != null && !_lastQueued.Started && _lastQueued.Kind == BeatKind.Move
+                && _lastQueued.Frame == Time.frameCount && _lastQueued.Target == combatEvent.Target)
+                return;
+            Beat usage = FindMergeable(BeatKind.Item, combatEvent.Source);
+            if (usage != null)
+            {
+                usage.Events.Add(combatEvent);
+                return;
+            }
+            CombatantState focus = combatEvent.Target ?? combatEvent.Source;
+            bool onDice = _controller != null && _controller.Session != null && _controller.Session.Phase == CombatPhase.RollDecision;
+            var beat = new Beat
+            {
+                Kind = BeatKind.Item, Source = combatEvent.Source, Target = combatEvent.Target,
+                Duration = onDice ? Mathf.Max(1.6f, CombatPacing.Cast * 0.5f) : CombatPacing.Readable(CombatPacing.Cast), Label = "item"
+            };
+            beat.Events.Add(combatEvent);
+            beat.Build = b =>
+            {
+                Title(b, 0f, Headline(b.Events[0].Message), UtilityColor, VfxIcon.Flask);
+                At(b, 0f, () =>
+                {
+                    Anchor target = Capture(focus);
+                    if (target != null)
+                    {
+                        Add(new FocusActor { Anchor = target, Color = UtilityColor, Duration = b.Duration });
+                        Add(new ShockwaveActor { Anchor = target, Color = UtilityColor, Duration = 1.1f, Waves = 1f, Size = 7f });
+                        Visual(focus)?.Flash(Color.Lerp(UtilityColor, Color.white, 0.4f), 0.5f, 0.8f);
+                        Visual(focus)?.Hop(0.2f, 0.45f);
+                    }
+                    for (int i = 1; i < b.Events.Count; i++)
+                    {
+                        CombatEvent effect = b.Events[i];
+                        if (effect.Amount == 0) continue;
+                        Anchor anchor = Capture(effect.Target ?? effect.Source);
+                        if (anchor == null) continue;
+                        string value = (effect.Amount > 0 ? "+" : "−") + Mathf.Abs(effect.Amount);
+                        AddLabel(anchor, value, UtilityColor, effect.Target is BossCombatantState ? VfxIcon.Dice : VfxIcon.Flask, CombatPacing.FloatingValue, 42);
+                        Add(new FocusActor { Anchor = anchor, Color = UtilityColor, Duration = 1.2f });
+                    }
+                });
+            };
+            Enqueue(beat);
+        }
+
+        private void EnqueueOutcome(CombatEvent combatEvent)
+        {
+            bool victory = combatEvent.Type == CombatEventType.Victory;
+            var beat = new Beat { Kind = BeatKind.Generic, Duration = CombatPacing.Outcome, Label = "outcome" };
+            beat.Build = b =>
+            {
+                Color color = victory ? HeroColor : DeathColor;
+                Title(b, 0f, victory ? "VICTORIA" : "DERROTA", color, victory ? VfxIcon.Star : VfxIcon.Skull, AnnouncementStyle.Outcome);
+                At(b, 0f, () =>
+                {
+                    Add(new VignetteActor { Color = victory ? new Color(0.35f, 0.2f, 0f, 1f) : new Color(0.3f, 0f, 0.02f, 1f), Peak = 0.85f, Duration = b.Duration });
+                    Add(new ScreenFlashActor { Color = color, Peak = 0.45f, Duration = 0.6f });
+                    _cameraShake?.Shake(victory ? 0.5f : 0.75f, 1f);
+                    _cameraShake?.Punch(victory ? -4f : 3f, 1.3f);
+                    Anchor origin = Capture(combatEvent.Target ?? combatEvent.Source);
+                    if (origin != null) Add(new ShockwaveActor { Anchor = origin, Color = color, Duration = 1.8f, Waves = 3f, Size = 12f });
+                });
+            };
+            Enqueue(beat);
+        }
+
+        // ------------------------------------------------------------ text helpers
+        private static string TelegraphTitle(CombatantState source, IReadOnlyList<HeroCombatantState> targets, string purpose, int actionNumber, int actionBudget)
+        {
+            int count = targets?.Count ?? 0;
+            string suffix = actionBudget > 1 && actionNumber > 0 ? $" · ACCIÓN {actionNumber}/{actionBudget}" : string.Empty;
+            if (count == 0)
+            {
+                string prepared = purpose != null && purpose.StartsWith("Prepara ", StringComparison.OrdinalIgnoreCase)
+                    ? purpose.Substring(8).Trim().ToUpperInvariant()
+                    : "SU HABILIDAD";
+                return Name(source) + " PREPARA " + prepared + suffix;
+            }
+            if (count == 1) return Name(source) + " APUNTA " + Dative(targets[0]) + suffix;
+            return Name(source) + " APUNTA A TODOS LOS PECADORES";
+        }
+
+        private static string DamageTitle(Beat beat)
+        {
+            CombatEvent first = beat.Events[0];
+            bool heroSource = beat.Source is HeroCombatantState;
+            if (beat.Events.Count > 1)
+            {
+                if (heroSource) return "RETROCESO · TODOS LOS PECADORES −" + first.Amount + " PV";
+                return Name(beat.Source) + " GOLPEA A TODOS LOS PECADORES";
+            }
+            if (beat.Source == null || beat.Source == first.Target)
+            {
+                if (first.Amount > 0) return Name(first.Target) + " SE HIERE · −" + first.Amount + " PV";
+                return Name(first.Target) + " · SIN DAÑO";
+            }
+            if (first.PreventedByImmunity) return Name(first.Target) + " ES INMUNE · SIN DAÑO";
+            if (first.Amount <= 0 && first.AbsorbedAmount > 0) return Name(first.Target) + " BLOQUEA EL GOLPE · ESCUDO −" + first.AbsorbedAmount;
+            if (first.Amount <= 0) return Name(beat.Source) + " FALLA · SIN DAÑO";
+            return Name(beat.Source) + " GOLPEA " + Dative(first.Target) + " · −" + first.Amount + " PV";
+        }
+
+        private static Color DamageTitleColor(Beat beat)
+        {
+            bool anyHurt = false;
+            bool anyBlocked = false;
+            bool anyImmune = false;
+            bool bossHurt = false;
+            for (int i = 0; i < beat.Events.Count; i++)
+            {
+                CombatEvent hit = beat.Events[i];
+                if (hit.Amount > 0 && hit.Target is HeroCombatantState) anyHurt = true;
+                if (hit.Amount > 0 && hit.Target is BossCombatantState) bossHurt = true;
+                if (hit.PreventedByImmunity) anyImmune = true;
+                else if (hit.Amount <= 0 && hit.AbsorbedAmount > 0) anyBlocked = true;
+            }
+            if (anyHurt) return AttackColor;
+            if (bossHurt) return HeroColor;
+            if (anyBlocked) return ShieldColor;
+            if (anyImmune) return BlockColor;
+            return NeutralColor;
+        }
+
+        private static VfxIcon DamageIcon(Beat beat)
+        {
+            CombatEvent first = beat.Events[0];
+            if (beat.Events.Count == 1)
+            {
+                if (first.PreventedByImmunity) return VfxIcon.Shield;
+                if (first.Amount <= 0 && first.AbsorbedAmount > 0) return VfxIcon.ShieldCracked;
+                if (first.Amount <= 0) return VfxIcon.None;
+            }
+            return VfxIcon.Sword;
+        }
+
+        private static string ValueTitle(Beat beat, bool heal)
+        {
+            CombatEvent first = beat.Events[0];
+            bool self = beat.Source == null || beat.Source == first.Target;
+            string verb = heal ? "CURA" : "PROTEGE";
+            if (beat.Events.Count > 1) return Name(beat.Source) + " " + verb + " A SUS ALIADOS";
+            string amount = heal
+                ? first.Amount > 0 ? $" · +{first.Amount} PV" : " · YA AL MÁXIMO"
+                : $" · +{first.Amount} ESCUDO";
+            if (self) return Name(first.Target) + (heal ? " SE CURA" : " SE PROTEGE") + amount;
+            return Name(beat.Source) + " " + verb + " " + Dative(first.Target) + amount;
+        }
+
+        private string TurnTitle(CombatantState actor, bool boss)
+        {
+            if (!boss) return "TURNO " + Genitive(actor);
+            int budget = _controller != null && _controller.Session != null ? _controller.Session.BossActionBudget : 0;
+            string actions = budget > 0 ? $" · {budget} {(budget == 1 ? "ACCIÓN" : "ACCIONES")}" : string.Empty;
+            return "TURNO " + Genitive(actor) + actions;
+        }
+
+        private static string PhaseName(CombatEvent combatEvent)
+        {
+            if (combatEvent.Source is BossCombatantState boss && boss.Definition != null)
+            {
+                IReadOnlyList<BossPhaseDefinition> phases = boss.Definition.Phases;
+                if (phases != null && boss.PhaseIndex >= 0 && boss.PhaseIndex < phases.Count && phases[boss.PhaseIndex] != null
+                    && !string.IsNullOrWhiteSpace(phases[boss.PhaseIndex].DisplayName))
+                    return phases[boss.PhaseIndex].DisplayName.ToUpperInvariant();
+            }
+            // "{boss} entra en fase N: {name}. Bonus…"
+            string message = combatEvent.Message ?? string.Empty;
+            int colon = message.IndexOf(": ", StringComparison.Ordinal);
+            if (colon >= 0)
+            {
+                int end = message.IndexOf('.', colon);
+                if (end < 0) end = message.Length;
+                string name = message.Substring(colon + 2, end - colon - 2).Trim();
+                if (!string.IsNullOrEmpty(name)) return name.ToUpperInvariant();
+            }
+            return "UNA NUEVA FASE";
+        }
+
+        private static string SlotName(string message)
+        {
+            // "{hero} activa {name}. {description}"
+            if (string.IsNullOrEmpty(message)) return "ESPECIAL";
+            int start = message.IndexOf(" activa ", StringComparison.OrdinalIgnoreCase);
+            if (start < 0) return "ESPECIAL";
+            start += 8;
+            int end = message.IndexOf('.', start);
+            if (end < 0) end = message.Length;
+            string name = message.Substring(start, end - start).Trim();
+            return string.IsNullOrEmpty(name) ? "ESPECIAL" : name.ToUpperInvariant();
+        }
+
+        /// <summary>Upper-case a log sentence into a title: no trailing period, single spaces, typographic minus.</summary>
+        private static string Headline(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return string.Empty;
+            string text = message.Trim();
+            while (text.EndsWith(".")) text = text.Substring(0, text.Length - 1).TrimEnd();
+            var builder = new StringBuilder(text.Length);
+            bool space = false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (char.IsWhiteSpace(c))
+                {
+                    if (!space) builder.Append(' ');
+                    space = true;
+                    continue;
+                }
+                space = false;
+                if (c == '-' && i + 1 < text.Length && char.IsDigit(text[i + 1])) builder.Append('−');
+                else builder.Append(c);
+            }
+            return builder.ToString().ToUpperInvariant();
+        }
+
+        private static string AbilityName(CombatantState source)
+        {
+            if (source is HeroCombatantState hero && hero.Definition != null && hero.Definition.Ability != null)
+                return hero.Definition.Ability.DisplayName;
+            if (source is BossCombatantState boss && boss.Definition != null && !string.IsNullOrWhiteSpace(boss.Definition.TimedAbilityName))
+                return boss.Definition.TimedAbilityName;
+            return "SU HABILIDAD";
+        }
+
+        private static string Name(CombatantState state) => state?.DisplayName?.ToUpperInvariant() ?? "EFECTO";
+
+        /// <summary>"A FILIPPO", "AL JUEZ".</summary>
+        private static string Dative(CombatantState state)
+        {
+            string name = Name(state);
+            if (name.StartsWith("EL ", StringComparison.Ordinal)) return "AL " + name.Substring(3);
+            return "A " + name;
+        }
+
+        /// <summary>"DE FILIPPO", "DEL JUEZ".</summary>
+        private static string Genitive(CombatantState state)
+        {
+            string name = Name(state);
+            if (name.StartsWith("EL ", StringComparison.Ordinal)) return "DEL " + name.Substring(3);
+            return "DE " + name;
+        }
+
+        // -------------------------------------------------------- actor helpers
+        private void Add(Actor actor)
+        {
+            actor.Started = _clock;
+            if (actor.Duration <= 0f) actor.Duration = 1f;
+            _actors.Add(actor);
+            PerformanceFrameBudget.RequestFullRate(actor.Duration + 0.2f);
+        }
+
+        private void AddLabel(Anchor anchor, string text, Color color, VfxIcon icon, float duration, int size)
+        {
+            if (anchor == null || string.IsNullOrWhiteSpace(text)) return;
+            int lane = 0;
+            for (int i = 0; i < _labels.Count; i++)
+                if (_labels[i].Anchor == anchor && _labels[i].Elapsed(_clock) < _labels[i].Duration * 0.7f) lane++;
+
+            var rootObject = new GameObject("CombatValue", typeof(RectTransform));
+            rootObject.transform.SetParent(_labelLayer, false);
+            var root = (RectTransform)rootObject.transform;
+            root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 0.5f);
+
+            var backingObject = new GameObject("Backing", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+            backingObject.transform.SetParent(root, false);
+            RawImage backing = backingObject.GetComponent<RawImage>();
+            backing.texture = CombatVfxLibrary.Dot;
+            backing.material = CombatVfxLibrary.MaterialFor(VfxTexture.Dot, false);
+            backing.raycastTarget = false;
+            backing.color = new Color(0f, 0f, 0f, 0.62f);
+            backing.rectTransform.anchorMin = backing.rectTransform.anchorMax = backing.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+
+            RawImage iconImage = null;
+            if (icon != VfxIcon.None)
+            {
+                var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+                iconObject.transform.SetParent(root, false);
+                iconImage = iconObject.GetComponent<RawImage>();
+                iconImage.texture = CombatVfxIcons.Get(icon);
+                iconImage.raycastTarget = false;
+                iconImage.color = color;
+                iconImage.rectTransform.anchorMin = iconImage.rectTransform.anchorMax = iconImage.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                Shadow shadow = iconObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0.02f, 0.01f, 0.02f, 0.9f);
+                shadow.effectDistance = new Vector2(2f, -2f);
+            }
+
+            Text label = CombatUIFactory.CreateText("Text", root, text);
+            label.fontSize = size;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.supportRichText = false;
+            label.rectTransform.anchorMin = label.rectTransform.anchorMax = label.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            Outline outline = label.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.02f, 0.01f, 0.02f, 0.96f);
+            float outlineDistance = Mathf.Clamp(size * 0.07f, 2f, 4f);
+            outline.effectDistance = new Vector2(outlineDistance, -outlineDistance);
+
+            var actor = new LabelActor
+            {
+                Anchor = anchor, Root = root, Backing = backing, Icon = iconImage, Text = label, Outline = outline,
+                Color = color, Duration = duration, Lane = lane, Size = size, BlockUntil = Mathf.Min(duration, 0.7f)
+            };
+            actor.Measure();
+            Add(actor);
+            _labels.Add(actor);
+        }
+
+        private void ArrangeLabels()
+        {
+            _labelBounds.Clear();
+            if (_announcer != null && _announcer.TryGetOccupiedRect(out Rect titleCard)) _labelBounds.Add(titleCard);
+            for (int i = 0; i < _labels.Count; i++)
+            {
+                LabelActor label = _labels[i];
+                if (label.Root == null || !label.Anchor.Visible) continue;
+                Vector2 size = label.Bounds;
+                Vector2 preferred = label.Placed ? label.Placement : label.Preferred;
+                Rect placement = new Rect(preferred - size * 0.5f, size);
+                float bestDistance = float.PositiveInfinity;
+                for (int row = 0; row < 6; row++)
+                for (int column = -3; column <= 3; column++)
+                {
+                    Vector2 center = preferred + new Vector2(column * (size.x + 10f), row * (size.y + 6f));
+                    center.x = Mathf.Clamp(center.x, _root.rect.xMin + size.x * 0.5f + 12f, _root.rect.xMax - size.x * 0.5f - 12f);
+                    center.y = Mathf.Clamp(center.y, _root.rect.yMin + size.y * 0.5f + 12f, _root.rect.yMax - size.y * 0.5f - 12f);
+                    float distance = (center - preferred).sqrMagnitude;
+                    if (distance >= bestDistance) continue;
+                    Rect candidate = new Rect(center - size * 0.5f, size);
+                    bool overlaps = false;
+                    for (int occupied = 0; occupied < _labelBounds.Count; occupied++)
+                        if (candidate.Overlaps(_labelBounds[occupied])) { overlaps = true; break; }
+                    if (overlaps) continue;
+                    placement = candidate;
+                    bestDistance = distance;
+                }
+                _labelBounds.Add(placement);
+                if (!label.Placed)
+                {
+                    label.Placed = true;
+                    label.Placement = placement.center;
+                }
+                label.Root.SetAsLastSibling();
+            }
+        }
+
+        private CombatantVisualFx Visual(CombatantState combatant)
+        {
+            Transform visual = combatant != null && _controller != null ? _controller.GetCombatantVisual(combatant) : null;
+            return visual != null && visual.gameObject.activeInHierarchy ? CombatantVisualFx.Ensure(visual) : null;
+        }
+
+        private void HoldStatus(CombatantState combatant)
+        {
+            CombatCardStatusUI status = _controller != null ? _controller.GetStatusView(combatant) : null;
+            if (status == null) return;
+            status.HoldPresentation();
+            if (!_heldStatus.Contains(status)) _heldStatus.Add(status);
+        }
+
+        private void ReleaseStatus(CombatantState combatant)
+        {
+            CombatCardStatusUI status = _controller != null ? _controller.GetStatusView(combatant) : null;
+            if (status == null) return;
+            status.ReleasePresentation();
+            _heldStatus.Remove(status);
+        }
+
+        private Anchor Capture(CombatantState combatant)
+        {
+            Transform target = combatant != null && _controller != null ? _controller.GetCombatantVisual(combatant) : null;
+            if (target == null) return null;
+            if (!_anchors.TryGetValue(target, out Anchor anchor))
+            {
+                Renderer renderer = target.GetComponent<Renderer>();
+                if (renderer == null) renderer = target.GetComponentInChildren<Renderer>();
+                anchor = new Anchor { Transform = target, Renderer = renderer, World = renderer != null ? renderer.bounds.center : target.position };
+                _anchors[target] = anchor;
+            }
+            anchor.Combatant = combatant;
+            Project(anchor);
+            return anchor;
+        }
+
+        private void RefreshAnchors()
+        {
+            foreach (KeyValuePair<Transform, Anchor> pair in _anchors) Project(pair.Value);
+        }
+
+        private void Project(Anchor anchor)
+        {
+            if (anchor.Frame == Time.frameCount) return;
+            anchor.Frame = Time.frameCount;
+            anchor.Visible = false;
+            if (_camera == null || !_camera.isActiveAndEnabled)
+            {
+                _camera = Camera.main;
+                if (_camera != null) _cameraShake = CombatCameraShake.Ensure(_camera);
+            }
+            if (anchor == null || _camera == null) return;
+            bool live = anchor.Transform != null && anchor.Transform.gameObject.activeInHierarchy;
+            if (live) anchor.World = anchor.Renderer != null ? anchor.Renderer.bounds.center : anchor.Transform.position;
+            Vector3 screen = _camera.WorldToScreenPoint(anchor.World);
+            if (screen.z <= 0f) return;
+            Canvas rootCanvas = _canvas.rootCanvas;
+            Camera uiCamera = rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : rootCanvas.worldCamera;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, screen, uiCamera, out anchor.Screen);
+            anchor.Visible = true;
+            anchor.Top = anchor.Screen.y + anchor.Radius * 0.6f;
+            if (anchor.Renderer == null || !live) return;
+            Bounds bounds = anchor.Renderer.bounds;
+            Vector2 minimum = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 maximum = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 world = bounds.center + Vector3.Scale(bounds.extents, new Vector3(
+                    (corner & 1) == 0 ? -1f : 1f, (corner & 2) == 0 ? -1f : 1f, (corner & 4) == 0 ? -1f : 1f));
+                Vector3 cornerScreen = _camera.WorldToScreenPoint(world);
+                if (cornerScreen.z <= 0f) continue;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, cornerScreen, uiCamera, out Vector2 local);
+                minimum = Vector2.Min(minimum, local);
+                maximum = Vector2.Max(maximum, local);
+            }
+            if (maximum.y > minimum.y) anchor.Top = maximum.y;
+            anchor.Radius = Mathf.Clamp(Mathf.Max(maximum.x - minimum.x, maximum.y - minimum.y) * 0.6f, 44f, 130f);
+            RaiseTopAbovePlate(anchor, uiCamera);
+        }
+
+        /// <summary>Floating values stack above the name/health plate of the card, never on it.</summary>
+        private void RaiseTopAbovePlate(Anchor anchor, Camera uiCamera)
+        {
+            CombatCardStatusUI status = _controller != null ? _controller.GetStatusView(anchor.Combatant) : null;
+            RectTransform plate = status != null ? status.ViewRoot : null;
+            if (plate == null || !plate.gameObject.activeInHierarchy) return;
+            plate.GetWorldCorners(_corners);
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 cornerScreen = _camera.WorldToScreenPoint(_corners[i]);
+                if (cornerScreen.z <= 0f) continue;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, cornerScreen, uiCamera, out Vector2 local);
+                if (local.y > anchor.Top) anchor.Top = local.y;
+            }
+        }
+
+        private void UpdateThreat(float delta)
+        {
+            _threat = Mathf.MoveTowards(_threat, _threatTarget, delta * 1.6f);
+            if (_threat <= 0.001f)
+            {
+                if (_threatVignette != null)
+                {
+                    CombatVfxLibrary.Release(_threatVignette);
+                    _threatVignette = null;
+                }
+                return;
+            }
+            if (_threatVignette == null)
+            {
+                _threatVignette = CombatVfxLibrary.Acquire(VfxShader.Vignette, _vignetteLayer);
+                if (_threatVignette == null) return;
+                _threatVignette.Rect.SetAsFirstSibling();
+                _threatVignette.Material.SetFloat("_InnerRadius", 0.7f);
+                _threatVignette.Material.SetFloat("_OuterRadius", 1.75f);
+                _threatVignette.Image.color = new Color(0.32f, 0f, 0.02f, 1f);
+            }
+            StretchToRoot(_threatVignette.Rect);
+            _threatVignette.Material.SetFloat("_Aspect", _root.rect.width / Mathf.Max(1f, _root.rect.height));
+            _threatVignette.Material.SetFloat("_Fade", (0.55f + 0.07f * Mathf.Sin(Time.unscaledTime * 2.2f)) * _threat);
+        }
+
+        private void StretchToRoot(RectTransform rect)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = _root.rect.size;
+        }
+
+        private void MarkGraphicsDirty()
+        {
+            for (int i = 0; i < _graphics.Count; i++)
+                if (_graphics[i] != null) _graphics[i].SetVerticesDirty();
+        }
+
+        // -------------------------------------------------------------- view setup
+        private void EnsureView()
+        {
+            if (_root != null) return;
+            Canvas parentCanvas = CombatUIFactory.FindOrCreateCanvas();
+            var rootObject = new GameObject("CombatFeedbackOverlay", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+            rootObject.transform.SetParent(parentCanvas.transform, false);
+            _root = (RectTransform)rootObject.transform;
+            Stretch(_root);
+            _canvas = rootObject.GetComponent<Canvas>();
+            _canvas.overrideSorting = true;
+            _canvas.sortingOrder = 110;
+            CanvasGroup group = rootObject.GetComponent<CanvasGroup>();
+            group.interactable = false;
+            group.blocksRaycasts = false;
+
+            _vignetteLayer = CreateLayer("Vignette");
+            _underLayer = CreateLayer("Auras");
+            _strokeLayer = CreateLayer("Strokes");
+            _burstLayer = CreateLayer("Bursts");
+            _labelLayer = CreateLayer("Labels");
+
+            CreateGraphic(VfxTexture.Solid, false);
+            CreateGraphic(VfxTexture.Dot, false);
+            CreateGraphic(VfxTexture.Ring, true);
+            CreateGraphic(VfxTexture.Dot, true);
+            CreateGraphic(VfxTexture.Spark, true);
+
+            _announcer = CombatAnnouncementUI.Create(parentCanvas);
+            _camera = Camera.main;
+            if (_camera != null) _cameraShake = CombatCameraShake.Ensure(_camera);
+        }
+
+        private RectTransform CreateLayer(string name)
+        {
+            var layer = new GameObject(name, typeof(RectTransform));
+            layer.transform.SetParent(_root, false);
+            var rect = (RectTransform)layer.transform;
+            Stretch(rect);
+            return rect;
+        }
+
+        private void CreateGraphic(VfxTexture texture, bool additive)
+        {
+            var obj = new GameObject($"Layer_{texture}_{(additive ? "Add" : "Blend")}", typeof(RectTransform), typeof(CanvasRenderer), typeof(CombatVfxGraphic));
+            obj.transform.SetParent(_strokeLayer, false);
+            Stretch((RectTransform)obj.transform);
+            CombatVfxGraphic graphic = obj.GetComponent<CombatVfxGraphic>();
+            graphic.Buffer = _buffer;
+            graphic.ConfigureLayer(texture, additive);
+            _graphics.Add(graphic);
+        }
+
+        private static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+
+        // ------------------------------------------------------------- math utils
+        private static Color Alpha(Color color, float alpha)
+        {
+            color.a *= Mathf.Clamp01(alpha);
+            return color;
+        }
+
+        private static float EaseOut(float value) => 1f - (1f - value) * (1f - value) * (1f - value);
+        private static float Smooth(float value) => value * value * (3f - 2f * value);
+
+        private static float BackOut(float value)
+        {
+            const float overshoot = 1.6f;
+            float t = value - 1f;
+            return 1f + t * t * ((overshoot + 1f) * t + overshoot);
+        }
+    }
+}

@@ -1,2 +1,392 @@
-# Descenso-al-Infierno
-Thesis Project for the Digital Game Design Program at SAE Institute
+# Descenso al Infierno
+
+Proyecto de tesis de la carrera de Diseño de Videojuegos de SAE Institute (*Thesis Project for the Digital Game Design Program at SAE Institute*).
+
+Prototipo de combate táctico por turnos sobre una mesa 3D: se colocan **tres héroes** en un tablero de casillas y se combate contra **El Juez** utilizando ataques, habilidades, dados y objetos consumibles. El catálogo define cinco héroes y el generador permite elegir tres entre ellos; **la escena `MesaAuto` actual solo coloca a Filippo, Nicolás y Cleopatra en la mano**. La posición determina qué aliados reciben ciertas habilidades; las tiradas y las casillas especiales introducen variación entre partidas.
+
+Este README documenta el código y los assets existentes, sus decisiones de arquitectura y cómo continuar trabajando. La temática inferible de los nombres es una confrontación de pecadores con un juez infernal. El repositorio todavía no contiene un documento narrativo completo ni una campaña que permita afirmar más sobre la historia.
+
+## Contexto rápido para retomar el proyecto
+
+- **Unity:** `6000.3.5f2`, según `ProjectSettings/ProjectVersion.txt`.
+- **Escena de trabajo y de build:** `Assets/DescensoCartas3D/Scenes/MesaAuto.unity`.
+- **Render:** Built-in Render Pipeline. No hay URP/HDRP instalado o asignado.
+- **Cámara:** la pose está **horneada en la escena** (Main Camera en (0, 10.60, −9.37), inclinación 55°, FOV vertical 36°): lo que muestra la Scene view es lo que ve el jugador, y se puede retocar a mano. **Tools → Descenso al Infierno → Encuadrar cámara sobre el tablero** recalcula esa pose para una vista 16:9 a partir de la rejilla completa de cada `BoardSection` más el jefe, reservando 112 px arriba (banner y registro) y 220 px abajo (mano de objetos y tarjeta de título), y la escribe en la escena con Undo. Nada mueve la cámara en tiempo de ejecución salvo la sacudida de impactos.
+- **Casillas en escena, no generadas:** cada sección (`Seccion_Izquierda`, `Seccion_Derecha`, `Seccion_Abajo`) tiene como hijos sus **6 casillas** (`Casilla_x_y`, rejilla 3 × 2, paso 1,2, casillas de 0,8, fila frontal a 2,4 del jefe), instancias de `Casilla.prefab` con `section` y `gridPosition` serializados. Al jugar, `BoardSection` solo elige el poliominó y **muestra u oculta** esas casillas; no se instancia nada. Puedes moverlas, borrarlas o reasignarlas a mano; **Tools → Descenso al Infierno → Generar casillas de las secciones (3 × 2) en escena** las reconstruye. Si una escena no tiene casillas asignadas, la sección vuelve a instanciar `slotPrefab` como antes. Las casillas especiales no son objetos aparte: son estas mismas casillas con un efecto asignado por ronda. Las cartas miden 0,72 y la mano de héroes está en z = −4,7, justo delante de la sección inferior.
+- **Carta y jefe:** `Carta.prefab` es una raíz con escala 1 (`Card3D`, `BoxCollider` de 0,72 × 0,06 × 0,72 y `CombatCardStatusUI`) con dos hijos: `Cuerpo` (el cubo escalado) y `Placa` (instancia anidada de `PlacaEstadoHeroe`, colocada a mano sobre la carta e inclinada 55° como la cámara). El `Jefe` de la escena tiene la misma estructura con `PlacaEstadoJefe`. La raíz con escala uniforme es lo que permite que la placa sea hija sin deformarse.
+- **Interfaz:** uGUI (`com.unity.ugui` 2.0.0), `UnityEngine.UI.Text`, fuente integrada `LegacyRuntime.ttf` y `StandaloneInputModule`.
+- **Entrada:** Input Manager clásico (`activeInputHandler: 0`); ratón, Escape y clic derecho.
+- **Balance editable:** `Assets/DescensoCartas3D/Resources/CombatData/DefaultCombatCatalog.asset`.
+- **Disponibilidad actual:** cinco definiciones en el catálogo, tres cartas en `MesaAuto` (`Carta_1`, `Carta_2`, `Carta_3`). El generador sigue creando las cinco; no confundir sus valores por defecto con la escena editada.
+- **Reglas:** `CombatSession`; **integración con Unity:** `CombatController`; **ocupación del tablero:** `BoardManager3D`.
+- **Dados visibles:** d6, d8 y d10 físicos, generados en runtime, para ataques/habilidades de héroes, Cañón de cristal y ataques del jefe. La cara superior determina el resultado; los bonos se aplican después.
+- **Orden del jugador:** cuadro con apertura tipo persiana → dados y rebotes → brillo con el total en grande → cierre → ventana de resultado estilo Baldur con objetos y aceptación → **anticipación del héroe (aura, salto y el total con icono de dado sobre la carta, sin frase) → proyectil → impacto con congelación breve, sacudida de cámara, destello de la carta, cifra con icono pegada al borde superior de la carta, drenado de la barra de vida y un título de una línea bajo el tablero ("FILIPPO GOLPEA AL JUEZ · −7 PV")**. Mantener ambas etapas separadas, también al repetir con Rebobinador.
+- **Orden del jefe:** título mayor "TURNO DEL JUEZ · 2 ACCIONES" con viñeta roja → "EL JUEZ APUNTA A FILIPPO · ACCIÓN 1/2" con retículo, corchetes y flechas sobre la víctima durante 4 s → persiana y dados → brillo y cierre → proyectil → impacto, cifra y título del resultado. Sus ataques avanzan automáticamente; las habilidades de preparación se anuncian sin inventar una tirada ("EL JUEZ PREPARA JUICIO DIVINO" y después "JUICIO DIVINO: SU PRÓXIMO ATAQUE GOLPEARÁ A TODOS" con retículos sobre todos los héroes).
+- **Ritmo de la presentación:** todos los tiempos (telegrafiado, vuelo, anticipación, impacto, cifras, títulos, brillo de dados, pausa entre acciones del jefe, hit-stop) viven en `CombatPacingProfile`, editable en el Inspector de `CombatController`, y se leen desde `CombatPacing`. Los eventos del combate se presentan **uno tras otro** como *beats* secuenciales; la entrada se bloquea hasta que termina la secuencia. La regla rectora es `readHold` (**4 s**): ningún beat que muestre un título o una cifra termina antes de ese tiempo, y `CombatPacing.Readable(x)` devuelve `max(x, readHold)`. Solo la anticipación del héroe (1,3 s) y el vuelo del proyectil (0,75 s) son más cortos porque no llevan texto. Para partidas de prueba basta con bajar `readHold`, `impactHold` y `cast` en el Inspector.
+- **Detalle esencial:** la física global está en `SimulationMode.Script`. Los dados simulan una escena física local propia; añadir un `Rigidbody` cualquiera a la mesa no hará que caiga automáticamente.
+- El estado de combate vive en memoria. No hay guardado de partidas, reinicio integrado, campaña, construcción de mazos ni multijugador implementado. La dependencia `com.unity.multiplayer.center` no constituye un sistema de red.
+
+## Abrir y jugar
+
+1. Agregar la carpeta del repositorio en Unity Hub y abrirla con Unity **6000.3.5f2**. Permitir la importación de assets y paquetes.
+2. Abrir `Assets/DescensoCartas3D/Scenes/MesaAuto.unity` y entrar en Play Mode. Una Game View **16:9** (referencia 1600 × 900) es la base del encuadre y de las interfaces: una casilla mide ~90 px, una carta ~82 px y una placa de nombre ~137 px.
+3. Colocar las tres cartas disponibles en casillas libres, arrastrándolas o seleccionando una carta y después una casilla. Durante preparación se pueden devolver cartas a la mano.
+4. Pulsar **READY** cuando el contador (sobre el botón, en la esquina inferior derecha) indique `3/3`.
+5. Elegir un objeto entre tres opciones, tres veces, para completar la mano inicial.
+6. Inspeccionar las cartas con el cursor. Hacer clic en la carta del héroe activo para abrir ataque, habilidad o movimiento.
+7. Al atacar o usar una habilidad, un cuadro carmesí y dorado **se abre como una persiana sobre el tablero oscurecido**. Los dados rebotan en una zona amplia y muestran el resultado con un brillo de 1,6 s mientras el **total aparece en grande**; tras el cierre aparece la **ventana de resultado estilo Baldur**, donde se pueden usar objetos compatibles y **ACEPTAR RESULTADO**. Al aceptar, el héroe se ilumina con un aura, salta, lanza un proyectil hacia el jefe y el impacto se muestra con congelación breve, sacudida de cámara, una cifra roja "−N" con icono de corazón pegada al borde superior de la carta, drenado de la barra (con una franja fantasma que baja después) y el título "FILIPPO GOLPEA AL JUEZ · −N PV" bajo el tablero durante 4 s. El Rebobinador repite ambas etapas en ese orden.
+8. Después de la acción principal aún se pueden usar objetos y realizar el movimiento disponible. Pulsar **TERMINAR TURNO** para continuar. Cada cambio de turno se anuncia con un título mayor ("TURNO DE FILIPPO", "RONDA 2 · TURNO DE …") con icono de dado y un aura giratoria bajo la carta activa. Al comenzar el turno sobre una casilla especial, o al moverse a ella, la activación y su efecto forman un solo título ("CASILLA RESTAURACIÓN · CLEOPATRA +4 PV", "CASILLA POTENCIA · +2 A LA PRÓXIMA TIRADA") con la cifra correspondiente sobre la carta.
+9. Tras los héroes actúa el jefe: la pantalla se enrojece en los bordes, el título "EL JUEZ APUNTA A FILIPPO · ACCIÓN 1/2" y un retículo con corchetes y flechas señalan durante 4 s a quién atacará, lanza sus dados y, al regresar al tablero, un proyectil llega al objetivo. Entonces se aplica el daño y aparecen sobre la carta las cifras con icono (corazón rojo = PV perdidos, escudo azul agrietado = escudo consumido) y el título del resultado ("EL JUEZ GOLPEA A FILIPPO · −9 PV", "NICOLÁS BLOQUEA EL GOLPE · ESCUDO −6", "FILIPPO ES INMUNE · SIN DAÑO"). Después comienza otra ronda. El combate termina al morir el jefe o los tres héroes.
+
+**Controles:** clic izquierdo para seleccionar/confirmar; arrastre para colocar; Escape o clic derecho para cancelar el movimiento sin gastarlo. Escape también cierra el detalle de carta. Durante combate solo se mueve la carta autorizada por la sesión.
+
+## Reglas que realmente están implementadas
+
+### Preparación, tablero y posición
+
+`MesaAuto` contiene tres secciones alrededor del jefe: izquierda, derecha y abajo. Cada `BoardSection` genera al iniciar un **poliminó conectado de 4–6 casillas** dentro de una rejilla de **3 × 2**. El algoritmo parte de una celda de la fila frontal y crece eligiendo vecinos de una frontera. `seed = 0` cambia el patrón; un valor fijo permite repetir la generación de esa sección.
+
+Las coordenadas son locales a cada sección. Los vecinos de habilidades son **ortogonales y de la misma sección**; una carta próxima en el espacio pero en otra sección no cuenta como adyacente. “Detrás” significa aumentar la profundidad local (`GridPosition.y + 1`), alejándose del jefe.
+
+La velocidad define la iniciativa, **no una distancia de movimiento**. La política actual permite mover al héroe activo a cualquier otra casilla libre, incluso en otra sección. No hay búsqueda de caminos ni coste por casilla. Cada héroe tiene un movimiento normal por turno, independiente de su acción principal; Botas ligeras puede añadir otro.
+
+### Héroes del catálogo actual
+
+La tabla describe las cinco definiciones. `Pecador 1` y `Pecador 2` no tienen cartas instanciadas en la `MesaAuto` actual.
+
+| Clave de carta | Héroe / rol | PV | Velocidad | Ataque | Habilidad — cooldown 2 |
+| --- | --- | ---: | ---: | --- | --- |
+| `Carta_1` | Filippo Argenti / DPS | 22 | 3 | 1d10 | **Rabia Temeraria:** se inflige 1d6 de daño verdadero y obtiene +6 para su próximo ataque básico. |
+| `Carta_2` | Nicolás III / Tanque | 26 | 1 | 1d6 | **Escudo Divino:** concede el resultado de 1d6 como escudo a sí mismo y al aliado detrás, si existe. |
+| `Carta_3` | Cleopatra / Curadora | 20 | 2 | 1d8 | **Amor Dorado:** cura el resultado de 1d8 a los aliados ortogonalmente adyacentes. No se incluye a sí misma. |
+| `Carta_4` | Pecador 1 / DPS | 24 | 4 | 1d8 | **Golpe Condenado:** inflige 2d6 de daño normal al jefe. |
+| `Carta_5` | Pecador 2 / Soporte | 24 | 1 | 1d6 | **Pacto de Hierro:** concede el resultado de 1d6 como escudo a los aliados ortogonalmente adyacentes. |
+
+Los vivos actúan por velocidad descendente. En empate se usa `PartyIndex`; el controlador asigna ese índice después de ordenar las cartas seleccionadas por `CardKey`. La habilidad inicia su cooldown **al aceptar** su tirada y lo reduce al comenzar cada turno propio: cooldown 2 implica que el siguiente turno propio sigue bloqueado y el posterior vuelve a estar disponible.
+
+Una habilidad dirigida a adyacentes se bloquea si no hay aliados válidos. Sus objetivos se capturan al iniciar la tirada. Si Filippo muere por el primer efecto de su propia habilidad, se detienen los efectos restantes, incluido el bono de ataque.
+
+### El Juez
+
+- **50 PV**, ataque base **2d8**.
+- Actúa `max(1, héroes vivos - 1)` veces por fase del jefe: dos acciones con tres héroes vivos y una con uno o dos.
+- El ataque normal elige aleatoriamente un héroe vivo.
+- **Juicio Divino:** al estar listo, consume una acción para preparar un ataque que golpeará a todos los héroes vivos. Se aplica una misma tirada a todos; no se tira por objetivo.
+- El intervalo inicial de habilidad es de tres acciones del jefe. El contador comienza en dos y disminuye por acción.
+- El objetivo queda reservado antes de la animación. Los dados del jefe no aplican daño al detenerse: el impacto posterior confirma la acción una sola vez y actualiza el contador y el presupuesto de acciones.
+- Al alcanzar **66% de vida o menos**, entra en *Sentencia creciente*: +2 de ataque, intervalo 3.
+- Al alcanzar **33% o menos**, entra en *Veredicto final*: +4 de ataque, intervalo 2.
+- El código admite también la estrategia `ImmediateAreaAttack`, aunque el catálogo usa `ArmNextAreaAttack`.
+
+Las fases de dificultad del jefe y sus umbrales de recompensa son sistemas distintos.
+
+### Daño, curación y casillas especiales
+
+El daño normal consume primero el escudo; el verdadero lo ignora. La curación no revive y se limita a los PV máximos. El escudo se acumula y no expira automáticamente al cambiar de ronda. Fragmento de luz puede evitar un golpe letal y otorgar inmunidad temporal. La protección y la inmunidad se eliminan de **todos los héroes al finalizar el turno activo**, incluso si se concedieron a otro aliado; actualmente no persisten hasta la fase del jefe.
+
+Las casillas especiales no se generan: son casillas normales de la rejilla a las que `BoardCombatAdapter` asigna un efecto. Distribuye **dos efectos por sección** al comenzar cada ronda, con casillas distintas y tipos distintos mientras el conjunto lo permita. También considera casillas sin sección como un grupo. Los efectos anteriores se limpian al generar la nueva ronda. La primera distribución se prepara antes de READY y se reutiliza en la primera ronda.
+
+| Casilla | Efecto |
+| --- | --- |
+| Potencia | +2 a la próxima tirada de ataque/habilidad del héroe. Es un valor fijo: su `DiceSpec(1,2)` no se tira. |
+| Restauración | Cura 1d6 PV. |
+| Baluarte | Concede 1d6 de escudo. |
+
+Un efecto se consume al **comenzar el turno sobre esa casilla** o al **completar un movimiento hacia ella**. Colocar una carta durante preparación no lo consume inmediatamente.
+
+### Objetos y recompensas
+
+| Objeto | Comportamiento actual |
+| --- | --- |
+| Rebobinador temporal | Vuelve a lanzar todos los dados de la tirada pendiente, conservando bonos, mínimo, multiplicadores y curación diferida. |
+| Sello del oscuro | Multiplica por 2 el total pendiente. |
+| Dado trucado | Añade +4 al total pendiente; no cambia el número grabado en una cara. |
+| Una pizca de veneno | Aplica -5 a la siguiente tirada de ataque del jefe. |
+| Un paso atrás | Aplica -10 a la tirada y cura 10 PV al usuario después de aceptarla. **Discrepancia existente:** la descripción dice mínimo 1, pero `StepBackItemBehavior` configura mínimo 0. |
+| Fragmento de luz | Permite escoger un héroe vivo; sobrevive al próximo golpe letal de este turno con 1 PV y queda inmune durante el resto del turno activo. |
+| Botas ligeras | Antes de la acción principal, concede un movimiento adicional al héroe activo. Requiere seleccionar ese mismo héroe. |
+| Cañón de cristal | Inicia una tirada independiente de 10d10, sin gastar la acción principal. No puede interrumpir otra tirada. |
+
+Para Cañón de cristal: total **≤50** causa un retroceso compartido de **1d6** de daño normal a todos los héroes; **51–60 / 61–70 / 71–80 / 81–90 / ≥91** infligen respectivamente **15 / 25 / 35 / 50 / 70** de daño al jefe.
+
+Los objetos solicitan confirmación antes de consumirse y, si corresponde, selección de objetivo. La ventana de resultado muestra solo los cuatro que modifican una tirada pendiente. La mano normal se oculta durante el lanzamiento, la ventana de resultado y las recompensas.
+
+`StartingItems` es el **conjunto de objetos para ofertas**, no una lista que se otorgue completa al empezar. Se realizan tres elecciones iniciales de uno entre tres. Después se ofrece otro objeto al cruzar **75%, 50% y 25%** de PV del jefe. Si un golpe cruza varios umbrales, las ofertas se encolan; un golpe letal termina el combate sin abrirlas. Cada tipo adquirido queda excluido de ofertas posteriores durante esa sesión, incluso si ya se consumió.
+
+## Arquitectura y patrones de diseño
+
+El proyecto separa reglas, datos y presentación, con inyección manual de dependencias. `CombatSession` no es un `MonoBehaviour` y no busca objetos de escena. Aun así, el dominio usa tipos y utilidades de `UnityEngine`; no es una biblioteca C# totalmente independiente del motor.
+
+```mermaid
+flowchart TD
+    UI[Interfaces uGUI] --> Controller[CombatController]
+    Controller --> Commands[ICombatCommand]
+    Commands --> Session[CombatSession]
+    Catalog[CombatCatalog: datos serializados] --> Session
+    Session --> Spatial[ICombatSpatialService]
+    Spatial --> Adapter[BoardCombatAdapter]
+    Adapter --> Board[BoardManager3D y BoardSlot]
+    Session --> Events[CombatEvent y PhaseChanged]
+    Events --> Controller
+    Controller --> Refresh[ViewStateChanged]
+    Refresh --> UI
+    UI --> Dice[CombatDiceView y PhysicalDiceArena]
+    Controller --> Feedback[CombatFeedbackVfx: objetivo, vuelo e impacto]
+    Dice --> Faces[Caras superiores verificadas]
+    Faces --> Session
+```
+
+| Patrón / práctica | Implementación concreta | Para qué sirve y qué límites tiene |
+| --- | --- | --- |
+| **Command** | `ICombatCommand`, `BasicAttackCommand`, `AbilityCommand`, `MoveCommand`, `UseItemCommand`, `EndTurnCommand` | Encapsula las solicitudes de acción y devuelve `CombatCommandResult`. No implementa deshacer ni historial reproducible. |
+| **State** | `ICombatState`, `CombatStateBase` y estados por fase en `CombatSession.cs` | Formaliza fases, entrada/salida y mensajes. Las validaciones/transiciones siguen concentradas en la sesión; cada estado no contiene toda su lógica. |
+| **Strategy** | `ICardInteractionPolicy`, `ICombatItemBehavior`, `IBossAbilityBehavior`, `IRollResolution`, `IDiceRoller`, `IRandomSource` | Sustituye reglas de interacción, objetos, jefe, resolución y azar sin reescribir las interfaces. |
+| **Adapter** | `BoardCombatAdapter : ICombatSpatialService` | Traduce cartas/casillas de Unity a héroes, vecinos, posiciones y efectos del dominio. |
+| **Observer** | Eventos de sesión, controlador, tablero, cartas e inventario | Refresca presentación ante cambios. Mantener simetría entre suscripciones y desuscripciones es esencial. |
+| **Factory** | `CombatItemBehaviorFactory`, `BossAbilityBehaviorFactory`, `CombatUIFactory`, builders del editor | Centraliza la creación de comportamientos y objetos visuales. Son fábricas simples, no una arquitectura Abstract Factory completa. |
+| **Datos con ScriptableObject** | `CombatCatalog` y definiciones `[Serializable]` | Permite ajustar balance en Inspector. Cada héroe/habilidad es una definición anidada, no un asset separado. |
+| **Inyección por constructor / Configure** | Constructor de `CombatSession`; métodos `Configure` de componentes | Permite sustituir azar y espacio para pruebas. El controlador sigue usando búsquedas de escena como fallback. |
+| **Reutilización y caché** | Listas de cartas UI, buffers de raycast, índices de casillas, textos comparados antes de actualizar | Evita recreación continua y consultas repetidas. La reutilización de UI es un pool sencillo, no un servicio de pooling general. |
+| **Instancia compartida sin estado** | `LockedCardInteractionPolicy.Instance` | Reutiliza la política de bloqueo. No hay un gran `GameManager` singleton que posea todas las reglas. |
+
+### Flujo de fases
+
+```mermaid
+flowchart LR
+    P[Preparation] --> I[ItemReward: tres elecciones iniciales]
+    I --> A[PlayerAction]
+    A --> R[RollDecision]
+    R --> O[PostAction]
+    A --> M[Movement]
+    O --> M
+    M --> A
+    M --> O
+    O --> N[Siguiente héroe]
+    N --> A
+    N --> B[BossTurn]
+    B --> A
+    R --> Q[ItemReward: umbrales del jefe]
+    Q --> O
+```
+
+Es un esquema del ciclo habitual. `ItemTargeting` vuelve a la fase desde la que se usó el objeto; Cañón de cristal también conserva su fase de retorno. `Victory` y `Defeat` interrumpen el flujo, limpian las tiradas pendientes y los efectos del tablero. `PendingItemConfirmation` es una condición interna, no un valor adicional de `CombatPhase`.
+
+### Responsabilidades que conviene preservar
+
+- **`CombatSession` decide qué ocurre:** validación, iniciativa, consumo, daño, objetivos, fases y recompensas. Un botón desactivado no reemplaza una validación del dominio.
+- **`CombatController` conecta la escena:** crea la sesión, registra cartas, escucha READY, cambia la política de interacción y coordina objetivo → dados → vuelo → impacto del jefe. Libera inmediatamente las casillas de los caídos y oculta sus cartas después del efecto visual.
+- **`BoardManager3D` conserva la ocupación:** `TryPlace` / `Remove` actualizan los dos extremos de la relación `Card3D.Slot` ↔ `BoardSlot.Occupant`. No editar solo uno desde una nueva UI.
+- **`Card3D` presenta movimiento:** interpolación, pose de origen, colisiones y notificaciones. No contiene PV ni reglas de daño.
+- **Las UI leen estado y envían acciones:** no deben asignar PV, gastar objetos o inventar resultados de dados.
+
+## Dados físicos: implementación y extensión
+
+### Del lanzamiento del jugador al resultado
+
+1. `CombatController` crea `CombatSession` con `physicalPlayerRolls: true` y `physicalBossRolls: true`.
+2. Un ataque, habilidad o Cañón de cristal crea un `DiceRoll` pendiente con el `DiceSpec` real de esa acción. Todavía no hay caras resueltas.
+3. `CombatRollUI` identifica la tirada por referencia y por `Revision`; inicia una sola presentación para cada intento en `CombatDiceStageUI`, independiente del panel de resultado. La persiana carmesí y dorada abre durante **`CombatPacing.DiceOpening` (0.6 s)** sobre el tablero oscurecido; la física comienza después de la apertura para que se vea el lanzamiento completo. Un cambio de bono no vuelve a lanzar los dados.
+4. `CombatDiceView` crea una `PhysicalDiceArena`: bandeja de cubos, cuerpos rígidos y mallas convexas en una escena con `LocalPhysicsMode.Physics3D`.
+5. La arena recibe orientaciones, velocidades y giro aleatorios. Aplica gravedad y avanza PhysX a pasos fijos de **1/60 s**, independientemente de la física global.
+6. Para aceptar una cara exige baja velocidad lineal/angular, una normal alineada con `Vector3.up` con producto escalar **≥0.985**, contacto con el suelo y **0.35 s** de estabilidad. No acepta dados apilados, sobre un canto o fuera de la bandeja.
+7. Un dado atascado se relanza individualmente. A los **20 s de simulación** sin resultado válido se ofrece **VOLVER A LANZAR**, sin aplicar daño ni sustituirlo por un número aleatorio oculto. Puede transcurrir más tiempo real si la aplicación se pausa o sufre una caída fuerte de rendimiento.
+8. `CompletePhysicalRoll` verifica identidad, revisión, cantidad y rango de caras. Rechaza respuestas obsoletas o duplicadas. El combate aún espera la aceptación del jugador.
+9. Los cuerpos conservan su orientación final; la cámara acerca el resultado. El color de la carta ilumina el dado y un halo, con **tres pulsos durante `CombatPacing.DiceGlow` (1.6 s)**, todavía en la pantalla de dados. En ese momento el texto de estado muestra **"TOTAL N" en grande con una entrada con rebote**, para que el número se lea antes de abrir la ventana.
+10. Después del brillo, la persiana cierra y se desvanece durante **`CombatPacing.DiceClosing` (0.4 s)**. Solo al completar esa salida se abre `CombatRollGate`, con el resumen numérico de las caras, total, desglose, objetos y aceptación. **Conservar este orden: persiana → dados → brillo → cierre → ventana de resultado.** El Rebobinador vuelve a la apertura; cambiar bonos o cancelar un objeto conserva la etapa y las caras actuales.
+
+**Modelos:** d6 = cubo; d8 = octaedro; d10 = trapezoedro pentagonal con diez caras de cometa. La misma tabla de caras define geometría, números y lectura. Las caras opuestas suman `lados + 1`. El d10 usa **1–10**, y el punto en `6.` / `9.` ayuda a distinguir la orientación de esos números.
+
+Los materiales de dados, etiquetas, sombra de contacto y halo usan shaders propios incluidos bajo `Resources/Dice`, disponibles también en build. El brillo funciona sin bloom ni VFX Graph. La vista utiliza una cámara a `RenderTexture` con transparencia fuera de la bandeja; la ventana de resultado conserva su resumen estático. Los dados no empujan las cartas y la pantalla bloquea la interacción con el tablero. La cámara deja de renderizar al pasar al resultado. Al cerrar la tirada se liberan escena, malla, materiales y textura; desactivar temporalmente la UI conserva el intento y pausa también la apertura, el cierre y la física.
+
+### Caras y modificadores son distintos
+
+```text
+FaceTotal        = suma de las caras superiores
+BaseTotal        = FaceTotal + DiceSpec.Bonus
+Subtotal         = BaseTotal + suma de RollModifier
+AdjustedSubtotal = max(Minimum, Subtotal)
+Total            = max(0, AdjustedSubtotal × Multiplier)
+```
+
+Por ejemplo, un d6 que muestra **3**, con Dado trucado **+4** y Sello **×2**, aplica **14**. El dado sigue mostrando 3: la UI explica el desglose. Rebobinador invalida las caras anteriores y lanza de nuevo conservando los modificadores.
+
+**Alcance actual:** las tiradas de héroes, el 10d10 y los ataques del jefe son físicos y visibles. Restauración/Baluarte y el retroceso del cañón conservan su resolución inmediata mediante `IDiceRoller` / `SeededDiceRoller`; sus efectos de curación, escudo y daño sí muestran feedback sobre las cartas, pero esos dados auxiliares todavía no abren una bandeja.
+
+`physicalPlayerRolls` y `physicalBossRolls` son opcionales al construir una sesión: sus valores por defecto conservan las simulaciones de reglas con semilla. `CombatController.randomSeed` separa cuatro flujos para objetivos, efectos espaciales, dados automáticos y recompensas. **No determina los lanzamientos físicos visibles**, que tienen su propia inicialización. No asumir reproducción idéntica entre máquinas de una simulación PhysX.
+
+`DiceSpec` admite otros números de lados, pero los modelos físicos implementados son **6, 8 y 10**, con un límite de **20 cuerpos por bandeja**. Para añadir otro dado se debe extender `DiceGeometry`, garantizar caras de lectura válidas en reposo y ampliar la validación. No basta con cambiar `Sides` en el catálogo.
+
+### Ataques del jefe y feedback del tablero
+
+`PrepareNextBossAction()` reserva un `PendingBossAction` con jefe, objetivos, tirada, tipo de acción y modificadores. Es idempotente: invocarlo otra vez conserva la misma acción pendiente sin elegir otra víctima, consumir veneno, descontar PV ni avanzar el cooldown; devuelve un `CombatCommandResult`. `CompletePhysicalBossRoll()` valida y guarda las caras superiores; todavía no aplica daño. `ResolvePendingBossAction()` confirma esa acción al llegar el proyectil, rechaza confirmaciones duplicadas y entonces aplica las reglas y avanza el turno. `ExecuteNextBossAction()` conserva la ejecución inmediata para sesiones con dados de semilla.
+
+La habilidad **Juicio Divino** de preparación utiliza una señal sobre el jefe y un aviso de que prepara su habilidad. Su siguiente ataque de área señala a todos los objetivos y usa una sola tirada compartida. La variante `ImmediateAreaAttack` también utiliza objetivos reservados, dados y resolución diferida, pero no arma un ataque posterior.
+
+`CombatFeedbackVfx` consume eventos estructurados y los convierte en **beats secuenciales**: cada evento (o grupo de eventos simultáneos del mismo origen, como un ataque de área o una curación a varios aliados) se reproduce uno detrás de otro con pasos programados (anticipación → proyectil → impacto → cifra → siguiente). Los beats se construyen al empezar, por lo que los objetivos que llegan en el mismo fotograma se fusionan en una sola secuencia. Dibuja una capa uGUI proyectada sobre las cartas con `CombatVfxGraphic` (quads con texturas suaves generadas en runtime: punto difuso, anillo y chispa, en capas aditiva y normal), imágenes con shaders propios de `Resources/Vfx` (sunburst, viñeta radial, estallido de impacto, onda de choque y cúpula hexagonal de escudo) y un sistema de partículas ligero por efecto. No necesita sprites, plugins ni postprocesado.
+
+Referencias de diseño usadas: el aura sunburst, la viñeta radial y los shaders de impacto/onda del proyecto *manners.exe* (adaptados de URP a shaders uGUI del Built-in RP) y las convenciones de juegos de cartas digitales: anticipación → énfasis → resultado y golpe con lunge tipo Hearthstone, cifras que "se clavan" a la carta como sus salpicaduras de daño, un solo título grande por momento tipo Legends of Runeterra, resolución secuencial de un evento a la vez tipo Marvel Snap, telegrafiado de objetivo y flechas de ataque tipo MTG Arena, iconos en lugar de palabras para intenciones y estados tipo Slay the Spire y Pokémon TCG Live, y la iconografía consistente de palabras clave de MTG Arena (el mismo pictograma significa siempre lo mismo). Las duraciones siguen la pauta de lectura de subtítulos/toasts (3 s de base más ~0,5 s por palabra): ningún título permanece menos de 4 s.
+
+**Lenguaje de lectura.** Un solo canal de texto: una **tarjeta de título** de una línea (sin subtítulo) con un pictograma y un color, situada **bajo el tablero**, en la franja que ocupa la mano de objetos mientras el jugador actúa. La mano se oculta durante cada beat, así que la tarjeta nunca tapa al jefe, las secciones ni los paneles de vida que flotan sobre las cartas, y se lee como un subtítulo junto a la acción. Los colores repiten el significado: **rojo** = los héroes reciben daño o el jefe amenaza, **dorado** = los héroes actúan o el jefe recibe daño, **verde** = curación, **azul** = escudo, **púrpura** = objetos y casillas especiales. Los pictogramas (`CombatVfxIcons`, pintados en runtime como campos de distancia) son: espada (ataque, bono de ataque), corazón agrietado (PV perdidos), cruz (curación), escudo (escudo, inmunidad), escudo agrietado (escudo consumido, bloqueo), dado (tirada, bono de tirada, turno de héroe), mira (objetivo señalado), calavera (caída, derrota), estrella (casilla especial, habilidad, victoria), frasco (objeto), chevrones (movimiento), llama (turno y habilidad del jefe) y triángulo de aviso (fase del jefe, ataque de área armado). Sobre las cartas solo aparecen **cifras con icono** ("−7" con corazón, "+4" con escudo, "+2" con dado), pegadas al borde superior de la carta y con un fondo oscuro difuso; nunca frases.
+
+- **Reacciones físicas:** `CombatantVisualFx` (en cartas y jefe) aplica destellos de color con `MaterialPropertyBlock`, tinte persistente para caídos, sacudidas, saltos y lunges sobre la pose de reposo, y la restaura exactamente al terminar. Si la carta empieza un movimiento real, la reacción se aborta. `CardTurnIndicator.Suppressed` pausa el pulso de turno mientras hay un destello.
+- **Cámara:** `CombatCameraShake` añade sacudida por *trauma* y *punch* de campo de visión en impactos, telegrafiado, fases y desenlace; captura y restaura la pose base de la cámara fija.
+- **Placas de nombre y vida:** viven **como hijo `Placa` de cada carta y del jefe**, instancias anidadas de `Resources/UI/PlacaEstadoHeroe.prefab` (1,2 × 0,5 unidades) y `PlacaEstadoJefe.prefab` (1,6 × 0,64). Posición, rotación, tamaño, fuentes y colores se editan en el prefab de la placa o en la carta; el componente `CombatStatusPlate` de la raíz guarda las referencias (nombre, texto de vida, relleno y franja fantasma de la barra, chip de escudo con icono y texto, destello) y la opción `faceCamera` (apagada: la placa conserva la rotación con la que la dejaste). `CombatCardStatusUI` adopta la placa hija y solo escribe valores y anima el impacto; si una carta no tiene placa hija, instancia el prefab desde Resources y la mantiene sobre la carta por código, y si tampoco existe la construye por código, orientada a la cámara y escalada con la distancia como la carta. Al no salir de esa huella no puede pisar otra carta, al jefe ni otra placa; ya no hay carriles alternos ni compensación de perspectiva. Contiene el nombre, la barra con el número encima ("22/22") y, solo si hay escudo, un chip azul con el pictograma de escudo y la cantidad. Las cifras flotantes se apilan justo encima de la placa (`ViewRoot`). La placa retiene sus valores (`HoldPresentation`) desde que se encola el evento hasta que el feedback muestra el impacto (`ReleasePresentation`), y entonces drena la barra con una franja fantasma retardada, cuenta el número, destella (rojo, verde o azul) y da un pequeño *punch*. Un tiempo límite de 12 s libera la retención si se cancela la presentación (los beats duran ahora al menos 4 s y pueden encolarse varios antes del impacto).
+- **Daño:** cifra roja "−N" con corazón agrietado por los PV realmente perdidos; el escudo consumido se muestra aparte ("−N" azul con escudo agrietado, apilado encima), el bloqueo total como "−N" azul con cúpula agrietada y el título "X BLOQUEA EL GOLPE · ESCUDO −N", la inmunidad como "INMUNE" con escudo y el cero como "SIN DAÑO". `CombatEvent.AbsorbedAmount` y `PreventedByImmunity` distinguen los casos sin analizar el texto del registro. Los golpes con daño aplican hit-stop, sacudida y punch de cámara proporcionales, destello de pantalla y, si un héroe pierde PV, un pulso de viñeta roja. El estallido de impacto mide unas 6–8 veces el radio de la carta; el anillo se expande hasta 9 radios.
+- **Curación y escudo:** onda verde con motas ascendentes y cruces, o cúpula hexagonal azul; si el origen es otro héroe, primero viajan motas desde el origen a cada objetivo.
+- **Títulos:** `CombatAnnouncementUI` es un único canal centrado con tres pesos: *Event* (quién hace qué a quién: "CLEOPATRA CURA A FILIPPO · +5 PV"), *Major* (turno, ronda, fase, caída, con sunburst) y *Outcome* (victoria/derrota, a pantalla completa en el centro). Los anuncios de turno y ronda duran `turn` (2 s, solo dicen quién actúa); el resto de títulos respeta `readHold`. Cada beat registra su título con `Title(beat, at, …)` y este permanece hasta que el beat termina; un título nuevo sustituye al anterior con un intercambio corto, y una línea temporizadora muestra cuánto queda. El texto se ajusta a una sola línea reduciendo el tamaño de fuente hasta un mínimo; no hay subtítulos. `TryGetOccupiedRect` expone la tarjeta para que las cifras la esquiven. Un turno que llega en el mismo fotograma que una ronda se fusiona en "RONDA N · TURNO DE X".
+- **Otros eventos:** habilidades (aura + onda + "FILIPPO USA RABIA TEMERARIA"), bonos ("FILIPPO · +6 A SU PRÓXIMO ATAQUE" con "+6" y espada sobre la carta), fases del jefe ("EL JUEZ ENTRA EN SENTENCIA CRECIENTE" con "+2" y espada sobre el jefe), casillas especiales y objetos reciben título y efecto sobre la carta. Fusiones para no repetir texto: la activación de una casilla y su efecto del mismo fotograma forman un beat ("CASILLA BALUARTE · NICOLÁS +4 ESCUDO"); el uso de un objeto y sus efectos del mismo fotograma forman un beat (el uso es el título, los efectos con cantidad son cifras: "−5" con dado sobre el jefe para Una pizca de veneno); un movimiento del jugador es silencioso (solo un anillo de foco), y el aviso de movimiento adicional que lo acompaña también. Los objetos usados en la ventana de tirada muestran su título la mitad de tiempo para no frenar la modificación de la tirada.
+- **Amenaza:** durante la fase del jefe una viñeta roja persistente oscurece los bordes (`SetThreat`).
+- **Interacción:** `CombatController.IsPresentationBusy` bloquea acciones durante la secuencia y oculta temporalmente mano y recompensas para que el impacto sea visible. El banner de fase muestra "Resolviendo la acción…" mientras tanto. Todo usa tiempo no escalado; el hit-stop congela solo el reloj de la presentación.
+
+El jefe tiene su propia instancia `BossDiceStage` y no abre el panel de modificación del jugador. Desactivar/reactivar el controlador conserva la acción pendiente y la tirada; reanuda la presentación sin aplicar un segundo impacto. Una simulación que falle espera el botón **VOLVER A LANZAR**, manteniendo los objetivos y modificadores de esa acción.
+
+## Mapa del repositorio
+
+```text
+Assets/DescensoCartas3D/
+  Scenes/         MesaAuto.unity; MesaCartas3D.unity
+  Prefabs/        Carta.prefab; Casilla.prefab
+  Materials/      mesa, jefe, casillas y colores de cartas
+  Shaders/        FlatColor.shader para superficies del tablero
+  Resources/
+    CombatData/   DefaultCombatCatalog.asset
+    Dice/         DiceSurface.shader; DiceLabel.shader; DiceHalo.shader; DiceContact.shader
+    Vfx/          UIAdditive, UIBlend, UISunburst, UIRadialVignette, UIImpactBurst, UIShockwave, UIShieldDome (shaders uGUI)
+  Scripts/        tablero, cartas, interacción y rendimiento
+    Combat/       dominio, sesión, objetos, recompensas, dados y UI
+  Editor/         generación de assets/escena/UI y validación de dados
+Packages/         manifest.json y packages-lock.json
+ProjectSettings/  versión, render, física, entrada y escena incluida en build
+```
+
+### Tablero y servicios
+
+| Archivo en `Scripts/` | Responsabilidad |
+| --- | --- |
+| `BoardSection.cs` | Elige el poliominó conectado de la sección y muestra u oculta sus casillas de escena; generación por prefab solo como respaldo. |
+| `BoardManager3D.cs` | Registro, ocupación, índice por sección/coordenada, vecinos, destinos y resaltado. |
+| `BoardSlot.cs` | Estado de casilla, punto de colocación, color de efecto y `MaterialPropertyBlock`; `section` y `gridPosition` serializados desde la escena. |
+| `Card3D.cs` | Identidad `CardKey`, reposo, interpolación, habilitación de colliders y `PoseChanged`. |
+| `CardPlacementChange.cs` | Valor que describe carta, origen, destino y si fue un movimiento. |
+| `CardInteractionPolicy.cs` | Políticas de preparación, bloqueo y movimiento autorizado. |
+| `TableInteractionController.cs` | Máquina de interacción `Idle / MaybeDrag / Dragging / Selected / Busy`; umbral de arrastre y cancelación. |
+| `BoardPointerHitService.cs` | Raycasts sin asignación de arrays, con caché por fotograma/cámara/puntero y filtrado de cartas/casillas. |
+| `ReadyController.cs` | Contador, condición de selección exacta y evento de comienzo. |
+| `CardTurnIndicator.cs` | Pulso visual del héroe activo, con restauración de colores y `Suppressed` para ceder el color a un destello. |
+| `CombatantVisualFx.cs` | Reacciones de carta/jefe: destello, tinte, sacudida, salto y lunge sobre la pose de reposo. |
+| `GamePerformanceBootstrap.cs` | Límite de fotogramas, `FramePacingGovernor`, `PerformanceFrameBudget` y `PhysicsQuerySync`. |
+| `GamePerformanceDiagnostics.cs` | Contadores y muestras `[DESCENSO_PERF]` usando `ProfilerRecorder`. |
+
+### Combate y presentación
+
+| Archivo en `Scripts/Combat/` | Responsabilidad |
+| --- | --- |
+| `CombatData.cs` | Enumeraciones, `DiceSpec`, definiciones serializables, descripciones y paleta de efectos. |
+| `CombatCatalog.cs` | Asset de configuración y valores de fallback; resolución de héroes por clave. |
+| `CombatDomain.cs` | Eventos, azar, tiradas/modificadores, estados de combatientes, daño y contrato espacial. |
+| `CombatCommands.cs` | Comandos, resultados de comando, estrategias de resolución y aplicación de efectos. |
+| `CombatSession.cs` | `PendingRoll`, reglas de sesión y estados de combate. Es el archivo central y de mayor tamaño. |
+| `CombatController.cs` | Orquestación de MonoBehaviours y adaptación de la sesión a la escena. |
+| `BoardCombatAdapter.cs` | Relación héroe-carta, adyacencia, posiciones y generación/consumo de efectos. |
+| `BossAbilityBehaviors.cs` | Estrategias de habilidad del jefe y su fábrica. |
+| `PendingBossAction.cs` | Objetivos y tirada reservados para una acción del jefe pendiente de impacto. |
+| `CombatItemBehaviors.cs` | Validaciones y efectos de cada objeto, con su fábrica. |
+| `CombatInventory.cs` | Tipos de objetos disponibles, usos y consumo. |
+| `CombatRewardSystem.cs` | Ofertas, elección sin tipos repetidos y detección de umbrales de PV. |
+| `DiceGeometry.cs` | Mallas numeradas y lectura de caras superiores. |
+| `PhysicalDiceArena.cs` | Simulación física, bandeja, reposo y recuperación de dados inválidos. |
+| `CombatDiceView.cs` | Render de la bandeja, etiquetas, cámara y brillo del resultado. |
+| `CombatDiceStageUI.cs` | Teatro compartido por héroes/jefe: persiana, apertura, lanzamiento, brillo, cierre y reintento. |
+| `CombatRollUI.cs` | Coordina dados → resultado. La ventana de resultado (`CombatUI/CombatRollGate`, autorizada en escena) se lee de arriba abajo: acción con pictograma y quién la hace; caras de los dados y **una sola ecuación de fichas** (dado · +bono · ×multiplicador · = TOTAL destacado) con solo los términos que se aplicaron; efecto al aceptar con icono; objetos que modifican la tirada; botón ACEPTAR con el total. El código solo crea caras, fichas y cartas. |
+| `CombatPacing.cs` | `CombatPacingProfile` (serializado en el controlador) y `CombatPacing` (valores estáticos) con todas las duraciones de la presentación. |
+| `CombatFeedbackVfx.cs` | Beats secuenciales de ≥4 s: telegrafiado, anticipación, proyectiles, impactos, curas, escudos, caídas, fases, turnos, rondas, títulos, cifras con icono y retención de barras. |
+| `CombatVfxGraphic.cs` | `VfxQuadBuffer` y capas uGUI de quads texturizados (aditivas y normales) reconstruidas cada fotograma. |
+| `CombatVfxLibrary.cs` | Texturas procedurales (punto, anillo, chispa), materiales y pool de imágenes con shader (`Resources/Vfx`). |
+| `CombatAnnouncementUI.cs` | Tarjeta de título de una línea con icono, tres pesos (evento, mayor, desenlace) y línea temporizadora. |
+| `CombatVfxIcons.cs` | Pictogramas pintados en runtime como campos de distancia (espada, corazón, cruz, escudo, dado, mira, calavera…). |
+| `CombatCameraShake.cs` | Sacudida de cámara por trauma y punch de FOV. |
+| `CombatActionMenuUI.cs` | Tooltip de inspección y detalle de carta con acciones. Requiere la UI creada en escena. También contiene `CombatUIFactory`. |
+| `CombatCardStatusUI.cs` | Instancia el prefab de placa de su carta o del jefe, lo orienta a la cámara y escribe nombre, vida y escudo; drenado animado, franja fantasma, destello y retención hasta el impacto. |
+| `CombatStatusPlate.cs` | Raíz de los prefabs de placa: referencias a sus textos, barra, chip de escudo y destello, más la elevación sobre la carta. |
+| `CombatPhaseBannerUI.cs` | Fase actual, instrucción y animación de aviso. |
+| `CombatMonitorUI.cs` | Registro compacto y `SpanishCombatLogFormatter`. |
+| `SpecialSlotTooltipUI.cs` | Tooltip de la casilla especial bajo el cursor. |
+| `CombatItemCardUI.cs` | Carta de objeto reutilizable y componente interno `CombatItemCardMotionUI`. |
+| `CombatItemHandUI.cs` | Mano en abanico, selección de objetivos y botón de terminar turno. |
+| `CombatItemOfferUI.cs` | Presentación/selección de las ofertas de recompensa. |
+| `CombatItemConfirmationUI.cs` | Confirmación de consumo y explicación de su impacto. |
+
+### Escenas, prefabs y herramientas del editor
+
+`MesaAuto` es la escena completa del prototipo: cámara, luz, mesa, jefe, mano actual de **tres cartas** (`Carta_1`, `Carta_2`, `Carta_3`), tres secciones con sus 6 casillas ya colocadas, selección, READY, detalle de acciones y el marco de la ventana de tirada (`CombatUI/CombatRollGate`, inactivo hasta que hay una tirada). Es la única habilitada en `EditorBuildSettings.asset`. Pecador 1 y Pecador 2 existen en el catálogo, pero sus cartas no están colocadas en esta versión de la escena. El generador vuelve a crear una mano de cinco.
+
+`MesaCartas3D` conserva una escena anterior de tablero y preparación con las cinco cartas. No tiene la misma configuración de combate ni la UI de acciones de `MesaAuto`; no usarla como referencia equivalente para validar el ciclo completo. Los prefabs `Carta` y `Casilla` son cubos con `Card3D` y `BoardSlot`, respectivamente. Los dados son independientes de esos prefabs.
+
+| Menú `Tools/Descenso al Infierno/…` | Efecto |
+| --- | --- |
+| **Generar todo (escena + prefabs)** | `SceneAutoBuilder.Build`: genera/reconfigura materiales, prefabs y guarda una nueva `MesaAuto`. **Puede reemplazar ajustes manuales de esos assets.** |
+| **Crear catálogo de combate por defecto** | `CombatCatalogAssetBuilder`: crea el asset si falta; conserva uno existente. |
+| **Crear UI de carta y acciones** | `CombatCardActionSceneBuilder`: crea/conecta el detalle y tooltip de acciones en la escena activa y la guarda. |
+| **Validar dados físicos** | `DiceValidation.Run`, en Play Mode: comprueba geometría, física y conexión con las reglas. |
+| **Validar secuencia del jefe** | `BossPresentationValidation.Run`: comprueba objetivos, resolución diferida, modificadores, áreas y eventos de daño sin alterar la partida. |
+| **Encuadrar cámara sobre el tablero** | `CameraFramingTool.Frame`: calcula la pose de cámara que encuadra la rejilla completa de las secciones y el jefe para 16:9 y la escribe en la escena abierta (con Undo). |
+| **Generar casillas de las secciones (3 × 2) en escena** | `BoardGridBuilder.Build`: coloca bajo cada sección sus 6 instancias de `Casilla.prefab` con sección y coordenada asignadas, y alinea `bossClearance`, `cellSize` y `spacing` de la sección. |
+
+El generador de escena asigna inicialmente el mismo material de carta a las cinco cartas; los colores personalizados guardados en escena pueden diferir. El color de los dados del jugador se toma del material de la carta activa; los del jefe usan carmesí.
+
+La mayoría de paneles se crean automáticamente en runtime desde `CombatController.Awake`. La excepción relevante es `CombatActionMenuUI`: si falta su jerarquía de escena, registra un error y se desactiva. El bootstrap del controlador puede crear un `CombatSystem` si encuentra tablero y no hay controlador, pero no sustituye esa preparación de UI.
+
+## Rendimiento y decisiones técnicas
+
+- `GamePerformanceBootstrap` busca aproximadamente 60 FPS usando vSync si puede aproximarlo a partir del refresco de pantalla, o `Application.targetFrameRate` como alternativa.
+- `FramePacingGovernor` usa `OnDemandRendering`: intervalo 1 durante actividad, 2 en reposo y 4 sin foco/pausado. Las animaciones solicitan temporalmente la frecuencia completa.
+- `Card3D` y la animación de objetos desactivan su `Update` al terminar. Los pulsos de casillas/cartas se actualizan a una frecuencia limitada.
+- Las UI comparan valores antes de reescribir textos y reutilizan cartas en listas. Menú y tooltip comparten el servicio de consulta del puntero.
+- La física del tablero se usa principalmente para consultas. `PhysicsQuerySync` sincroniza transformaciones solo cuando su revisión cambia, antes del raycast.
+- Los dados tienen física local y cámara propia. La vista usa tiempo no escalado y limita la recuperación de pasos tras una pausa larga. Aumentar mucho el número de dados también aumenta cuerpos, etiquetas y renderers.
+- El feedback proyecta efectos desde las posiciones del tablero y solicita render a frecuencia completa solo durante sus animaciones. Limpiar una presentación no revierte las reglas ya resueltas. Las capas de quads se reconstruyen cada fotograma solo mientras hay actores vivos; las imágenes con shader se reutilizan desde un pool y cada una lleva su propia instancia de material.
+- Para acelerar o ralentizar toda la presentación basta con ajustar el perfil `pacing` del `CombatController` en el Inspector (por ejemplo, reducir `impactHold` y `caption` para partidas de prueba).
+- El diagnóstico se crea automáticamente y emite muestras aproximadamente cada cinco segundos en Console / Editor.log / Player.log. Algunos marcadores no están disponibles en todos los entornos. Su registro y sus contadores también tienen coste; medir un build de desarrollo antes de atribuir un problema de rendimiento a una mecánica.
+
+## Cómo continuar sin romper el contexto
+
+1. Leer este README y revisar `git status` antes de editar. Conservar escenas y assets modificados que formen parte del trabajo en curso.
+2. Para balance, modificar el **asset del catálogo**. Si también cambia el comportamiento por defecto al crear proyectos/fixtures, actualizar `CombatCatalog.ConfigureDefaults`: el asset existente no se sincroniza automáticamente con ese método.
+3. Conservar las claves `Carta_1`…`Carta_5` o actualizar juntos catálogo e identidad de las cartas. El nombre del GameObject solo actúa como fallback cuando `cardKey` está vacío.
+4. Introducir reglas en sesión/estrategias y presentación en UI. Mantener los contratos espaciales y los comandos al añadir nuevas acciones.
+5. Para un objeto nuevo: añadir su `CombatItemKind`, descripción/datos, estrategia y registro en la fábrica; decidir objetivos, fases válidas, influencia en tiradas y participación en las ofertas.
+6. Para otro efecto de habilidad: extender `CombatEffectKind` / `CombatEffectResolver` y la descripción correspondiente. Para otro patrón de objetivo: extender la resolución y, si hace falta, `ICombatSpatialService`.
+7. Para cambiar escenas generadas, revisar también los builders. Ejecutarlos indiscriminadamente puede deshacer una composición manual válida.
+8. Mantener los `.meta` de Unity junto a scripts, shaders, carpetas, prefabs y escenas. No versionar `Library`, `Temp`, `Logs`, builds o resultados temporales.
+9. Actualizar este README cuando cambien reglas, balance, escena de entrada, extensiones físicas o dependencias.
+
+### Deuda técnica y discrepancias observadas
+
+- `CombatSession` concentra turnos, inventario, recompensas, movimiento, daño y transiciones. Si crece, conviene extraer servicios conservando primero pruebas de comportamiento.
+- `StepBackItemBehavior` y su descripción discrepan entre mínimo 0 y 1. Este cambio de dados conserva el comportamiento numérico previo; decidir el balance antes de cambiar ambos.
+- Parte del registro interpreta prefijos/texto de mensajes para resumir eventos. Sería más robusto publicar datos estructurados específicos para las tiradas y no depender de la redacción en español.
+- Las definiciones duplicadas entre asset y fallback pueden divergir. El catálogo también almacena descripciones de habilidad en caché; al desarrollar edición en vivo deberá considerarse su invalidación.
+- La interfaz mezcla jerarquías guardadas en escena con paneles construidos desde código, tamaños fijos y búsquedas por nombre. No hay una capa general de localización o adaptación a móviles.
+- Las habilidades espaciales no atraviesan secciones, mientras el movimiento sí puede hacerlo. Es la regla actual, no una restricción de alcance basada en velocidad.
+- No hay ensamblados `.asmdef`, CI ni Unity Test Framework configurado. La validación de dados utiliza un menú de editor sin instalar dependencias adicionales.
+- Los modelos, arte, audio y progresión siguen siendo de prototipo. `Pecador 1` y `Pecador 2` continúan como nombres provisionales.
+
+## Validación de dados y presentación del combate
+
+En Unity, entrar en Play Mode y ejecutar **Tools → Descenso al Infierno → Validar dados físicos**. El validador utiliza arenas y una sesión separadas de la partida visible; puede pausar brevemente el editor mientras ejecuta todas las simulaciones. Buscar `[DiceValidation] PASS` en Console.
+
+Comprueba todas las orientaciones de cara conocidas, numeración y caras opuestas; **108 tiradas físicas** con d6/d8/d10 y cantidades 1/2/10; coincidencia de resultados con orientaciones; apoyo en el suelo; conservación de la configuración física global; rechazo de caras/cantidades inválidas y callbacks duplicados/obsoletos; bloqueo de aceptación y objetos antes del reposo; conservación de +4 y ×2 al repetir; y aplicación del daño resultante.
+
+Ejecutar también **Tools → Descenso al Infierno → Validar secuencia del jefe** y buscar `[BossPresentationValidation] PASS`. Esta comprobación del dominio cubre la reserva estable de objetivos, ausencia de daño antes de confirmar el impacto, caras inválidas/obsoletas/duplicadas, modificadores de fase y veneno, cooldown, área preparada e inmediata, derrota, escudo, inmunidad y compatibilidad con la ejecución de semilla.
+
+Además, durante el desarrollo de este cambio se compiló y ejecutó una copia temporal del proyecto en Unity 6000.3.5f2. Se ejercitó READY → ofertas → ataques de Filippo/Cleopatra/Nicolás → aceptación → siguiente turno, la repetición con modificadores desde la UI y su desactivación/reactivación durante una tirada. En otra composición temporal se comprobaron las habilidades de Pecador 1, Filippo y Pecador 2, incluyendo sus dados y cooldown. Se inspeccionaron capturas de la ventana completa, d6, d8, d10, 2d6, 10d10 y el brillo. Esto verifica el prototipo en editor; no sustituye una revisión del ejecutable final ni constituye una certificación estadística de equidad de los dados.
+
+La presentación completa se verificó también en Play Mode en esa copia temporal: apertura de persiana → lanzamiento → segundo de brillo → cierre → `CombatRollGate`, ataques y habilidades, Rebobinador con bonos y multiplicador, y desactivar/reactivar la UI durante una repetición. Para el jefe se comprobó selección → dados físicos → regreso al tablero → proyectil → impacto, tanto en ataques individuales como de área. Los PV y escudos permanecieron intactos durante la tirada; pausar y reanudar el controlador conservó la acción pendiente. Se verificaron el bloqueo de interacción, curación, absorción por escudo y permanencia de las cartas caídas hasta terminar su efecto. Se inspeccionaron capturas del teatro y de retículos, estelas e impactos, además de comprobar que la capa de efectos generase geometría visible. Una prueba focalizada adicional comprobó que seis cifras simultáneas de daño/escudo no se solaparan al principio y durante el avance del efecto de área.
+
+La revisión de la presentación secuencial (beats, anuncios, cifras, reacciones de cartas, sacudida de cámara y shaders de `Resources/Vfx`) se hizo con una copia temporal del proyecto compilada en batchmode y con un build de desarrollo para Windows conducido por un script de escenario: colocación de tres cartas, inicio, tres recompensas, siete u ocho turnos de héroes (ataques y habilidades), dos fases del jefe con telegrafiado, dados, proyectil e impacto, y presentaciones sintéticas de cambio de fase, bloqueo, caída y victoria. Se capturaron pantallas a 1600 × 900 en cada etapa y no se registraron excepciones. Ese script no forma parte del repositorio. Nota: al abrir la copia con la ruta corta de Windows (`FRANCI~1`) todos los scripts aparecían como *missing*; usar siempre la ruta larga en `-projectPath`.
+
+La revisión de legibilidad (tarjeta de título única bajo el tablero, cifras con icono pegadas a la carta, beats de ≥4 s, iconos procedurales y efectos ampliados) se verificó compilando el ensamblado de runtime con el Roslyn de Unity 6000.3.5f2 fuera del editor y comprobando los trece pictogramas con una réplica en Python de la misma matemática de distancia; **no se ejecutó en Play Mode en esta iteración**, así que conviene revisar en el editor la posición de la tarjeta (`CombatAnnouncementUI.BandOffsetY`, −270 px desde el centro a 1600 × 900) y el tamaño de las cifras sobre cartas adyacentes en un ataque de área.
+
+Para una revisión manual adicional: probar ataque y habilidad de los tres héroes disponibles, usar Rebobinador con modificadores ya aplicados, observar las diez caras superiores de Cañón de cristal, cancelar objetos, mover antes/después de actuar y completar un combate hasta victoria o derrota. Para probar Pecador 1 y Pecador 2, usar una copia de la escena con cartas identificadas como `Carta_4` y `Carta_5`, conservando la composición de trabajo. Confirmar que el panel de resultado está oculto mientras los dados ruedan y durante el segundo de brillo, y que aparece después; el Rebobinador debe repetir esa secuencia conservando los modificadores. Al terminar la ronda, comprobar que se identifica a la víctima antes de la tirada del jefe y que sus PV cambian al recibir el impacto, con cifras individuales cuando ataca a todos.
+
+Referencias técnicas de Unity utilizadas para la integración: [simulación de una escena física](https://docs.unity3d.com/ScriptReference/PhysicsScene.Simulate.html) y [MeshCollider convexo](https://docs.unity3d.com/ScriptReference/MeshCollider-convex.html).

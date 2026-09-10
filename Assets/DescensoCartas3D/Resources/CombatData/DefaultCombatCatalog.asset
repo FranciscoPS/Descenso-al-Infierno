@@ -129,7 +129,7 @@ MonoBehaviour:
   boss:
     id: el_juez
     displayName: El Juez
-    maxHealth: 50
+    maxHealth: 100
     basicAttackDice:
       count: 2
       sides: 8

@@ -19,7 +19,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private CombatCatalog catalog;
         [SerializeField] private GameObject bossVisual;
         [SerializeField] private int randomSeed;
-        [SerializeField, Min(0f)] private float bossActionDelay = 0.65f;
+        [Tooltip("Duraciones de la presentación del combate (telegrafiado, proyectil, impacto, avisos...).")]
+        [SerializeField] private CombatPacingProfile pacing = new CombatPacingProfile();
 
         private readonly List<Card3D> _selectedCards = new List<Card3D>(3);
         private readonly List<HeroCombatantState> _selectedHeroes = new List<HeroCombatantState>(3);
@@ -45,19 +46,28 @@ namespace DescensoCartas3D.Combat
         private CombatItemConfirmationUI _itemConfirmation;
         private Card3D _turnCard;
         private CardTurnIndicator _turnIndicator;
+        private CombatFeedbackVfx _feedback;
+        private CombatDiceStageUI _bossDiceStage;
+        private PendingBossAction _presentedBossAction;
+        private Coroutine _feedbackRoutine;
+        private bool _bossPresentationActive;
+        private bool _hideBossAfterFeedback;
+        private readonly List<HeroCombatantState> _fallenAfterFeedback = new List<HeroCombatantState>();
 
         public event Action<CombatEvent> EventRaised;
         public event Action ViewStateChanged;
 
         public CombatSession Session => _session;
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
-        public bool CanChoosePrimaryAction => _session != null && _session.Phase == CombatPhase.PlayerAction;
+        public bool IsPresentationBusy => _bossPresentationActive || (_feedback != null && _feedback.IsBusy)
+                                          || (_rollUI != null && _rollUI.IsPresentingDice);
+        public bool CanChoosePrimaryAction => !IsPresentationBusy && _session != null && _session.Phase == CombatPhase.PlayerAction;
         public Card3D ActiveCard => CanChoosePrimaryAction ? _spatial?.GetCard(_session.CurrentHero) : null;
         public Card3D CurrentHeroCard => _session != null ? _spatial?.GetCard(_session.CurrentHero) : null;
         public AbilityDefinition ActiveAbility => CanChoosePrimaryAction ? _session.CurrentHero?.Definition.Ability : null;
         public int ActiveAbilityCooldownRemaining
             => CanChoosePrimaryAction ? _session.CurrentHero?.AbilityCooldownRemaining ?? 0 : 0;
-        public bool CanMoveActiveCard => _session != null && _session.CanCurrentHeroMove;
+        public bool CanMoveActiveCard => !IsPresentationBusy && _session != null && _session.CanCurrentHeroMove;
         public bool HasActiveSlotEffect => _spatial != null && _spatial.HasActiveSlotEffect;
         public IReadOnlyList<CombatItemDefinition> ItemDefinitions
             => catalog != null ? catalog.StartingItems : Array.Empty<CombatItemDefinition>();
@@ -65,6 +75,7 @@ namespace DescensoCartas3D.Combat
         {
             get
             {
+                if (IsPresentationBusy) return false;
                 if (_session == null) return catalog != null;
                 if (_session.IsTerminal) return false;
                 return _session.Phase == CombatPhase.PlayerAction
@@ -75,7 +86,12 @@ namespace DescensoCartas3D.Combat
 
         private void Awake()
         {
+            if (pacing == null) pacing = new CombatPacingProfile();
+            pacing.Apply();
             ResolveReferences();
+            _feedback = GetComponent<CombatFeedbackVfx>();
+            if (_feedback == null) _feedback = gameObject.AddComponent<CombatFeedbackVfx>();
+            _feedback.Configure(this);
             CombatMonitorUI monitor = GetComponent<CombatMonitorUI>();
             if (monitor == null) monitor = gameObject.AddComponent<CombatMonitorUI>();
             monitor.Configure(this);
@@ -135,6 +151,12 @@ namespace DescensoCartas3D.Combat
                 StopCoroutine(_bossRoutine);
                 _bossRoutine = null;
             }
+            if (_feedbackRoutine != null) StopCoroutine(_feedbackRoutine);
+            _feedbackRoutine = null;
+            _bossPresentationActive = false;
+            if (_bossDiceStage != null) _bossDiceStage.Hide();
+            _feedback?.Clear();
+            FinalizeFallenVisuals();
         }
 
         private void OnDestroy()
@@ -142,11 +164,13 @@ namespace DescensoCartas3D.Combat
             ClearTurnPresentation();
             if (_spatial != null) _spatial.ClearEffects();
             if (_ownsCatalog && catalog != null) Destroy(catalog);
+            if (_bossDiceStage != null) Destroy(_bossDiceStage.gameObject);
         }
 
         private void OnValidate()
         {
-            bossActionDelay = Mathf.Max(0f, bossActionDelay);
+            if (pacing == null) pacing = new CombatPacingProfile();
+            if (Application.isPlaying) pacing.Apply();
         }
 
         public void Configure(
@@ -222,19 +246,25 @@ namespace DescensoCartas3D.Combat
 
         public void UseItem(CombatItemKind item)
         {
-            if (_session == null) return;
+            if (_session == null || IsPresentationBusy) return;
             Report(_session.Execute(new UseItemCommand(item)));
         }
 
         public void ConfirmRoll()
         {
-            if (_session == null) return;
+            if (_session == null || IsPresentationBusy) return;
+            // Anticipation is queued before the rules resolve so the wind-up plays
+            // ahead of the damage, heal and shield beats the confirmation publishes.
+            PendingRoll pending = _session.PendingRoll;
+            if (pending != null && pending.Roll != null && pending.Roll.IsResolved
+                && _session.Phase == CombatPhase.RollDecision && !_session.PendingItemConfirmation.HasValue)
+                _feedback?.PresentRollCommitted(pending);
             Report(_session.ConfirmPendingRoll());
         }
 
         public void ConfirmItemUse()
         {
-            if (_session == null) return;
+            if (_session == null || IsPresentationBusy) return;
             Report(_session.ConfirmItemUse());
         }
 
@@ -246,13 +276,13 @@ namespace DescensoCartas3D.Combat
 
         public void EndTurn()
         {
-            if (_session == null) return;
+            if (_session == null || IsPresentationBusy) return;
             Report(_session.Execute(EndTurnAction));
         }
 
         public void SelectItemTarget(int partyIndex)
         {
-            if (_session == null) return;
+            if (_session == null || IsPresentationBusy) return;
             Report(_session.SelectItemTarget(partyIndex));
         }
 
@@ -264,7 +294,7 @@ namespace DescensoCartas3D.Combat
 
         public void AcceptItemReward(int optionIndex)
         {
-            if (_session == null) return;
+            if (_session == null || IsPresentationBusy) return;
             Report(_session.AcceptItemReward(optionIndex));
         }
 
@@ -287,6 +317,26 @@ namespace DescensoCartas3D.Combat
         {
             hero = _spatial?.GetHero(card);
             return hero != null;
+        }
+
+        public Transform GetCombatantVisual(CombatantState combatant)
+        {
+            if (combatant is HeroCombatantState hero) return _spatial?.GetCard(hero)?.transform;
+            return combatant != null && combatant == _session?.Boss && bossVisual != null
+                ? bossVisual.transform : null;
+        }
+
+        /// <summary>Status panel of a combatant, used by the feedback to time the bar drain.</summary>
+        public CombatCardStatusUI GetStatusView(CombatantState combatant)
+        {
+            Transform visual = GetCombatantVisual(combatant);
+            return visual != null ? visual.GetComponent<CombatCardStatusUI>() : null;
+        }
+
+        internal void RefreshPresentationState()
+        {
+            RefreshTurnPresentation();
+            ViewStateChanged?.Invoke();
         }
 
         public AbilityDefinition GetAbility(Card3D card)
@@ -338,6 +388,11 @@ namespace DescensoCartas3D.Combat
 
         private bool CanExecuteForCurrentHero(Card3D card, out string reason)
         {
+            if (IsPresentationBusy)
+            {
+                reason = "Espera a que termine la animación de la acción.";
+                return false;
+            }
             if (_session == null || _spatial == null || _session.CurrentHero == null)
             {
                 reason = "No hay un héroe activo.";
@@ -529,7 +584,9 @@ namespace DescensoCartas3D.Combat
                 _diceRoller,
                 _spatialRandom,
                 _firstRoundEffectPrepared,
-                _rewardRandom);
+                _rewardRandom,
+                physicalPlayerRolls: true,
+                physicalBossRolls: true);
             BindSessionEvents();
             interaction?.LockInteraction();
 
@@ -656,18 +713,51 @@ namespace DescensoCartas3D.Combat
 
         private void OnSessionEvent(CombatEvent combatEvent)
         {
+            _feedback?.Present(combatEvent);
             if (combatEvent.Type == CombatEventType.Death && combatEvent.Target is HeroCombatantState hero)
-                RemoveFallenHero(hero);
+            {
+                // Release its slot for the rules now, but leave the card visible for the impact.
+                Card3D card = _spatial?.GetCard(hero);
+                if (card != null)
+                {
+                    if (card == _turnCard) ClearTurnPresentation();
+                    if (card.Slot != null) board?.Remove(card);
+                    card.SetColliderEnabled(false);
+                }
+                if (!_fallenAfterFeedback.Contains(hero)) _fallenAfterFeedback.Add(hero);
+            }
             if (combatEvent.Type == CombatEventType.Victory && bossVisual != null)
-                bossVisual.SetActive(false);
+                _hideBossAfterFeedback = true;
+
+            if (_feedbackRoutine == null && isActiveAndEnabled)
+                _feedbackRoutine = StartCoroutine(WaitForFeedback());
 
             EventRaised?.Invoke(combatEvent);
+            _actionMenu?.SetInspectionEnabled(CanInspectHeroCards);
             ViewStateChanged?.Invoke();
+        }
+
+        private IEnumerator WaitForFeedback()
+        {
+            yield return null;
+            while (_feedback != null && _feedback.IsBusy) yield return null;
+            FinalizeFallenVisuals();
+            _feedbackRoutine = null;
+            RefreshPresentationState();
+        }
+
+        private void FinalizeFallenVisuals()
+        {
+            for (int i = 0; i < _fallenAfterFeedback.Count; i++) RemoveFallenHero(_fallenAfterFeedback[i]);
+            _fallenAfterFeedback.Clear();
+            if (_hideBossAfterFeedback && bossVisual != null) bossVisual.SetActive(false);
+            _hideBossAfterFeedback = false;
         }
 
         private void OnPhaseChanged(CombatPhase phase)
         {
             RefreshTurnPresentation();
+            _feedback?.SetThreat(phase == CombatPhase.BossTurn);
             switch (phase)
             {
                 case CombatPhase.Movement:
@@ -700,16 +790,83 @@ namespace DescensoCartas3D.Combat
 
         private IEnumerator RunBossTurn()
         {
+            _bossPresentationActive = true;
             yield return null;
             while (_session != null && _session.Phase == CombatPhase.BossTurn)
             {
-                Report(_session.ExecuteNextBossAction());
-                if (_session == null || _session.Phase != CombatPhase.BossTurn) break;
-                if (bossActionDelay > 0f) yield return new WaitForSeconds(bossActionDelay);
-                else yield return null;
+                while (_feedback != null && _feedback.IsBusy) yield return null;
+                CombatSession session = _session;
+                CombatCommandResult prepared = session.PrepareNextBossAction();
+                Report(prepared);
+                PendingBossAction action = session.PendingBossAction;
+                if (!prepared.Succeeded || action == null) break;
+
+                // The target is fixed before showing it; the dice cannot choose another victim later.
+                if (_feedback != null) yield return _feedback.Telegraph(action.Actor, action.Targets,
+                    action.Purpose, action.ActionNumber, session.BossActionBudget);
+                if (!IsCurrentBossAction(session, action)) break;
+                if (action.Roll != null)
+                {
+                    EnsureBossDiceStage();
+                    if (_presentedBossAction != action)
+                        BeginBossThrow(session, action);
+                    else if (!_bossDiceStage.IsComplete) _bossDiceStage.Show();
+                    // Failure keeps the same action pending and exposes the stage's retry button.
+                    while (!_bossDiceStage.IsComplete && IsCurrentBossAction(session, action)) yield return null;
+                    if (!IsCurrentBossAction(session, action)) break;
+                    _bossDiceStage.Hide();
+                }
+
+                if (_feedback != null && action.Targets.Count > 0)
+                    yield return _feedback.Travel(action.Actor, action.Targets);
+                if (!IsCurrentBossAction(session, action)) break;
+                Report(session.ResolvePendingBossAction(action));
+                _presentedBossAction = null;
+                if (_bossDiceStage != null) _bossDiceStage.Clear();
+                while (_feedback != null && _feedback.IsBusy) yield return null;
+                FinalizeFallenVisuals();
+                if (session.Phase != CombatPhase.BossTurn) break;
+                float remaining = CombatPacing.BossActionDelay;
+                while (remaining > 0f)
+                {
+                    remaining -= Time.unscaledDeltaTime;
+                    yield return null;
+                }
             }
 
+            if (_bossDiceStage != null) _bossDiceStage.Hide();
+            _bossPresentationActive = false;
             _bossRoutine = null;
+            RefreshPresentationState();
+        }
+
+        private bool IsCurrentBossAction(CombatSession session, PendingBossAction action)
+            => _session == session && session.Phase == CombatPhase.BossTurn && session.PendingBossAction == action;
+
+        private void EnsureBossDiceStage()
+        {
+            if (_bossDiceStage != null) return;
+            _bossDiceStage = CombatDiceStageUI.Create(CombatUIFactory.FindOrCreateCanvas(), RetryBossThrow);
+            _bossDiceStage.name = "BossDiceStage";
+            _bossDiceStage.PresentationChanged += RefreshPresentationState;
+        }
+
+        private void BeginBossThrow(CombatSession session, PendingBossAction action)
+        {
+            _presentedBossAction = action;
+            int revision = action.Roll.Revision;
+            string targets = action.Targets.Count == 1 ? action.Targets[0].DisplayName : "TODOS LOS PECADORES";
+            _bossDiceStage.Begin($"{action.Actor.DisplayName} · Acción {action.ActionNumber}/{session.BossActionBudget}",
+                $"{action.Purpose}  →  {targets}", action.Roll, CombatColorPalette.Damage,
+                faces => session.CompletePhysicalBossRoll(action, revision, faces));
+            RefreshPresentationState();
+        }
+
+        private void RetryBossThrow()
+        {
+            PendingBossAction action = _session?.PendingBossAction;
+            if (action == null || _bossDiceStage == null || !_bossDiceStage.HasFailed) return;
+            BeginBossThrow(_session, action);
         }
 
         private void RemoveFallenHero(HeroCombatantState hero)
@@ -718,6 +875,8 @@ namespace DescensoCartas3D.Combat
             if (card == null) return;
             if (card == _turnCard) ClearTurnPresentation();
             if (card.Slot != null) board?.Remove(card);
+            CombatantVisualFx visualFx = card.GetComponent<CombatantVisualFx>();
+            if (visualFx != null) visualFx.ResetAll();
             card.SetTargetImmediate(card.HomePos, card.HomeRot);
             card.SetColliderEnabled(false);
             card.gameObject.SetActive(false);

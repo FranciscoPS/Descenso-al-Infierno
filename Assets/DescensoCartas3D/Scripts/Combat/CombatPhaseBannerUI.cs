@@ -90,8 +90,14 @@ namespace DescensoCartas3D.Combat
             EnsureView();
             if (phaseText == null || instructionText == null) return;
             CombatSession session = controller != null ? controller.Session : null;
+            bool visible = session == null || session.Phase != CombatPhase.RollDecision;
+            if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
+            if (!visible) return;
+            bool busy = controller != null && controller.IsPresentationBusy;
             string title = BuildTitle(session);
-            string instruction = BuildInstruction(session);
+            string instruction = busy && session != null && !session.IsTerminal
+                ? "Resolviendo… observa el tablero."
+                : BuildInstruction(session);
             string message = title + "\n" + instruction;
             if (!force && message == _lastMessage) return;
 
@@ -129,7 +135,7 @@ namespace DescensoCartas3D.Combat
             root.anchorMin = root.anchorMax = new Vector2(0.5f, 1f);
             root.pivot = new Vector2(0.5f, 1f);
             root.anchoredPosition = new Vector2(0f, -18f);
-            root.sizeDelta = new Vector2(720f, 86f);
+            root.sizeDelta = new Vector2(780f, 92f);
             root.localScale = Vector3.one;
 
             _background = root.GetComponent<Image>();
@@ -148,7 +154,7 @@ namespace DescensoCartas3D.Combat
             textRect.anchorMax = Vector2.one;
             textRect.offsetMin = new Vector2(16f, 0f);
             textRect.offsetMax = new Vector2(-16f, -4f);
-            phaseText.fontSize = 25;
+            phaseText.fontSize = 28;
             phaseText.fontStyle = FontStyle.Bold;
             phaseText.alignment = TextAnchor.MiddleCenter;
             phaseText.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -161,7 +167,7 @@ namespace DescensoCartas3D.Combat
             instructionRect.anchorMax = new Vector2(1f, 0.5f);
             instructionRect.offsetMin = new Vector2(16f, 4f);
             instructionRect.offsetMax = new Vector2(-16f, 0f);
-            instructionText.fontSize = 15;
+            instructionText.fontSize = 17;
             instructionText.fontStyle = FontStyle.Normal;
             instructionText.alignment = TextAnchor.MiddleCenter;
             instructionText.color = new Color(0.8f, 0.82f, 0.9f, 1f);
@@ -232,21 +238,21 @@ namespace DescensoCartas3D.Combat
             switch (session.Phase)
             {
                 case CombatPhase.PlayerAction:
-                    return "Elige atacar, usar habilidad o mover.";
+                    return "Ataca, usa tu habilidad o muévete.";
                 case CombatPhase.RollDecision:
-                    return "Confirma la tirada o usa un objeto que la modifique.";
+                    return "Acepta la tirada o modifícala con un objeto.";
                 case CombatPhase.Movement:
-                    return "Elige una casilla libre. Escape cancela el movimiento.";
+                    return "Elige una casilla libre · Esc cancela.";
                 case CombatPhase.PostAction:
                     return session.CanCurrentHeroMove
-                        ? "Puedes mover una vez, usar ítems o terminar el turno."
-                        : "Puedes usar ítems o terminar el turno.";
+                        ? "Muévete, usa objetos o termina el turno."
+                        : "Usa objetos o termina el turno.";
                 case CombatPhase.ItemTargeting:
-                    return "Selecciona el héroe objetivo del objeto.";
+                    return "Elige al héroe objetivo.";
                 case CombatPhase.ItemReward:
-                    return "Escoge una carta de objeto para añadirla a la mano.";
+                    return "Escoge un objeto para tu mano.";
                 case CombatPhase.BossTurn:
-                    return "El jefe está ejecutando sus acciones.";
+                    return "El Juez está actuando. Observa el tablero.";
                 case CombatPhase.Victory:
                     return "El jefe ha sido derrotado.";
                 case CombatPhase.Defeat:
