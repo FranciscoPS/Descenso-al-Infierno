@@ -16,6 +16,13 @@ namespace DescensoCartas3D.Combat
         public bool ConsumesPrimaryAction { get; }
         public CombatPhase ReturnPhase { get; }
         public int HealAfterResolution { get; internal set; }
+        /// <summary>
+        /// False for a self-contained roll with its own fixed table (Cañón de cristal's 10d10
+        /// buckets): items that add, multiply or floor a pending roll (Rebobinador, Sello del
+        /// oscuro, Dado trucado, Un paso atrás) must refuse it, or a multiplier can jump the roll
+        /// past several bucket boundaries at once and hand out far more than the bucket's own reward.
+        /// </summary>
+        public bool AcceptsModifierItems { get; }
 
         internal PendingRoll(
             HeroCombatantState actor,
@@ -24,7 +31,8 @@ namespace DescensoCartas3D.Combat
             IRollResolution resolution,
             bool consumesPrimaryAction,
             CombatPhase returnPhase,
-            AbilityDefinition ability = null)
+            AbilityDefinition ability = null,
+            bool acceptsModifierItems = true)
         {
             Actor = actor;
             Purpose = purpose;
@@ -33,6 +41,7 @@ namespace DescensoCartas3D.Combat
             _resolution = resolution;
             ConsumesPrimaryAction = consumesPrimaryAction;
             ReturnPhase = returnPhase;
+            AcceptsModifierItems = acceptsModifierItems;
         }
 
         internal void Resolve(CombatSession session)
@@ -877,7 +886,8 @@ namespace DescensoCartas3D.Combat
                 roll,
                 new GlassCannonResolution(),
                 false,
-                returnPhase);
+                returnPhase,
+                acceptsModifierItems: false);
             Publish(CombatEventType.Roll, $"Cañón de cristal: {roll.Describe()}.", CurrentHero);
             TransitionTo(CombatPhase.RollDecision);
         }
@@ -1083,13 +1093,13 @@ namespace DescensoCartas3D.Combat
             Round++;
             Publish(CombatEventType.Round, $"RONDA {Round}.");
 
-            if (Round == 1 && _firstRoundEffectPrepared)
+            // Special slots are rolled once, before the first round, and never regenerate: a tile
+            // grants its effect at most once for the whole fight, and a consumed or empty tile stays
+            // that way. Round 2 and later never touch the board's active effects again.
+            if (Round == 1)
             {
-                _firstRoundEffectPrepared = false;
-            }
-            else
-            {
-                PublishRoundEffects(_spatial.SpawnRoundEffects(_catalog.SlotEffects, _spatialRandom));
+                if (_firstRoundEffectPrepared) _firstRoundEffectPrepared = false;
+                else PublishRoundEffects(_spatial.SpawnRoundEffects(_catalog.SlotEffects, _spatialRandom));
             }
 
             _turnOrder.Clear();

@@ -20,6 +20,7 @@ namespace DescensoCartas3D.Combat
         private readonly PhysicsMaterial _contact;
         private readonly float[] _stillTime;
         private readonly float[] _attemptTime;
+        private readonly float[] _unsettledTime;
         private readonly int[] _values;
         private float _elapsed;
         private bool _disposed;
@@ -44,6 +45,7 @@ namespace DescensoCartas3D.Combat
             _random = new System.Random(seed);
             _stillTime = new float[spec.Count];
             _attemptTime = new float[spec.Count];
+            _unsettledTime = new float[spec.Count];
             _values = new int[spec.Count];
             Size = new Vector2(Mathf.Max(6.6f, Mathf.Min(5, spec.Count) * 1.9f + 0.8f),
                 Mathf.Max(4.4f, Mathf.Ceil(spec.Count / 5f) * 1.8f + 1.8f));
@@ -119,6 +121,7 @@ namespace DescensoCartas3D.Combat
             body.WakeUp();
             _stillTime[index] = 0f;
             _attemptTime[index] = 0f;
+            _unsettledTime[index] = 0f;
         }
 
         public void Step()
@@ -144,8 +147,15 @@ namespace DescensoCartas3D.Combat
                 _stillTime[i] = quiet && flat && onFloor && inside ? _stillTime[i] + StepSeconds : 0f;
                 if (_stillTime[i] >= 0.35f) continue;
                 allReady = false;
-                if (localPosition.y < -1f || !inside || _attemptTime[i] > 5f
-                    || (quiet && (!flat || !onFloor) && _attemptTime[i] > 1.5f))
+                // A die genuinely mid-roll can dip under the velocity threshold for a single frame
+                // (a bounce apex, a near-stop before its last tumble) without being stuck at all, so
+                // relaunching on one such frame fired on dice that were about to settle on their own.
+                // Only a die that stays quiet without ever reaching a valid resting face — balanced on
+                // an edge or a corner — should count as stuck, and that has to hold for a stretch of
+                // time, not a single physics step.
+                bool balancedButQuiet = quiet && (!flat || !onFloor) && inside && localPosition.y >= -1f;
+                _unsettledTime[i] = balancedButQuiet ? _unsettledTime[i] + StepSeconds : 0f;
+                if (localPosition.y < -1f || !inside || _attemptTime[i] > 5f || _unsettledTime[i] > 1.5f)
                 {
                     RecoveryCount++;
                     Launch(i);
