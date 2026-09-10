@@ -85,6 +85,7 @@ namespace DescensoCartas3D.Combat
         {
             CombatSession session = controller != null ? controller.Session : null;
             bool visible = session != null
+                           && !controller.IsPresentationBusy
                            && session.Phase != CombatPhase.Preparation
                            && session.Phase != CombatPhase.RollDecision
                            && session.Phase != CombatPhase.ItemReward

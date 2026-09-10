@@ -25,11 +25,19 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Text itemsEmptyText;
         [SerializeField] private Button confirmButton;
 
+        private CombatDiceStageUI _diceStage;
+        private CombatDiceView _diceView;
+        private PendingRoll _displayedRoll;
+        private int _displayedRevision;
         private readonly List<Text> _faceTexts = new List<Text>();
         private readonly List<CombatItemCardUI> _itemCards = new List<CombatItemCardUI>();
         private readonly List<CombatItemKind> _rollItems = new List<CombatItemKind>();
         private CombatController _boundController;
         private bool _wasVisible;
+        private bool _hasPhysicalPresentation;
+
+        public bool IsPresentingDice => _displayedRoll != null && _hasPhysicalPresentation
+                                         && _diceStage != null && !_diceStage.IsComplete;
 
         private void Awake()
         {
@@ -49,11 +57,18 @@ namespace DescensoCartas3D.Combat
             Unbind();
             _wasVisible = false;
             if (root != null) root.gameObject.SetActive(false);
+            if (_diceStage != null) _diceStage.Hide();
         }
 
         private void OnDestroy()
         {
             Unbind();
+            if (_diceStage != null)
+            {
+                _diceStage.PresentationChanged -= OnPresentationChanged;
+                _diceStage.Clear();
+            }
+            if (_diceStage != null) Destroy(_diceStage.gameObject);
         }
 
         public void Configure(CombatController combatController)
@@ -84,18 +99,49 @@ namespace DescensoCartas3D.Combat
 
         private void Refresh()
         {
+            if (!isActiveAndEnabled) return;
             CombatSession session = controller != null ? controller.Session : null;
             PendingRoll pending = session != null ? session.PendingRoll : null;
             bool visible = session != null
                            && session.Phase == CombatPhase.RollDecision
                            && pending != null;
 
-            if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible)
             {
+                if (root != null) root.gameObject.SetActive(false);
+                if (_diceStage != null) _diceStage.Hide();
+                if (_displayedRoll != null)
+                {
+                    _diceStage?.Clear();
+                    _displayedRoll = null;
+                    _hasPhysicalPresentation = false;
+                }
                 _wasVisible = false;
                 return;
             }
+
+            EnsureDiceView();
+            if (_displayedRoll != pending || _displayedRevision != pending.Roll.Revision)
+            {
+                _displayedRoll = pending;
+                _displayedRevision = pending.Roll.Revision;
+                StartPhysicalThrow(session, pending);
+            }
+
+            // Opening shutters, physical throw, glow and exit complete before the result gate.
+            bool resultReady = pending.Roll.IsResolved && (!_hasPhysicalPresentation || _diceStage.IsComplete);
+            if (root != null && root.gameObject.activeSelf != resultReady) root.gameObject.SetActive(resultReady);
+            if (!resultReady)
+            {
+                bool enteringStage = !_diceStage.gameObject.activeSelf;
+                _diceStage.RefreshPresentation();
+                _diceStage.Show();
+                confirmButton.interactable = false;
+                if (enteringStage && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                _wasVisible = false;
+                return;
+            }
+            _diceStage.Hide();
 
             actorText.text = pending.Actor != null
                 ? $"{pending.Actor.DisplayName} · {pending.Actor.Health}/{pending.Actor.MaxHealth} PV"
@@ -107,7 +153,7 @@ namespace DescensoCartas3D.Combat
             RefreshBreakdown(pending);
             RefreshAbility(session, pending);
             RefreshItems(session);
-            confirmButton.interactable = true;
+            confirmButton.interactable = !session.PendingItemConfirmation.HasValue;
 
             Text confirmLabel = confirmButton.GetComponentInChildren<Text>(true);
             if (confirmLabel != null) confirmLabel.text = $"ACEPTAR RESULTADO  ·  {pending.Roll.Total}";
@@ -115,6 +161,22 @@ namespace DescensoCartas3D.Combat
             if (!_wasVisible && EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(confirmButton.gameObject);
             _wasVisible = true;
+        }
+
+        private void EnsureDiceView()
+        {
+            if (_diceView != null) return;
+            if (canvas == null && root.parent != null) canvas = root.parent.GetComponentInParent<Canvas>();
+            if (canvas == null) canvas = CombatUIFactory.FindOrCreateCanvas();
+            _diceStage = CombatDiceStageUI.Create(canvas, OnRetry);
+            _diceView = _diceStage.DiceView;
+            _diceStage.PresentationChanged += OnPresentationChanged;
+        }
+
+        private void OnPresentationChanged()
+        {
+            Refresh();
+            controller?.RefreshPresentationState();
         }
 
         private void RefreshFaces(DiceRoll roll)
@@ -126,33 +188,64 @@ namespace DescensoCartas3D.Combat
             float height = faces.Count > 8 ? 54f : faces.Count > 5 ? 64f : 76f;
             float spacing = width + 10f;
             int rows = faces.Count > 6 ? 2 : 1;
-
             for (int i = 0; i < _faceTexts.Count; i++)
             {
                 bool active = i < faces.Count;
-                if (_faceTexts[i].transform.parent.gameObject.activeSelf != active)
-                    _faceTexts[i].transform.parent.gameObject.SetActive(active);
+                _faceTexts[i].transform.parent.gameObject.SetActive(active);
                 if (!active) continue;
-
                 int row = rows == 1 ? 0 : i / columns;
                 int rowStart = row * columns;
                 int rowCount = Mathf.Min(columns, faces.Count - rowStart);
-                int column = i - rowStart;
                 RectTransform faceRect = (RectTransform)_faceTexts[i].transform.parent;
                 faceRect.sizeDelta = new Vector2(width, height);
                 faceRect.anchoredPosition = new Vector2(
-                    (column - (rowCount - 1) * 0.5f) * spacing,
+                    (i - rowStart - (rowCount - 1) * 0.5f) * spacing,
                     rows == 1 ? 0f : 34f - row * 68f);
                 _faceTexts[i].fontSize = faces.Count > 8 ? 24 : 30;
                 _faceTexts[i].text = faces[i].ToString();
             }
         }
 
+        private void EnsureFaceCount(int count)
+        {
+            while (_faceTexts.Count < count)
+            {
+                RectTransform faceRect = CreatePanel($"Face_{_faceTexts.Count}", facesRoot,
+                    new Color(0.72f, 0.23f, 0.16f, 1f));
+                faceRect.anchorMin = faceRect.anchorMax = new Vector2(0.5f, 0.5f);
+                faceRect.GetComponent<Image>().raycastTarget = false;
+                Text value = CreateText("Value", faceRect, string.Empty, 30, FontStyle.Bold, TextAnchor.MiddleCenter);
+                value.rectTransform.anchorMin = Vector2.zero;
+                value.rectTransform.anchorMax = Vector2.one;
+                value.rectTransform.offsetMin = value.rectTransform.offsetMax = Vector2.zero;
+                _faceTexts.Add(value);
+            }
+        }
+
+        private void StartPhysicalThrow(CombatSession session, PendingRoll pending)
+        {
+            if (pending.Roll.IsResolved) return;
+            _hasPhysicalPresentation = true;
+            Color color = CombatColorPalette.Utility;
+            Card3D card = controller.CurrentHeroCard;
+            Material material = card != null ? card.GetComponent<Renderer>()?.sharedMaterial : null;
+            if (material != null && material.HasProperty("_Color")) color = material.GetColor("_Color");
+            int revision = pending.Roll.Revision;
+            _diceStage.Begin(pending.Actor?.DisplayName ?? "TIRADA", pending.Purpose, pending.Roll, color,
+                faces => session.CompletePhysicalRoll(pending, revision, faces));
+        }
+
         private void RefreshBreakdown(PendingRoll pending)
         {
             DiceRoll roll = pending.Roll;
             var equation = new StringBuilder();
-            equation.Append("Dados  ").Append(FormatSigned(roll.FaceTotal, false));
+            equation.Append("Caras superiores  ");
+            for (int i = 0; i < roll.Faces.Count; i++)
+            {
+                if (i > 0) equation.Append(" + ");
+                equation.Append(roll.Faces[i]);
+            }
+            equation.Append("\nDados  ").Append(FormatSigned(roll.FaceTotal, false));
             if (roll.Spec.Bonus != 0)
                 equation.Append("\nBono base  ").Append(FormatSigned(roll.Spec.Bonus, true));
             equation.Append("\nSubtotal base  ").Append(FormatSigned(roll.BaseTotal, false));
@@ -238,6 +331,7 @@ namespace DescensoCartas3D.Combat
                 CombatItemKind kind = _rollItems[i];
                 bool canUse = session.CanUseItem(kind, out string reason);
                 card.Bind(ResolveDefinition(kind));
+                canUse &= !IsPresentingDice;
                 card.SetInteraction(canUse, canUse ? "APLICAR A LA TIRADA" : FormatUnavailable(reason));
                 card.SetSelected(false);
                 card.SetClickHandler(OnItemClicked);
@@ -273,32 +367,6 @@ namespace DescensoCartas3D.Combat
         {
             float spacing = count <= 1 ? 0f : Mathf.Min(138f, 980f / (count - 1));
             return new Vector2((index - (count - 1) * 0.5f) * spacing, 0f);
-        }
-
-        private void EnsureFaceCount(int count)
-        {
-            while (_faceTexts.Count < count)
-            {
-                var faceObject = new GameObject($"Face_{_faceTexts.Count}", typeof(RectTransform), typeof(Image));
-                faceObject.transform.SetParent(facesRoot, false);
-                RectTransform faceRect = (RectTransform)faceObject.transform;
-                faceRect.anchorMin = faceRect.anchorMax = new Vector2(0.5f, 0.5f);
-                faceRect.pivot = new Vector2(0.5f, 0.5f);
-                Image image = faceObject.GetComponent<Image>();
-                image.color = new Color(0.72f, 0.23f, 0.16f, 1f);
-                image.raycastTarget = false;
-
-                Text value = CombatUIFactory.CreateText("Value", faceObject.transform, string.Empty);
-                RectTransform valueRect = value.rectTransform;
-                valueRect.anchorMin = Vector2.zero;
-                valueRect.anchorMax = Vector2.one;
-                valueRect.offsetMin = Vector2.zero;
-                valueRect.offsetMax = Vector2.zero;
-                value.alignment = TextAnchor.MiddleCenter;
-                value.fontStyle = FontStyle.Bold;
-                value.color = Color.white;
-                _faceTexts.Add(value);
-            }
         }
 
         private void EnsureView()
@@ -463,8 +531,17 @@ namespace DescensoCartas3D.Combat
             if (card != null) controller?.UseItem(card.Kind);
         }
 
+        private void OnRetry()
+        {
+            if (_diceStage == null || !_diceStage.HasFailed) return;
+            CombatSession session = controller != null ? controller.Session : null;
+            if (session?.PendingRoll != null) StartPhysicalThrow(session, session.PendingRoll);
+            Refresh();
+        }
+
         private void OnConfirm()
         {
+            if (!confirmButton.interactable || IsPresentingDice) return;
             confirmButton.interactable = false;
             controller?.ConfirmRoll();
         }

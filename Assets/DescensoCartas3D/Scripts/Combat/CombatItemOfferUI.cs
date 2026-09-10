@@ -77,7 +77,7 @@ namespace DescensoCartas3D.Combat
             ItemRewardOffer offer = session != null && session.Phase == CombatPhase.ItemReward
                 ? session.ActiveRewardOffer
                 : null;
-            bool visible = offer != null;
+            bool visible = offer != null && !controller.IsPresentationBusy;
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible)
             {
