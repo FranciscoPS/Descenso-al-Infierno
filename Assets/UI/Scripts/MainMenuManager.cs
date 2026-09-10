@@ -18,8 +18,12 @@ public class MainMenuManager : MonoBehaviour
     [SerializeField] private GameObject dpsCardDarkener;
     [SerializeField] private GameObject tnkCardDarkener;
     [SerializeField] private GameObject hlrCardDarkener;
-
     [SerializeField] private GameObject screenDarkener;
+
+    [Header("CardGroups")]
+    [SerializeField] private GameObject dpsCardGroup;
+    [SerializeField] private GameObject tnkCardGroup;
+    [SerializeField] private GameObject hlrCardGroup;
 
     int panelOption;
 
@@ -123,5 +127,32 @@ public class MainMenuManager : MonoBehaviour
     public void ShowConfirmationScreen(bool show)
     {
         confirmationScreen.SetActive(show);
+    }
+
+    public void ShowCardGroups(int ID)
+    {
+        switch (ID)
+        {
+            case 0:
+                dpsCardGroup.SetActive(true);
+                tnkCardGroup.SetActive(false);
+                hlrCardGroup.SetActive(false);
+                break;
+            case 1:
+                dpsCardGroup.SetActive(false);
+                tnkCardGroup.SetActive(true);
+                hlrCardGroup.SetActive(false);
+                break;
+            case 2:
+                dpsCardGroup.SetActive(false);
+                tnkCardGroup.SetActive(false);
+                hlrCardGroup.SetActive(true);
+                break;
+            case 3:
+                dpsCardGroup.SetActive(true);
+                tnkCardGroup.SetActive(true);
+                hlrCardGroup.SetActive(true);
+                break;
+        }
     }
 }
