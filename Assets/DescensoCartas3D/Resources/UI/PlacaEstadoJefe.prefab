@@ -16,7 +16,7 @@ GameObject:
   - component: {fileID: 7200000000000007}
   - component: {fileID: 7200000000000008}
   m_Layer: 5
-  m_Name: PlacaEstado
+  m_Name: PlacaEstadoJefe
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -44,7 +44,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 420, y: 168.0}
+  m_SizeDelta: {x: 420, y: 168}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!223 &7200000000000003
 Canvas:
@@ -91,7 +91,7 @@ MonoBehaviour:
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 12
-  m_PresetInfoIsWorld: 1
+  m_PresetInfoIsWorld: 0
 --- !u!222 &7200000000000005
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -158,6 +158,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatStatusPlate
   lift: 0.5
+  faceCamera: 0
   nameText: {fileID: 7200000000000024}
   healthText: {fileID: 7200000000000029}
   shieldText: {fileID: 7200000000000043}
