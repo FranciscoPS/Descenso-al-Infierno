@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 public class MainMenuManager : MonoBehaviour
 {
-    [Header ("Cards Zoom")]
+    [Header("Cards Zoom")]
     [SerializeField] private GameObject dpsCardZoom;
     [SerializeField] private GameObject tnkCardZoom;
     [SerializeField] private GameObject hlrCardZoom;
@@ -12,6 +12,11 @@ public class MainMenuManager : MonoBehaviour
     [SerializeField] private GameObject mainMenuPanel;
     [SerializeField] private GameObject ajustesPanel;
     [SerializeField] private GameObject characterSelectPanel;
+
+    [Header("Card Darkeners")]
+    [SerializeField] private GameObject dpsCardDarkener;
+    [SerializeField] private GameObject tnkCardDarkener;
+    [SerializeField] private GameObject hlrCardDarkener;
 
     [SerializeField] private GameObject screenDarkener;
 
@@ -41,6 +46,8 @@ public class MainMenuManager : MonoBehaviour
                 mainMenuPanel.SetActive(true);
                 ajustesPanel.SetActive(false);
                 characterSelectPanel.SetActive(false);
+                UI_CardSelectionController.Instance.selectedCharacters.Clear();
+                UI_CardSelectionController.Instance.confirmSelectionButton.SetActive(false);
                 break;
 
             case 1: //Ajustes
@@ -75,7 +82,7 @@ public class MainMenuManager : MonoBehaviour
                     dpsCardZoom.SetActive(true);
                 }
                 else dpsCardZoom.SetActive(false);
-                    break;
+                break;
             case 1:
                 if (show == true)
                 {
@@ -89,6 +96,22 @@ public class MainMenuManager : MonoBehaviour
                     hlrCardZoom.SetActive(true);
                 }
                 else hlrCardZoom.SetActive(false);
+                break;
+        }
+    }
+
+    public void ShowCardSelectionDarkener(int ID)
+    {
+        switch (ID)
+        {
+            case 0:
+                dpsCardDarkener.SetActive(true);
+                break;
+            case 1:
+                tnkCardDarkener.SetActive(true);
+                break;
+            case 2:
+                hlrCardDarkener.SetActive(true);
                 break;
         }
     }
