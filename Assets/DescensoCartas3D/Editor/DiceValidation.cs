@@ -15,7 +15,9 @@ namespace DescensoCartas3D.EditorTools
             if (!Application.isPlaying)
                 throw new InvalidOperationException("Entra en Play Mode antes de validar la escena física local.");
             SimulationMode previousMode = Physics.simulationMode;
-            int throws = 0, recoveries = 0;
+            int throws = 0;
+            ValidateSettledDiceStayFixed();
+            ValidateUnresolvedDiceWaitForRetry();
             foreach (int sides in new[] { 6, 8, 10 })
             {
                 ValidateGeometry(sides);
@@ -35,7 +37,6 @@ namespace DescensoCartas3D.EditorTools
                                 Require(arena.Geometry.LowestPoint(body.position - PhysicalDiceArena.Origin, body.rotation) < 0.065f,
                                     "Se aceptó un dado apilado.");
                             }
-                            recoveries += arena.RecoveryCount;
                             throws++;
                         }
                     }
@@ -44,8 +45,88 @@ namespace DescensoCartas3D.EditorTools
             Require(Physics.simulationMode == previousMode, "La bandeja cambió la física del tablero.");
             ValidateSession();
             Debug.Log($"[DiceValidation] PASS: geometría d6/d8/d10, {throws} tiradas físicas (1/2/10 dados), "
-                + $"{recoveries} recuperaciones, bloqueo de aceptación/objetos, valores inválidos, callbacks obsoletos, "
+                + "sin relanzamientos automáticos, reposo individual resistente a choques tardíos, "
+                + "atascos sin resultados inventados, bloqueo de aceptación/objetos, valores inválidos, callbacks obsoletos, "
                 + "bonos y repetición de tirada. Física global intacta.");
+        }
+
+        private static void ValidateSettledDiceStayFixed()
+        {
+            using (var arena = new PhysicalDiceArena(new DiceSpec(2, 6), 7919))
+            {
+                Rigidbody resting = arena.Bodies[0];
+                Rigidbody waiting = arena.Bodies[1];
+                Quaternion faceUp = Quaternion.FromToRotation(arena.Geometry.Faces[0].Normal, Vector3.up);
+                float floorHeight = -arena.Geometry.LowestPoint(Vector3.zero, faceUp);
+                PlaceAtRest(resting, new Vector3(-1f, floorHeight, 0f), faceUp);
+                PlaceAtRest(waiting, new Vector3(1.5f, 2f, 0f), faceUp);
+                waiting.constraints = RigidbodyConstraints.FreezeAll;
+                for (int step = 0; step < 36; step++) arena.Step();
+                Require(resting.isKinematic && !arena.IsComplete && arena.Values[0] == arena.Geometry.Faces[0].Value,
+                    "Un dado válido debe quedar fijado antes de terminar el resto de la tirada.");
+                Vector3 position = resting.position;
+                Quaternion rotation = resting.rotation;
+                int value = arena.Values[0];
+                Vector3 waitingPosition = waiting.position;
+                // Cross both former automatic-relaunch deadlines (1.5 and 5 seconds).
+                for (int step = 0; step < 360; step++) arena.Step();
+                RequireUnchanged(resting, position, rotation, "El dado asentado cambió mientras esperaba.");
+                RequireUnchanged(waiting, waitingPosition, faceUp, "Se relanzó automáticamente el dado pendiente.");
+                Require(arena.Values[1] == 0 && !arena.IsComplete && !arena.HasFailed,
+                    "Un dado suspendido no debe producir un resultado ni cancelar prematuramente la tirada.");
+
+                // Send a still-rolling die into the accepted one; sleeping alone would let it move.
+                waiting.constraints = RigidbodyConstraints.None;
+                waiting.position = position + Vector3.right * 2f;
+                waiting.linearVelocity = Vector3.left * 4f;
+                waiting.WakeUp();
+                for (int step = 0; step < 180; step++)
+                {
+                    arena.Step();
+                    RequireUnchanged(resting, position, rotation, "Un choque tardío cambió un dado asentado.");
+                    Require(arena.Values[0] == value, "Un choque tardío cambió el resultado aceptado.");
+                }
+            }
+        }
+
+        private static void ValidateUnresolvedDiceWaitForRetry()
+        {
+            foreach (string scenario in new[] { "arista", "apilado", "fuera de bandeja" })
+            using (var arena = new PhysicalDiceArena(new DiceSpec(1, 6), 7919))
+            {
+                Rigidbody body = arena.Bodies[0];
+                Quaternion rotation = scenario == "arista" ? Quaternion.Euler(0f, 0f, 45f) : Quaternion.identity;
+                Vector3 localPosition = new Vector3(0f, -arena.Geometry.LowestPoint(Vector3.zero, rotation), 0f);
+                if (scenario == "apilado") localPosition.y += 1f;
+                if (scenario == "fuera de bandeja") localPosition.x = arena.Size.x;
+                PlaceAtRest(body, localPosition, rotation);
+                // Hold an invalid rest state deterministically instead of relying on rare natural jams.
+                body.constraints = RigidbodyConstraints.FreezeAll;
+                Vector3 position = body.position;
+                for (int step = 0; step < 1201; step++)
+                {
+                    arena.Step();
+                    RequireUnchanged(body, position, rotation, "Se relanzó sin permiso un dado en " + scenario);
+                    Require(arena.Values[0] == 0 && !arena.IsComplete,
+                        "Se inventó un resultado para un dado en " + scenario);
+                }
+                Require(arena.HasFailed, "Un dado en " + scenario + " debe habilitar el reintento al agotar el tiempo.");
+            }
+        }
+
+        private static void PlaceAtRest(Rigidbody body, Vector3 localPosition, Quaternion rotation)
+        {
+            body.position = PhysicalDiceArena.Origin + localPosition;
+            body.rotation = rotation;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.Sleep();
+        }
+
+        private static void RequireUnchanged(Rigidbody body, Vector3 position, Quaternion rotation, string message)
+        {
+            Require((body.position - position).sqrMagnitude < 0.000001f
+                && Quaternion.Angle(body.rotation, rotation) < 0.01f, message);
         }
 
         private static void ValidateGeometry(int sides)

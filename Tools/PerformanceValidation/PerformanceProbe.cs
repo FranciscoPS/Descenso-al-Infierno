@@ -117,6 +117,7 @@ public sealed class PerformanceProbe : MonoBehaviour
         Debug.Log("[PerformanceProbe] Physical attack, dice, VFX impact and result PASS");
         yield return Measure("post-impact", 30);
         yield return ValidateTenDice();
+        yield return ValidateDiceRetry();
     }
     private IEnumerator Measure(string label, int expected)
     {
@@ -212,6 +213,75 @@ public sealed class PerformanceProbe : MonoBehaviour
         Object.Destroy(go);
         Debug.Log("[PerformanceProbe] 10d10, stopped preview rendering and texture cleanup PASS");
     }
+    private IEnumerator ValidateDiceRetry()
+    {
+        var roll = new DiceRoll(new DiceSpec(2, 6));
+        roll.AddModifier("Prueba", 4);
+        roll.Multiply(2);
+        int callbacks = 0, retries = 0;
+        CombatDiceStageUI stage = null;
+        Action begin = () => stage.Begin("Prueba", "REINTENTO MANUAL", roll, Color.yellow, faces =>
+        {
+            callbacks++;
+            Require(roll.TrySetPhysicalFaces(roll.Revision, faces), "Retry result must resolve the same roll");
+        });
+        stage = CombatDiceStageUI.Create(CombatUIFactory.FindOrCreateCanvas(), () => { retries++; begin(); });
+        FieldInfo arenaField = typeof(CombatDiceView).GetField("_arena", BindingFlags.Instance | BindingFlags.NonPublic);
+        begin();
+        float deadline = Time.realtimeSinceStartup + 8f;
+        while (arenaField.GetValue(stage.DiceView) == null)
+        {
+            Require(Time.realtimeSinceStartup < deadline, "Retry stage did not open");
+            yield return null;
+        }
+        var failedArena = (PhysicalDiceArena)arenaField.GetValue(stage.DiceView);
+        foreach (Rigidbody body in failedArena.Bodies)
+        {
+            body.position = PhysicalDiceArena.Origin + Vector3.up * 2f;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.constraints = RigidbodyConstraints.FreezeAll;
+            body.Sleep();
+        }
+        for (int step = 0; step < 1201; step++) failedArena.Step();
+        yield return Delay(0.3f);
+        Require(stage.HasFailed && !stage.IsBusy && !roll.IsResolved && callbacks == 0 && retries == 0,
+            "A failed roll must wait for the user without delivering a result");
+        Require(ReferenceEquals(arenaField.GetValue(stage.DiceView), failedArena), "Failed dice must not restart themselves");
+        var retry = (Button)typeof(CombatDiceStageUI).GetField("_retry", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(stage);
+        Require(retry.gameObject.activeInHierarchy, "Failed roll must show its retry button");
+        retry.onClick.Invoke();
+        Require(retries == 1, "Retry click was not delivered");
+        deadline = Time.realtimeSinceStartup + 8f;
+        while (arenaField.GetValue(stage.DiceView) == null)
+        {
+            Require(Time.realtimeSinceStartup < deadline, "Retry did not start a new physical tray");
+            yield return null;
+        }
+        var retryArena = (PhysicalDiceArena)arenaField.GetValue(stage.DiceView);
+        Require(!ReferenceEquals(retryArena, failedArena), "Explicit retry must create a fresh tray");
+        for (int i = 0; i < retryArena.Bodies.Count; i++)
+        {
+            Rigidbody body = retryArena.Bodies[i];
+            body.rotation = Quaternion.identity;
+            body.position = PhysicalDiceArena.Origin + new Vector3(i * 2f - 1f,
+                -retryArena.Geometry.LowestPoint(Vector3.zero, body.rotation), 0f);
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.Sleep();
+        }
+        for (int step = 0; step < 36; step++) retryArena.Step();
+        while (!stage.IsComplete)
+        {
+            Require(Time.realtimeSinceStartup < deadline, "Retried dice did not finish their presentation");
+            yield return null;
+        }
+        Require(callbacks == 1 && roll.IsResolved && roll.Total == (roll.FaceTotal + 4) * 2,
+            "Explicit retry must resolve once and preserve modifiers");
+        stage.Clear();
+        Object.Destroy(stage.gameObject);
+        Debug.Log("[PerformanceProbe] Failed dice wait for explicit retry; button, result callback and modifiers PASS");
+    }
     private static MethodInfo Method(string name) => typeof(CombatFeedbackVfx).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
     private void Capture(string name)
     {
@@ -220,10 +290,11 @@ public sealed class PerformanceProbe : MonoBehaviour
             .Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).ToArray();
         var oldCameras = canvases.Select(c => c.worldCamera).ToArray();
         var oldDistances = canvases.Select(c => c.planeDistance).ToArray();
-        var rt = new RenderTexture(1600, 900, 24);
+        const int width = 1920, height = 1080;
+        var rt = new RenderTexture(width, height, 24);
         var oldTarget = camera.targetTexture;
         var previous = RenderTexture.active;
-        var texture = new Texture2D(1600, 900, TextureFormat.RGB24, false);
+        var texture = new Texture2D(width, height, TextureFormat.RGB24, false);
         try
         {
             camera.targetTexture = rt;
@@ -238,7 +309,7 @@ public sealed class PerformanceProbe : MonoBehaviour
             Canvas.ForceUpdateCanvases();
             camera.Render();
             RenderTexture.active = rt;
-            texture.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
+            texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
             texture.Apply();
             System.IO.Directory.CreateDirectory("Logs/PerformanceCaptures");
             System.IO.File.WriteAllBytes("Logs/PerformanceCaptures/" + name + ".png", texture.EncodeToPNG());

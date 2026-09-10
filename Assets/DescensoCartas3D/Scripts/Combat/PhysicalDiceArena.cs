@@ -16,12 +16,17 @@ namespace DescensoCartas3D.Combat
         private readonly PhysicsScene _physics;
         private readonly System.Random _random;
         private readonly List<Rigidbody> _bodies = new List<Rigidbody>();
+        private readonly List<MeshCollider> _colliders = new List<MeshCollider>();
         private readonly List<BoxCollider> _tray = new List<BoxCollider>();
         private readonly PhysicsMaterial _contact;
+        private readonly PhysicsMaterial _feltContact;
+        private readonly PhysicsMaterial _slideContact;
         private readonly float[] _stillTime;
-        private readonly float[] _attemptTime;
-        private readonly float[] _unsettledTime;
+        private readonly float[] _blockedTime;
+        private readonly bool[] _sliding;
+        private readonly bool[] _settled;
         private readonly int[] _values;
+        private int _settledCount;
         private float _elapsed;
         private bool _disposed;
 
@@ -34,7 +39,6 @@ namespace DescensoCartas3D.Combat
         public Vector2 Size { get; }
         public bool IsComplete { get; private set; }
         public bool HasFailed { get; private set; }
-        public int RecoveryCount { get; private set; }
 
         public PhysicalDiceArena(DiceSpec spec, int seed)
         {
@@ -44,8 +48,9 @@ namespace DescensoCartas3D.Combat
             Mesh = Geometry.CreateMesh();
             _random = new System.Random(seed);
             _stillTime = new float[spec.Count];
-            _attemptTime = new float[spec.Count];
-            _unsettledTime = new float[spec.Count];
+            _blockedTime = new float[spec.Count];
+            _sliding = new bool[spec.Count];
+            _settled = new bool[spec.Count];
             _values = new int[spec.Count];
             Size = new Vector2(Mathf.Max(6.6f, Mathf.Min(5, spec.Count) * 1.9f + 0.8f),
                 Mathf.Max(4.4f, Mathf.Ceil(spec.Count / 5f) * 1.8f + 1.8f));
@@ -57,11 +62,25 @@ namespace DescensoCartas3D.Combat
             Root.transform.position = Origin;
             _contact = new PhysicsMaterial("DiceContact")
             {
-                dynamicFriction = 0.58f, staticFriction = 0.62f, bounciness = 0.24f,
+                // Smooth dice/rail contacts let a tilted die slide off instead of staying wedged.
+                dynamicFriction = 0f, staticFriction = 0f, bounciness = 0.24f,
                 frictionCombine = PhysicsMaterialCombine.Average,
                 bounceCombine = PhysicsMaterialCombine.Minimum
             };
-            AddBox("Felt", new Vector3(0f, -0.15f, 0f), new Vector3(Size.x, 0.3f, Size.y));
+            _feltContact = new PhysicsMaterial("DiceFeltContact")
+            {
+                // With Average combining, the felt still gives the dice 0.4 friction on the floor.
+                dynamicFriction = 0.8f, staticFriction = 0.8f, bounciness = 0.24f,
+                frictionCombine = PhysicsMaterialCombine.Average,
+                bounceCombine = PhysicsMaterialCombine.Minimum
+            };
+            _slideContact = new PhysicsMaterial("DiceSlideContact")
+            {
+                dynamicFriction = 0f, staticFriction = 0f, bounciness = 0.24f,
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Minimum
+            };
+            AddBox("Felt", new Vector3(0f, -0.15f, 0f), new Vector3(Size.x, 0.3f, Size.y), _feltContact);
             AddBox("LeftRail", new Vector3(-Size.x / 2f - 0.15f, 0.7f, 0f), new Vector3(0.3f, 1.7f, Size.y + 0.6f));
             AddBox("RightRail", new Vector3(Size.x / 2f + 0.15f, 0.7f, 0f), new Vector3(0.3f, 1.7f, Size.y + 0.6f));
             AddBox("BackRail", new Vector3(0f, 0.7f, Size.y / 2f + 0.15f), new Vector3(Size.x, 1.7f, 0.3f));
@@ -77,6 +96,7 @@ namespace DescensoCartas3D.Combat
                 collider.convex = true;
                 collider.sharedMaterial = _contact;
                 collider.contactOffset = 0.005f;
+                _colliders.Add(collider);
                 var body = die.AddComponent<Rigidbody>();
                 body.mass = 1f;
                 body.useGravity = false;
@@ -91,7 +111,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        private void AddBox(string name, Vector3 position, Vector3 size)
+        private void AddBox(string name, Vector3 position, Vector3 size, PhysicsMaterial material = null)
         {
             GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = name;
@@ -100,7 +120,7 @@ namespace DescensoCartas3D.Combat
             box.transform.localPosition = position;
             box.transform.localScale = size;
             var collider = box.GetComponent<BoxCollider>();
-            collider.sharedMaterial = _contact;
+            collider.sharedMaterial = material != null ? material : _contact;
             _tray.Add(collider);
         }
 
@@ -120,8 +140,6 @@ namespace DescensoCartas3D.Combat
             body.angularVelocity = new Vector3(Range(-17f, 17f), Range(-17f, 17f), Range(-17f, 17f));
             body.WakeUp();
             _stillTime[index] = 0f;
-            _attemptTime[index] = 0f;
-            _unsettledTime[index] = 0f;
         }
 
         public void Step()
@@ -129,48 +147,49 @@ namespace DescensoCartas3D.Combat
             if (_disposed || IsComplete || HasFailed) return;
             _elapsed += StepSeconds;
             foreach (Rigidbody body in _bodies)
-                if (!body.IsSleeping()) body.AddForce(Vector3.down * 9.81f, ForceMode.Acceleration);
+                if (!body.isKinematic && !body.IsSleeping()) body.AddForce(Vector3.down * 9.81f, ForceMode.Acceleration);
             _physics.Simulate(StepSeconds);
-            bool allReady = true;
             for (int i = 0; i < _bodies.Count; i++)
             {
+                if (_settled[i]) continue;
                 Rigidbody body = _bodies[i];
-                _attemptTime[i] += StepSeconds;
                 Vector3 localPosition = body.position - Origin;
                 bool quiet = body.IsSleeping() || (body.linearVelocity.sqrMagnitude < 0.0064f
                     && body.angularVelocity.sqrMagnitude < 0.0225f);
-                bool flat = Geometry.TryReadTopFace(body.rotation, out _values[i]);
+                bool flat = Geometry.TryReadTopFace(body.rotation, out int value);
                 float lowest = Geometry.LowestPoint(localPosition, body.rotation);
                 bool onFloor = lowest > -0.05f && lowest < 0.065f;
                 bool inside = Mathf.Abs(localPosition.x) < Size.x * 0.5f
                     && Mathf.Abs(localPosition.z) < Size.y * 0.5f;
-                _stillTime[i] = quiet && flat && onFloor && inside ? _stillTime[i] + StepSeconds : 0f;
-                if (_stillTime[i] >= 0.35f) continue;
-                allReady = false;
-                // A die genuinely mid-roll can dip under the velocity threshold for a single frame
-                // (a bounce apex, a near-stop before its last tumble) without being stuck at all, so
-                // relaunching on one such frame fired on dice that were about to settle on their own.
-                // Only a die that stays quiet without ever reaching a valid resting face — balanced on
-                // an edge or a corner — should count as stuck, and that has to hold for a stretch of
-                // time, not a single physics step.
-                bool balancedButQuiet = quiet && (!flat || !onFloor) && inside && localPosition.y >= -1f;
-                _unsettledTime[i] = balancedButQuiet ? _unsettledTime[i] + StepSeconds : 0f;
-                if (localPosition.y < -1f || !inside || _attemptTime[i] > 5f || _unsettledTime[i] > 1.5f)
+                bool validRest = flat && onFloor && inside;
+                _blockedTime[i] = quiet && !validRest ? _blockedTime[i] + StepSeconds : 0f;
+                if (_blockedTime[i] >= 0.75f && !_sliding[i])
                 {
-                    RecoveryCount++;
-                    Launch(i);
+                    // Release a friction wedge under gravity, without a new impulse or orientation.
+                    _sliding[i] = true;
+                    _colliders[i].sharedMaterial = _slideContact;
+                    body.WakeUp();
                 }
-            }
-            if (allReady)
-            {
-                IsComplete = true;
-                foreach (Rigidbody body in _bodies)
+                else if (validRest && _sliding[i])
                 {
-                    body.linearVelocity = Vector3.zero;
-                    body.angularVelocity = Vector3.zero;
-                    body.isKinematic = true;
+                    _sliding[i] = false;
+                    _colliders[i].sharedMaterial = _contact;
                 }
+                _stillTime[i] = quiet && validRest ? _stillTime[i] + StepSeconds : 0f;
+                if (_stillTime[i] < 0.35f) continue;
+
+                // Latch each physical result as soon as it is valid. Sleep alone is not enough:
+                // another rolling die can wake it and change its face while the tray is waiting.
+                _values[i] = value;
+                _settled[i] = true;
+                _settledCount++;
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                body.isKinematic = true;
             }
+            // Never launch again behind the player's back, even on an edge or after a long roll.
+            // A genuinely unresolved tray uses the existing explicit retry UI without applying damage.
+            if (_settledCount == _bodies.Count) IsComplete = true;
             else if (_elapsed >= 20f) HasFailed = true;
         }
 
@@ -187,12 +206,16 @@ namespace DescensoCartas3D.Combat
                 UnityEditor.SceneManagement.EditorSceneManager.CloseScene(_scene, true);
                 Object.DestroyImmediate(Mesh);
                 Object.DestroyImmediate(_contact);
+                Object.DestroyImmediate(_feltContact);
+                Object.DestroyImmediate(_slideContact);
                 return;
             }
 #endif
             if (_scene.IsValid() && _scene.isLoaded) SceneManager.UnloadSceneAsync(_scene);
             Object.Destroy(Mesh);
             Object.Destroy(_contact);
+            Object.Destroy(_feltContact);
+            Object.Destroy(_slideContact);
         }
     }
 }
