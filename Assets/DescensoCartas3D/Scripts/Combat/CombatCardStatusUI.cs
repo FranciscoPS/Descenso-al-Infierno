@@ -34,8 +34,49 @@ namespace DescensoCartas3D.Combat
         private static Transform _worldRoot;
         private const float ReferenceDepth = 16f;
         private const float LaneSpacing = 0.95f;
+        private const float HoldTimeout = 4.5f;
+        private const float DrainDuration = 0.55f;
+        private const float GhostDelay = 0.45f;
+        private const float GhostDuration = 0.5f;
+
+        // Animated presentation: the bar drains after the impact is shown, a pale ghost
+        // segment lags behind it (fighting-game style) and the panel flashes and punches.
+        private Image _ghostFill;
+        private Image _flashOverlay;
+        private float _shownHealth = -1f;
+        private float _healthFrom;
+        private float _healthTo;
+        private float _healthAnimStart = -1f;
+        private float _ghostFrom;
+        private float _ghostAnimStart = -1f;
+        private float _flashStart = -10f;
+        private Color _flashColor = Color.white;
+        private float _punchStart = -10f;
+        private float _punchStrength;
+        private float _punch = 1f;
+        private bool _animating;
+        private bool _held;
+        private float _holdUntil;
 
         public HeroCombatantState Hero => _combatant as HeroCombatantState;
+
+        /// <summary>
+        /// Freeze the displayed vitals until the feedback layer shows the impact, so the
+        /// bar never drops before the hit lands. A timeout protects against a lost release.
+        /// </summary>
+        public void HoldPresentation()
+        {
+            _held = true;
+            _holdUntil = Time.unscaledTime + HoldTimeout;
+            _animating = true;
+        }
+
+        public void ReleasePresentation()
+        {
+            if (!_held) return;
+            _held = false;
+            Refresh();
+        }
 
         private void Awake()
         {
@@ -196,11 +237,12 @@ namespace DescensoCartas3D.Combat
             bool hasPresentation = _combatant != null || !string.IsNullOrWhiteSpace(_previewName);
             if (viewRoot.gameObject.activeSelf != hasPresentation) viewRoot.gameObject.SetActive(hasPresentation);
             if (!hasPresentation) return;
+            if (_held && Time.unscaledTime < _holdUntil) return;
+            _held = false;
 
             int currentHealth = _combatant != null ? _combatant.Health : _previewMaximumHealth;
             int maximumHealth = Mathf.Max(1, _combatant != null ? _combatant.MaxHealth : _previewMaximumHealth);
             int currentShield = _combatant != null ? _combatant.Shield : 0;
-            float healthRatio = Mathf.Clamp01(currentHealth / (float)maximumHealth);
             string displayName = (_combatant != null ? _combatant.DisplayName : _previewName) ?? string.Empty;
             bool alive = _combatant == null || _combatant.IsAlive;
 
@@ -212,24 +254,37 @@ namespace DescensoCartas3D.Combat
 
             if (_displayedHealth != currentHealth || _displayedMaximumHealth != maximumHealth)
             {
+                int previousHealth = _displayedHealth;
+                bool first = previousHealth == int.MinValue || _shownHealth < 0f || _combatant == null;
                 _displayedHealth = currentHealth;
                 _displayedMaximumHealth = maximumHealth;
-                healthText.text = $"{currentHealth} / {maximumHealth} PV";
-                healthFill.rectTransform.anchorMax = new Vector2(healthRatio, 1f);
-                healthFill.color = Color.Lerp(
-                    new Color(0.82f, 0.12f, 0.12f, 1f),
-                    new Color(0.18f, 0.78f, 0.36f, 1f),
-                    healthRatio);
+                if (first)
+                {
+                    SetHealthImmediate(currentHealth, maximumHealth);
+                }
+                else
+                {
+                    BeginHealthAnimation(previousHealth, currentHealth);
+                    bool lost = currentHealth < previousHealth;
+                    Flash(lost ? new Color(1f, 0.25f, 0.2f) : new Color(0.35f, 1f, 0.6f));
+                    Punch(lost ? 0.2f : 0.14f);
+                }
             }
 
             if (_displayedShield != currentShield)
             {
+                int previousShield = _displayedShield;
                 _displayedShield = currentShield;
                 bool showShield = currentShield > 0;
                 shieldText.text = showShield ? $"ESCUDO {currentShield}" : string.Empty;
                 if (shieldText.gameObject.activeSelf != showShield) shieldText.gameObject.SetActive(showShield);
                 ConfigureVitalsLayout(showShield);
                 shieldText.color = alive ? CombatColorPalette.Shield : new Color(0.68f, 0.68f, 0.68f, 1f);
+                if (previousShield != int.MinValue && _combatant != null)
+                {
+                    Flash(new Color(0.45f, 0.78f, 1f));
+                    Punch(0.12f);
+                }
             }
 
             if (!_hasDisplayedAlive || _displayedAlive != alive)
@@ -250,6 +305,120 @@ namespace DescensoCartas3D.Combat
             _displayedMaximumHealth = int.MinValue;
             _displayedShield = int.MinValue;
             _hasDisplayedAlive = false;
+            _shownHealth = -1f;
+            _healthAnimStart = -1f;
+            _ghostAnimStart = -1f;
+            _held = false;
+            _punch = 1f;
+        }
+
+        private void SetHealthImmediate(int health, int maximumHealth)
+        {
+            _shownHealth = health;
+            _healthAnimStart = -1f;
+            _ghostAnimStart = -1f;
+            ApplyHealthVisual(health, maximumHealth);
+            if (_ghostFill != null)
+                _ghostFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(health / (float)maximumHealth), 1f);
+        }
+
+        private void BeginHealthAnimation(int from, int to)
+        {
+            _healthFrom = _shownHealth >= 0f ? _shownHealth : from;
+            _healthTo = to;
+            _healthAnimStart = Time.unscaledTime;
+            // The ghost keeps the larger of the two values so heals also read as growth.
+            _ghostFrom = _ghostAnimStart >= 0f && _ghostFill != null
+                ? _ghostFill.rectTransform.anchorMax.x * Mathf.Max(1, _displayedMaximumHealth)
+                : Mathf.Max(_healthFrom, to);
+            _ghostFrom = Mathf.Max(_ghostFrom, Mathf.Max(_healthFrom, to));
+            _ghostAnimStart = Time.unscaledTime;
+            _animating = true;
+            PerformanceFrameBudget.RequestFullRate(GhostDelay + GhostDuration + 0.2f);
+        }
+
+        private void ApplyHealthVisual(float health, int maximumHealth)
+        {
+            float ratio = Mathf.Clamp01(health / Mathf.Max(1, maximumHealth));
+            healthText.text = $"{Mathf.RoundToInt(health)} / {maximumHealth} PV";
+            healthFill.rectTransform.anchorMax = new Vector2(ratio, 1f);
+            healthFill.color = Color.Lerp(
+                new Color(0.82f, 0.12f, 0.12f, 1f),
+                new Color(0.18f, 0.78f, 0.36f, 1f),
+                ratio);
+        }
+
+        private void Flash(Color color)
+        {
+            _flashColor = color;
+            _flashStart = Time.unscaledTime;
+            _animating = true;
+            PerformanceFrameBudget.RequestFullRate(0.7f);
+        }
+
+        private void Punch(float strength)
+        {
+            _punchStrength = strength;
+            _punchStart = Time.unscaledTime;
+            _animating = true;
+        }
+
+        private void Update()
+        {
+            if (!_animating) return;
+            float now = Time.unscaledTime;
+            if (_held)
+            {
+                if (now >= _holdUntil)
+                {
+                    _held = false;
+                    Refresh();
+                }
+                else return;
+            }
+            bool active = false;
+            int maximumHealth = Mathf.Max(1, _displayedMaximumHealth == int.MinValue ? 1 : _displayedMaximumHealth);
+
+            if (_healthAnimStart >= 0f)
+            {
+                float t = Mathf.Clamp01((now - _healthAnimStart) / DrainDuration);
+                float eased = 1f - (1f - t) * (1f - t) * (1f - t);
+                _shownHealth = Mathf.Lerp(_healthFrom, _healthTo, eased);
+                ApplyHealthVisual(_shownHealth, maximumHealth);
+                if (t >= 1f) _healthAnimStart = -1f;
+                else active = true;
+            }
+
+            if (_ghostAnimStart >= 0f && _ghostFill != null)
+            {
+                float t = Mathf.Clamp01((now - _ghostAnimStart - GhostDelay) / GhostDuration);
+                float eased = t * t;
+                float ghost = Mathf.Lerp(_ghostFrom, _healthTo, eased);
+                _ghostFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(ghost / maximumHealth), 1f);
+                if (t >= 1f) _ghostAnimStart = -1f;
+                else active = true;
+            }
+
+            if (_flashOverlay != null)
+            {
+                float t = Mathf.Clamp01((now - _flashStart) / 0.6f);
+                Color color = _flashColor;
+                color.a = 0.62f * (1f - t) * (1f - t);
+                _flashOverlay.color = color;
+                if (t < 1f) active = true;
+            }
+
+            float punchProgress = Mathf.Clamp01((now - _punchStart) / 0.45f);
+            float punch = punchProgress < 1f ? 1f + _punchStrength * Mathf.Sin(punchProgress * Mathf.PI) * (1f - punchProgress * 0.5f) : 1f;
+            if (!Mathf.Approximately(punch, _punch))
+            {
+                _punch = punch;
+                ApplyPose();
+            }
+            if (punchProgress < 1f) active = true;
+
+            if (active) PerformanceFrameBudget.RequestFullRate(0.1f);
+            _animating = active;
         }
 
         private void EnsureView()
@@ -276,12 +445,53 @@ namespace DescensoCartas3D.Combat
                     shieldText = FindText(viewRoot, "Shield");
                     Transform fill = viewRoot.Find("HealthBar/Fill");
                     if (fill != null) healthFill = fill.GetComponent<Image>();
+                    Transform ghost = viewRoot.Find("HealthBar/Ghost");
+                    if (ghost != null) _ghostFill = ghost.GetComponent<Image>();
+                    Transform flash = viewRoot.Find("Flash");
+                    if (flash != null) _flashOverlay = flash.GetComponent<Image>();
                 }
             }
 
             if (viewRoot == null) CreateView();
             else EnsureShieldText();
+            EnsureAnimationGraphics();
             ConfigurePresentation();
+        }
+
+        private void EnsureAnimationGraphics()
+        {
+            if (viewRoot == null || healthFill == null) return;
+            if (_ghostFill == null)
+            {
+                RectTransform bar = healthFill.rectTransform.parent as RectTransform;
+                if (bar != null)
+                {
+                    var ghostObject = new GameObject("Ghost", typeof(RectTransform), typeof(Image));
+                    ghostObject.transform.SetParent(bar, false);
+                    RectTransform ghostRect = (RectTransform)ghostObject.transform;
+                    ghostRect.anchorMin = Vector2.zero;
+                    ghostRect.anchorMax = Vector2.one;
+                    ghostRect.offsetMin = new Vector2(2f, 2f);
+                    ghostRect.offsetMax = new Vector2(-2f, -2f);
+                    _ghostFill = ghostObject.GetComponent<Image>();
+                    _ghostFill.color = new Color(1f, 0.86f, 0.7f, 0.85f);
+                    _ghostFill.raycastTarget = false;
+                    ghostRect.SetSiblingIndex(healthFill.rectTransform.GetSiblingIndex());
+                }
+            }
+            if (_flashOverlay == null)
+            {
+                var flashObject = new GameObject("Flash", typeof(RectTransform), typeof(Image));
+                flashObject.transform.SetParent(viewRoot, false);
+                RectTransform flashRect = (RectTransform)flashObject.transform;
+                flashRect.anchorMin = Vector2.zero;
+                flashRect.anchorMax = Vector2.one;
+                flashRect.offsetMin = flashRect.offsetMax = Vector2.zero;
+                _flashOverlay = flashObject.GetComponent<Image>();
+                _flashOverlay.color = new Color(1f, 1f, 1f, 0f);
+                _flashOverlay.raycastTarget = false;
+                flashRect.SetAsLastSibling();
+            }
         }
 
         private void CreateView()
@@ -431,7 +641,7 @@ namespace DescensoCartas3D.Combat
             viewRoot.SetPositionAndRotation(
                 target.position + _camera.transform.up * ResolveScreenUpOffset(depthScale),
                 _camera.transform.rotation);
-            viewRoot.localScale = Vector3.one * worldScale * depthScale;
+            viewRoot.localScale = Vector3.one * (worldScale * depthScale * _punch);
         }
 
         private float ResolveDepthScale()

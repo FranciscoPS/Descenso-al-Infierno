@@ -25,6 +25,7 @@ namespace DescensoCartas3D.Combat
         private Color _color;
         private float _accumulator;
         private float _flashRemaining;
+        private float _flashDuration = 1f;
         private bool _rolling;
         private bool _renderDirty;
         private Vector3 _resultCameraPosition;
@@ -79,7 +80,8 @@ namespace DescensoCartas3D.Combat
                 else if (_arena.IsComplete)
                 {
                     _rolling = false;
-                    _flashRemaining = 1f;
+                    _flashDuration = CombatPacing.DiceGlow;
+                    _flashRemaining = _flashDuration;
                     FrameResult();
                     for (int i = 0; i < _halos.Count; i++)
                     {
@@ -94,8 +96,9 @@ namespace DescensoCartas3D.Combat
             else if (_flashRemaining > 0f)
             {
                 _flashRemaining = Mathf.Max(0f, _flashRemaining - Time.unscaledDeltaTime);
-                // Three luminous pulses over exactly one second. No postprocessing required.
-                float wave = 0.5f + 0.5f * Mathf.Cos((1f - _flashRemaining) * Mathf.PI * 6f);
+                // Three luminous pulses over the configured glow time. No postprocessing required.
+                float glowProgress = 1f - _flashRemaining / Mathf.Max(0.01f, _flashDuration);
+                float wave = 0.5f + 0.5f * Mathf.Cos(glowProgress * Mathf.PI * 6f);
                 float intensity = _flashRemaining > 0f ? 0.25f + wave * 0.75f : 0f;
                 _bodyMaterial.SetFloat("_Glow", intensity);
                 _haloMaterial.SetColor("_Color", _color * (intensity * 1.8f));

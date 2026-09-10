@@ -16,9 +16,25 @@ namespace DescensoCartas3D
         private int[] _colorProperties;
         private bool _highlighted;
         private float _nextPulseUpdate;
+        private bool _suppressed;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+        /// <summary>
+        /// While a flash or tint from <see cref="CombatantVisualFx"/> owns the card colour
+        /// the pulse pauses; it resumes on the next update once released.
+        /// </summary>
+        public bool Suppressed
+        {
+            get => _suppressed;
+            set
+            {
+                if (_suppressed == value) return;
+                _suppressed = value;
+                if (!_suppressed) _nextPulseUpdate = 0f;
+            }
+        }
 
         private void Awake()
         {
@@ -36,6 +52,7 @@ namespace DescensoCartas3D
         private void Update()
         {
             RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.TurnIndicator);
+            if (_suppressed) return;
             float now = Time.unscaledTime;
             if (now < _nextPulseUpdate) return;
             _nextPulseUpdate = now + 1f / pulseUpdatesPerSecond;
@@ -103,7 +120,7 @@ namespace DescensoCartas3D
 
         private void ApplyPulse(float wave)
         {
-            if (!_highlighted || _renderers == null) return;
+            if (!_highlighted || _suppressed || _renderers == null) return;
 
             for (int i = 0; i < _renderers.Length; i++)
             {

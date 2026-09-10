@@ -90,11 +90,14 @@ namespace DescensoCartas3D.Combat
             EnsureView();
             if (phaseText == null || instructionText == null) return;
             CombatSession session = controller != null ? controller.Session : null;
-            bool visible = session == null || (session.Phase != CombatPhase.RollDecision && !controller.IsPresentationBusy);
+            bool visible = session == null || session.Phase != CombatPhase.RollDecision;
             if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible) return;
+            bool busy = controller != null && controller.IsPresentationBusy;
             string title = BuildTitle(session);
-            string instruction = BuildInstruction(session);
+            string instruction = busy && session != null && !session.IsTerminal
+                ? "Resolviendo la acción… observa el tablero."
+                : BuildInstruction(session);
             string message = title + "\n" + instruction;
             if (!force && message == _lastMessage) return;
 

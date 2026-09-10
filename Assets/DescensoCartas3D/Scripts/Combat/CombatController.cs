@@ -19,7 +19,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private CombatCatalog catalog;
         [SerializeField] private GameObject bossVisual;
         [SerializeField] private int randomSeed;
-        [SerializeField, Min(0f)] private float bossActionDelay = 0.65f;
+        [Tooltip("Duraciones de la presentación del combate (telegrafiado, proyectil, impacto, avisos...).")]
+        [SerializeField] private CombatPacingProfile pacing = new CombatPacingProfile();
 
         private readonly List<Card3D> _selectedCards = new List<Card3D>(3);
         private readonly List<HeroCombatantState> _selectedHeroes = new List<HeroCombatantState>(3);
@@ -85,6 +86,8 @@ namespace DescensoCartas3D.Combat
 
         private void Awake()
         {
+            if (pacing == null) pacing = new CombatPacingProfile();
+            pacing.Apply();
             ResolveReferences();
             _feedback = GetComponent<CombatFeedbackVfx>();
             if (_feedback == null) _feedback = gameObject.AddComponent<CombatFeedbackVfx>();
@@ -166,7 +169,8 @@ namespace DescensoCartas3D.Combat
 
         private void OnValidate()
         {
-            bossActionDelay = Mathf.Max(0f, bossActionDelay);
+            if (pacing == null) pacing = new CombatPacingProfile();
+            if (Application.isPlaying) pacing.Apply();
         }
 
         public void Configure(
@@ -249,6 +253,12 @@ namespace DescensoCartas3D.Combat
         public void ConfirmRoll()
         {
             if (_session == null || IsPresentationBusy) return;
+            // Anticipation is queued before the rules resolve so the wind-up plays
+            // ahead of the damage, heal and shield beats the confirmation publishes.
+            PendingRoll pending = _session.PendingRoll;
+            if (pending != null && pending.Roll != null && pending.Roll.IsResolved
+                && _session.Phase == CombatPhase.RollDecision && !_session.PendingItemConfirmation.HasValue)
+                _feedback?.PresentRollCommitted(pending);
             Report(_session.ConfirmPendingRoll());
         }
 
@@ -314,6 +324,13 @@ namespace DescensoCartas3D.Combat
             if (combatant is HeroCombatantState hero) return _spatial?.GetCard(hero)?.transform;
             return combatant != null && combatant == _session?.Boss && bossVisual != null
                 ? bossVisual.transform : null;
+        }
+
+        /// <summary>Status panel of a combatant, used by the feedback to time the bar drain.</summary>
+        public CombatCardStatusUI GetStatusView(CombatantState combatant)
+        {
+            Transform visual = GetCombatantVisual(combatant);
+            return visual != null ? visual.GetComponent<CombatCardStatusUI>() : null;
         }
 
         internal void RefreshPresentationState()
@@ -740,6 +757,7 @@ namespace DescensoCartas3D.Combat
         private void OnPhaseChanged(CombatPhase phase)
         {
             RefreshTurnPresentation();
+            _feedback?.SetThreat(phase == CombatPhase.BossTurn);
             switch (phase)
             {
                 case CombatPhase.Movement:
@@ -808,7 +826,7 @@ namespace DescensoCartas3D.Combat
                 while (_feedback != null && _feedback.IsBusy) yield return null;
                 FinalizeFallenVisuals();
                 if (session.Phase != CombatPhase.BossTurn) break;
-                float remaining = bossActionDelay;
+                float remaining = CombatPacing.BossActionDelay;
                 while (remaining > 0f)
                 {
                     remaining -= Time.unscaledDeltaTime;
@@ -857,6 +875,8 @@ namespace DescensoCartas3D.Combat
             if (card == null) return;
             if (card == _turnCard) ClearTurnPresentation();
             if (card.Slot != null) board?.Remove(card);
+            CombatantVisualFx visualFx = card.GetComponent<CombatantVisualFx>();
+            if (visualFx != null) visualFx.ResetAll();
             card.SetTargetImmediate(card.HomePos, card.HomeRot);
             card.SetColliderEnabled(false);
             card.gameObject.SetActive(false);

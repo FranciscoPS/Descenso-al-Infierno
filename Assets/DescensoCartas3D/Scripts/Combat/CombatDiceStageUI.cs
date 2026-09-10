@@ -12,8 +12,8 @@ namespace DescensoCartas3D.Combat
     {
         private enum StagePhase { Idle, Opening, Rolling, Closing, Complete, Failed }
 
-        private const float OpeningDuration = 0.55f;
-        private const float ClosingDuration = 0.35f;
+        private static float OpeningDuration => CombatPacing.DiceOpening;
+        private static float ClosingDuration => CombatPacing.DiceClosing;
         private const float FrameWidth = 1360f;
         private const float FrameHeight = FrameWidth * 504f / 1056f;
         private static readonly Color Gold = new Color(0.84f, 0.61f, 0.29f);
@@ -36,6 +36,8 @@ namespace DescensoCartas3D.Combat
         private Action<IReadOnlyList<int>> _onSettled;
         private float _elapsed;
         private int _generation;
+        private float _resultPopStarted = -10f;
+        private bool _resultShown;
 
         public CombatDiceView DiceView { get; private set; }
         public event Action PresentationChanged;
@@ -112,7 +114,12 @@ namespace DescensoCartas3D.Combat
             stage._notation.resizeTextForBestFit = true;
             stage._notation.resizeTextMinSize = 12;
             stage._notation.resizeTextMaxSize = 16;
-            stage._status = CreateText("Status", stage._content, 22, -396f, 36f);
+            stage._status = CreateText("Status", stage._content, 22, -396f, 64f);
+            stage._status.horizontalOverflow = HorizontalWrapMode.Overflow;
+            stage._status.verticalOverflow = VerticalWrapMode.Overflow;
+            Outline statusOutline = stage._status.gameObject.AddComponent<Outline>();
+            statusOutline.effectColor = new Color(0.02f, 0.01f, 0.02f, 0.95f);
+            statusOutline.effectDistance = new Vector2(2f, -2f);
             RectTransform accent = CreatePanel("TurnAccent", stage._content, new Vector2(190f, 3f),
                 new Vector2(0f, 402f), Gold);
             stage._accent = accent.GetComponent<Image>();
@@ -181,14 +188,30 @@ namespace DescensoCartas3D.Combat
         public void RefreshPresentation()
         {
             _retry.gameObject.SetActive(HasFailed);
+            bool resolved = !HasFailed && _phase != StagePhase.Opening && _roll != null && _roll.IsResolved;
             if (HasFailed) _status.text = "La tirada se ha detenido. Vuelve a lanzar.";
             else if (_phase == StagePhase.Opening) _status.text = "PREPARANDO TIRADA";
-            else if (_roll != null && _roll.IsResolved)
+            else if (resolved)
             {
                 _status.text = "TOTAL  " + _roll.Total;
                 _notation.text = DescribeResult(_roll);
             }
             else _status.text = "DADOS EN MOVIMIENTO";
+
+            // The total slams in large the moment the dice settle so the number is read
+            // during the glow, before the result window opens.
+            if (resolved && !_resultShown)
+            {
+                _resultShown = true;
+                _resultPopStarted = Time.unscaledTime;
+            }
+            else if (!resolved)
+            {
+                _resultShown = false;
+                _status.rectTransform.localScale = Vector3.one;
+            }
+            _status.fontSize = resolved ? 44 : 22;
+            _status.color = resolved ? Color.Lerp(_color, Color.white, 0.55f) : Color.white;
         }
 
         private void Update()
@@ -196,6 +219,13 @@ namespace DescensoCartas3D.Combat
             if (!IsBusy) return;
             PerformanceFrameBudget.RequestFullRate();
             float delta = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            if (_resultShown)
+            {
+                float pop = Mathf.Clamp01((Time.unscaledTime - _resultPopStarted) / 0.38f);
+                float t = pop - 1f;
+                float eased = 1f + t * t * (2.6f * t + 1.6f);
+                _status.rectTransform.localScale = Vector3.one * Mathf.Lerp(2.1f, 1f, eased);
+            }
             if (_phase == StagePhase.Opening)
             {
                 _elapsed += delta;
@@ -263,6 +293,8 @@ namespace DescensoCartas3D.Combat
             _roll = null;
             _phase = StagePhase.Idle;
             _elapsed = 0f;
+            _resultShown = false;
+            if (_status != null) _status.rectTransform.localScale = Vector3.one;
             if (DiceView != null) DiceView.Clear();
             Hide();
         }
