@@ -61,6 +61,7 @@ namespace DescensoCartas3D
 
     internal static class RuntimePerformanceCounters
     {
+        internal static bool Enabled;
         private static long _physicsSyncs;
         private static long _raycasts;
         private static long _raycastHits;
@@ -74,6 +75,7 @@ namespace DescensoCartas3D
 
         public static void Reset()
         {
+            Enabled = false;
             _physicsSyncs = 0;
             _raycasts = 0;
             _raycastHits = 0;
@@ -88,17 +90,20 @@ namespace DescensoCartas3D
 
         public static void RecordPhysicsSync()
         {
+            if (!Enabled) return;
             _physicsSyncs++;
         }
 
         public static void RecordRaycast(int hitCount)
         {
+            if (!Enabled) return;
             _raycasts++;
             _raycastHits += Mathf.Max(0, hitCount);
         }
 
         public static void RecordUpdate(RuntimeUpdateKind kind)
         {
+            if (!Enabled) return;
             switch (kind)
             {
                 case RuntimeUpdateKind.TableInteraction:
@@ -152,6 +157,13 @@ namespace DescensoCartas3D
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Create()
         {
+            bool requested = Array.Exists(Environment.GetCommandLineArgs(), argument => argument == "-descenso-perf")
+                             || Environment.GetEnvironmentVariable("DESCENSO_PERF") == "1";
+#if UNITY_EDITOR
+            requested |= UnityEditor.EditorPrefs.GetBool("Descenso.PerformanceDiagnostics", false);
+#endif
+            if (!requested) return;
+            RuntimePerformanceCounters.Enabled = true;
             if (UnityEngine.Object.FindAnyObjectByType<GamePerformanceDiagnostics>() != null) return;
             var diagnosticsObject = new GameObject("GamePerformanceDiagnostics");
             UnityEngine.Object.DontDestroyOnLoad(diagnosticsObject);
@@ -315,6 +327,7 @@ namespace DescensoCartas3D
 
         private void OnDestroy()
         {
+            RuntimePerformanceCounters.Enabled = false;
             DisposeRecorder(ref _mainThread);
             DisposeRecorder(ref _playerLoop);
             DisposeRecorder(ref _editorLoop);
@@ -362,7 +375,7 @@ namespace DescensoCartas3D
             _line.Clear();
             _line.Append("[DESCENSO_PERF][START]")
                 .Append(" session=").Append(_session)
-                .Append(" branch=feature-optimization-refactoring")
+                .Append(" policy=adaptive-60-30-15")
                 .Append(" runtime=").Append(Application.isEditor ? "Editor" : "Player")
                 .Append(" development=").Append(Debug.isDebugBuild ? 1 : 0)
                 .Append(" platform=").Append(Application.platform)
@@ -437,7 +450,7 @@ namespace DescensoCartas3D
                 .Append(" items=").Append(session != null ? session.Items.Count : 0)
                 .Append(" window=").Append(Format(elapsed))
                 .Append(" updateHz=").Append(Format(_updateFrames / elapsed))
-                .Append(" renderHz=").Append(Format(_renderFrames / elapsed))
+                .Append(" renderEligibleHz=").Append(Format(_renderFrames / elapsed))
                 .Append(" inputFrames=").Append(_inputFrames)
                 .Append(" deltaAvgMs=").Append(Format(_deltaTimeSum * 1000f / Mathf.Max(1, _updateFrames)))
                 .Append(" deltaMaxMs=").Append(Format(_maximumDeltaTime * 1000f))

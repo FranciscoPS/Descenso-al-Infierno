@@ -21,20 +21,32 @@ namespace DescensoCartas3D.Combat
     /// </summary>
     internal sealed class VfxQuadBuffer
     {
-        public readonly List<VfxQuad> Quads = new List<VfxQuad>(256);
+        private readonly List<VfxQuad>[] _layers = new List<VfxQuad>[12];
 
-        public void Clear() => Quads.Clear();
+        public List<VfxQuad> GetLayer(VfxTexture texture, bool additive) => _layers[(int)texture * 2 + (additive ? 1 : 0)];
+
+        public void Clear()
+        {
+            for (int i = 0; i < _layers.Length; i++) _layers[i]?.Clear();
+        }
+
+        private void Add(VfxQuad quad)
+        {
+            int layer = (int)quad.Texture * 2 + (quad.Additive ? 1 : 0);
+            if (_layers[layer] == null) _layers[layer] = new List<VfxQuad>(64);
+            _layers[layer].Add(quad);
+        }
 
         public void Sprite(VfxTexture texture, bool additive, Vector2 center, float size, Color color, float rotation = 0f)
         {
             if (size <= 0f || color.a <= 0.003f) return;
-            Quads.Add(new VfxQuad { Texture = texture, Additive = additive, Center = center, Size = new Vector2(size, size), Rotation = rotation, Color = color });
+            Add(new VfxQuad { Texture = texture, Additive = additive, Center = center, Size = new Vector2(size, size), Rotation = rotation, Color = color });
         }
 
         public void Sprite(VfxTexture texture, bool additive, Vector2 center, Vector2 size, Color color, float rotation)
         {
             if (size.x <= 0f || size.y <= 0f || color.a <= 0.003f) return;
-            Quads.Add(new VfxQuad { Texture = texture, Additive = additive, Center = center, Size = size, Rotation = rotation, Color = color });
+            Add(new VfxQuad { Texture = texture, Additive = additive, Center = center, Size = size, Rotation = rotation, Color = color });
         }
 
         /// <summary>Soft streak from start to end using the spark texture (tapered ends).</summary>
@@ -43,7 +55,7 @@ namespace DescensoCartas3D.Combat
             Vector2 delta = end - start;
             float length = delta.magnitude;
             if (length < 0.5f || width <= 0f || color.a <= 0.003f) return;
-            Quads.Add(new VfxQuad
+            Add(new VfxQuad
             {
                 Texture = VfxTexture.Spark, Additive = additive, Center = (start + end) * 0.5f,
                 Size = new Vector2(length + width * 0.6f, width), Rotation = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, Color = color
@@ -56,7 +68,7 @@ namespace DescensoCartas3D.Combat
             Vector2 delta = end - start;
             float length = delta.magnitude;
             if (length < 0.5f || width <= 0f || color.a <= 0.003f) return;
-            Quads.Add(new VfxQuad
+            Add(new VfxQuad
             {
                 Texture = VfxTexture.Solid, Additive = false, Center = (start + end) * 0.5f,
                 Size = new Vector2(length, width), Rotation = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, Color = color
@@ -95,6 +107,7 @@ namespace DescensoCartas3D.Combat
         internal VfxTexture Texture { get; private set; }
         internal bool Additive { get; private set; }
         private Texture2D _texture;
+        private bool _hadGeometry;
 
         public override Texture mainTexture => _texture != null ? _texture : s_WhiteTexture;
 
@@ -111,13 +124,21 @@ namespace DescensoCartas3D.Combat
         {
             vertices.Clear();
             if (Buffer == null) return;
-            List<VfxQuad> quads = Buffer.Quads;
+            List<VfxQuad> quads = Buffer.GetLayer(Texture, Additive);
+            if (quads == null) return;
             for (int i = 0; i < quads.Count; i++)
             {
                 VfxQuad quad = quads[i];
-                if (quad.Texture != Texture || quad.Additive != Additive) continue;
                 Draw(vertices, quad);
             }
+        }
+
+        internal void RefreshGeometry()
+        {
+            bool hasGeometry = Buffer?.GetLayer(Texture, Additive)?.Count > 0;
+            // Clear the last visible mesh once, then leave empty layers out of Canvas rebuilds.
+            if (hasGeometry || _hadGeometry) SetVerticesDirty();
+            _hadGeometry = hasGeometry;
         }
 
         private static void Draw(VertexHelper mesh, VfxQuad quad)

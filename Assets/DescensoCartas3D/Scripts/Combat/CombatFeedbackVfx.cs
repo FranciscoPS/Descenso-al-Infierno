@@ -109,6 +109,7 @@ namespace DescensoCartas3D.Combat
             public float Progress(float now) => Mathf.Clamp01((now - Started) / Duration);
             public bool IsFinished(float now) => now - Started >= Duration && Particles.Count == 0;
             public bool IsBlocking(float now) => now - Started < BlockUntil;
+            public virtual bool NeedsFullRate(float now) => true;
             public abstract void Draw(CombatFeedbackVfx fx, float now, float delta);
             public virtual void Dispose(CombatFeedbackVfx fx) { }
 
@@ -385,6 +386,9 @@ namespace DescensoCartas3D.Combat
             private float _brokenAt;
             private float _seed;
             private bool _seeded;
+
+            // Bound chains keep pulsing at the idle rate; only the wrap/charge/break needs 60 Hz.
+            public override bool NeedsFullRate(float now) => Broken || Tension > 0f || Elapsed(now) < WrapDuration + 0.4f;
 
             public void Bind(float now, bool instant)
             {
@@ -1497,7 +1501,10 @@ namespace DescensoCartas3D.Combat
             _clock += delta;
             bool active = _current != null || _queue.Count > 0 || _actors.Count > 0 || _threat > 0.001f || _threatTarget > 0f;
             if (!active) return;
-            PerformanceFrameBudget.RequestFullRate();
+            bool needsFullRate = _current != null || _queue.Count > 0 || _threat > 0.001f || _threatTarget > 0f;
+            for (int i = 0; i < _actors.Count && !needsFullRate; i++)
+                needsFullRate = _actors[i].NeedsFullRate(_clock);
+            if (needsFullRate) PerformanceFrameBudget.RequestFullRate();
             RefreshAnchors();
             AdvanceBeats();
             _buffer.Clear();
@@ -1553,7 +1560,7 @@ namespace DescensoCartas3D.Combat
             beat.NextStep = 0;
             beat.Build?.Invoke(beat);
             // Builders add steps in chronological order; no sort so equal times keep their order.
-            PerformanceFrameBudget.RequestFullRate(beat.Duration + 0.2f);
+            PerformanceFrameBudget.RequestFullRate();
         }
 
         private void Enqueue(Beat beat)
@@ -1561,7 +1568,7 @@ namespace DescensoCartas3D.Combat
             beat.Frame = Time.frameCount;
             _queue.Enqueue(beat);
             _lastQueued = beat;
-            PerformanceFrameBudget.RequestFullRate(beat.Duration + 0.2f);
+            PerformanceFrameBudget.RequestFullRate();
         }
 
         private static void At(Beat beat, float time, Action action)
@@ -2478,7 +2485,7 @@ namespace DescensoCartas3D.Combat
             if (actor.Started <= _clock) actor.Started = _clock;
             if (actor.Duration <= 0f) actor.Duration = 1f;
             _actors.Add(actor);
-            PerformanceFrameBudget.RequestFullRate(actor.Duration + 0.2f);
+            PerformanceFrameBudget.RequestFullRate();
         }
 
         private void AddLabel(Anchor anchor, string text, Color color, VfxIcon icon, float duration, int size)
@@ -2712,7 +2719,7 @@ namespace DescensoCartas3D.Combat
         private void MarkGraphicsDirty()
         {
             for (int i = 0; i < _graphics.Count; i++)
-                if (_graphics[i] != null) _graphics[i].SetVerticesDirty();
+                if (_graphics[i] != null) _graphics[i].RefreshGeometry();
         }
 
         // -------------------------------------------------------------- view setup

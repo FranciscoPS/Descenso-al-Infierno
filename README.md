@@ -342,15 +342,18 @@ La mayoría de paneles se crean automáticamente en runtime desde `CombatControl
 
 ## Rendimiento y decisiones técnicas
 
-- `GamePerformanceBootstrap` busca aproximadamente 60 FPS usando vSync si puede aproximarlo a partir del refresco de pantalla, o `Application.targetFrameRate` como alternativa.
-- `FramePacingGovernor` usa `OnDemandRendering`: intervalo 1 durante actividad, 2 en reposo y 4 sin foco/pausado. Las animaciones solicitan temporalmente la frecuencia completa.
+- `GamePerformanceBootstrap` limita explícitamente el Editor a **60 FPS en actividad, 30 en reposo y 15 sin foco/pausado**, con `vSyncCount=0`. La política anterior retiraba el límite por software al seleccionar VSync; los registros demostraron más de 900 actualizaciones/s en Game View.
+- `FramePacingGovernor` reduce el ritmo completo de actualización/render, manteniendo `OnDemandRendering.renderFrameInterval=1`. En Player usa VSync cuando un divisor válido produce la frecuencia objetivo; una comprobación de frecuencia efectiva activa el respaldo por software si el controlador lo ignora. Las animaciones solicitan temporalmente la frecuencia completa.
+- El Player a pantalla completa se ajusta proporcionalmente a un máximo de **1920 × 1200**. `-descenso-native-resolution` desactiva ese presupuesto para comparar. En el Editor seleccionar una resolución fija de Game View (1600 × 900 o 1920 × 1080); elegir solo una proporción no fija el número de píxeles.
 - `Card3D` y la animación de objetos desactivan su `Update` al terminar. Los pulsos de casillas/cartas se actualizan a una frecuencia limitada.
 - Las UI comparan valores antes de reescribir textos y reutilizan cartas en listas. Menú y tooltip comparten el servicio de consulta del puntero.
 - La física del tablero se usa principalmente para consultas. `PhysicsQuerySync` sincroniza transformaciones solo cuando su revisión cambia, antes del raycast.
 - Los dados tienen física local y cámara propia. La vista usa tiempo no escalado y limita la recuperación de pasos tras una pausa larga. Aumentar mucho el número de dados también aumenta cuerpos, etiquetas y renderers.
-- El feedback proyecta efectos desde las posiciones del tablero y solicita render a frecuencia completa solo durante sus animaciones. Limpiar una presentación no revierte las reglas ya resueltas. Las capas de quads se reconstruyen cada fotograma solo mientras hay actores vivos; las imágenes con shader se reutilizan desde un pool y cada una lleva su propia instancia de material.
+- El feedback proyecta efectos desde las posiciones del tablero. Las cadenas persistentes pulsan a 30 FPS y solo requieren 60 al envolver, tensar o romperse. Los quads se agrupan por textura/blend antes de dibujarse y las capas vacías dejan de reconstruirse. Los tintes estables no reescriben materiales por frame. Limpiar una presentación no revierte las reglas ya resueltas; las imágenes con shader se reutilizan desde un pool.
 - Para acelerar o ralentizar toda la presentación basta con ajustar el perfil `pacing` del `CombatController` en el Inspector (por ejemplo, reducir `impactHold` y `caption` para partidas de prueba).
-- El diagnóstico se crea automáticamente y emite muestras aproximadamente cada cinco segundos en Console / Editor.log / Player.log. Algunos marcadores no están disponibles en todos los entornos. Su registro y sus contadores también tienen coste; medir un build de desarrollo antes de atribuir un problema de rendimiento a una mecánica.
+- El diagnóstico está **apagado por defecto**. Activarlo para el próximo Play en **Tools → Descenso al Infierno → Rendimiento → Registrar diagnóstico al iniciar Play**; en Player usar `-descenso-perf` o `DESCENSO_PERF=1`. Emite muestras cada cinco segundos. `updateHz` mide actualizaciones; `renderEligibleHz` es una estimación de frames elegibles, no presentaciones físicas. `NA` significa marcador no disponible. Desactivar la instrumentación tras medir.
+
+La investigación, fuentes, evidencia, límites de validación y pasos para la Mac están en [el informe de rendimiento](Docs/Performance/Investigacion-rendimiento.md). Hay pruebas de política en **Tools → Descenso al Infierno → Rendimiento → Validar límites de FPS y resolución** y una [suite de juego reproducible](Tools/PerformanceValidation/README.md) que trabaja sobre una copia temporal.
 
 ## Cómo continuar sin romper el contexto
 

@@ -1,0 +1,3 @@
+Build Finished, Result: Success.
+[PerformanceBatch] Windows release build PASS
+Exiting without the bug reporter. Application will terminate with return code 0
