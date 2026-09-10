@@ -3,50 +3,88 @@ using UnityEngine.UI;
 
 namespace DescensoCartas3D.Combat
 {
+    /// <summary>Visual weight of a title card.</summary>
+    internal enum AnnouncementStyle
+    {
+        /// <summary>Who does what to whom: one line right under the board.</summary>
+        Event,
+        /// <summary>Turn, round, boss phase, fallen hero: larger, with a sunburst.</summary>
+        Major,
+        /// <summary>Victory or defeat: full width, dead centre.</summary>
+        Outcome
+    }
+
     /// <summary>
-    /// Two text channels that make the state of the fight legible at a glance:
-    /// a large centred announcement (turn, round, phase, fallen, outcome) and a
-    /// smaller caption strip under the phase banner (who does what to whom, with the
-    /// numbers). Both hold long enough to be read and show a shrinking timer line.
+    /// A single centred "title card" channel. Every combat beat shows one descriptive
+    /// line with a pictogram, placed right under the board (like a subtitle) so the eye
+    /// never has to travel to the screen edge and back. There is deliberately no subtitle: one idea, one line,
+    /// held until the next beat replaces it, with a thin timer line showing the remaining
+    /// time. The colour and the icon repeat the meaning of the words.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatAnnouncementUI : MonoBehaviour
     {
-        private const float EnterDuration = 0.36f;
-        private const float ExitDuration = 0.32f;
-        private const float CaptionEnter = 0.22f;
-        private const float CaptionExit = 0.28f;
+        /// <summary>
+        /// Vertical offset of the title card from the screen centre (1600 × 900 reference).
+        /// The card sits directly under the board, where the item hand lives while the player
+        /// acts: the hand is hidden during every presentation beat, so this strip is always free,
+        /// it never covers the boss, the side sections or the health panels that float above the
+        /// cards, and it reads like a subtitle right below the action.
+        /// </summary>
+        private const float BandOffsetY = -270f;
+        private const float EnterDuration = 0.34f;
+        private const float SwapDuration = 0.18f;
+        private const float ExitDuration = 0.3f;
+        private const float PadX = 44f;
+        private const float IconGap = 22f;
+
+        private struct Layout
+        {
+            public float Width, Height, TitleMax, TitleMin, IconSize, OffsetY, SunburstSize, PlateAlpha, SunburstAlpha;
+        }
 
         private RectTransform _root;
+        private RectTransform _sunburstHost;
         private RectTransform _bandRoot;
         private CanvasGroup _bandGroup;
-        private RectTransform _bandBack;
-        private Image _bandTop;
-        private Image _bandBottom;
-        private RawImage _bandGlow;
-        private VfxShaderImage _sunburst;
-        private RectTransform _sunburstHost;
+        private RectTransform _plate;
+        private Image _plateImage;
+        private Image _accentTop;
+        private Image _accentBottom;
+        private RawImage _glow;
+        private Image _timer;
+        private RectTransform _content;
+        private RawImage _icon;
         private Text _title;
-        private Text _subtitle;
-        private RectTransform _captionRoot;
-        private CanvasGroup _captionGroup;
-        private Image _captionBar;
-        private Image _captionTimer;
-        private Text _captionTitle;
-        private Text _captionDetail;
+        private Outline _titleOutline;
+        private VfxShaderImage _sunburst;
 
-        private float _announceStart = -100f;
-        private float _announceDuration;
-        private bool _announceActive;
-        private bool _announceSunburst;
-        private Color _announceColor;
-        private float _captionStart = -100f;
-        private float _captionDuration;
-        private bool _captionActive;
+        private bool _active;
+        private bool _swap;
+        private AnnouncementStyle _style;
+        private Color _color;
+        private float _start = -100f;
+        private float _duration;
         private float _sunburstAngle;
+        private float _sunburstAlpha;
 
-        public bool IsAnnouncing => _announceActive;
-        public bool IsBusy => _announceActive || _captionActive;
+        public bool IsActive => _active;
+        /// <summary>A major or outcome card is on screen (input stays blocked while it reads).</summary>
+        public bool IsAnnouncing => _active && _style != AnnouncementStyle.Event;
+        public bool IsBusy => _active;
+
+        /// <summary>Screen-centred rect (canvas units) the visible card occupies, so floating values can avoid it.</summary>
+        public bool TryGetOccupiedRect(out Rect rect)
+        {
+            if (!_active || _bandRoot == null)
+            {
+                rect = default;
+                return false;
+            }
+            Vector2 size = _bandRoot.sizeDelta;
+            rect = new Rect(_bandRoot.anchoredPosition - size * 0.5f, size);
+            return true;
+        }
 
         public static CombatAnnouncementUI Create(Canvas canvas)
         {
@@ -65,49 +103,38 @@ namespace DescensoCartas3D.Combat
             return ui;
         }
 
-        public void Announce(string title, string subtitle, Color color, float duration, bool sunburst = true)
+        /// <summary>Show one title line. A call while another title is visible swaps the text in place.</summary>
+        internal void Show(string title, Color color, VfxIcon icon, float duration, AnnouncementStyle style)
         {
             if (_root == null || string.IsNullOrWhiteSpace(title)) return;
-            _title.text = title;
-            _title.color = color;
-            _subtitle.text = subtitle ?? string.Empty;
-            _subtitle.gameObject.SetActive(!string.IsNullOrWhiteSpace(subtitle));
-            _bandTop.color = color;
-            _bandBottom.color = color;
-            _bandGlow.color = new Color(color.r, color.g, color.b, 0.55f);
-            _announceColor = color;
-            _announceSunburst = sunburst;
-            _announceStart = Time.unscaledTime;
-            _announceDuration = Mathf.Max(EnterDuration + ExitDuration + 0.2f, duration);
-            _announceActive = true;
+            float now = Time.unscaledTime;
+            _swap = _active && _style == style && now - _start > EnterDuration;
+            _style = style;
+            _color = color;
+            _start = now;
+            _duration = Mathf.Max(EnterDuration + ExitDuration + 0.4f, duration);
+            _active = true;
+            Layout layout = LayoutFor(style);
+            ApplyLayout(layout, title, color, icon);
             _bandRoot.gameObject.SetActive(true);
-            EnsureSunburst();
-            PerformanceFrameBudget.RequestFullRate(_announceDuration + 0.1f);
-            ApplyAnnouncement(Time.unscaledTime);
-        }
-
-        public void Caption(string title, string detail, Color color, float duration)
-        {
-            if (_root == null || string.IsNullOrWhiteSpace(title)) return;
-            _captionTitle.text = title;
-            _captionTitle.color = color;
-            _captionDetail.text = detail ?? string.Empty;
-            _captionBar.color = color;
-            _captionTimer.color = new Color(color.r, color.g, color.b, 0.9f);
-            _captionStart = Time.unscaledTime;
-            _captionDuration = Mathf.Max(CaptionEnter + CaptionExit + 0.2f, duration);
-            _captionActive = true;
-            _captionRoot.gameObject.SetActive(true);
-            PerformanceFrameBudget.RequestFullRate(_captionDuration + 0.1f);
-            ApplyCaption(Time.unscaledTime);
+            if (layout.SunburstSize > 0f)
+            {
+                _sunburstAlpha = layout.SunburstAlpha;
+                EnsureSunburst(layout.SunburstSize);
+            }
+            else if (_sunburst != null)
+            {
+                CombatVfxLibrary.Release(_sunburst);
+                _sunburst = null;
+            }
+            PerformanceFrameBudget.RequestFullRate(_duration + 0.1f);
+            Apply(now);
         }
 
         public void Clear()
         {
-            _announceActive = false;
-            _captionActive = false;
+            _active = false;
             if (_bandRoot != null) _bandRoot.gameObject.SetActive(false);
-            if (_captionRoot != null) _captionRoot.gameObject.SetActive(false);
             if (_sunburst != null)
             {
                 CombatVfxLibrary.Release(_sunburst);
@@ -117,86 +144,122 @@ namespace DescensoCartas3D.Combat
 
         private void Update()
         {
-            if (!_announceActive && !_captionActive) return;
+            if (!_active) return;
             PerformanceFrameBudget.RequestFullRate();
-            float now = Time.unscaledTime;
-            if (_announceActive) ApplyAnnouncement(now);
-            if (_captionActive) ApplyCaption(now);
+            Apply(Time.unscaledTime);
         }
 
         private void OnDisable() => Clear();
 
-        private void OnDestroy()
-        {
-            Clear();
-        }
+        private void OnDestroy() => Clear();
 
-        private void ApplyAnnouncement(float now)
+        // --------------------------------------------------------------- playback
+        private void Apply(float now)
         {
-            float elapsed = now - _announceStart;
-            if (elapsed >= _announceDuration)
+            float elapsed = now - _start;
+            if (elapsed >= _duration)
             {
-                _announceActive = false;
-                _bandRoot.gameObject.SetActive(false);
-                if (_sunburst != null)
-                {
-                    CombatVfxLibrary.Release(_sunburst);
-                    _sunburst = null;
-                }
+                Clear();
                 return;
             }
 
-            float enter = Mathf.Clamp01(elapsed / EnterDuration);
-            float exit = Mathf.Clamp01((elapsed - (_announceDuration - ExitDuration)) / ExitDuration);
+            float enterDuration = _swap ? SwapDuration : EnterDuration;
+            float enter = Mathf.Clamp01(elapsed / enterDuration);
+            float exit = Mathf.Clamp01((elapsed - (_duration - ExitDuration)) / ExitDuration);
             float open = BackOut(enter);
-            float alpha = Mathf.Min(Mathf.Clamp01(enter * 1.6f), 1f - Smooth(exit));
+            float smoothEnter = Smooth(enter);
+            float smoothExit = Smooth(exit);
+            float alpha = Mathf.Min(Mathf.Clamp01(enter * 1.8f), 1f - smoothExit);
             _bandGroup.alpha = alpha;
-            _bandBack.localScale = new Vector3(Mathf.Max(0.001f, open), 1f - 0.35f * Smooth(exit), 1f);
-            float titleScale = 1f + 0.12f * (1f - Smooth(enter)) + 0.08f * Smooth(exit);
-            _title.rectTransform.localScale = Vector3.one * titleScale;
-            _title.rectTransform.anchoredPosition = new Vector2(0f, 20f + 14f * (1f - Smooth(enter)));
-            _subtitle.rectTransform.anchoredPosition = new Vector2(0f, -22f - 10f * (1f - Smooth(Mathf.Clamp01(enter * 1.2f - 0.2f))));
-            float lineWidth = Mathf.Lerp(0f, 1f, Smooth(Mathf.Clamp01(enter * 1.3f - 0.15f)));
-            _bandTop.rectTransform.localScale = new Vector3(lineWidth, 1f, 1f);
-            _bandBottom.rectTransform.localScale = new Vector3(lineWidth, 1f, 1f);
-            _bandGlow.rectTransform.localScale = new Vector3(0.6f + 0.6f * open, 1f, 1f);
+
+            float plateOpen = _swap ? 1f : Mathf.Max(0.001f, open);
+            _plate.localScale = new Vector3(plateOpen, 1f - 0.3f * smoothExit, 1f);
+            _content.localScale = Vector3.one * (1f + 0.14f * (1f - smoothEnter) + 0.06f * smoothExit);
+            _content.anchoredPosition = new Vector2(0f, 10f * (1f - smoothEnter) + 18f * smoothExit);
+            float iconPop = BackOut(Mathf.Clamp01((elapsed - 0.05f) / 0.3f));
+            _icon.rectTransform.localScale = Vector3.one * Mathf.Max(0.001f, iconPop) * (1f + 0.04f * Mathf.Sin(elapsed * 3f));
+            float lineWidth = Smooth(Mathf.Clamp01(enter * 1.3f - 0.15f));
+            _accentTop.rectTransform.localScale = new Vector3(_swap ? 1f : lineWidth, 1f, 1f);
+            _accentBottom.rectTransform.localScale = new Vector3(_swap ? 1f : lineWidth, 1f, 1f);
+            _glow.rectTransform.localScale = new Vector3(0.6f + 0.6f * plateOpen, 1f, 1f);
+            float remaining = 1f - Mathf.Clamp01(elapsed / _duration);
+            _timer.rectTransform.localScale = new Vector3(remaining, 1f, 1f);
 
             if (_sunburst != null)
             {
                 _sunburstAngle += Time.unscaledDeltaTime * 0.45f;
-                float burstAlpha = _announceSunburst ? alpha * 0.42f : 0f;
-                _sunburst.Material.SetColor("_RayColor", new Color(_announceColor.r, _announceColor.g, _announceColor.b, burstAlpha));
+                _sunburst.Material.SetColor("_RayColor", new Color(_color.r, _color.g, _color.b, alpha * _sunburstAlpha));
                 _sunburst.Material.SetFloat("_Angle", _sunburstAngle);
                 _sunburst.Material.SetFloat("_Fade", 1f);
                 _sunburst.Rect.localScale = Vector3.one * (0.85f + 0.25f * open + 0.05f * Mathf.Sin(elapsed * 3f));
             }
         }
 
-        private void ApplyCaption(float now)
+        private static Layout LayoutFor(AnnouncementStyle style)
         {
-            float elapsed = now - _captionStart;
-            if (elapsed >= _captionDuration)
+            switch (style)
             {
-                _captionActive = false;
-                _captionRoot.gameObject.SetActive(false);
-                return;
+                case AnnouncementStyle.Major:
+                    return new Layout { Width = 1300f, Height = 124f, TitleMax = 56f, TitleMin = 30f, IconSize = 84f, OffsetY = BandOffsetY, SunburstSize = 900f, PlateAlpha = 0.9f, SunburstAlpha = 0.3f };
+                case AnnouncementStyle.Outcome:
+                    return new Layout { Width = 1800f, Height = 190f, TitleMax = 96f, TitleMin = 48f, IconSize = 132f, OffsetY = 0f, SunburstSize = 1500f, PlateAlpha = 0.92f, SunburstAlpha = 0.55f };
+                default:
+                    return new Layout { Width = 1240f, Height = 100f, TitleMax = 44f, TitleMin = 26f, IconSize = 64f, OffsetY = BandOffsetY, SunburstSize = 0f, PlateAlpha = 0.86f, SunburstAlpha = 0f };
             }
-            float enter = Mathf.Clamp01(elapsed / CaptionEnter);
-            float exit = Mathf.Clamp01((elapsed - (_captionDuration - CaptionExit)) / CaptionExit);
-            float alpha = Mathf.Min(Mathf.Clamp01(enter * 1.5f), 1f - Smooth(exit));
-            _captionGroup.alpha = alpha;
-            _captionRoot.anchoredPosition = new Vector2(0f, -126f + 12f * (1f - BackOut(enter)) - 8f * Smooth(exit));
-            _captionRoot.localScale = Vector3.one * (1f + 0.04f * (1f - Smooth(enter)));
-            float remaining = 1f - Mathf.Clamp01(elapsed / _captionDuration);
-            _captionTimer.rectTransform.localScale = new Vector3(remaining, 1f, 1f);
         }
 
-        private void EnsureSunburst()
+        private void ApplyLayout(Layout layout, string title, Color color, VfxIcon icon)
         {
-            if (_sunburst != null && _sunburst.InUse) return;
-            _sunburst = CombatVfxLibrary.Acquire(VfxShader.Sunburst, _sunburstHost);
+            _bandRoot.sizeDelta = new Vector2(layout.Width, layout.Height);
+            _bandRoot.anchoredPosition = new Vector2(0f, layout.OffsetY);
+            _sunburstHost.anchoredPosition = new Vector2(0f, layout.OffsetY);
+            _plate.sizeDelta = new Vector2(layout.Width, layout.Height);
+            _plateImage.color = new Color(0.03f, 0.015f, 0.03f, layout.PlateAlpha);
+            _accentTop.rectTransform.sizeDelta = new Vector2(layout.Width, 3f);
+            _accentTop.rectTransform.anchoredPosition = new Vector2(0f, layout.Height * 0.5f - 1.5f);
+            _accentBottom.rectTransform.sizeDelta = new Vector2(layout.Width, 3f);
+            _accentBottom.rectTransform.anchoredPosition = new Vector2(0f, -layout.Height * 0.5f + 1.5f);
+            _accentTop.color = color;
+            _accentBottom.color = color;
+            _glow.rectTransform.sizeDelta = new Vector2(layout.Width * 1.25f, layout.Height * 2.2f);
+            _glow.color = new Color(color.r, color.g, color.b, 0.5f);
+            _timer.color = new Color(color.r, color.g, color.b, 0.9f);
+
+            bool hasIcon = icon != VfxIcon.None;
+            _icon.gameObject.SetActive(hasIcon);
+            if (hasIcon)
+            {
+                _icon.texture = CombatVfxIcons.Get(icon);
+                _icon.color = Color.Lerp(color, Color.white, 0.2f);
+                _icon.rectTransform.sizeDelta = new Vector2(layout.IconSize, layout.IconSize);
+            }
+
+            _title.text = title;
+            _title.color = color;
+            float iconSpace = hasIcon ? layout.IconSize + IconGap : 0f;
+            float available = layout.Width - PadX * 2f - iconSpace;
+            _title.fontSize = Mathf.RoundToInt(layout.TitleMax);
+            float width = _title.preferredWidth;
+            if (width > available && width > 0f)
+            {
+                int fitted = Mathf.Max(Mathf.RoundToInt(layout.TitleMin), Mathf.FloorToInt(layout.TitleMax * available / width));
+                _title.fontSize = fitted;
+                width = _title.preferredWidth;
+            }
+            _titleOutline.effectDistance = Vector2.one * Mathf.Clamp(_title.fontSize * 0.06f, 2f, 5f) * new Vector2(1f, -1f);
+            float total = iconSpace + width;
+            _icon.rectTransform.anchoredPosition = new Vector2(-total * 0.5f + layout.IconSize * 0.5f, 0f);
+            _title.rectTransform.sizeDelta = new Vector2(width + 16f, _title.fontSize + 20f);
+            _title.rectTransform.anchoredPosition = new Vector2(-total * 0.5f + iconSpace + width * 0.5f, 0f);
+        }
+
+        private void EnsureSunburst(float size)
+        {
+            if (_sunburst == null || !_sunburst.InUse)
+                _sunburst = CombatVfxLibrary.Acquire(VfxShader.Sunburst, _sunburstHost);
             if (_sunburst == null) return;
-            _sunburst.Rect.sizeDelta = new Vector2(820f, 820f);
+            _sunburst.Rect.SetAsFirstSibling();
+            _sunburst.Rect.sizeDelta = new Vector2(size, size);
             _sunburst.Rect.anchoredPosition = Vector2.zero;
             _sunburst.Material.SetFloat("_RaySegments", 16f);
             _sunburst.Material.SetFloat("_RaySharpness", 3.2f);
@@ -205,108 +268,59 @@ namespace DescensoCartas3D.Combat
             _sunburst.Material.SetColor("_RayColor", Color.clear);
         }
 
+        // --------------------------------------------------------------- building
         private void Build()
         {
-            // ---- large announcement -------------------------------------------------
-            _sunburstHost = CreateRect("SunburstHost", _root, new Vector2(10f, 10f), new Vector2(0f, 130f));
-            _bandRoot = CreateRect("Announcement", _root, new Vector2(1180f, 128f), new Vector2(0f, 130f));
+            _sunburstHost = CreateRect("SunburstHost", _root, new Vector2(10f, 10f), new Vector2(0f, BandOffsetY));
+            _bandRoot = CreateRect("TitleCard", _root, new Vector2(1240f, 100f), new Vector2(0f, BandOffsetY));
             _bandGroup = _bandRoot.gameObject.AddComponent<CanvasGroup>();
             _bandGroup.blocksRaycasts = false;
 
             var glowObject = new GameObject("Glow", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
             glowObject.transform.SetParent(_bandRoot, false);
-            _bandGlow = glowObject.GetComponent<RawImage>();
-            _bandGlow.texture = CombatVfxLibrary.Dot;
-            _bandGlow.material = CombatVfxLibrary.MaterialFor(VfxTexture.Dot, true);
-            _bandGlow.raycastTarget = false;
-            Center(_bandGlow.rectTransform, new Vector2(1500f, 240f), Vector2.zero);
+            _glow = glowObject.GetComponent<RawImage>();
+            _glow.texture = CombatVfxLibrary.Dot;
+            _glow.material = CombatVfxLibrary.MaterialFor(VfxTexture.Dot, true);
+            _glow.raycastTarget = false;
+            Center(_glow.rectTransform, new Vector2(1550f, 220f), Vector2.zero);
 
-            _bandBack = CreatePanel("Band", _bandRoot, new Vector2(1180f, 118f), Vector2.zero, new Color(0.03f, 0.015f, 0.03f, 0.88f));
-            _bandTop = CreatePanel("TopLine", _bandRoot, new Vector2(1180f, 3f), new Vector2(0f, 59f), Color.white).GetComponent<Image>();
-            _bandBottom = CreatePanel("BottomLine", _bandRoot, new Vector2(1180f, 3f), new Vector2(0f, -59f), Color.white).GetComponent<Image>();
+            _plate = CreatePanel("Plate", _bandRoot, new Vector2(1240f, 100f), Vector2.zero, new Color(0.03f, 0.015f, 0.03f, 0.86f));
+            _plateImage = _plate.GetComponent<Image>();
+            _accentTop = CreatePanel("AccentTop", _bandRoot, new Vector2(1240f, 3f), new Vector2(0f, 48.5f), Color.white).GetComponent<Image>();
+            _accentBottom = CreatePanel("AccentBottom", _bandRoot, new Vector2(1240f, 3f), new Vector2(0f, -48.5f), Color.white).GetComponent<Image>();
 
-            _title = CombatUIFactory.CreateText("Title", _bandRoot, string.Empty);
-            _title.fontSize = 52;
+            _timer = CreatePanel("Timer", _plate, Vector2.zero, Vector2.zero, Color.white).GetComponent<Image>();
+            RectTransform timer = _timer.rectTransform;
+            timer.anchorMin = new Vector2(0f, 0f);
+            timer.anchorMax = new Vector2(1f, 0f);
+            timer.pivot = new Vector2(0f, 0f);
+            timer.sizeDelta = new Vector2(0f, 4f);
+            timer.anchoredPosition = Vector2.zero;
+
+            _content = CreateRect("Content", _bandRoot, Vector2.zero, Vector2.zero);
+
+            var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+            iconObject.transform.SetParent(_content, false);
+            _icon = iconObject.GetComponent<RawImage>();
+            _icon.raycastTarget = false;
+            Center(_icon.rectTransform, new Vector2(64f, 64f), Vector2.zero);
+            Shadow iconShadow = iconObject.AddComponent<Shadow>();
+            iconShadow.effectColor = new Color(0.02f, 0.01f, 0.02f, 0.9f);
+            iconShadow.effectDistance = new Vector2(3f, -3f);
+
+            _title = CombatUIFactory.CreateText("Title", _content, string.Empty);
+            _title.fontSize = 44;
             _title.fontStyle = FontStyle.Bold;
             _title.alignment = TextAnchor.MiddleCenter;
             _title.horizontalOverflow = HorizontalWrapMode.Overflow;
             _title.verticalOverflow = VerticalWrapMode.Overflow;
             _title.supportRichText = false;
-            _title.resizeTextForBestFit = true;
-            _title.resizeTextMinSize = 30;
-            _title.resizeTextMaxSize = 52;
-            Center(_title.rectTransform, new Vector2(1120f, 64f), new Vector2(0f, 20f));
-            AddOutline(_title.gameObject, 3f);
-
-            _subtitle = CombatUIFactory.CreateText("Subtitle", _bandRoot, string.Empty);
-            _subtitle.fontSize = 22;
-            _subtitle.alignment = TextAnchor.MiddleCenter;
-            _subtitle.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _subtitle.verticalOverflow = VerticalWrapMode.Overflow;
-            _subtitle.supportRichText = false;
-            _subtitle.color = new Color(0.95f, 0.92f, 0.86f, 1f);
-            Center(_subtitle.rectTransform, new Vector2(1120f, 34f), new Vector2(0f, -22f));
-            AddOutline(_subtitle.gameObject, 2f);
+            _title.resizeTextForBestFit = false;
+            Center(_title.rectTransform, new Vector2(1100f, 64f), Vector2.zero);
+            _titleOutline = _title.gameObject.AddComponent<Outline>();
+            _titleOutline.effectColor = new Color(0.02f, 0.01f, 0.02f, 0.95f);
+            _titleOutline.effectDistance = new Vector2(3f, -3f);
             _bandRoot.gameObject.SetActive(false);
-
-            // ---- caption strip ------------------------------------------------------
-            var captionObject = new GameObject("Caption", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
-            captionObject.transform.SetParent(_root, false);
-            _captionRoot = (RectTransform)captionObject.transform;
-            _captionRoot.anchorMin = _captionRoot.anchorMax = new Vector2(0.5f, 1f);
-            _captionRoot.pivot = new Vector2(0.5f, 1f);
-            _captionRoot.anchoredPosition = new Vector2(0f, -126f);
-            _captionRoot.sizeDelta = new Vector2(920f, 84f);
-            Image captionBack = captionObject.GetComponent<Image>();
-            captionBack.color = new Color(0.03f, 0.015f, 0.03f, 0.92f);
-            captionBack.raycastTarget = false;
-            _captionGroup = captionObject.GetComponent<CanvasGroup>();
-            _captionGroup.blocksRaycasts = false;
-
-            _captionBar = CreatePanel("Bar", _captionRoot, Vector2.zero, Vector2.zero, Color.white).GetComponent<Image>();
-            RectTransform bar = _captionBar.rectTransform;
-            bar.anchorMin = new Vector2(0f, 0f);
-            bar.anchorMax = new Vector2(0f, 1f);
-            bar.pivot = new Vector2(0f, 0.5f);
-            bar.sizeDelta = new Vector2(7f, 0f);
-            bar.anchoredPosition = Vector2.zero;
-
-            _captionTimer = CreatePanel("Timer", _captionRoot, Vector2.zero, Vector2.zero, Color.white).GetComponent<Image>();
-            RectTransform timer = _captionTimer.rectTransform;
-            timer.anchorMin = new Vector2(0f, 0f);
-            timer.anchorMax = new Vector2(1f, 0f);
-            timer.pivot = new Vector2(0f, 0f);
-            timer.sizeDelta = new Vector2(0f, 3f);
-            timer.anchoredPosition = Vector2.zero;
-
-            _captionTitle = CombatUIFactory.CreateText("Title", _captionRoot, string.Empty);
-            _captionTitle.fontSize = 26;
-            _captionTitle.fontStyle = FontStyle.Bold;
-            _captionTitle.alignment = TextAnchor.MiddleCenter;
-            _captionTitle.supportRichText = false;
-            _captionTitle.resizeTextForBestFit = true;
-            _captionTitle.resizeTextMinSize = 17;
-            _captionTitle.resizeTextMaxSize = 26;
-            SetTextRect(_captionTitle.rectTransform, new Vector2(20f, 38f), new Vector2(-16f, -6f));
-            AddOutline(_captionTitle.gameObject, 2f);
-
-            _captionDetail = CombatUIFactory.CreateText("Detail", _captionRoot, string.Empty);
-            _captionDetail.fontSize = 18;
-            _captionDetail.alignment = TextAnchor.MiddleCenter;
-            _captionDetail.supportRichText = false;
-            _captionDetail.resizeTextForBestFit = true;
-            _captionDetail.resizeTextMinSize = 13;
-            _captionDetail.resizeTextMaxSize = 18;
-            _captionDetail.color = new Color(0.94f, 0.91f, 0.88f);
-            SetTextRect(_captionDetail.rectTransform, new Vector2(20f, 8f), new Vector2(-16f, -44f));
-            _captionRoot.gameObject.SetActive(false);
-        }
-
-        private static void AddOutline(GameObject target, float distance)
-        {
-            Outline outline = target.AddComponent<Outline>();
-            outline.effectColor = new Color(0.02f, 0.01f, 0.02f, 0.95f);
-            outline.effectDistance = new Vector2(distance, -distance);
         }
 
         private static RectTransform CreateRect(string name, Transform parent, Vector2 size, Vector2 position)
@@ -339,13 +353,6 @@ namespace DescensoCartas3D.Combat
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
             rect.offsetMin = rect.offsetMax = Vector2.zero;
-        }
-
-        private static void SetTextRect(RectTransform rect, Vector2 minimum, Vector2 maximum)
-        {
-            Stretch(rect);
-            rect.offsetMin = minimum;
-            rect.offsetMax = maximum;
         }
 
         private static float Smooth(float value) => value * value * (3f - 2f * value);

@@ -96,7 +96,7 @@ namespace DescensoCartas3D.Combat
             bool busy = controller != null && controller.IsPresentationBusy;
             string title = BuildTitle(session);
             string instruction = busy && session != null && !session.IsTerminal
-                ? "Resolviendo la acción… observa el tablero."
+                ? "Resolviendo… observa el tablero."
                 : BuildInstruction(session);
             string message = title + "\n" + instruction;
             if (!force && message == _lastMessage) return;
@@ -238,21 +238,21 @@ namespace DescensoCartas3D.Combat
             switch (session.Phase)
             {
                 case CombatPhase.PlayerAction:
-                    return "Elige atacar, usar habilidad o mover.";
+                    return "Ataca, usa tu habilidad o muévete.";
                 case CombatPhase.RollDecision:
-                    return "Confirma la tirada o usa un objeto que la modifique.";
+                    return "Acepta la tirada o modifícala con un objeto.";
                 case CombatPhase.Movement:
-                    return "Elige una casilla libre. Escape cancela el movimiento.";
+                    return "Elige una casilla libre · Esc cancela.";
                 case CombatPhase.PostAction:
                     return session.CanCurrentHeroMove
-                        ? "Puedes mover una vez, usar ítems o terminar el turno."
-                        : "Puedes usar ítems o terminar el turno.";
+                        ? "Muévete, usa objetos o termina el turno."
+                        : "Usa objetos o termina el turno.";
                 case CombatPhase.ItemTargeting:
-                    return "Selecciona el héroe objetivo del objeto.";
+                    return "Elige al héroe objetivo.";
                 case CombatPhase.ItemReward:
-                    return "Escoge una carta de objeto para añadirla a la mano.";
+                    return "Escoge un objeto para tu mano.";
                 case CombatPhase.BossTurn:
-                    return "El jefe está ejecutando sus acciones.";
+                    return "El Juez está actuando. Observa el tablero.";
                 case CombatPhase.Victory:
                     return "El jefe ha sido derrotado.";
                 case CombatPhase.Defeat:

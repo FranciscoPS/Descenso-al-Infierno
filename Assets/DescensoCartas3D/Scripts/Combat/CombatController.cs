@@ -803,7 +803,7 @@ namespace DescensoCartas3D.Combat
 
                 // The target is fixed before showing it; the dice cannot choose another victim later.
                 if (_feedback != null) yield return _feedback.Telegraph(action.Actor, action.Targets,
-                    $"Acción {action.ActionNumber}/{session.BossActionBudget} · {action.Purpose}");
+                    action.Purpose, action.ActionNumber, session.BossActionBudget);
                 if (!IsCurrentBossAction(session, action)) break;
                 if (action.Roll != null)
                 {

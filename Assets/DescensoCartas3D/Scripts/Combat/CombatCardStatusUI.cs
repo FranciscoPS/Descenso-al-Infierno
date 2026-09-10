@@ -3,6 +3,14 @@ using UnityEngine.UI;
 
 namespace DescensoCartas3D.Combat
 {
+    /// <summary>
+    /// Name, health bar and shield of one combatant, drawn on a small world-space plate
+    /// that lives INSIDE the screen footprint of its own card (or of the boss body). Because
+    /// the plate never leaves that footprint it can never overlap a neighbouring card, the
+    /// boss or another plate, whatever the layout. It is billboarded towards the camera and
+    /// scales with distance like the card itself. The health number sits on the bar, the
+    /// shield is a blue chip with the shield pictogram, and there is no other text.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatCardStatusUI : MonoBehaviour
     {
@@ -14,12 +22,26 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Text healthText;
         [SerializeField] private Text shieldText;
         [SerializeField] private Image healthFill;
-        [SerializeField, Min(0.1f)] private float screenUpOffset = 1.6f;
-        [SerializeField, Min(0.0001f)] private float worldScale = 0.0055f;
+
+        // Plate metrics in world units. A card is a 0.85 cube seen from a 47° camera: its
+        // on-screen footprint is ~0.85 wide and ~0.66 tall (along camera up). The plate stays
+        // inside that, lifted so its bottom edge clears the card's top face.
+        private const float CanvasWidth = 420f;
+        private const float HeroWidth = 1.15f;
+        private const float HeroHeight = 0.40f;
+        private const float HeroLift = 0.27f;
+        private const float BossWidth = 1.5f;
+        private const float BossHeight = 0.55f;
+        private const float BossLift = 0.45f;
+        private const float HoldTimeout = 12f; // beats hold ≥4 s each; the release always comes from the feedback
+        private const float DrainDuration = 0.55f;
+        private const float GhostDelay = 0.45f;
+        private const float GhostDuration = 0.5f;
 
         private CombatantState _combatant;
         private string _previewName;
         private int _previewMaximumHealth;
+        private bool _isBoss;
         private CombatController _boundController;
         private Card3D _boundCard;
         private Camera _camera;
@@ -32,17 +54,13 @@ namespace DescensoCartas3D.Combat
         private bool _displayedAlive;
         private bool _hasDisplayedAlive;
         private static Transform _worldRoot;
-        private const float ReferenceDepth = 16f;
-        private const float LaneSpacing = 0.95f;
-        private const float HoldTimeout = 4.5f;
-        private const float DrainDuration = 0.55f;
-        private const float GhostDelay = 0.45f;
-        private const float GhostDuration = 0.5f;
 
         // Animated presentation: the bar drains after the impact is shown, a pale ghost
-        // segment lags behind it (fighting-game style) and the panel flashes and punches.
+        // segment lags behind it (fighting-game style) and the plate flashes and punches.
         private Image _ghostFill;
         private Image _flashOverlay;
+        private Image _shieldChip;
+        private RawImage _shieldIcon;
         private float _shownHealth = -1f;
         private float _healthFrom;
         private float _healthTo;
@@ -59,6 +77,9 @@ namespace DescensoCartas3D.Combat
         private float _holdUntil;
 
         public HeroCombatantState Hero => _combatant as HeroCombatantState;
+
+        /// <summary>The world-space plate, so the feedback can stack its floating values right above it.</summary>
+        public RectTransform ViewRoot => viewRoot;
 
         /// <summary>
         /// Freeze the displayed vitals until the feedback layer shows the impact, so the
@@ -106,12 +127,6 @@ namespace DescensoCartas3D.Combat
             if (viewRoot != null) Destroy(viewRoot.gameObject);
         }
 
-        private void OnValidate()
-        {
-            screenUpOffset = Mathf.Max(0.1f, screenUpOffset);
-            worldScale = Mathf.Max(0.0001f, worldScale);
-        }
-
         public void Configure(Card3D cardView, HeroCombatantState hero, CombatController combatController)
         {
             ConfigureTarget(
@@ -120,7 +135,8 @@ namespace DescensoCartas3D.Combat
                 hero,
                 hero?.Definition?.DisplayName,
                 hero?.Definition?.MaxHealth ?? 1,
-                combatController);
+                combatController,
+                false);
         }
 
         public void Bind(HeroCombatantState hero, CombatController combatController)
@@ -136,7 +152,8 @@ namespace DescensoCartas3D.Combat
                 null,
                 definition?.DisplayName,
                 definition?.MaxHealth ?? 1,
-                combatController);
+                combatController,
+                false);
         }
 
         public void Configure(Transform targetView, BossCombatantState boss, CombatController combatController)
@@ -147,7 +164,8 @@ namespace DescensoCartas3D.Combat
                 boss,
                 boss?.Definition?.DisplayName,
                 boss?.Definition?.MaxHealth ?? 1,
-                combatController);
+                combatController,
+                true);
         }
 
         public void Configure(Transform targetView, BossDefinition definition, CombatController combatController)
@@ -158,7 +176,8 @@ namespace DescensoCartas3D.Combat
                 null,
                 definition?.DisplayName,
                 definition?.MaxHealth ?? 1,
-                combatController);
+                combatController,
+                true);
         }
 
         public void Clear()
@@ -179,7 +198,8 @@ namespace DescensoCartas3D.Combat
             CombatantState combatant,
             string previewName,
             int previewMaximumHealth,
-            CombatController combatController)
+            CombatController combatController,
+            bool isBoss)
         {
             UnbindController();
             UnbindCard();
@@ -188,6 +208,7 @@ namespace DescensoCartas3D.Combat
             _combatant = combatant;
             _previewName = previewName;
             _previewMaximumHealth = Mathf.Max(1, previewMaximumHealth);
+            _isBoss = isBoss || combatant is BossCombatantState;
             controller = combatController;
             _presentationConfigured = false;
             InvalidatePresentationState();
@@ -276,10 +297,9 @@ namespace DescensoCartas3D.Combat
                 int previousShield = _displayedShield;
                 _displayedShield = currentShield;
                 bool showShield = currentShield > 0;
-                shieldText.text = showShield ? $"ESCUDO {currentShield}" : string.Empty;
-                if (shieldText.gameObject.activeSelf != showShield) shieldText.gameObject.SetActive(showShield);
+                shieldText.text = showShield ? currentShield.ToString() : string.Empty;
+                if (_shieldChip != null && _shieldChip.gameObject.activeSelf != showShield) _shieldChip.gameObject.SetActive(showShield);
                 ConfigureVitalsLayout(showShield);
-                shieldText.color = alive ? CombatColorPalette.Shield : new Color(0.68f, 0.68f, 0.68f, 1f);
                 if (previousShield != int.MinValue && _combatant != null)
                 {
                     Flash(new Color(0.45f, 0.78f, 1f));
@@ -294,7 +314,8 @@ namespace DescensoCartas3D.Combat
                 Color textColor = alive ? Color.white : new Color(0.68f, 0.68f, 0.68f, 1f);
                 nameText.color = textColor;
                 healthText.color = textColor;
-                shieldText.color = alive ? CombatColorPalette.Shield : textColor;
+                shieldText.color = Color.white;
+                if (_shieldChip != null) _shieldChip.color = alive ? new Color(0.2f, 0.5f, 0.95f, 0.95f) : new Color(0.4f, 0.42f, 0.5f, 0.95f);
             }
         }
 
@@ -340,7 +361,7 @@ namespace DescensoCartas3D.Combat
         private void ApplyHealthVisual(float health, int maximumHealth)
         {
             float ratio = Mathf.Clamp01(health / Mathf.Max(1, maximumHealth));
-            healthText.text = $"{Mathf.RoundToInt(health)} / {maximumHealth} PV";
+            healthText.text = $"{Mathf.RoundToInt(health)}/{maximumHealth}";
             healthFill.rectTransform.anchorMax = new Vector2(ratio, 1f);
             healthFill.color = Color.Lerp(
                 new Color(0.82f, 0.12f, 0.12f, 1f),
@@ -421,6 +442,7 @@ namespace DescensoCartas3D.Combat
             _animating = active;
         }
 
+        // ------------------------------------------------------------------ view
         private void EnsureView()
         {
             if (viewRoot != null && nameText != null && healthText != null && shieldText != null && healthFill != null)
@@ -443,17 +465,20 @@ namespace DescensoCartas3D.Combat
                     nameText = FindText(viewRoot, "Name");
                     healthText = FindText(viewRoot, "Health");
                     shieldText = FindText(viewRoot, "Shield");
+                    if (shieldText == null) shieldText = FindText(viewRoot, "ShieldChip/Shield");
                     Transform fill = viewRoot.Find("HealthBar/Fill");
                     if (fill != null) healthFill = fill.GetComponent<Image>();
                     Transform ghost = viewRoot.Find("HealthBar/Ghost");
                     if (ghost != null) _ghostFill = ghost.GetComponent<Image>();
                     Transform flash = viewRoot.Find("Flash");
                     if (flash != null) _flashOverlay = flash.GetComponent<Image>();
+                    Transform chip = viewRoot.Find("ShieldChip");
+                    if (chip != null) _shieldChip = chip.GetComponent<Image>();
                 }
             }
 
             if (viewRoot == null) CreateView();
-            else EnsureShieldText();
+            else EnsureShieldChip();
             EnsureAnimationGraphics();
             ConfigurePresentation();
         }
@@ -490,8 +515,8 @@ namespace DescensoCartas3D.Combat
                 _flashOverlay = flashObject.GetComponent<Image>();
                 _flashOverlay.color = new Color(1f, 1f, 1f, 0f);
                 _flashOverlay.raycastTarget = false;
-                flashRect.SetAsLastSibling();
             }
+            _flashOverlay.rectTransform.SetAsLastSibling();
         }
 
         private void CreateView()
@@ -500,8 +525,6 @@ namespace DescensoCartas3D.Combat
             rootObject.transform.SetParent(GetWorldRoot(), false);
             viewRoot = (RectTransform)rootObject.transform;
             viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
-            viewRoot.sizeDelta = new Vector2(560f, 210f);
-            viewRoot.localScale = Vector3.one * worldScale;
 
             Canvas canvas = rootObject.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
@@ -513,33 +536,19 @@ namespace DescensoCartas3D.Combat
             scaler.referencePixelsPerUnit = 100f;
 
             Image background = rootObject.AddComponent<Image>();
-            background.color = new Color(0.025f, 0.025f, 0.045f, 0.97f);
+            background.color = new Color(0.025f, 0.025f, 0.045f, 0.84f);
             background.raycastTarget = false;
 
             Outline outline = rootObject.AddComponent<Outline>();
             outline.effectColor = new Color(0.9f, 0.58f, 0.2f, 0.95f);
-            outline.effectDistance = new Vector2(3f, -3f);
+            outline.effectDistance = new Vector2(2f, -2f);
 
-            nameText = CreateText("Name", viewRoot, 54, FontStyle.Bold, TextAnchor.MiddleCenter);
-            RectTransform nameRect = nameText.rectTransform;
-            nameRect.anchorMin = new Vector2(0f, 0.56f);
-            nameRect.anchorMax = Vector2.one;
-            nameRect.offsetMin = new Vector2(12f, 0f);
-            nameRect.offsetMax = new Vector2(-12f, -4f);
-
-            healthText = CreateText("Health", viewRoot, 42, FontStyle.Bold, TextAnchor.MiddleCenter);
-            EnsureShieldText();
-            ConfigureVitalsLayout(false);
-
+            // Bar first so the texts created after it draw on top of the fill.
             var barObject = new GameObject("HealthBar", typeof(RectTransform), typeof(Image));
             barObject.transform.SetParent(viewRoot, false);
             RectTransform barRect = (RectTransform)barObject.transform;
-            barRect.anchorMin = new Vector2(0f, 0f);
-            barRect.anchorMax = new Vector2(1f, 0.15f);
-            barRect.offsetMin = new Vector2(14f, 10f);
-            barRect.offsetMax = new Vector2(-14f, -2f);
             Image barBackground = barObject.GetComponent<Image>();
-            barBackground.color = new Color(0.12f, 0.12f, 0.16f, 1f);
+            barBackground.color = new Color(0.1f, 0.1f, 0.14f, 1f);
             barBackground.raycastTarget = false;
 
             var fillObject = new GameObject("Fill", typeof(RectTransform), typeof(Image));
@@ -552,6 +561,10 @@ namespace DescensoCartas3D.Combat
             healthFill = fillObject.GetComponent<Image>();
             healthFill.color = new Color(0.18f, 0.78f, 0.36f, 1f);
             healthFill.raycastTarget = false;
+
+            nameText = CreateText("Name", viewRoot, 60, FontStyle.Bold, TextAnchor.MiddleCenter);
+            healthText = CreateText("Health", viewRoot, 52, FontStyle.Bold, TextAnchor.MiddleCenter);
+            EnsureShieldChip();
         }
 
         private void ConfigurePresentation()
@@ -559,8 +572,11 @@ namespace DescensoCartas3D.Combat
             if (_presentationConfigured || viewRoot == null) return;
             viewRoot.SetParent(GetWorldRoot(), false);
             viewRoot.name = $"CardStatusUI_{target.GetInstanceID()}";
-            viewRoot.sizeDelta = new Vector2(560f, 210f);
-            viewRoot.localScale = Vector3.one * worldScale;
+            float width = _isBoss ? BossWidth : HeroWidth;
+            float height = _isBoss ? BossHeight : HeroHeight;
+            float scale = width / CanvasWidth;
+            viewRoot.sizeDelta = new Vector2(CanvasWidth, height / scale);
+            viewRoot.localScale = Vector3.one * scale;
 
             Canvas canvas = viewRoot.GetComponent<Canvas>();
             if (canvas != null)
@@ -573,51 +589,115 @@ namespace DescensoCartas3D.Combat
             Image background = viewRoot.GetComponent<Image>();
             if (background != null)
             {
-                background.color = new Color(0.025f, 0.025f, 0.045f, 0.97f);
+                background.color = new Color(0.025f, 0.025f, 0.045f, 0.84f);
                 background.raycastTarget = false;
             }
 
             Outline outline = viewRoot.GetComponent<Outline>();
             if (outline == null) outline = viewRoot.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0.9f, 0.58f, 0.2f, 0.95f);
-            outline.effectDistance = new Vector2(3f, -3f);
+            outline.effectColor = _isBoss ? new Color(0.95f, 0.3f, 0.2f, 0.95f) : new Color(0.9f, 0.58f, 0.2f, 0.95f);
+            outline.effectDistance = new Vector2(2f, -2f);
 
-            nameText.fontSize = 54;
+            RectTransform nameRect = nameText.rectTransform;
+            nameRect.anchorMin = new Vector2(0f, 0.52f);
+            nameRect.anchorMax = Vector2.one;
+            nameRect.offsetMin = new Vector2(10f, 0f);
+            nameRect.offsetMax = new Vector2(-10f, -3f);
+            nameText.fontSize = _isBoss ? 64 : 60;
             nameText.resizeTextForBestFit = true;
-            nameText.resizeTextMinSize = 36;
-            nameText.resizeTextMaxSize = 54;
-            healthText.fontSize = 42;
-            shieldText.fontSize = 36;
-            shieldText.fontStyle = FontStyle.Bold;
-            shieldText.alignment = TextAnchor.MiddleCenter;
+            nameText.resizeTextMinSize = 30;
+            nameText.resizeTextMaxSize = _isBoss ? 64 : 60;
+            nameText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            nameText.verticalOverflow = VerticalWrapMode.Truncate;
+
+            RectTransform barRect = healthFill.rectTransform.parent as RectTransform;
+            if (barRect != null)
+            {
+                barRect.anchorMin = new Vector2(0f, 0.08f);
+                barRect.anchorMax = new Vector2(1f, 0.5f);
+                barRect.offsetMin = new Vector2(10f, 4f);
+                barRect.offsetMax = new Vector2(-10f, -4f);
+            }
+
+            healthText.fontSize = _isBoss ? 56 : 52;
+            healthText.resizeTextForBestFit = true;
+            healthText.resizeTextMinSize = 28;
+            healthText.resizeTextMaxSize = _isBoss ? 56 : 52;
+            healthText.rectTransform.SetAsLastSibling();
+            if (_shieldChip != null) _shieldChip.rectTransform.SetAsLastSibling();
+            if (_flashOverlay != null) _flashOverlay.rectTransform.SetAsLastSibling();
+
             ConfigureVitalsLayout(_combatant != null && _combatant.Shield > 0);
             _presentationConfigured = true;
             ApplyPose();
         }
 
-        private void EnsureShieldText()
+        private void EnsureShieldChip()
         {
-            if (shieldText == null) shieldText = FindText(viewRoot, "Shield");
+            if (_shieldChip == null && viewRoot != null)
+            {
+                Transform existing = viewRoot.Find("ShieldChip");
+                if (existing != null) _shieldChip = existing.GetComponent<Image>();
+            }
+            if (_shieldChip == null)
+            {
+                var chipObject = new GameObject("ShieldChip", typeof(RectTransform), typeof(Image));
+                chipObject.transform.SetParent(viewRoot, false);
+                _shieldChip = chipObject.GetComponent<Image>();
+                _shieldChip.color = new Color(0.2f, 0.5f, 0.95f, 0.95f);
+                _shieldChip.raycastTarget = false;
+                RectTransform chipRect = _shieldChip.rectTransform;
+                chipRect.anchorMin = new Vector2(1f, 0.06f);
+                chipRect.anchorMax = new Vector2(1f, 0.52f);
+                chipRect.pivot = new Vector2(1f, 0.5f);
+                chipRect.sizeDelta = new Vector2(118f, 0f);
+                chipRect.anchoredPosition = new Vector2(-8f, 0f);
+                Outline chipOutline = chipObject.AddComponent<Outline>();
+                chipOutline.effectColor = new Color(0.02f, 0.02f, 0.05f, 0.8f);
+                chipOutline.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+            if (_shieldIcon == null)
+            {
+                Transform existingIcon = _shieldChip.transform.Find("Icon");
+                if (existingIcon != null) _shieldIcon = existingIcon.GetComponent<RawImage>();
+            }
+            if (_shieldIcon == null)
+            {
+                var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+                iconObject.transform.SetParent(_shieldChip.transform, false);
+                _shieldIcon = iconObject.GetComponent<RawImage>();
+                _shieldIcon.texture = CombatVfxIcons.Get(VfxIcon.Shield);
+                _shieldIcon.color = new Color(0.85f, 0.94f, 1f, 1f);
+                _shieldIcon.raycastTarget = false;
+                RectTransform iconRect = _shieldIcon.rectTransform;
+                iconRect.anchorMin = new Vector2(0f, 0.5f);
+                iconRect.anchorMax = new Vector2(0f, 0.5f);
+                iconRect.pivot = new Vector2(0f, 0.5f);
+                iconRect.sizeDelta = new Vector2(44f, 44f);
+                iconRect.anchoredPosition = new Vector2(8f, 0f);
+            }
+            if (shieldText == null) shieldText = FindText(_shieldChip.transform, "Shield");
             if (shieldText == null)
-                shieldText = CreateText("Shield", viewRoot, 36, FontStyle.Bold, TextAnchor.MiddleCenter);
-            shieldText.color = CombatColorPalette.Shield;
+                shieldText = CreateText("Shield", _shieldChip.transform, 46, FontStyle.Bold, TextAnchor.MiddleCenter);
+            RectTransform textRect = shieldText.rectTransform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(52f, 0f);
+            textRect.offsetMax = new Vector2(-6f, 0f);
+            shieldText.color = Color.white;
             shieldText.raycastTarget = false;
+            _shieldChip.gameObject.SetActive(_combatant != null && _combatant.Shield > 0);
         }
 
+        /// <summary>The health number sits on the bar; with a shield it leaves room for the chip at the right.</summary>
         private void ConfigureVitalsLayout(bool showShield)
         {
-            if (healthText == null || shieldText == null) return;
+            if (healthText == null) return;
             RectTransform healthRect = healthText.rectTransform;
-            healthRect.anchorMin = new Vector2(0f, showShield ? 0.31f : 0.18f);
-            healthRect.anchorMax = new Vector2(1f, showShield ? 0.57f : 0.53f);
-            healthRect.offsetMin = new Vector2(12f, 0f);
-            healthRect.offsetMax = new Vector2(-12f, 0f);
-
-            RectTransform shieldRect = shieldText.rectTransform;
-            shieldRect.anchorMin = new Vector2(0f, 0.14f);
-            shieldRect.anchorMax = new Vector2(1f, 0.36f);
-            shieldRect.offsetMin = new Vector2(12f, 0f);
-            shieldRect.offsetMax = new Vector2(-12f, 0f);
+            healthRect.anchorMin = new Vector2(0f, 0.08f);
+            healthRect.anchorMax = new Vector2(showShield ? 0.68f : 1f, 0.5f);
+            healthRect.offsetMin = new Vector2(10f, 0f);
+            healthRect.offsetMax = new Vector2(-10f, 0f);
         }
 
         private void ApplyPose()
@@ -629,41 +709,22 @@ namespace DescensoCartas3D.Combat
                 if (_camera == null) _camera = FindAnyObjectByType<Camera>();
             }
 
+            float width = _isBoss ? BossWidth : HeroWidth;
+            float lift = _isBoss ? BossLift : HeroLift;
+            float scale = width / CanvasWidth * _punch;
             if (_camera == null)
             {
                 viewRoot.SetPositionAndRotation(
-                    target.position + new Vector3(0f, 0.55f, 1f),
+                    target.position + new Vector3(0f, 0.3f, 0.2f),
                     Quaternion.Euler(45f, 0f, 0f));
+                viewRoot.localScale = Vector3.one * scale;
                 return;
             }
 
-            float depthScale = ResolveDepthScale();
             viewRoot.SetPositionAndRotation(
-                target.position + _camera.transform.up * ResolveScreenUpOffset(depthScale),
+                target.position + _camera.transform.up * lift,
                 _camera.transform.rotation);
-            viewRoot.localScale = Vector3.one * (worldScale * depthScale * _punch);
-        }
-
-        private float ResolveDepthScale()
-        {
-            if (_camera == null || target == null) return 1f;
-            float depth = Vector3.Dot(
-                target.position - _camera.transform.position,
-                _camera.transform.forward);
-            return Mathf.Clamp(depth / ReferenceDepth, 0.65f, 1.5f);
-        }
-
-        private float ResolveScreenUpOffset(float depthScale)
-        {
-            int lane = 0;
-            string key = card != null ? card.CardKey : string.Empty;
-            if (!string.IsNullOrEmpty(key))
-            {
-                char suffix = key[key.Length - 1];
-                if (suffix >= '0' && suffix <= '9') lane = (suffix - '0') & 1;
-            }
-
-            return (screenUpOffset + lane * LaneSpacing) * depthScale;
+            viewRoot.localScale = Vector3.one * scale;
         }
 
         private static Transform GetWorldRoot()
@@ -695,7 +756,7 @@ namespace DescensoCartas3D.Combat
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.verticalOverflow = VerticalWrapMode.Truncate;
             Shadow shadow = textObject.GetComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.8f);
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
             shadow.effectDistance = new Vector2(2f, -2f);
             return text;
         }
