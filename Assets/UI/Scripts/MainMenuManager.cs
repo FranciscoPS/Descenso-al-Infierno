@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 public class MainMenuManager : MonoBehaviour
 {
@@ -154,5 +155,10 @@ public class MainMenuManager : MonoBehaviour
                 hlrCardGroup.SetActive(true);
                 break;
         }
+    }
+
+    public void LoadGameScene()
+    {
+        SceneManager.LoadScene("MesaAuto");
     }
 }
