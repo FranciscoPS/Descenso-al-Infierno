@@ -43,7 +43,7 @@ namespace DescensoCartas3D.Combat
         {
             public CombatantState Combatant;
             public Transform Transform;
-            public Renderer Renderer;
+            public Renderer[] Renderers;
             public Vector3 World;
             public Vector2 Screen;
             public float Radius = 60f;
@@ -2680,9 +2680,12 @@ namespace DescensoCartas3D.Combat
             if (target == null) return null;
             if (!_anchors.TryGetValue(target, out Anchor anchor))
             {
-                Renderer renderer = target.GetComponent<Renderer>();
-                if (renderer == null) renderer = target.GetComponentInChildren<Renderer>();
-                anchor = new Anchor { Transform = target, Renderer = renderer, World = renderer != null ? renderer.bounds.center : target.position };
+                // Models can be split into several sub-meshes (card body, inlay, border...); a
+                // single GetComponentInChildren pick could land on a small decorative piece and
+                // throw the anchor off, so every renderer under the target is combined instead.
+                Renderer[] renderers = target.GetComponentsInChildren<Renderer>();
+                TryCombineBounds(renderers, out Bounds initial);
+                anchor = new Anchor { Transform = target, Renderers = renderers, World = renderers.Length > 0 ? initial.center : target.position };
                 _anchors[target] = anchor;
             }
             Project(anchor);
@@ -2692,6 +2695,21 @@ namespace DescensoCartas3D.Combat
         private void RefreshAnchors()
         {
             foreach (KeyValuePair<Transform, Anchor> pair in _anchors) Project(pair.Value);
+        }
+
+        private static bool TryCombineBounds(Renderer[] renderers, out Bounds bounds)
+        {
+            bounds = default;
+            if (renderers == null) return false;
+            bool any = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || !renderer.enabled) continue;
+                if (!any) { bounds = renderer.bounds; any = true; }
+                else bounds.Encapsulate(renderer.bounds);
+            }
+            return any;
         }
 
         private void Project(Anchor anchor)
@@ -2706,7 +2724,9 @@ namespace DescensoCartas3D.Combat
             }
             if (anchor == null || _camera == null) return;
             bool live = anchor.Transform != null && anchor.Transform.gameObject.activeInHierarchy;
-            if (live) anchor.World = anchor.Renderer != null ? anchor.Renderer.bounds.center : anchor.Transform.position;
+            Bounds bounds = default;
+            bool hasBounds = live && TryCombineBounds(anchor.Renderers, out bounds);
+            if (live) anchor.World = hasBounds ? bounds.center : anchor.Transform.position;
             Vector3 screen = _camera.WorldToScreenPoint(anchor.World);
             if (screen.z <= 0f) return;
             Canvas rootCanvas = _canvas.rootCanvas;
@@ -2714,8 +2734,7 @@ namespace DescensoCartas3D.Combat
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, screen, uiCamera, out anchor.Screen);
             anchor.Visible = true;
             anchor.Top = anchor.Screen.y + anchor.Radius * 0.6f;
-            if (anchor.Renderer == null || !live) return;
-            Bounds bounds = anchor.Renderer.bounds;
+            if (!hasBounds) return;
             Vector2 minimum = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
             Vector2 maximum = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
             for (int corner = 0; corner < 8; corner++)

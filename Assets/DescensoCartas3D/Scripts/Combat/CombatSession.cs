@@ -753,7 +753,7 @@ namespace DescensoCartas3D.Combat
             Publish(CombatEventType.Damage, builder.ToString(), source, target, result.HealthLost, result.Absorbed);
 
             if (result.DeathPrevented)
-                Publish(CombatEventType.Item, $"Fragmento de luz salva a {target.DisplayName} con 1 PV.", target, target, 1);
+                Publish(CombatEventType.Item, $"Fragmento de luz salva a {target.DisplayName} con 1 PV: inmune al daño hasta que termine este turno.", target, target, 1);
 
             if (result.Died)
             {
@@ -1164,7 +1164,7 @@ namespace DescensoCartas3D.Combat
             _pendingTargetItem = null;
             for (int i = 0; i < _heroes.Count; i++)
             {
-                _heroes[i].ClearTurnProtection();
+                _heroes[i].ClearTurnImmunity();
                 _heroes[i].ClearBonusMoves();
             }
 
@@ -1190,6 +1190,8 @@ namespace DescensoCartas3D.Combat
         private void EndBossPhase()
         {
             if (CheckTerminalState()) return;
+            // A ward triggered by the boss covers all its remaining attacks, then expires.
+            for (int i = 0; i < _heroes.Count; i++) _heroes[i].ClearTurnImmunity();
             BeginRound();
         }
 
