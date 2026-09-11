@@ -213,6 +213,18 @@ PrefabInstance:
       propertyPath: m_Name
       value: CartaModel
       objectReference: {fileID: 0}
+    - target: {fileID: 938436679458538107, guid: b06379c95ea6895448e96ae015dd4113, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: e0608530230360c4ca6a1a3cbd275cc0, type: 2}
+    - target: {fileID: 2030651939568431407, guid: b06379c95ea6895448e96ae015dd4113, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: e0608530230360c4ca6a1a3cbd275cc0, type: 2}
+    - target: {fileID: 8674639676357926655, guid: b06379c95ea6895448e96ae015dd4113, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: e0608530230360c4ca6a1a3cbd275cc0, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
