@@ -1093,9 +1093,10 @@ namespace DescensoCartas3D.Combat
             Round++;
             Publish(CombatEventType.Round, $"RONDA {Round}.");
 
-            // Special slots are rolled once, before the first round, and never regenerate: a tile
-            // grants its effect at most once for the whole fight, and a consumed or empty tile stays
-            // that way. Round 2 and later never touch the board's active effects again.
+            // Special slots are rolled once here, before the first round; a round change never
+            // rerolls them again. They do regenerate later, but only when the boss crosses a health
+            // threshold and changes phase - that top-up is driven by CombatController once the
+            // phase-change presentation finishes, not by the round counter.
             if (Round == 1)
             {
                 if (_firstRoundEffectPrepared) _firstRoundEffectPrepared = false;

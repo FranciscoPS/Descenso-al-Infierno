@@ -53,7 +53,7 @@ namespace DescensoCartas3D.Combat
         }
 
         // -------------------------------------------------------------------- beats
-        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge }
+        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge, SlotSpawn }
 
         private struct Step
         {
@@ -1410,6 +1410,57 @@ namespace DescensoCartas3D.Combat
             Enqueue(beat);
         }
 
+        /// <summary>
+        /// A board slot just became special (initial spawn or a phase-change top-up): a symbol
+        /// born from the tile rises and fades so the slot's new colour is unmistakably announced,
+        /// not just quietly applied. Independent of <see cref="Present"/> because it carries no
+        /// <see cref="CombatEvent"/> - the domain layer never needs to know a <see cref="BoardSlot"/> exists.
+        /// </summary>
+        public void PresentSlotSpawn(BoardSlot slot, SlotEffectDefinition effect)
+        {
+            if (!isActiveAndEnabled || slot == null || effect == null || effect.Effect == null) return;
+            EnsureView();
+            SlotEffectVisual(effect.Effect.Kind, out Color color, out VfxIcon icon);
+            Transform slotTransform = slot.transform;
+            string label = effect.DisplayName.ToUpperInvariant();
+            var beat = new Beat { Kind = BeatKind.SlotSpawn, Duration = CombatPacing.SlotSpawn, Label = "slot-spawn" };
+            beat.Build = b =>
+            {
+                At(b, 0f, () =>
+                {
+                    Anchor anchor = Capture(slotTransform);
+                    if (anchor == null) return;
+                    Add(new ShockwaveActor { Anchor = anchor, Color = color, Duration = 1.1f, Waves = 2f, Size = 5f });
+                    Add(new AuraActor { Anchor = anchor, Color = color, Duration = CombatPacing.FloatingValue * 0.6f, Strength = 0.55f });
+                    AddLabel(anchor, label, color, icon, CombatPacing.FloatingValue, 30);
+                });
+            };
+            Enqueue(beat);
+        }
+
+        private static void SlotEffectVisual(CombatEffectKind kind, out Color color, out VfxIcon icon)
+        {
+            switch (kind)
+            {
+                case CombatEffectKind.Heal:
+                    color = HealColor; icon = VfxIcon.Cross;
+                    break;
+                case CombatEffectKind.Shield:
+                    color = ShieldColor; icon = VfxIcon.Shield;
+                    break;
+                case CombatEffectKind.Damage:
+                case CombatEffectKind.TrueDamage:
+                    color = AttackColor; icon = VfxIcon.HeartBroken;
+                    break;
+                case CombatEffectKind.NextAttackBonus:
+                    color = UtilityColor; icon = VfxIcon.Sword;
+                    break;
+                default:
+                    color = UtilityColor; icon = VfxIcon.Dice;
+                    break;
+            }
+        }
+
         public void Present(CombatEvent combatEvent)
         {
             if (!isActiveAndEnabled) return;
@@ -2610,6 +2661,15 @@ namespace DescensoCartas3D.Combat
         private Anchor Capture(CombatantState combatant)
         {
             Transform target = combatant != null && _controller != null ? _controller.GetCombatantVisual(combatant) : null;
+            Anchor anchor = Capture(target);
+            if (anchor != null) anchor.Combatant = combatant;
+            return anchor;
+        }
+
+        /// <summary>Same anchoring/projection as the combatant overload, for a scene <see cref="Transform"/>
+        /// with no combatant behind it (a board slot's birth VFX, for instance).</summary>
+        private Anchor Capture(Transform target)
+        {
             if (target == null) return null;
             if (!_anchors.TryGetValue(target, out Anchor anchor))
             {
@@ -2618,7 +2678,6 @@ namespace DescensoCartas3D.Combat
                 anchor = new Anchor { Transform = target, Renderer = renderer, World = renderer != null ? renderer.bounds.center : target.position };
                 _anchors[target] = anchor;
             }
-            anchor.Combatant = combatant;
             Project(anchor);
             return anchor;
         }

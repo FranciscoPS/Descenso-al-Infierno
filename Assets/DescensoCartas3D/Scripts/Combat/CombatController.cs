@@ -52,6 +52,7 @@ namespace DescensoCartas3D.Combat
         private Coroutine _feedbackRoutine;
         private bool _bossPresentationActive;
         private bool _hideBossAfterFeedback;
+        private bool _regenerateSlotEffectsAfterFeedback;
 
         public event Action<CombatEvent> EventRaised;
         public event Action ViewStateChanged;
@@ -443,7 +444,7 @@ namespace DescensoCartas3D.Combat
         {
             if (_session != null || _firstRoundEffectPrepared || board == null || catalog == null) return;
             EnsureRandomStreams();
-            if (_spatial == null) _spatial = new BoardCombatAdapter(board);
+            EnsureSpatial();
             IReadOnlyList<SlotEffectSpawn> spawns = _spatial.SpawnRoundEffects(catalog.SlotEffects, _spatialRandom);
             _firstRoundEffectPrepared = spawns.Count > 0;
             for (int i = 0; i < spawns.Count; i++)
@@ -453,6 +454,31 @@ namespace DescensoCartas3D.Combat
                 Emit(
                     CombatEventType.SlotEffect,
                     $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Description}");
+            }
+        }
+
+        private void EnsureSpatial()
+        {
+            if (_spatial != null) return;
+            _spatial = new BoardCombatAdapter(board);
+            _spatial.SlotEffectSpawned += OnSlotEffectSpawned;
+        }
+
+        private void OnSlotEffectSpawned(BoardSlot slot, SlotEffectDefinition effect) => _feedback?.PresentSlotSpawn(slot, effect);
+
+        /// <summary>Tops up special slots after a boss phase change finishes presenting, filling only
+        /// the grids that need it (see <see cref="BoardCombatAdapter.RegenerateSlotEffects"/>).</summary>
+        private void RegenerateSlotEffects()
+        {
+            if (_spatial == null || catalog == null) return;
+            IReadOnlyList<SlotEffectSpawn> spawns = _spatial.RegenerateSlotEffects(catalog.SlotEffects, _spatialRandom);
+            for (int i = 0; i < spawns.Count; i++)
+            {
+                SlotEffectSpawn spawn = spawns[i];
+                if (!spawn.IsValid) continue;
+                Emit(
+                    CombatEventType.SlotEffect,
+                    $"Casilla especial: {spawn.Effect.DisplayName} reaparece en {spawn.Location}. {spawn.Effect.Description}");
             }
         }
 
@@ -552,7 +578,7 @@ namespace DescensoCartas3D.Combat
             }
 
             EnsureRandomStreams();
-            if (_spatial == null) _spatial = new BoardCombatAdapter(board);
+            EnsureSpatial();
             _selectedHeroes.Clear();
 
             for (int i = 0; i < _selectedCards.Count; i++)
@@ -728,6 +754,8 @@ namespace DescensoCartas3D.Combat
             }
             if (combatEvent.Type == CombatEventType.Victory && bossVisual != null)
                 _hideBossAfterFeedback = true;
+            if (combatEvent.Type == CombatEventType.PhaseChange)
+                _regenerateSlotEffectsAfterFeedback = true;
 
             if (_feedbackRoutine == null && isActiveAndEnabled)
                 _feedbackRoutine = StartCoroutine(WaitForFeedback());
@@ -744,6 +772,14 @@ namespace DescensoCartas3D.Combat
             FinalizeVictoryVisuals();
             _feedbackRoutine = null;
             RefreshPresentationState();
+            // Regenerating here (instead of the instant the phase-change event fires) is what makes
+            // the new special slots pop up only after the boss's own transformation VFX has fully
+            // played out, never underneath it.
+            if (_regenerateSlotEffectsAfterFeedback)
+            {
+                _regenerateSlotEffectsAfterFeedback = false;
+                RegenerateSlotEffects();
+            }
         }
 
         /// <summary>Only the boss is hidden after a delay (on victory); fallen heroes stay on the board.</summary>
