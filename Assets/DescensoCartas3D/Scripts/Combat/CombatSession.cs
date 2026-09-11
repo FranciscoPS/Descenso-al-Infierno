@@ -348,7 +348,7 @@ namespace DescensoCartas3D.Combat
                 return CombatCommandResult.Failure("No hay un movimiento pendiente.");
             Publish(
                 CombatEventType.Movement,
-                $"Movimiento de {MovementHero?.DisplayName ?? CurrentHero?.DisplayName} cancelado; la acción sigue disponible.",
+                $"Movimiento de {MovementHero?.DisplayName ?? CurrentHero?.DisplayName} cancelado; no se gastó el movimiento.",
                 CurrentHero,
                 MovementHero);
             MovementHero = null;

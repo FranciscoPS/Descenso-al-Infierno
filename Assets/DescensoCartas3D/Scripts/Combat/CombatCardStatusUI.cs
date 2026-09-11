@@ -342,7 +342,7 @@ namespace DescensoCartas3D.Combat
             _shownHealth = health;
             _healthAnimStart = -1f;
             _ghostAnimStart = -1f;
-            ApplyHealthVisual(health, maximumHealth);
+            ApplyHealthVisual(health, maximumHealth, health);
             if (_ghostFill != null)
                 _ghostFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(health / (float)maximumHealth), 1f);
         }
@@ -362,10 +362,12 @@ namespace DescensoCartas3D.Combat
             PerformanceFrameBudget.RequestFullRate(GhostDelay + GhostDuration + 0.2f);
         }
 
-        private void ApplyHealthVisual(float health, int maximumHealth)
+        private void ApplyHealthVisual(float health, int maximumHealth, int? exactHealth = null)
         {
+            // Overheal is real health, but both the green fill and ghost stay inside the bar.
             float ratio = Mathf.Clamp01(health / Mathf.Max(1, maximumHealth));
-            if (healthText != null) healthText.text = $"{Mathf.RoundToInt(health)}/{maximumHealth}";
+            int shown = exactHealth ?? (health >= int.MaxValue ? int.MaxValue : Mathf.RoundToInt(health));
+            if (healthText != null) healthText.text = $"{shown}/{maximumHealth}";
             if (healthFill == null) return;
             healthFill.rectTransform.anchorMax = new Vector2(ratio, 1f);
             healthFill.color = Color.Lerp(
@@ -410,7 +412,7 @@ namespace DescensoCartas3D.Combat
                 float t = Mathf.Clamp01((now - _healthAnimStart) / DrainDuration);
                 float eased = 1f - (1f - t) * (1f - t) * (1f - t);
                 _shownHealth = Mathf.Lerp(_healthFrom, _healthTo, eased);
-                ApplyHealthVisual(_shownHealth, maximumHealth);
+                ApplyHealthVisual(_shownHealth, maximumHealth, t >= 1f ? _displayedHealth : (int?)null);
                 if (t >= 1f) _healthAnimStart = -1f;
                 else active = true;
             }

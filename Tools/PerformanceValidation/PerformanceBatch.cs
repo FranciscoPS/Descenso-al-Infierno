@@ -19,6 +19,7 @@ public static class PerformanceBatch
                 var probe = new GameObject("PerformanceProbe").AddComponent<PerformanceProbe>();
                 probe.OnlyGlassCannon = SessionState.GetBool("PerformanceBatch.CannonOnly", false);
                 probe.OnlyRewards = SessionState.GetBool("PerformanceBatch.RewardsOnly", false);
+                probe.OnlyPlayerRules = SessionState.GetBool("PerformanceBatch.PlayerRulesOnly", false);
             }
             catch (System.Exception exception) { Debug.LogException(exception); EditorApplication.Exit(1); }
         };
@@ -26,9 +27,11 @@ public static class PerformanceBatch
     public static void Begin() => BeginValidation(false);
     public static void BeginCannon() => BeginValidation(true);
     public static void BeginRewards() => BeginValidation(false, true);
+    public static void BeginPlayerRules() => BeginValidation(false, false, true);
 
-    private static void BeginValidation(bool cannonOnly, bool rewardsOnly = false)
+    private static void BeginValidation(bool cannonOnly, bool rewardsOnly = false, bool playerRulesOnly = false)
     {
+        SessionState.SetBool("PerformanceBatch.PlayerRulesOnly", playerRulesOnly);
         SessionState.SetBool("PerformanceBatch.RewardsOnly", rewardsOnly);
         SessionState.SetBool("PerformanceBatch.CannonOnly", cannonOnly);
         PerformanceValidation.Run();

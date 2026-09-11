@@ -456,7 +456,8 @@ namespace DescensoCartas3D.Combat
             string note = string.Empty;
             if (pending.Ability != null) note = $"{pending.Ability.DisplayName}  ·  vuelve en {pending.Ability.Cooldown} turnos";
             if (pending.HealAfterResolution > 0)
-                note += (note.Length > 0 ? "   ·   " : string.Empty) + $"Después recupera +{pending.HealAfterResolution} PV";
+                note += (note.Length > 0 ? "   ·   " : string.Empty)
+                    + $"Si sobrevive, recupera +{pending.HealAfterResolution} PV · permite sobrecuración";
             if (effectNote != null)
             {
                 effectNote.text = note;

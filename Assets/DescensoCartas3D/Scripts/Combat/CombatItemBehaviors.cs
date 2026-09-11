@@ -106,8 +106,8 @@ namespace DescensoCartas3D.Combat
 
         public override string Validate(CombatSession session)
         {
-            if (session.Phase != CombatPhase.PlayerAction)
-                return "Las botas ligeras deben usarse antes de la acción principal.";
+            if (session.Phase != CombatPhase.PlayerAction && session.Phase != CombatPhase.PostAction)
+                return "Usa las botas ligeras antes o después de la acción principal, antes de terminar el turno.";
             if (session.CurrentHero != null && session.CurrentHero.IsChained)
                 return CombatSession.ChainedMovementReason(session.CurrentHero);
             return string.Empty;

@@ -178,7 +178,7 @@ namespace DescensoCartas3D.Combat
                 case CombatEffectKind.TrueDamage:
                     return $"{subject} {(plural ? "reciben" : "recibe")} {amount} de daño que ignora escudo.";
                 case CombatEffectKind.Heal:
-                    return $"{subject} {(plural ? "recuperan" : "recupera")} {amount} PV.";
+                    return $"{subject} {(plural ? "recuperan" : "recupera")} {amount} PV, incluso por encima de sus PV máximos. No revive.";
                 case CombatEffectKind.Shield:
                     return $"{subject} {(plural ? "obtienen" : "obtiene")} {amount} de escudo.";
                 case CombatEffectKind.NextAttackBonus:
@@ -381,7 +381,7 @@ namespace DescensoCartas3D.Combat
                 case CombatEffectKind.TrueDamage:
                     return $"Al entrar durante tu turno o comenzarlo aquí, recibe {amount} de daño que ignora escudo.";
                 case CombatEffectKind.Heal:
-                    return $"Al entrar durante tu turno o comenzarlo aquí, recupera {amount} PV.";
+                    return $"Al entrar durante tu turno o comenzarlo aquí, recupera {amount} PV, incluso por encima de tus PV máximos.";
                 case CombatEffectKind.Shield:
                     return $"Al entrar durante tu turno o comenzarlo aquí, obtiene {amount} de escudo.";
                 case CombatEffectKind.NextAttackBonus:
@@ -424,11 +424,11 @@ namespace DescensoCartas3D.Combat
                     case CombatItemKind.Poison:
                         return "La próxima tirada del jefe recibe -5.";
                     case CombatItemKind.StepBack:
-                        return "Resta 10 a la tirada pendiente, con mínimo 1, y después cura 10 PV al usuario.";
+                        return "Resta 10 a la tirada pendiente, con mínimo 0. Si el usuario sobrevive, después recupera 10 PV, incluso por encima de sus PV máximos.";
                     case CombatItemKind.LightFragment:
                         return "Un héroe sobrevive al próximo golpe letal de este turno con 1 PV y queda inmune el resto del turno.";
                     case CombatItemKind.LightBoots:
-                        return "El héroe activo obtiene un movimiento adicional durante este turno.";
+                        return "El héroe activo obtiene un movimiento adicional durante este turno. Úsalo antes o después de atacar o usar su habilidad. No permite moverse si está encadenado.";
                     case CombatItemKind.GlassCannon:
                         return "Tira 10d10. El total modificado debe superar 50; el daño depende de la tirada base, con mínimo 15 al acertar. Si falla, todos los héroes reciben 1d6.";
                     default:

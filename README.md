@@ -58,7 +58,7 @@ La tabla describe las cinco definiciones. `Pecador 1` y `Pecador 2` no tienen ca
 | --- | --- | ---: | ---: | --- | --- |
 | `Carta_1` | Filippo Argenti / DPS | 22 | 3 | 1d10 | **Rabia Temeraria:** se inflige 1d6 de daño verdadero y obtiene +6 para su próximo ataque básico. |
 | `Carta_2` | Nicolás III / Tanque | 26 | 1 | 1d6 | **Escudo Divino:** concede el resultado de 1d6 como escudo a sí mismo y al aliado detrás, si existe. |
-| `Carta_3` | Cleopatra / Curadora | 20 | 2 | 1d8 | **Amor Dorado:** cura el resultado de 1d8 a los aliados ortogonalmente adyacentes. No se incluye a sí misma. |
+| `Carta_3` | Cleopatra / Curadora | 20 | 2 | 1d8 | **Amor Dorado:** cura el resultado de 1d8 a los aliados vivos ortogonalmente adyacentes, incluso por encima de sus PV máximos. No se incluye a sí misma. |
 | `Carta_4` | Pecador 1 / DPS | 24 | 4 | 1d8 | **Golpe Condenado:** inflige 2d6 de daño normal al jefe. |
 | `Carta_5` | Pecador 2 / Soporte | 24 | 1 | 1d6 | **Pacto de Hierro:** concede el resultado de 1d6 como escudo a los aliados ortogonalmente adyacentes. |
 
@@ -85,7 +85,7 @@ Las fases de dificultad del jefe y sus umbrales de recompensa son sistemas disti
 
 ### Daño, curación y casillas especiales
 
-El daño normal consume primero el escudo; el verdadero lo ignora. La curación no revive y se limita a los PV máximos. El escudo se acumula y no expira automáticamente al cambiar de ronda. Fragmento de luz puede evitar un golpe letal y otorgar inmunidad temporal. La protección y la inmunidad se eliminan de **todos los héroes al finalizar el turno activo**, incluso si se concedieron a otro aliado; actualmente no persisten hasta la fase del jefe.
+El daño normal consume primero el escudo; el verdadero lo ignora. **Toda curación permite sobrecuración (overheal)**: los PV actuales pueden superar el máximo base, sin cambiar ese máximo. Por ejemplo, curar 18 PV a alguien con 12/12 lo deja en **30/12**. La barra verde y su rastro de animación permanecen llenos al 100 %; el número muestra los PV reales. La vida sobrante se acumula, persiste entre turnos y rondas, y se consume al recibir daño. La curación no revive. Esto se aplica a habilidades, casillas Restauración y la curación diferida de Un paso atrás. El escudo se acumula y no expira automáticamente al cambiar de ronda. Fragmento de luz puede evitar un golpe letal y otorgar inmunidad temporal. La protección y la inmunidad se eliminan de **todos los héroes al finalizar el turno activo**, incluso si se concedieron a otro aliado; actualmente no persisten hasta la fase del jefe.
 
 Las casillas especiales no se generan: son casillas normales de la rejilla a las que `BoardCombatAdapter` asigna un efecto. Distribuye **dos efectos por sección** una sola vez, antes de READY, reutilizando esa distribución en la ronda 1. También considera casillas sin sección como un grupo. **La distribución no se repite después:** `CombatSession.BeginRound()` solo llama a `SpawnRoundEffects` en la ronda 1; a partir de la ronda 2 nunca vuelve a tocar los efectos activos, así que una casilla consumida (o una que nunca tuvo efecto) se queda así el resto de la partida. Antes de este cambio se volvía a repartir al empezar cada ronda, lo que hacía parecer que el bono se repetía sin fin al moverse por el tablero, porque en la práctica casi cualquier casilla podía recibir un efecto nuevo en la siguiente ronda.
 
@@ -105,9 +105,9 @@ Un efecto se consume al **comenzar el turno sobre esa casilla** o al **completar
 | Sello del oscuro | Multiplica por 2 el total pendiente. |
 | Dado trucado | Añade +4 al total pendiente; no cambia el número grabado en una cara. |
 | Una pizca de veneno | Aplica -5 a la siguiente tirada de ataque del jefe. |
-| Un paso atrás | Aplica -10 a la tirada y cura 10 PV al usuario después de aceptarla. **Discrepancia existente:** la descripción dice mínimo 1, pero `StepBackItemBehavior` configura mínimo 0. |
+| Un paso atrás | Aplica -10 a la tirada, con mínimo 0, y cura 10 PV al usuario después de resolverla si sigue vivo. Permite superar los PV máximos. |
 | Fragmento de luz | Permite escoger un héroe vivo; sobrevive al próximo golpe letal de este turno con 1 PV y queda inmune durante el resto del turno activo. |
-| Botas ligeras | Antes de la acción principal, concede un movimiento adicional al héroe activo. Requiere seleccionar ese mismo héroe. |
+| Botas ligeras | Antes o después de atacar/usar una habilidad, concede un movimiento adicional al héroe activo antes de terminar su turno. Requiere seleccionar ese mismo héroe. No recupera la acción principal ni permite moverse encadenado; el bono sin usar expira al terminar el turno. |
 | Cañón de cristal | Inicia una tirada de 10d10 sin gastar la acción principal ni interrumpir otra tirada. Admite Rebobinador, Sello del oscuro, Dado trucado y Un paso atrás cuando los dados se detienen. El resultado modificado determina el acierto; la tirada base determina el daño. |
 
 Para Cañón de cristal: el **total modificado ≤50** causa un retroceso compartido de **1d6** de daño normal a todos los héroes. Si supera 50, el daño depende de la **tirada base, antes de los objetos**: **≤60 / 61–70 / 71–80 / 81–90 / ≥91** infligen respectivamente **15 / 25 / 35 / 50 / 70** al jefe. Así, **53 ×2 = 106** conserva **15 de daño**, y **30 ×2 = 60** convierte un fallo en un acierto de **15 de daño**. Rebobinador cambia las caras base y conserva los modificadores, por lo que una nueva tirada sí puede cambiar el tramo de daño. La confirmación del objeto muestra el resultado proyectado y su efecto; la previsualización y la resolución usan la misma regla de `GlassCannonResolution`.
@@ -372,7 +372,6 @@ La investigación, fuentes, evidencia, límites de validación y pasos para la M
 ### Deuda técnica y discrepancias observadas
 
 - `CombatSession` concentra turnos, inventario, recompensas, movimiento, daño y transiciones. Si crece, conviene extraer servicios conservando primero pruebas de comportamiento.
-- `StepBackItemBehavior` y su descripción discrepan entre mínimo 0 y 1. Este cambio de dados conserva el comportamiento numérico previo; decidir el balance antes de cambiar ambos.
 - Parte del registro interpreta prefijos/texto de mensajes para resumir eventos. Sería más robusto publicar datos estructurados específicos para las tiradas y no depender de la redacción en español.
 - Las definiciones duplicadas entre asset y fallback pueden divergir. El catálogo también almacena descripciones de habilidad en caché; al desarrollar edición en vivo deberá considerarse su invalidación.
 - La interfaz mezcla jerarquías guardadas en escena con paneles construidos desde código, tamaños fijos y búsquedas por nombre. No hay una capa general de localización o adaptación a móviles.

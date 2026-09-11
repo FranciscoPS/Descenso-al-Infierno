@@ -15,6 +15,7 @@ public sealed class PerformanceProbe : MonoBehaviour
     public static Action<bool> Finished;
     public bool OnlyGlassCannon;
     public bool OnlyRewards;
+    public bool OnlyPlayerRules;
     private readonly Stack<IEnumerator> routines = new Stack<IEnumerator>();
     private FramePacingGovernor governor;
     private CombatController controller;
@@ -58,6 +59,14 @@ public sealed class PerformanceProbe : MonoBehaviour
         Require(governor != null, "Missing pacing governor");
         Require(Object.FindAnyObjectByType<GamePerformanceDiagnostics>() == null, "Diagnostics must be opt-in");
         governor.SendMessage("OnApplicationFocus", true);
+        if (OnlyPlayerRules)
+        {
+            OverhealValidation.Run();
+            yield return SetupCombat();
+            yield return ValidateOverhealPresentation();
+            yield return ValidateBootsAfterAction();
+            yield break;
+        }
         if (OnlyRewards)
         {
             yield return SetupCombat();
@@ -208,6 +217,99 @@ public sealed class PerformanceProbe : MonoBehaviour
         }
         yield return Delay(1f);
     }
+    private IEnumerator ValidateOverhealPresentation()
+    {
+        Card3D card = controller.CurrentHeroCard;
+        HeroCombatantState original = controller.Session.CurrentHero;
+        CombatCardStatusUI status = controller.GetStatusView(original);
+        HeroCombatantState hero = OverhealValidation.Hero("Sobrecuración");
+        status.Configure(card, hero, null);
+        var fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var green = (Image)typeof(CombatCardStatusUI).GetField("healthFill", fields).GetValue(status);
+        var ghost = (Image)typeof(CombatCardStatusUI).GetField("_ghostFill", fields).GetValue(status);
+        var label = (Text)typeof(CombatCardStatusUI).GetField("healthText", fields).GetValue(status);
+        // Heal -> more heal -> damage still above max -> damage below max -> heal above again.
+        int[] changes = { 18, 6, -10, -20, 12 };
+        int[] totals = { 30, 36, 26, 6, 18 };
+        for (int i = 0; i < changes.Length; i++)
+        {
+            if (changes[i] > 0) DamageResolver.Heal(hero, changes[i]);
+            else DamageResolver.Apply(hero, -changes[i], DamageType.Normal);
+            status.SendMessage("Refresh");
+            float deadline = Time.realtimeSinceStartup + 1.2f;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                Require(green.rectTransform.anchorMax.x >= 0f && green.rectTransform.anchorMax.x <= 1f,
+                    "Green bar overflow during animation");
+                Require(ghost == null || (ghost.rectTransform.anchorMax.x >= 0f && ghost.rectTransform.anchorMax.x <= 1f),
+                    "Ghost bar overflow during animation");
+                yield return null;
+            }
+            Require(label.text == totals[i] + "/12", "Plate must show real health over the unchanged base maximum: " + label.text);
+            float ratio = Mathf.Min(1f, totals[i] / 12f);
+            Require(Mathf.Abs(green.rectTransform.anchorMax.x - ratio) < 0.001f, "Wrong bar fill after health transition");
+            if (ratio == 1f) Require(green.color.g > green.color.r && green.color.g > green.color.b, "Overheal bar must stay green");
+            if (i == 0) Capture("overheal-30-of-12");
+        }
+        status.Configure(card, original, controller);
+        Debug.Log("[PerformanceProbe] 30/12 plate, repeated healing, damage above/below maximum and bounded green/ghost animation PASS");
+    }
+
+    private IEnumerator ValidateBootsAfterAction()
+    {
+        CombatSession session = controller.Session;
+        HeroCombatantState hero = session.CurrentHero;
+        var fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var inventory = (CombatInventory)typeof(CombatSession).GetField("_inventory", fields).GetValue(session);
+        inventory.Add(CombatItemKind.LightBoots, 1);
+        yield return MoveCurrentCard();
+        Require(hero.HasMovedThisTurn && !session.CanCurrentHeroMove, "Fixture must spend the normal move");
+        controller.ChooseBasicAttack();
+        PendingRoll pending = session.PendingRoll;
+        Require(pending != null && session.CompletePhysicalRoll(pending, pending.Roll.Revision,
+            Enumerable.Repeat(1, pending.Roll.Spec.Count).ToArray()), "Resolve fixture attack");
+        Require(session.ConfirmPendingRoll().Succeeded, "Accept fixture attack");
+        yield return WaitForCombat();
+        Require(session.Phase == CombatPhase.PostAction, "Attack must finish before using boots");
+        var hand = controller.GetComponent<CombatItemHandUI>();
+        var cards = (List<CombatItemCardUI>)typeof(CombatItemHandUI).GetField("_cards", fields).GetValue(hand);
+        CombatItemCardUI boots = cards.First(c => c.gameObject.activeInHierarchy && c.Kind == CombatItemKind.LightBoots);
+        boots.OnPointerClick(new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+            { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left });
+        Require(session.PendingItemConfirmation == CombatItemKind.LightBoots, "Boots card must be clickable after attacking");
+        Capture("boots-after-attack");
+        var confirmation = controller.GetComponent<CombatItemConfirmationUI>();
+        ((Button)typeof(CombatItemConfirmationUI).GetField("confirmButton", fields).GetValue(confirmation)).onClick.Invoke();
+        var targets = (List<Button>)typeof(CombatItemHandUI).GetField("_targetButtons", fields).GetValue(hand);
+        targets.Single(b => b.gameObject.activeInHierarchy && b.interactable).onClick.Invoke();
+        yield return WaitForCombat();
+        Require(session.Phase == CombatPhase.PostAction && hero.BonusMoves == 1 && controller.CanMoveActiveCard,
+            "Boots must make movement available after the primary action");
+        Require(!controller.CanAttack(controller.CurrentHeroCard, out _) && !controller.CanUseAbility(controller.CurrentHeroCard, out _),
+            "Boots must not grant another primary action");
+        yield return MoveCurrentCard();
+        Require(session.Phase == CombatPhase.PostAction && hero.BonusMoves == 0 && !controller.CanMoveActiveCard,
+            "Extra movement must be consumed without changing the phase");
+        ((Button)typeof(CombatItemHandUI).GetField("contextButton", fields).GetValue(hand)).onClick.Invoke();
+        yield return WaitForCombat();
+        Require(session.CurrentHero != hero && controller.CanChoosePrimaryAction, "End turn after using the boots");
+        Debug.Log("[PerformanceProbe] Move -> attack -> boots card/confirmation/target -> extra board move -> end turn PASS");
+    }
+
+    private IEnumerator MoveCurrentCard()
+    {
+        Card3D card = controller.CurrentHeroCard;
+        BoardManager3D board = Object.FindAnyObjectByType<BoardManager3D>();
+        BoardSlot destination = board.Slots.First(s => !s.IsOccupied && !controller.TryGetSlotEffect(s, out _));
+        controller.ChooseMove();
+        Require(controller.Session.Phase == CombatPhase.Movement, "Real board movement");
+        // Commit through the interaction layer, which publishes PlacementCommitted to the session.
+        Object.FindAnyObjectByType<TableInteractionController>().SendMessage("Commit", destination);
+        Require(card.Slot == destination, "Interaction must place the card in the destination");
+        yield return WaitForCombat();
+        Require(controller.Session.Phase != CombatPhase.Movement, "Board placement must complete session movement");
+    }
+
     private IEnumerator ValidateRewardAfterSlotRegeneration()
     {
         CombatSession session = controller.Session;

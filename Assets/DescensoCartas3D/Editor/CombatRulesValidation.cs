@@ -21,10 +21,11 @@ namespace DescensoCartas3D.EditorTools
             try
             {
                 ValidateGlassCannonModifiers(catalog);
+                ValidateLightBoots(catalog);
                 ValidateSpecialSlotsDoNotRegenerate(catalog);
                 Debug.Log("[CombatRulesValidation] PASS: Cañón de cristal admite modificadores, separa resultado y daño, "
                     + "valida umbrales/retroceso/previsualización/repetición y conserva los ataques normales; las casillas "
-                    + "especiales no vuelven a generarse después de la primera ronda.");
+                    + "especiales no se regeneran al cambiar de ronda. Botas ligeras funciona antes y después de actuar.");
             }
             finally { Object.DestroyImmediate(catalog); }
         }
@@ -94,6 +95,62 @@ namespace DescensoCartas3D.EditorTools
                 "El sello dejó de duplicar el daño de una tirada de ataque normal.");
         }
 
+        private static void ValidateLightBoots(CombatCatalog catalog)
+        {
+            foreach (bool afterAction in new[] { false, true })
+            foreach (bool alreadyMoved in new[] { false, true })
+            {
+                CombatSession session = CreateItemSession(catalog);
+                HeroCombatantState hero = session.CurrentHero;
+                GrantItem(session, CombatItemKind.LightBoots);
+                if (alreadyMoved)
+                    Require(session.Execute(new MoveCommand()).Succeeded && session.CompleteMovement().Succeeded, "Movimiento inicial.");
+                if (afterAction)
+                {
+                    Require(session.Execute(new BasicAttackCommand()).Succeeded, "Ataque antes de las botas.");
+                    Require(!session.CanUseItem(CombatItemKind.LightBoots, out _), "Las botas no interrumpen una tirada.");
+                    Require(session.ConfirmPendingRoll().Succeeded, "Resolver ataque antes de las botas.");
+                }
+                CombatPhase returnPhase = session.Phase;
+                int uses = session.GetItemUses(CombatItemKind.LightBoots);
+                Require(session.CanUseItem(CombatItemKind.LightBoots, out _), "Las botas deben poder usarse en " + returnPhase);
+                Require(session.Execute(new UseItemCommand(CombatItemKind.LightBoots)).Succeeded
+                        && session.CancelItemUse().Succeeded && session.GetItemUses(CombatItemKind.LightBoots) == uses,
+                    "Cancelar confirmación no debe consumir botas.");
+                UseItem(session, CombatItemKind.LightBoots);
+                Require(session.CancelItemTargeting().Succeeded && session.Phase == returnPhase
+                        && session.GetItemUses(CombatItemKind.LightBoots) == uses, "Cancelar objetivo conserva fase y objeto.");
+                UseItem(session, CombatItemKind.LightBoots);
+                int other = session.Heroes[1].PartyIndex;
+                Require(!session.SelectItemTarget(other).Succeeded, "Las botas solo son para el héroe activo.");
+                Require(session.SelectItemTarget(hero.PartyIndex).Succeeded && session.Phase == returnPhase
+                        && session.GetItemUses(CombatItemKind.LightBoots) == uses - 1 && hero.BonusMoves == 1,
+                    "Aplicar botas debe conceder un movimiento y conservar la fase.");
+                Require(session.Execute(new MoveCommand()).Succeeded && session.CancelMovement().Succeeded
+                        && hero.BonusMoves == 1 && session.Phase == returnPhase, "Cancelar movimiento no gasta el bono.");
+                int availableMoves = alreadyMoved ? 1 : 2;
+                for (int move = 0; move < availableMoves; move++)
+                    Require(session.Execute(new MoveCommand()).Succeeded && session.CompleteMovement().Succeeded
+                            && session.Phase == returnPhase, "Movimiento adicional en " + returnPhase);
+                Require(hero.BonusMoves == 0 && !session.CanCurrentHeroMove, "No debe haber movimientos ilimitados.");
+                if (afterAction)
+                {
+                    Require(!session.Execute(new BasicAttackCommand()).Succeeded && !session.Execute(new AbilityCommand()).Succeeded,
+                        "Las botas no deben reabrir la acción principal.");
+                    GrantItem(session, CombatItemKind.LightBoots);
+                    UseItem(session, CombatItemKind.LightBoots);
+                    Require(session.SelectItemTarget(hero.PartyIndex).Succeeded && hero.BonusMoves == 1
+                            && session.Execute(new EndTurnCommand()).Succeeded && hero.BonusMoves == 0,
+                        "El movimiento adicional sin usar debe expirar al terminar el turno.");
+                }
+            }
+            CombatSession chained = CreateItemSession(catalog);
+            GrantItem(chained, CombatItemKind.LightBoots);
+            typeof(HeroCombatantState).GetMethod("Chain", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(chained.CurrentHero, null);
+            Require(!chained.CanUseItem(CombatItemKind.LightBoots, out _), "Las botas no permiten escapar de las cadenas.");
+        }
+
         private static CombatSession CreateCannonSession(CombatCatalog catalog, int total, bool physical)
         {
             var session = CreateItemSession(catalog, physical, new FixedRollRandom(FacesForTotal(total)));
@@ -121,7 +178,7 @@ namespace DescensoCartas3D.EditorTools
             Require(session.ConfirmPendingRoll().Succeeded && session.Boss.Health == bossHealth - damage,
                 "El daño real no coincide con el efecto del cañón.");
             foreach (HeroCombatantState hero in session.Heroes)
-                Require(hero.Health == (damage == 0 && !(healsActor && hero == actor) ? 99 : 100),
+                Require(hero.Health == 100 - (damage == 0 ? 1 : 0) + (healsActor && hero == actor ? 10 : 0),
                     "El retroceso compartido o la curación posterior del cañón es incorrecto.");
             Require(!session.ConfirmPendingRoll().Succeeded && session.Boss.Health == bossHealth - damage,
                 "Se aplicó el daño del cañón dos veces.");

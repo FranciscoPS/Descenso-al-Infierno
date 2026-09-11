@@ -287,6 +287,7 @@ namespace DescensoCartas3D.Combat
     {
         public string Id { get; }
         public string DisplayName { get; }
+        /// <summary>Base health shown as the denominator; overhealing does not increase it.</summary>
         public int MaxHealth { get; }
         public int Health { get; private set; }
         public int Shield { get; private set; }
@@ -304,7 +305,8 @@ namespace DescensoCartas3D.Combat
 
         internal void SetHealth(int health)
         {
-            Health = Mathf.Clamp(health, 0, MaxHealth);
+            // Excess health persists until damage consumes it, including across turns and rounds.
+            Health = Mathf.Max(0, health);
         }
 
         internal void SetShield(int shield)
@@ -540,7 +542,8 @@ namespace DescensoCartas3D.Combat
         {
             if (target == null || !target.IsAlive || amount <= 0) return 0;
             int previous = target.Health;
-            target.SetHealth(target.Health + amount);
+            // Saturate the integer representation so accumulated healing cannot wrap into death.
+            target.SetHealth((int)Math.Min(int.MaxValue, (long)target.Health + amount));
             return target.Health - previous;
         }
 
