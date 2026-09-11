@@ -227,7 +227,7 @@ namespace DescensoCartas3D.EditorTools
             Require(abilityResult.Succeeded, "No inició la habilidad: " + abilityResult.Error + " fase " + session.Phase);
             CombatCommandResult confirmResult = session.ConfirmPendingRoll();
             Require(confirmResult.Succeeded, "No confirmó la habilidad: " + confirmResult.Error + " fase " + session.Phase);
-            AcceptRewards(session); // 100 → 40 PV crosses the 75% and 50% item offers
+            AcceptRewards(session); // 100 → 40 PV crosses the 80%, 60% and 40% item offers
             Require(session.Execute(new EndTurnCommand()).Succeeded, "No terminó el turno tras la habilidad.");
             Require(phaseChanges == 1 && session.Boss.PhaseIndex == 0 && session.Boss.AttackDice.Count == 3
                 && session.Boss.AttackDice.Sides == 8 && session.Boss.ChainTargets == 2, "No entró en la fase 2 al 40%.");

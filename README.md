@@ -114,7 +114,7 @@ Para Cañón de cristal: el **total modificado ≤50** causa un retroceso compar
 
 Los objetos solicitan confirmación antes de consumirse y, si corresponde, selección de objetivo. La ventana de resultado muestra solo los cuatro que modifican una tirada pendiente. La mano normal se oculta durante el lanzamiento, la ventana de resultado y las recompensas.
 
-`StartingItems` es el **conjunto de objetos para ofertas**, no una lista que se otorgue completa al empezar. Se realizan tres elecciones iniciales de uno entre tres. Después se ofrece otro objeto al cruzar **75%, 50% y 25%** de PV del jefe. Si un golpe cruza varios umbrales, las ofertas se encolan; un golpe letal termina el combate sin abrirlas. Cada tipo adquirido queda excluido de ofertas posteriores durante esa sesión, incluso si ya se consumió.
+`StartingItems` es el **conjunto de objetos para ofertas**, no una lista que se otorgue completa al empezar. Se realizan tres elecciones iniciales de uno entre tres. Después se ofrece otro objeto al cruzar **80%, 60%, 40% y 20%** de PV del jefe: con sus 100 PV, una recompensa por cada 20 PV perdidos mientras siga vivo. Si un golpe cruza varios umbrales, las ofertas se encolan; un golpe letal termina el combate sin abrirlas. Cada tipo adquirido queda excluido de ofertas posteriores durante esa sesión, incluso si ya se consumió.
 
 ## Arquitectura y patrones de diseño
 

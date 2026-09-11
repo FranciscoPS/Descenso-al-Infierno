@@ -319,12 +319,12 @@ public sealed class PerformanceProbe : MonoBehaviour
         typeof(CombatSession).GetProperty("Round").SetValue(session, 4);
         int spawned = 0;
         spatial.SlotEffectSpawned += (_, __) => spawned++;
-        // Cross both reward thresholds and the boss transformation through real session events.
+        // Cross all four reward thresholds and the boss transformation through real session events.
         // An accepted roll opens queued rewards, just as the attack that crossed the thresholds does.
         controller.ChooseBasicAttack();
         PendingRoll pending = session.PendingRoll;
         Require(pending != null, "Reward fixture needs an attack");
-        session.ApplyDamage(session.CurrentHero, session.Boss, session.Boss.Health - 41, DamageType.Normal);
+        session.ApplyDamage(session.CurrentHero, session.Boss, session.Boss.Health - 21, DamageType.Normal);
         Require(session.CompletePhysicalRoll(pending, pending.Roll.Revision,
             Enumerable.Repeat(1, pending.Roll.Spec.Count).ToArray()), "Complete reward fixture roll");
         Require(session.ConfirmPendingRoll().Succeeded, "Accept reward fixture roll");
@@ -348,7 +348,9 @@ public sealed class PerformanceProbe : MonoBehaviour
         int rewards = 0;
         while (session.Phase == CombatPhase.ItemReward)
         {
-            Require(++rewards <= 2 && root.gameObject.activeInHierarchy, "Sequential milestone offer missing");
+            Require(++rewards <= 4 && root.gameObject.activeInHierarchy, "Sequential milestone offer missing");
+            Require(session.ActiveRewardOffer.ThresholdPercent == 100 - rewards * 20,
+                "Rewards must be offered in order at 80%, 60%, 40% and 20%");
             var card = root.GetComponentInChildren<CombatItemCardUI>();
             offerUI.SendMessage("OnCardClicked", card);
             var confirm = (Button)typeof(CombatItemOfferUI).GetField("confirmButton", fields).GetValue(offerUI);
@@ -356,12 +358,12 @@ public sealed class PerformanceProbe : MonoBehaviour
             confirm.onClick.Invoke();
             yield return null;
         }
-        Require(rewards == 2 && session.Phase == CombatPhase.PostAction && !controller.IsPresentationBusy,
-            "Both rewards must return control to the hero after the attack");
+        Require(rewards == 4 && session.Phase == CombatPhase.PostAction && !controller.IsPresentationBusy,
+            "All four rewards must return control to the hero after the attack");
         controller.EndTurn();
         yield return WaitForCombat();
         Require(controller.CanChoosePrimaryAction, "Next hero must be able to act");
-        Debug.Log($"[PerformanceProbe] Round 4, boss transformation, {spawned} new slots, two reward UI choices and next turn PASS");
+        Debug.Log($"[PerformanceProbe] Round 4, boss transformation, {spawned} new slots, four reward UI choices at 80/60/40/20 and next turn PASS");
     }
 
     private IEnumerator ValidateGlassCannon()

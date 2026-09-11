@@ -985,13 +985,8 @@ namespace DescensoCartas3D.Combat
         {
             if (_pendingRewardMilestones.Count == 0) return;
             int threshold = _pendingRewardMilestones.Dequeue();
-            ItemRewardSource source = threshold == 75
-                ? ItemRewardSource.Boss75
-                : threshold == 50
-                    ? ItemRewardSource.Boss50
-                    : ItemRewardSource.Boss25;
             ActiveRewardOffer = _rewardOffers.Create(
-                source,
+                ItemRewardSource.BossHealthMilestone,
                 ItemRewardSelectionRule.ChooseOne,
                 threshold,
                 excludedKinds: _acquiredItemKinds);
