@@ -1,6 +1,7 @@
 param(
     [string]$UnityEditor = 'C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe',
-    [switch]$CannonOnly
+    [switch]$CannonOnly,
+    [switch]$RewardsOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,7 +17,7 @@ New-Item -ItemType Directory -Path $editorScriptsPath -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PerformanceProbe.cs') -Destination (Join-Path $validationPath 'Assets/PerformanceProbe.cs')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PerformanceBatch.cs') -Destination $editorScriptsPath
 $logPath = Join-Path $validationPath 'performance-validation.log'
-$entryPoint = if ($CannonOnly) { 'PerformanceBatch.BeginCannon' } else { 'PerformanceBatch.Begin' }
+$entryPoint = if ($RewardsOnly) { 'PerformanceBatch.BeginRewards' } elseif ($CannonOnly) { 'PerformanceBatch.BeginCannon' } else { 'PerformanceBatch.Begin' }
 $arguments = @('-batchmode', '-projectPath', ('"' + $validationPath + '"'),
     '-executeMethod', $entryPoint, '-logFile', ('"' + $logPath + '"'))
 Write-Output "Validación aislada: $validationPath"

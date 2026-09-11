@@ -45,12 +45,19 @@ namespace DescensoCartas3D.EditorTools
                          new Vector2Int(5120, 1440), new Vector2Int(1080, 1920) })
             {
                 Vector2Int size = GamePerformancePolicy.FitResolution(original.x, original.y);
-                Require(size.x > 0 && size.y > 0 && size.x <= 1920 && size.y <= 1200, "Resolución fuera del presupuesto.");
+                Require(size.x > 0 && size.y > 0 && size.x <= 1920 && size.y <= 1080, "Resolución fuera del presupuesto.");
                 Require(size.x <= original.x && size.y <= original.y, "No se debe aumentar la resolución.");
                 Require(Math.Abs((double)size.x / size.y - (double)original.x / original.y) < 0.005,
                     "La resolución debe conservar la proporción.");
             }
             Require(GamePerformancePolicy.FitResolution(0, 0) == Vector2Int.zero, "Pantalla aún no inicializada.");
+            Require(GameDisplaySettings.RenderWidth == 1920 && GameDisplaySettings.RenderHeight == 1080,
+                "El render de pantalla completa debe ser Full HD fijo.");
+            Require(!GameDisplaySettings.RequestsWindow(Array.Empty<string>())
+                    && !GameDisplaySettings.RequestsWindow(new[] { "-screen-fullscreen", "1" })
+                    && !GameDisplaySettings.RequestsWindow(new[] { "-screen-fullscreen" })
+                    && GameDisplaySettings.RequestsWindow(new[] { "-screen-fullscreen", "0" }),
+                "Arranque a pantalla completa salvo petición explícita de ventana.");
             Debug.Log("[PerformanceValidation] PASS: Editor, 15/30/60 FPS, 10 frecuencias y 7 resoluciones.");
         }
 

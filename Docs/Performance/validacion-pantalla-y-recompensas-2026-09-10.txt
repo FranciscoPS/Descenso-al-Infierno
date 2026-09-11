@@ -1,0 +1,54 @@
+Validación de pantalla y desbloqueo de recompensas — 2026-09-10
+Entorno: Windows, Unity 6000.3.5f2, DX12, RTX 4070 Ti, monitor 2560x1440 / 239.97 Hz.
+Proyecto aislado: .utmp/PerformanceValidation-569df81f72da4e77aca829d5de87f1a2
+
+1. Reproducción antes del arreglo (reward-before.log)
+   Ronda 4, daño al jefe que cruza 75% y 50%, cambio de fase y regeneración
+   de las seis casillas que el fixture deja consumidas. Se usan la sesión,
+   BoardCombatAdapter, VFX, CombatItemOfferUI y botón reales.
+   Resultado: InvalidOperationException:
+   "Completed slot spawns must reveal the reward automatically".
+   La presentación acababa sin notificar de nuevo a la interfaz.
+
+2. Mismo recorrido después del arreglo (reward-display-final.log)
+   [PerformanceBatch] Existing Game View fixed at 1920x1080, Play Maximized PASS
+   [PerformanceProbe] Round 4, boss transformation, 6 new slots, two reward UI choices and next turn PASS
+   [PerformanceProbe] ALL PASS
+   La prueba no fuerza Refresh ni otra interacción para abrir la recompensa.
+   Comprueba desaparición de "Resolviendo", elige las dos ofertas con sus
+   cartas/botón, retorna a PostAction y habilita la acción del siguiente héroe.
+   También comprueba ampliación del zoom por encima de 1x en una Game View grande.
+   Captura inspeccionada: Logs/PerformanceCaptures/reward-after-slot-regeneration.png (1920x1080).
+
+3. Compilación Windows y pantalla completa
+   display-build-final.log: Windows release build PASS.
+   display-player-isolated.log:
+   startup: render=1920x1080, native=2560x1440, mode=FullScreenWindow, target=60
+   toggle: render=1920x1080, native=2560x1440, mode=Windowed, target=60
+   toggle-back: render=1920x1080, native=2560x1440, mode=FullScreenWindow, target=60
+   [DisplayProbe] ALL PASS: fullscreen/window/fullscreen, 1080p, bounded FPS and UI raycast
+   Se invoca el mismo método que utiliza F11; no se sintetizan teclas del sistema.
+   display-player-window-start.log: también pasa arrancando con -screen-fullscreen 0.
+   display-player-native.log: pasa el argumento de diagnóstico -descenso-native-resolution;
+   render=2560x1440 en pantalla completa y 1920x1080 en ventana.
+   Captura inspeccionada: Build/display-fullscreen.png (1920x1080).
+
+4. Validaciones existentes ejecutadas
+   PerformanceValidation PASS: límites 15/30/60 FPS y política de resolución.
+   CombatRulesValidation PASS: cañón, modificadores, daño y reglas de casillas.
+   BossPresentationValidation PASS: secuencia, objetivos y resolución de impactos.
+   DiceValidation PASS: 108 tiradas y regresiones de reposo/repetición/modificadores.
+
+Límites de la evidencia
+   No se ejecutó macOS/M4 Pro ni se midieron temperatura o energía en esta iteración.
+   El test de pantalla verifica resolución y límites configurados, no latencia de GPU.
+   Ejecutar las pruebas de pantalla por separado y con foco. Una ejecución simultánea
+   al cierre del editor aislado (display-player-final.log) perdió foco y falló al
+   alternar modo: Unity reportó 2560x1440. La repetición aislada pasó sin cambiar
+   el código del juego. El probe habilita runInBackground solo para la prueba.
+   Unity Search emitió su excepción interna SearchDatabase.EnumerateAll al iniciar
+   el editor aislado, antes de arrancar el probe; no hubo errores del juego en el
+   recorrido de recompensas. Se conservan ambos registros para distinguirlos.
+
+Reproducir recompensas: Tools/PerformanceValidation/Run.ps1 -RewardsOnly
+Reproducir pantalla: instrucciones en Tools/PerformanceValidation/README.md.

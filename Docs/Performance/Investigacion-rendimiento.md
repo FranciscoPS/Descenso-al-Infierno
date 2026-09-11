@@ -37,7 +37,7 @@ El campo antiguo `renderHz` contaba frames que `OnDemandRendering` consideraba e
 | Quads VFX | Cada capa recorría la colección entera y filtraba por textura/blend; se invalidaban también capas vacías. | Agrupar al emitir, recorrer solo la propia capa y vaciar la malla una sola vez. |
 | Tintes de combatientes | Un tinte estabilizado podía reescribir los mismos `MaterialPropertyBlock` cada frame. | Actualizar colores solo durante cambios, destellos o restauración. |
 | Diagnóstico | Un objeto permanente, 19 recorders y registro cada cinco segundos, también en uso normal. | Instrumentación optativa y contadores inactivos por defecto. |
-| Resolución | Retina y resolución nativa habilitadas; pantalla completa sin presupuesto de píxeles. | Presupuesto proporcional de hasta 1920 × 1200 para la aplicación a pantalla completa. |
+| Resolución | Retina y resolución nativa habilitadas; pantalla completa sin presupuesto de píxeles. | Pantalla completa sin bordes con render fijo de 1920 × 1080, escalado por Unity al monitor. |
 | Movimiento de cartas/objetos | Los componentes ya se desactivaban al terminar su interpolación. | Conservar esa optimización. |
 | Interacción | Raycasts sin asignación, caché compartida y sincronización de transformaciones por revisión. | Conservar; no añadir búsquedas o consultas globales por frame. |
 | Reglas | Estado, comandos y eventos separados de la presentación; sin `Update` del dominio. | No rehacer las reglas para tratar un problema de frecuencia/render. |
@@ -80,7 +80,9 @@ Las cadenas conservan su pulso y posición a 30 Hz. Envolver, tensar o romper la
 
 `defaultIsNativeResolution=1` y `macRetinaSupport=1` permitían usar la resolución nativa. Unity indica que Retina mejora nitidez con mayor consumo de recursos. Como referencia, el MacBook Pro M4 Pro de 14 pulgadas tiene 3024 × 1964 píxeles, unos 5,94 millones: aproximadamente 2,86 veces los de 1920 × 1080. Esto es una comparación de píxeles, **no una medición de uso de GPU ni la resolución confirmada de la Game View de la Mac afectada**. [^4][^9]
 
-La nueva política reduce únicamente el Player a pantalla completa para que quepa en 1920 × 1200, preservando proporción y sin aumentar resoluciones pequeñas. No fuerza cambios en ventanas dimensionadas manualmente ni usa `Screen.SetResolution` para manipular Game View. El argumento `-descenso-native-resolution` permite desactivar este presupuesto al comparar nitidez/coste o perfilar la resolución nativa.
+La política actual arranca el Player de escritorio en pantalla completa sin bordes (`FullScreenWindow`), con render fijo de 1920 × 1080 y `defaultIsNativeResolution=0`. Unity amplía el resultado al monitor y conserva 16:9 con bandas cuando hace falta. F11 alterna ventana y pantalla completa. `-screen-fullscreen 0` permite pedir explícitamente un arranque en ventana; `-descenso-native-resolution` desactiva el presupuesto para comparar nitidez/coste. No se necesita otra cámara ni un render adicional para escalar el resultado. [^4]
+
+Game View tiene su propia configuración. **Tools → Descenso al Infierno → Pantalla → Game a 1080p maximizado (F11)** fija 1920 × 1080 y maximiza la vista existente dentro del editor, sin crear una segunda vista. **Preparar Game a 1080p al jugar** deja preparada esa resolución y Play Maximized para los siguientes Play. La automatización de Game usa API interna de Unity, comprobada en 6000.3.5f2; en una versión incompatible muestra la alternativa manual. La pantalla completa sin los menús del editor es la del ejecutable.
 
 En el editor, seleccionar una **resolución fija de 1600 × 900 o 1920 × 1080** en Game View evita que el tamaño Retina de la ventana decida el trabajo por frame. Elegir solamente “16:9” conserva la proporción, pero no fija el número de píxeles. El zoom visual de Game View tampoco debe confundirse con su resolución de render. Unity ofrece además `Low Resolution Aspect Ratios` para reducir la densidad de píxeles al usar proporciones. [^2]
 

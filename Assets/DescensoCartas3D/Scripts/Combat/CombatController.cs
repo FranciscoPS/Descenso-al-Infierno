@@ -466,7 +466,11 @@ namespace DescensoCartas3D.Combat
 
         private void OnSlotEffectSpawned(BoardSlot slot, SlotEffectDefinition effect)
         {
-            if (_feedback != null) _feedback.PresentSlotSpawn(slot, effect);
+            if (_feedback != null)
+            {
+                _feedback.PresentSlotSpawn(slot, effect);
+                EnsureFeedbackWait();
+            }
             else slot.SetSpecialEffectColor(effect.Color);
         }
 
@@ -494,6 +498,8 @@ namespace DescensoCartas3D.Combat
 
         private void RestoreSessionIntegration()
         {
+            if (_regenerateSlotEffectsAfterFeedback || (_feedback != null && _feedback.IsBusy))
+                EnsureFeedbackWait();
             RefreshTurnPresentation();
             if (_session == null) return;
             if (_session.Phase == CombatPhase.BossTurn)
@@ -761,29 +767,34 @@ namespace DescensoCartas3D.Combat
             if (combatEvent.Type == CombatEventType.PhaseChange)
                 _regenerateSlotEffectsAfterFeedback = true;
 
-            if (_feedbackRoutine == null && isActiveAndEnabled)
-                _feedbackRoutine = StartCoroutine(WaitForFeedback());
+            EnsureFeedbackWait();
 
             EventRaised?.Invoke(combatEvent);
             _actionMenu?.SetInspectionEnabled(CanInspectHeroCards);
             ViewStateChanged?.Invoke();
         }
 
+        private void EnsureFeedbackWait()
+        {
+            if (_feedbackRoutine == null && isActiveAndEnabled)
+                _feedbackRoutine = StartCoroutine(WaitForFeedback());
+        }
+
         private IEnumerator WaitForFeedback()
         {
             yield return null;
-            while (_feedback != null && _feedback.IsBusy) yield return null;
+            while (true)
+            {
+                while (_feedback != null && _feedback.IsBusy) yield return null;
+                if (!_regenerateSlotEffectsAfterFeedback) break;
+                _regenerateSlotEffectsAfterFeedback = false;
+                // The transformation finishes first; spawning tiles queues another set of VFX.
+                // Keep the same waiter alive until those finish, then reveal the reward/action UI.
+                RegenerateSlotEffects();
+            }
             FinalizeVictoryVisuals();
             _feedbackRoutine = null;
             RefreshPresentationState();
-            // Regenerating here (instead of the instant the phase-change event fires) is what makes
-            // the new special slots pop up only after the boss's own transformation VFX has fully
-            // played out, never underneath it.
-            if (_regenerateSlotEffectsAfterFeedback)
-            {
-                _regenerateSlotEffectsAfterFeedback = false;
-                RegenerateSlotEffects();
-            }
         }
 
         /// <summary>Only the boss is hidden after a delay (on victory); fallen heroes stay on the board.</summary>
