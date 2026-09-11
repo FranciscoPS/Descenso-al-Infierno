@@ -21,10 +21,17 @@ namespace DescensoCartas3D.EditorTools
                 ValidateSecondPhase(catalog);
                 ValidateSeededCompatibility(catalog);
                 ValidateDamageFeedback(catalog);
+                foreach (bool physical in new[] { false, true })
+                    foreach (bool ally in new[] { false, true })
+                    {
+                        ValidateDeathWard(catalog, physical, ally, false);
+                        ValidateDeathWard(catalog, physical, ally, true);
+                    }
                 Debug.Log("[BossPresentationValidation] PASS: objetivos reservados, daño solo al impacto, "
                     + "caras inválidas/obsoletas/duplicadas, fase, veneno, ciclo de cadenas y golpe cargado, "
                     + "movimiento bloqueado, encadenado caído, fase 2 (3d8 y 2 cadenas), escudo/inmunidad "
-                    + "y compatibilidad de ejecución con semilla.");
+                    + "y compatibilidad de ejecución con semilla; Fragmento de luz entre turnos/rondas, "
+                    + "aliados, golpe letal/cargado, impactos consecutivos y expiración de inmunidad.");
             }
             finally { Object.DestroyImmediate(catalog); }
         }
@@ -317,6 +324,87 @@ namespace DescensoCartas3D.EditorTools
             Require(damageEvents[1].Amount == 0 && damageEvents[1].AbsorbedAmount == 0
                 && damageEvents[1].PreventedByImmunity && session.Heroes[0].Health == 1,
                 "El evento confundió inmunidad con daño cero o bloqueo por escudo.");
+            Require(session.Execute(new EndTurnCommand()).Succeeded
+                && !session.Heroes[0].IsDamageImmune && !session.Heroes[0].HasDeathWard,
+                "La inmunidad activada en un turno de héroe pasó al siguiente turno.");
+        }
+
+        private static void ValidateDeathWard(CombatCatalog catalog, bool physical, bool ally, bool chargedStrike)
+        {
+            // At 2 HP the first boss hit is lethal. At 6 HP two nonlethal hits leave 2 HP;
+            // the ward must survive the next round and stop the charged strike instead.
+            var boss = new BossDefinition("ward", "Jefe de prueba", 1000, new DiceSpec(2, 8), "Juicio",
+                chargedStrike ? 2 : 10, 1);
+            CombatSession session = CreateSession(catalog, boss, physical,
+                heroHealth: chargedStrike ? 6 : 2, fragment: true);
+            HeroCombatantState protectedHero = session.Heroes[0];
+            if (ally)
+                Require(session.Execute(new BasicAttackCommand()).Succeeded && session.ConfirmPendingRoll().Succeeded
+                    && session.Execute(new EndTurnCommand()).Succeeded, "No avanzó al aliado que concede la protección.");
+            Require(session.CurrentHero == session.Heroes[ally ? 1 : 0], "Otorgante incorrecto en la prueba de protección.");
+            Require(session.Execute(new UseItemCommand(CombatItemKind.LightFragment)).Succeeded
+                && session.ConfirmItemUse().Succeeded && session.SelectItemTarget(0).Succeeded
+                && protectedHero.HasDeathWard && !protectedHero.IsDamageImmune,
+                "Fragmento de luz no dejó una protección pendiente sobre el objetivo.");
+            int deaths = 0;
+            int saves = 0;
+            var damage = new List<CombatEvent>();
+            session.EventRaised += combatEvent =>
+            {
+                if (combatEvent.Target != protectedHero) return;
+                if (combatEvent.Type == CombatEventType.Death) deaths++;
+                if (combatEvent.Type == CombatEventType.Item) saves++;
+                if (combatEvent.Type == CombatEventType.Damage) damage.Add(combatEvent);
+            };
+
+            AdvancePlayers(session);
+            Require(protectedHero.HasDeathWard && !protectedHero.IsDamageImmune,
+                "La protección desapareció al terminar un turno de héroe, antes del ataque del jefe.");
+            if (chargedStrike)
+            {
+                ResolveWardBossStep(session, physical, BossActionKind.Attack);
+                ResolveWardBossStep(session, physical, BossActionKind.Attack);
+                ResolveWardBossStep(session, physical, BossActionKind.Chain);
+                Require(session.Round == 2 && protectedHero.Health == 2 && protectedHero.IsChained
+                    && protectedHero.HasDeathWard && !protectedHero.IsDamageImmune && saves == 0,
+                    "El daño no letal o el cambio de ronda consumió la protección.");
+                AdvancePlayers(session);
+                damage.Clear();
+            }
+
+            ResolveWardBossStep(session, physical, chargedStrike ? BossActionKind.ChargedStrike : BossActionKind.Attack);
+            Require(protectedHero.IsAlive && protectedHero.Health == 1 && !protectedHero.HasDeathWard
+                && protectedHero.IsDamageImmune && !protectedHero.IsChained && deaths == 0 && saves == 1,
+                "El golpe letal no salvó al héroe con 1 PV e inmunidad, o publicó una muerte falsa.");
+            ResolveWardBossStep(session, physical, BossActionKind.Attack);
+            Require(damage.Count == 2 && damage[0].Amount == 1 && damage[1].Amount == 0
+                && damage[1].PreventedByImmunity && protectedHero.Health == 1 && deaths == 0 && saves == 1,
+                "Un segundo impacto del mismo turno mató al protegido o activó de nuevo el objeto.");
+            Require(session.Phase == CombatPhase.PlayerAction && !protectedHero.IsDamageImmune
+                && !protectedHero.HasDeathWard, "La inmunidad del jefe no expiró al terminar su turno.");
+
+            AdvancePlayers(session);
+            ResolveWardBossStep(session, physical, BossActionKind.Attack);
+            Require(!protectedHero.IsAlive && protectedHero.Health == 0 && deaths == 1 && saves == 1,
+                "La protección se reutilizó o la inmunidad persistió hasta el siguiente turno del jefe.");
+        }
+
+        private static void ResolveWardBossStep(CombatSession session, bool physical, BossActionKind kind)
+        {
+            Require(session.PrepareNextBossAction().Succeeded && session.PendingBossAction.Kind == kind,
+                "El paso del jefe no coincide con la prueba de Fragmento de luz.");
+            PendingBossAction pending = session.PendingBossAction;
+            if (physical)
+            {
+                if (pending.Roll != null)
+                {
+                    var faces = new int[pending.Roll.Spec.Count];
+                    for (int i = 0; i < faces.Length; i++) faces[i] = 1;
+                    Require(session.CompletePhysicalBossRoll(pending, pending.Roll.Revision, faces), "No aceptó las caras físicas.");
+                }
+                Require(session.ResolvePendingBossAction(pending).Succeeded, "No resolvió el impacto físico.");
+            }
+            else Require(session.ExecuteNextBossAction().Succeeded, "No resolvió el paso con semilla.");
         }
 
         private static CombatSession CreateSession(CombatCatalog catalog, BossDefinition boss, bool physical,
@@ -327,7 +415,7 @@ namespace DescensoCartas3D.EditorTools
             var heroes = new List<HeroCombatantState>();
             for (int i = 0; i < 3; i++)
                 heroes.Add(new HeroCombatantState(new HeroDefinition("test" + i, "test" + i, "Pecador " + i,
-                    "prueba", heroHealth, 3 - i, new DiceSpec(1, 6), ability), i));
+                    "prueba", heroHealth, 3 - i, new DiceSpec(1, 6), ability, Color.white), i));
             Require(session.Start(heroes, new BossCombatantState(boss)).Succeeded, "No inició la sesión.");
             while (session.Phase == CombatPhase.ItemReward)
             {

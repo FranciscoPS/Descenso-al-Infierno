@@ -545,11 +545,9 @@ namespace DescensoCartas3D.Combat
         {
             if (pending.Roll.IsResolved) return;
             _hasPhysicalPresentation = true;
-            Color color = CombatColorPalette.Utility;
-            Card3D card = controller.CurrentHeroCard;
-            Renderer cardRenderer = card != null ? card.GetComponentInChildren<Renderer>() : null;
-            Material material = cardRenderer != null ? cardRenderer.sharedMaterial : null;
-            if (material != null && material.HasProperty("_Color")) color = material.GetColor("_Color");
+            // The card's own material is a neutral white multiply over a painted texture now, so it
+            // can no longer tell the dice what colour to be; each hero carries its own accent colour.
+            Color color = pending.Actor?.Definition != null ? pending.Actor.Definition.AccentColor : CombatColorPalette.Utility;
             int revision = pending.Roll.Revision;
             _diceStage.Begin(pending.Actor?.DisplayName ?? "TIRADA", pending.Purpose, pending.Roll, color,
                 faces => session.CompletePhysicalRoll(pending, revision, faces));

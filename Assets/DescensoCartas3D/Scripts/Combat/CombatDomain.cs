@@ -292,6 +292,7 @@ namespace DescensoCartas3D.Combat
         public int Health { get; private set; }
         public int Shield { get; private set; }
         public bool IsAlive => Health > 0;
+        /// <summary>Persists until a lethal hit consumes it, including across turns and rounds.</summary>
         public bool HasDeathWard { get; private set; }
         public bool IsDamageImmune { get; private set; }
 
@@ -332,9 +333,10 @@ namespace DescensoCartas3D.Combat
             return true;
         }
 
-        internal void ClearTurnProtection()
+        internal void ClearTurnImmunity()
         {
-            HasDeathWard = false;
+            // Only immunity expires at a turn boundary. An unused ward must still protect
+            // against the boss after the hero that granted it finishes their turn.
             IsDamageImmune = false;
         }
     }

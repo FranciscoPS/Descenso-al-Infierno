@@ -247,7 +247,7 @@ namespace DescensoCartas3D.Combat
             switch (kind)
             {
                 case CombatItemKind.LightFragment:
-                    return "Después de confirmar podrás elegir al héroe objetivo. El objeto se consumirá al elegirlo.";
+                    return "Elige un héroe tras confirmar. El objeto se consume al elegirlo, pero su protección permanece hasta detener un golpe letal, aunque cambie el turno o la ronda.";
                 case CombatItemKind.LightBoots:
                     return "Después de confirmar, elige al héroe activo para darle un movimiento adicional antes de terminar su turno. No recupera la acción principal. El objeto se consume al elegirlo.";
                 case CombatItemKind.GlassCannon:

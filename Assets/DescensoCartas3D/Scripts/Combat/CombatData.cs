@@ -221,6 +221,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Min(0)] private int speed;
         [SerializeField] private DiceSpec basicAttackDice;
         [SerializeField] private AbilityDefinition ability;
+        [Tooltip("Color de identidad del héroe: tiñe sus dados físicos. La carta ya no lo puede dar porque su material usa una textura pintada (tinte blanco neutro).")]
+        [SerializeField] private Color accentColor = Color.white;
 
         public string CardKey => cardKey;
         public string Id => id;
@@ -230,6 +232,7 @@ namespace DescensoCartas3D.Combat
         public int Speed => Mathf.Max(0, speed);
         public DiceSpec BasicAttackDice => basicAttackDice;
         public AbilityDefinition Ability => ability;
+        public Color AccentColor => accentColor;
 
         public HeroDefinition(
             string cardKey,
@@ -239,7 +242,8 @@ namespace DescensoCartas3D.Combat
             int maxHealth,
             int speed,
             DiceSpec basicAttackDice,
-            AbilityDefinition ability)
+            AbilityDefinition ability,
+            Color accentColor)
         {
             this.cardKey = cardKey;
             this.id = id;
@@ -249,6 +253,7 @@ namespace DescensoCartas3D.Combat
             this.speed = Mathf.Max(0, speed);
             this.basicAttackDice = basicAttackDice;
             this.ability = ability;
+            this.accentColor = accentColor;
         }
     }
 
@@ -426,7 +431,7 @@ namespace DescensoCartas3D.Combat
                     case CombatItemKind.StepBack:
                         return "Resta 10 a la tirada pendiente, con mínimo 0. Si el usuario sobrevive, después recupera 10 PV, incluso por encima de sus PV máximos.";
                     case CombatItemKind.LightFragment:
-                        return "Un héroe sobrevive al próximo golpe letal de este turno con 1 PV y queda inmune el resto del turno.";
+                        return "Protege a un héroe hasta su próximo golpe letal, incluso en turnos o rondas posteriores. Sobrevive con 1 PV y queda inmune al daño el resto del turno en que se activa.";
                     case CombatItemKind.LightBoots:
                         return "El héroe activo obtiene un movimiento adicional durante este turno. Úsalo antes o después de atacar o usar su habilidad. No permite moverse si está encadenado.";
                     case CombatItemKind.GlassCannon:

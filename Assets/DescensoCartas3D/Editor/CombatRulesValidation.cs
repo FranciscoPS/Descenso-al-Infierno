@@ -225,7 +225,7 @@ namespace DescensoCartas3D.EditorTools
             var heroes = new List<HeroCombatantState>();
             for (int i = 0; i < 3; i++)
                 heroes.Add(new HeroCombatantState(new HeroDefinition("slot" + i, "slot" + i, "Pecador " + i,
-                    "prueba", 300, 3 - i, new DiceSpec(1, 6), null), i));
+                    "prueba", 300, 3 - i, new DiceSpec(1, 6), null, Color.white), i));
             Require(session.Start(heroes, new BossCombatantState(boss)).Succeeded, "No inició la sesión.");
             AcceptRewards(session);
             Require(stub.SpawnCallCount == 1,
@@ -274,7 +274,7 @@ namespace DescensoCartas3D.EditorTools
             var heroes = new List<HeroCombatantState>();
             for (int i = 0; i < 3; i++)
                 heroes.Add(new HeroCombatantState(new HeroDefinition("item" + i, "item" + i, "Pecador " + i,
-                    "prueba", 100, 3 - i, new DiceSpec(1, 6), null), i));
+                    "prueba", 100, 3 - i, new DiceSpec(1, 6), null, Color.white), i));
             Require(session.Start(heroes, new BossCombatantState(catalog.Boss)).Succeeded, "No inició la sesión.");
             AcceptRewards(session);
             return session;

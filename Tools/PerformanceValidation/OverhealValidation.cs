@@ -10,7 +10,7 @@ public static class OverhealValidation
 {
     public static HeroCombatantState Hero(string id, int index = 0, AbilityDefinition ability = null)
         => new HeroCombatantState(new HeroDefinition(id, id, id, "Prueba", 12, 3 - index,
-            new DiceSpec(1, 6), ability), index);
+            new DiceSpec(1, 6), ability, Color.white), index);
 
     public static void Run()
     {
