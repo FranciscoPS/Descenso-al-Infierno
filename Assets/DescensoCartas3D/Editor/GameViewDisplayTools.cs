@@ -12,9 +12,16 @@ namespace DescensoCartas3D.EditorTools
         private const string FitKey = "Descenso.GameView.Fit1080p";
         private static EditorWindow _fittedView;
         private static Rect _lastPosition;
+#if UNITY_EDITOR_OSX
+        private static bool _vSyncWarningLogged;
+#endif
 
         static GameViewDisplayTools()
         {
+#if UNITY_EDITOR_OSX
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            EditorApplication.delayCall += EnableMacGameViewVSync;
+#endif
             EditorApplication.delayCall += () =>
             {
                 if (!SessionState.GetBool(FitKey, false)) return;
@@ -60,11 +67,59 @@ namespace DescensoCartas3D.EditorTools
             setResolution.Invoke(view, new object[] {
                 new Vector2(GameDisplaySettings.RenderWidth, GameDisplaySettings.RenderHeight), "Descenso Full HD" });
             playBehavior.SetValue(view, Enum.Parse(playBehavior.PropertyType, "PlayMaximized"));
+#if UNITY_EDITOR_OSX
+            EnableMacGameViewVSync(view);
+#endif
             SessionState.SetBool(FitKey, true);
             TrackFit(view);
             view.Focus();
             return view;
         }
+
+#if UNITY_EDITOR_OSX
+        private static void OnPlayModeStateChanged(PlayModeStateChange state)
+        {
+            if (state == PlayModeStateChange.ExitingEditMode)
+                EnableMacGameViewVSync();
+            if (state != PlayModeStateChange.EnteredPlayMode) return;
+            // Unity also configures the HostView when entering Play. Apply after that,
+            // including when domain reload is disabled or Game opens on entering Play.
+            EditorApplication.delayCall -= EnableMacGameViewVSync;
+            EditorApplication.delayCall += EnableMacGameViewVSync;
+        }
+
+        private static void EnableMacGameViewVSync()
+        {
+            if (Application.isBatchMode) return;
+            Type type = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
+            if (type == null) return;
+            // Reuse existing views and preserve their resolution, layout and focus.
+            foreach (UnityEngine.Object view in Resources.FindObjectsOfTypeAll(type))
+                EnableMacGameViewVSync((EditorWindow)view);
+        }
+
+        private static void EnableMacGameViewVSync(EditorWindow view)
+        {
+            if (Application.isBatchMode || view == null) return;
+            try
+            {
+                PropertyInfo vSync = view.GetType().GetProperty("vSyncEnabled", Members);
+                if (vSync == null || vSync.PropertyType != typeof(bool) || !vSync.CanRead || !vSync.CanWrite)
+                    throw new MissingMemberException("UnityEditor.GameView.vSyncEnabled");
+                // The property setter updates native presentation as well as the saved flag.
+                // Keep the runtime's separate 60/30/15 FPS governor in place.
+                if (!(bool)vSync.GetValue(view)) vSync.SetValue(view, true);
+            }
+            catch (Exception exception)
+            {
+                if (_vSyncWarningLogged) return;
+                _vSyncWarningLogged = true;
+                Debug.LogWarning("No se pudo activar VSync de Game View automáticamente en Mac. "
+                    + "Activa 'VSync (Game view only)' en el selector de resolución de Game. "
+                    + exception.GetBaseException().Message);
+            }
+        }
+#endif
 
         private static void TrackFit(EditorWindow view)
         {
