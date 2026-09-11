@@ -238,7 +238,9 @@ namespace DescensoCartas3D.Combat
             switch (session.Phase)
             {
                 case CombatPhase.PlayerAction:
-                    return "Ataca, usa tu habilidad o muévete.";
+                    return session.CurrentHero != null && session.CurrentHero.IsChained
+                        ? "Encadenado: ataca o usa tu habilidad. No puedes moverte."
+                        : "Ataca, usa tu habilidad o muévete.";
                 case CombatPhase.RollDecision:
                     return "Acepta la tirada o modifícala con un objeto.";
                 case CombatPhase.Movement:
@@ -246,7 +248,9 @@ namespace DescensoCartas3D.Combat
                 case CombatPhase.PostAction:
                     return session.CanCurrentHeroMove
                         ? "Muévete, usa objetos o termina el turno."
-                        : "Usa objetos o termina el turno.";
+                        : session.CurrentHero != null && session.CurrentHero.IsChained
+                            ? "Encadenado: usa objetos o termina el turno."
+                            : "Usa objetos o termina el turno.";
                 case CombatPhase.ItemTargeting:
                     return "Elige al héroe objetivo.";
                 case CombatPhase.ItemReward:

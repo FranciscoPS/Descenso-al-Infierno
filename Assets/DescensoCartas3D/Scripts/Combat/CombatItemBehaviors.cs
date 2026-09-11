@@ -23,9 +23,11 @@ namespace DescensoCartas3D.Combat
     internal abstract class PendingRollItemBehavior : CombatItemBehaviorBase
     {
         public override string Validate(CombatSession session)
-            => session.Phase == CombatPhase.RollDecision && session.PendingRoll != null
-                ? string.Empty
-                : "Ese ítem necesita una tirada pendiente.";
+        {
+            if (session.Phase != CombatPhase.RollDecision || session.PendingRoll == null)
+                return "Ese ítem necesita una tirada pendiente.";
+            return string.Empty;
+        }
     }
 
     internal abstract class TargetedHeroItemBehavior : CombatItemBehaviorBase
@@ -103,9 +105,13 @@ namespace DescensoCartas3D.Combat
         public override CombatItemKind Kind => CombatItemKind.LightBoots;
 
         public override string Validate(CombatSession session)
-            => session.Phase == CombatPhase.PlayerAction
-                ? string.Empty
-                : "Las botas ligeras deben usarse antes de la acción principal.";
+        {
+            if (session.Phase != CombatPhase.PlayerAction && session.Phase != CombatPhase.PostAction)
+                return "Usa las botas ligeras antes o después de la acción principal, antes de terminar el turno.";
+            if (session.CurrentHero != null && session.CurrentHero.IsChained)
+                return CombatSession.ChainedMovementReason(session.CurrentHero);
+            return string.Empty;
+        }
 
         public override string ValidateTarget(CombatSession session, HeroCombatantState target)
             => target == session.CurrentHero

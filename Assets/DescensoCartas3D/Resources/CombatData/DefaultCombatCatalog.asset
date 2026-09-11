@@ -134,18 +134,18 @@ MonoBehaviour:
       count: 2
       sides: 8
       bonus: 0
-    timedAbilityName: Juicio Divino
-    timedAbilityKind: 0
-    abilityInterval: 3
+    chargedStrikeName: Juicio Encadenado
+    chargedStrikeInterval: 3
+    chainTargets: 1
     phases:
-    - displayName: Sentencia creciente
-      healthThreshold: 0.66
-      attackBonus: 2
-      abilityInterval: 3
     - displayName: Veredicto final
-      healthThreshold: 0.33
-      attackBonus: 4
-      abilityInterval: 2
+      healthThreshold: 0.5
+      attackDice:
+        count: 3
+        sides: 8
+        bonus: 0
+      attackBonus: 0
+      chainTargets: 2
   slotEffects:
   - id: potencia
     displayName: Potencia

@@ -52,7 +52,7 @@ namespace DescensoCartas3D.Combat
         private Coroutine _feedbackRoutine;
         private bool _bossPresentationActive;
         private bool _hideBossAfterFeedback;
-        private readonly List<HeroCombatantState> _fallenAfterFeedback = new List<HeroCombatantState>();
+        private bool _regenerateSlotEffectsAfterFeedback;
 
         public event Action<CombatEvent> EventRaised;
         public event Action ViewStateChanged;
@@ -156,7 +156,7 @@ namespace DescensoCartas3D.Combat
             _bossPresentationActive = false;
             if (_bossDiceStage != null) _bossDiceStage.Hide();
             _feedback?.Clear();
-            FinalizeFallenVisuals();
+            FinalizeVictoryVisuals();
         }
 
         private void OnDestroy()
@@ -364,7 +364,9 @@ namespace DescensoCartas3D.Combat
                 return true;
             }
 
-            reason = "Esta carta ya se movió durante su turno.";
+            reason = _session.CurrentHero != null && _session.CurrentHero.IsChained
+                ? CombatSession.ChainedMovementReason(_session.CurrentHero)
+                : "Esta carta ya se movió durante su turno.";
             return false;
         }
 
@@ -442,7 +444,7 @@ namespace DescensoCartas3D.Combat
         {
             if (_session != null || _firstRoundEffectPrepared || board == null || catalog == null) return;
             EnsureRandomStreams();
-            if (_spatial == null) _spatial = new BoardCombatAdapter(board);
+            EnsureSpatial();
             IReadOnlyList<SlotEffectSpawn> spawns = _spatial.SpawnRoundEffects(catalog.SlotEffects, _spatialRandom);
             _firstRoundEffectPrepared = spawns.Count > 0;
             for (int i = 0; i < spawns.Count; i++)
@@ -455,6 +457,39 @@ namespace DescensoCartas3D.Combat
             }
         }
 
+        private void EnsureSpatial()
+        {
+            if (_spatial != null) return;
+            _spatial = new BoardCombatAdapter(board);
+            _spatial.SlotEffectSpawned += OnSlotEffectSpawned;
+        }
+
+        private void OnSlotEffectSpawned(BoardSlot slot, SlotEffectDefinition effect)
+        {
+            if (_feedback != null)
+            {
+                _feedback.PresentSlotSpawn(slot, effect);
+                EnsureFeedbackWait();
+            }
+            else slot.SetSpecialEffectColor(effect.Color);
+        }
+
+        /// <summary>Tops up special slots after a boss phase change finishes presenting, filling only
+        /// the grids that need it (see <see cref="BoardCombatAdapter.RegenerateSlotEffects"/>).</summary>
+        private void RegenerateSlotEffects()
+        {
+            if (_spatial == null || catalog == null) return;
+            IReadOnlyList<SlotEffectSpawn> spawns = _spatial.RegenerateSlotEffects(catalog.SlotEffects, _spatialRandom);
+            for (int i = 0; i < spawns.Count; i++)
+            {
+                SlotEffectSpawn spawn = spawns[i];
+                if (!spawn.IsValid) continue;
+                Emit(
+                    CombatEventType.SlotEffect,
+                    $"Casilla especial: {spawn.Effect.DisplayName} reaparece en {spawn.Location}. {spawn.Effect.Description}");
+            }
+        }
+
         private static int MixSeed(int seed, int stream)
         {
             int mixed = unchecked(seed * 486187739 + stream * 16777619);
@@ -463,6 +498,8 @@ namespace DescensoCartas3D.Combat
 
         private void RestoreSessionIntegration()
         {
+            if (_regenerateSlotEffectsAfterFeedback || (_feedback != null && _feedback.IsBusy))
+                EnsureFeedbackWait();
             RefreshTurnPresentation();
             if (_session == null) return;
             if (_session.Phase == CombatPhase.BossTurn)
@@ -551,7 +588,7 @@ namespace DescensoCartas3D.Combat
             }
 
             EnsureRandomStreams();
-            if (_spatial == null) _spatial = new BoardCombatAdapter(board);
+            EnsureSpatial();
             _selectedHeroes.Clear();
 
             for (int i = 0; i < _selectedCards.Count; i++)
@@ -716,40 +753,53 @@ namespace DescensoCartas3D.Combat
             _feedback?.Present(combatEvent);
             if (combatEvent.Type == CombatEventType.Death && combatEvent.Target is HeroCombatantState hero)
             {
-                // Release its slot for the rules now, but leave the card visible for the impact.
+                // The corpse keeps its slot: it stays on the board blocking that space instead of
+                // freeing it up, and is no longer interactive (collider off, never a turn card again).
                 Card3D card = _spatial?.GetCard(hero);
                 if (card != null)
                 {
                     if (card == _turnCard) ClearTurnPresentation();
-                    if (card.Slot != null) board?.Remove(card);
                     card.SetColliderEnabled(false);
                 }
-                if (!_fallenAfterFeedback.Contains(hero)) _fallenAfterFeedback.Add(hero);
             }
             if (combatEvent.Type == CombatEventType.Victory && bossVisual != null)
                 _hideBossAfterFeedback = true;
+            if (combatEvent.Type == CombatEventType.PhaseChange)
+                _regenerateSlotEffectsAfterFeedback = true;
 
-            if (_feedbackRoutine == null && isActiveAndEnabled)
-                _feedbackRoutine = StartCoroutine(WaitForFeedback());
+            EnsureFeedbackWait();
 
             EventRaised?.Invoke(combatEvent);
             _actionMenu?.SetInspectionEnabled(CanInspectHeroCards);
             ViewStateChanged?.Invoke();
         }
 
+        private void EnsureFeedbackWait()
+        {
+            if (_feedbackRoutine == null && isActiveAndEnabled)
+                _feedbackRoutine = StartCoroutine(WaitForFeedback());
+        }
+
         private IEnumerator WaitForFeedback()
         {
             yield return null;
-            while (_feedback != null && _feedback.IsBusy) yield return null;
-            FinalizeFallenVisuals();
+            while (true)
+            {
+                while (_feedback != null && _feedback.IsBusy) yield return null;
+                if (!_regenerateSlotEffectsAfterFeedback) break;
+                _regenerateSlotEffectsAfterFeedback = false;
+                // The transformation finishes first; spawning tiles queues another set of VFX.
+                // Keep the same waiter alive until those finish, then reveal the reward/action UI.
+                RegenerateSlotEffects();
+            }
+            FinalizeVictoryVisuals();
             _feedbackRoutine = null;
             RefreshPresentationState();
         }
 
-        private void FinalizeFallenVisuals()
+        /// <summary>Only the boss is hidden after a delay (on victory); fallen heroes stay on the board.</summary>
+        private void FinalizeVictoryVisuals()
         {
-            for (int i = 0; i < _fallenAfterFeedback.Count; i++) RemoveFallenHero(_fallenAfterFeedback[i]);
-            _fallenAfterFeedback.Clear();
             if (_hideBossAfterFeedback && bossVisual != null) bossVisual.SetActive(false);
             _hideBossAfterFeedback = false;
         }
@@ -802,8 +852,21 @@ namespace DescensoCartas3D.Combat
                 if (!prepared.Succeeded || action == null) break;
 
                 // The target is fixed before showing it; the dice cannot choose another victim later.
-                if (_feedback != null) yield return _feedback.Telegraph(action.Actor, action.Targets,
-                    action.Purpose, action.ActionNumber, session.BossActionBudget);
+                if (_feedback != null)
+                {
+                    switch (action.Kind)
+                    {
+                        case BossActionKind.Chain:
+                            yield return _feedback.Chain(action.Actor, action.Targets, action.ActionNumber, session.BossActionBudget);
+                            break;
+                        case BossActionKind.ChargedStrike:
+                            yield return _feedback.Charge(action.Actor, action.Targets, action.Purpose, action.ActionNumber, session.BossActionBudget);
+                            break;
+                        default:
+                            yield return _feedback.Telegraph(action.Actor, action.Targets, action.Purpose, action.ActionNumber, session.BossActionBudget);
+                            break;
+                    }
+                }
                 if (!IsCurrentBossAction(session, action)) break;
                 if (action.Roll != null)
                 {
@@ -817,14 +880,14 @@ namespace DescensoCartas3D.Combat
                     _bossDiceStage.Hide();
                 }
 
-                if (_feedback != null && action.Targets.Count > 0)
-                    yield return _feedback.Travel(action.Actor, action.Targets);
+                if (_feedback != null && action.Roll != null && action.Targets.Count > 0)
+                    yield return _feedback.Travel(action.Actor, action.Targets, action.Kind == BossActionKind.ChargedStrike);
                 if (!IsCurrentBossAction(session, action)) break;
                 Report(session.ResolvePendingBossAction(action));
                 _presentedBossAction = null;
                 if (_bossDiceStage != null) _bossDiceStage.Clear();
                 while (_feedback != null && _feedback.IsBusy) yield return null;
-                FinalizeFallenVisuals();
+                FinalizeVictoryVisuals();
                 if (session.Phase != CombatPhase.BossTurn) break;
                 float remaining = CombatPacing.BossActionDelay;
                 while (remaining > 0f)
@@ -855,11 +918,25 @@ namespace DescensoCartas3D.Combat
         {
             _presentedBossAction = action;
             int revision = action.Roll.Revision;
-            string targets = action.Targets.Count == 1 ? action.Targets[0].DisplayName : "TODOS LOS PECADORES";
+            string targets = DescribeTargets(action.Targets);
             _bossDiceStage.Begin($"{action.Actor.DisplayName} · Acción {action.ActionNumber}/{session.BossActionBudget}",
                 $"{action.Purpose}  →  {targets}", action.Roll, CombatColorPalette.Damage,
                 faces => session.CompletePhysicalBossRoll(action, revision, faces));
             RefreshPresentationState();
+        }
+
+        private static string DescribeTargets(IReadOnlyList<HeroCombatantState> targets)
+        {
+            if (targets == null || targets.Count == 0) return "NADIE";
+            if (targets.Count == 1) return targets[0].DisplayName.ToUpperInvariant();
+            if (targets.Count >= 3) return "TODOS LOS PECADORES";
+            var builder = new System.Text.StringBuilder();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                if (i > 0) builder.Append(i == targets.Count - 1 ? " Y " : ", ");
+                builder.Append(targets[i].DisplayName.ToUpperInvariant());
+            }
+            return builder.ToString();
         }
 
         private void RetryBossThrow()
@@ -867,19 +944,6 @@ namespace DescensoCartas3D.Combat
             PendingBossAction action = _session?.PendingBossAction;
             if (action == null || _bossDiceStage == null || !_bossDiceStage.HasFailed) return;
             BeginBossThrow(_session, action);
-        }
-
-        private void RemoveFallenHero(HeroCombatantState hero)
-        {
-            Card3D card = _spatial?.GetCard(hero);
-            if (card == null) return;
-            if (card == _turnCard) ClearTurnPresentation();
-            if (card.Slot != null) board?.Remove(card);
-            CombatantVisualFx visualFx = card.GetComponent<CombatantVisualFx>();
-            if (visualFx != null) visualFx.ResetAll();
-            card.SetTargetImmediate(card.HomePos, card.HomeRot);
-            card.SetColliderEnabled(false);
-            card.gameObject.SetActive(false);
         }
 
         private void RefreshTurnPresentation()

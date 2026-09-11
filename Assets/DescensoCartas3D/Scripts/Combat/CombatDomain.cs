@@ -35,6 +35,7 @@ namespace DescensoCartas3D.Combat
         ItemReward,
         Movement,
         SlotEffect,
+        Chain,
         PhaseChange,
         Death,
         Victory,
@@ -286,6 +287,7 @@ namespace DescensoCartas3D.Combat
     {
         public string Id { get; }
         public string DisplayName { get; }
+        /// <summary>Base health shown as the denominator; overhealing does not increase it.</summary>
         public int MaxHealth { get; }
         public int Health { get; private set; }
         public int Shield { get; private set; }
@@ -303,7 +305,8 @@ namespace DescensoCartas3D.Combat
 
         internal void SetHealth(int health)
         {
-            Health = Mathf.Clamp(health, 0, MaxHealth);
+            // Excess health persists until damage consumes it, including across turns and rounds.
+            Health = Mathf.Max(0, health);
         }
 
         internal void SetShield(int shield)
@@ -346,7 +349,9 @@ namespace DescensoCartas3D.Combat
         public int NextRollBonus { get; private set; }
         public int BonusMoves { get; private set; }
         public bool HasMovedThisTurn { get; private set; }
-        public bool CanMoveThisTurn => !HasMovedThisTurn || BonusMoves > 0;
+        /// <summary>Bound by the boss: cannot change slot until its charged strike lands (or the hero falls).</summary>
+        public bool IsChained { get; private set; }
+        public bool CanMoveThisTurn => !IsChained && (!HasMovedThisTurn || BonusMoves > 0);
 
         public HeroCombatantState(HeroDefinition definition, int partyIndex)
             : base(definition?.Id, definition?.DisplayName, definition?.MaxHealth ?? 1)
@@ -417,53 +422,59 @@ namespace DescensoCartas3D.Combat
         {
             BonusMoves = 0;
         }
+
+        internal void Chain()
+        {
+            IsChained = true;
+        }
+
+        internal bool ReleaseChain()
+        {
+            if (!IsChained) return false;
+            IsChained = false;
+            return true;
+        }
     }
 
     public sealed class BossCombatantState : CombatantState
     {
         public BossDefinition Definition { get; }
+        /// <summary>Dice of every attack in the current phase (base 2d8, later phases 3d8).</summary>
+        public DiceSpec AttackDice { get; private set; }
         public int AttackBonus { get; private set; }
-        public int AbilityInterval { get; private set; }
-        public int AbilityCountdown { get; private set; }
+        /// <summary>How many sinners the boss chains before its charged strike in the current phase.</summary>
+        public int ChainTargets { get; private set; }
         public int PhaseIndex { get; private set; } = -1;
-        public bool AreaAttackArmed { get; private set; }
+        /// <summary>Boss turns begun so far; the charged-strike cycle counts these.</summary>
+        public int TurnsTaken { get; private set; }
+        public int ChargedStrikeInterval => Definition.ChargedStrikeInterval;
+        /// <summary>This turn opens with the charged strike on whoever is chained.</summary>
+        public bool IsStrikeTurn => TurnsTaken > 0 && TurnsTaken % ChargedStrikeInterval == 0;
+        /// <summary>This turn closes by chaining the victims of the next turn's strike.</summary>
+        public bool IsChainTurn => (TurnsTaken + 1) % ChargedStrikeInterval == 0;
+        /// <summary>Boss turns until the next charged strike lands (0 = this turn).</summary>
+        public int TurnsUntilStrike => (ChargedStrikeInterval - TurnsTaken % ChargedStrikeInterval) % ChargedStrikeInterval;
 
         public BossCombatantState(BossDefinition definition)
             : base(definition?.Id, definition?.DisplayName, definition?.MaxHealth ?? 1)
         {
             Definition = definition ?? throw new ArgumentNullException(nameof(definition));
-            AbilityInterval = definition.AbilityInterval;
-            AbilityCountdown = Mathf.Max(0, AbilityInterval - 1);
+            AttackDice = definition.BasicAttackDice;
+            ChainTargets = definition.ChainTargets;
         }
 
-        internal bool IsAbilityReady => AbilityCountdown <= 0;
-
-        internal void CompleteAction(bool usedAbility)
+        internal void BeginTurn()
         {
-            AbilityCountdown = usedAbility
-                ? Mathf.Max(0, AbilityInterval - 1)
-                : Mathf.Max(0, AbilityCountdown - 1);
-        }
-
-        internal void ArmAreaAttack()
-        {
-            AreaAttackArmed = true;
-        }
-
-        internal bool ConsumeAreaAttack()
-        {
-            if (!AreaAttackArmed) return false;
-            AreaAttackArmed = false;
-            return true;
+            TurnsTaken++;
         }
 
         internal bool ApplyPhase(int phaseIndex, BossPhaseDefinition phase)
         {
             if (phaseIndex <= PhaseIndex || phase == null) return false;
             PhaseIndex = phaseIndex;
+            AttackDice = phase.AttackDice;
             AttackBonus = phase.AttackBonus;
-            AbilityInterval = phase.AbilityInterval;
-            AbilityCountdown = Mathf.Min(AbilityCountdown, Mathf.Max(0, AbilityInterval - 1));
+            ChainTargets = phase.ChainTargets;
             return true;
         }
     }
@@ -531,7 +542,8 @@ namespace DescensoCartas3D.Combat
         {
             if (target == null || !target.IsAlive || amount <= 0) return 0;
             int previous = target.Health;
-            target.SetHealth(target.Health + amount);
+            // Saturate the integer representation so accumulated healing cannot wrap into death.
+            target.SetHealth((int)Math.Min(int.MaxValue, (long)target.Health + amount));
             return target.Health - previous;
         }
 

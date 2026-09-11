@@ -13,9 +13,7 @@ namespace DescensoCartas3D.Combat
     public enum ItemRewardSource
     {
         CombatStart,
-        Boss75,
-        Boss50,
-        Boss25
+        BossHealthMilestone
     }
 
     public sealed class ItemRewardOffer
@@ -148,7 +146,7 @@ namespace DescensoCartas3D.Combat
 
     internal sealed class BossRewardMilestoneTracker
     {
-        private static readonly int[] Thresholds = { 75, 50, 25 };
+        private static readonly int[] Thresholds = { 80, 60, 40, 20 };
         private readonly HashSet<int> _claimed = new HashSet<int>();
 
         public IReadOnlyList<int> CaptureCrossings(int previousHealth, int currentHealth, int maximumHealth)

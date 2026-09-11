@@ -41,12 +41,6 @@ namespace DescensoCartas3D.Combat
         GlassCannon
     }
 
-    public enum BossAbilityKind
-    {
-        ArmNextAreaAttack,
-        ImmediateAreaAttack
-    }
-
     public static class CombatColorPalette
     {
         public static readonly Color Damage = new Color(0.82f, 0.2f, 0.18f, 1f);
@@ -184,7 +178,7 @@ namespace DescensoCartas3D.Combat
                 case CombatEffectKind.TrueDamage:
                     return $"{subject} {(plural ? "reciben" : "recibe")} {amount} de daño que ignora escudo.";
                 case CombatEffectKind.Heal:
-                    return $"{subject} {(plural ? "recuperan" : "recupera")} {amount} PV.";
+                    return $"{subject} {(plural ? "recuperan" : "recupera")} {amount} PV, incluso por encima de sus PV máximos. No revive.";
                 case CombatEffectKind.Shield:
                     return $"{subject} {(plural ? "obtienen" : "obtiene")} {amount} de escudo.";
                 case CombatEffectKind.NextAttackBonus:
@@ -258,47 +252,68 @@ namespace DescensoCartas3D.Combat
         }
     }
 
+    /// <summary>
+    /// A later phase of the boss, entered when its health ratio drops to <see cref="HealthThreshold"/>
+    /// or below. The base phase is the <see cref="BossDefinition"/> itself. Each phase replaces the
+    /// attack dice (2d8 → 3d8), the flat attack bonus and how many sinners the boss chains before its
+    /// charged strike.
+    /// </summary>
     [Serializable]
     public sealed class BossPhaseDefinition
     {
         [SerializeField] private string displayName;
         [SerializeField, Range(0.01f, 1f)] private float healthThreshold;
+        [Tooltip("Dados del ataque básico y del golpe cargado en esta fase (por ejemplo 3d8).")]
+        [SerializeField] private DiceSpec attackDice;
         [SerializeField] private int attackBonus;
-        [SerializeField, Min(1)] private int abilityInterval;
+        [Tooltip("Cuántos pecadores encadena antes de su golpe cargado en esta fase.")]
+        [SerializeField, Min(1)] private int chainTargets;
 
         public string DisplayName => displayName;
         public float HealthThreshold => Mathf.Clamp01(healthThreshold);
+        public DiceSpec AttackDice => attackDice;
         public int AttackBonus => attackBonus;
-        public int AbilityInterval => Mathf.Max(1, abilityInterval);
+        public int ChainTargets => Mathf.Max(1, chainTargets);
 
-        public BossPhaseDefinition(string displayName, float healthThreshold, int attackBonus, int abilityInterval)
+        public BossPhaseDefinition(string displayName, float healthThreshold, DiceSpec attackDice, int chainTargets, int attackBonus = 0)
         {
             this.displayName = displayName;
             this.healthThreshold = Mathf.Clamp01(healthThreshold);
+            this.attackDice = attackDice;
             this.attackBonus = attackBonus;
-            this.abilityInterval = Mathf.Max(1, abilityInterval);
+            this.chainTargets = Mathf.Max(1, chainTargets);
         }
     }
 
+    /// <summary>
+    /// The boss and its charged-strike cycle. Every <see cref="ChargedStrikeInterval"/> boss turns
+    /// it lands a guaranteed hit: on the turn before, its last action chains <see cref="ChainTargets"/>
+    /// living sinners (they cannot move on their next turn); on the strike turn, its first action hits
+    /// every chained sinner with one roll and the chains break. Both are single actions of its budget.
+    /// </summary>
     [Serializable]
     public sealed class BossDefinition
     {
         [SerializeField] private string id;
         [SerializeField] private string displayName;
         [SerializeField, Min(1)] private int maxHealth;
+        [Tooltip("Dados del ataque básico y del golpe cargado en la fase base (por ejemplo 2d8).")]
         [SerializeField] private DiceSpec basicAttackDice;
-        [SerializeField] private string timedAbilityName;
-        [SerializeField] private BossAbilityKind timedAbilityKind;
-        [SerializeField, Min(1)] private int abilityInterval;
+        [Tooltip("Nombre del golpe cargado sobre los pecadores encadenados.")]
+        [SerializeField] private string chargedStrikeName;
+        [Tooltip("Cada cuántos turnos del jefe cae el golpe cargado; las cadenas se colocan el turno anterior.")]
+        [SerializeField, Min(1)] private int chargedStrikeInterval;
+        [Tooltip("Cuántos pecadores encadena en la fase base.")]
+        [SerializeField, Min(1)] private int chainTargets;
         [SerializeField] private BossPhaseDefinition[] phases;
 
         public string Id => id;
         public string DisplayName => displayName;
         public int MaxHealth => Mathf.Max(1, maxHealth);
         public DiceSpec BasicAttackDice => basicAttackDice;
-        public string TimedAbilityName => timedAbilityName;
-        public BossAbilityKind TimedAbilityKind => timedAbilityKind;
-        public int AbilityInterval => Mathf.Max(1, abilityInterval);
+        public string ChargedStrikeName => string.IsNullOrWhiteSpace(chargedStrikeName) ? "Golpe cargado" : chargedStrikeName;
+        public int ChargedStrikeInterval => Mathf.Max(1, chargedStrikeInterval);
+        public int ChainTargets => Mathf.Max(1, chainTargets);
         public IReadOnlyList<BossPhaseDefinition> Phases => phases ?? Array.Empty<BossPhaseDefinition>();
 
         public BossDefinition(
@@ -306,38 +321,18 @@ namespace DescensoCartas3D.Combat
             string displayName,
             int maxHealth,
             DiceSpec basicAttackDice,
-            string timedAbilityName,
-            int abilityInterval,
-            params BossPhaseDefinition[] phases)
-            : this(
-                id,
-                displayName,
-                maxHealth,
-                basicAttackDice,
-                timedAbilityName,
-                BossAbilityKind.ArmNextAreaAttack,
-                abilityInterval,
-                phases)
-        {
-        }
-
-        public BossDefinition(
-            string id,
-            string displayName,
-            int maxHealth,
-            DiceSpec basicAttackDice,
-            string timedAbilityName,
-            BossAbilityKind abilityKind,
-            int abilityInterval,
+            string chargedStrikeName,
+            int chargedStrikeInterval,
+            int chainTargets,
             params BossPhaseDefinition[] phases)
         {
             this.id = id;
             this.displayName = displayName;
             this.maxHealth = Mathf.Max(1, maxHealth);
             this.basicAttackDice = basicAttackDice;
-            this.timedAbilityName = timedAbilityName;
-            timedAbilityKind = abilityKind;
-            this.abilityInterval = Mathf.Max(1, abilityInterval);
+            this.chargedStrikeName = chargedStrikeName;
+            this.chargedStrikeInterval = Mathf.Max(1, chargedStrikeInterval);
+            this.chainTargets = Mathf.Max(1, chainTargets);
             this.phases = phases ?? Array.Empty<BossPhaseDefinition>();
         }
     }
@@ -386,7 +381,7 @@ namespace DescensoCartas3D.Combat
                 case CombatEffectKind.TrueDamage:
                     return $"Al entrar durante tu turno o comenzarlo aquí, recibe {amount} de daño que ignora escudo.";
                 case CombatEffectKind.Heal:
-                    return $"Al entrar durante tu turno o comenzarlo aquí, recupera {amount} PV.";
+                    return $"Al entrar durante tu turno o comenzarlo aquí, recupera {amount} PV, incluso por encima de tus PV máximos.";
                 case CombatEffectKind.Shield:
                     return $"Al entrar durante tu turno o comenzarlo aquí, obtiene {amount} de escudo.";
                 case CombatEffectKind.NextAttackBonus:
@@ -429,13 +424,13 @@ namespace DescensoCartas3D.Combat
                     case CombatItemKind.Poison:
                         return "La próxima tirada del jefe recibe -5.";
                     case CombatItemKind.StepBack:
-                        return "Resta 10 a la tirada pendiente, con mínimo 1, y después cura 10 PV al usuario.";
+                        return "Resta 10 a la tirada pendiente, con mínimo 0. Si el usuario sobrevive, después recupera 10 PV, incluso por encima de sus PV máximos.";
                     case CombatItemKind.LightFragment:
                         return "Un héroe sobrevive al próximo golpe letal de este turno con 1 PV y queda inmune el resto del turno.";
                     case CombatItemKind.LightBoots:
-                        return "El héroe activo obtiene un movimiento adicional durante este turno.";
+                        return "El héroe activo obtiene un movimiento adicional durante este turno. Úsalo antes o después de atacar o usar su habilidad. No permite moverse si está encadenado.";
                     case CombatItemKind.GlassCannon:
-                        return "Tira 10d10. Un resultado alto daña mucho al jefe; 50 o menos provoca retroceso a todos los héroes.";
+                        return "Tira 10d10. El total modificado debe superar 50; el daño depende de la tirada base, con mínimo 15 al acertar. Si falla, todos los héroes reciben 1d6.";
                     default:
                         return "Objeto de un solo uso.";
                 }

@@ -13,6 +13,7 @@ namespace DescensoCartas3D.Combat
             = new Dictionary<Card3D, HeroCombatantState>();
         private readonly List<BoardSlot> _neighborSlots = new List<BoardSlot>(4);
         private readonly List<BoardSlot> _availableSlots = new List<BoardSlot>();
+        private readonly List<BoardSlot> _fallbackSlots = new List<BoardSlot>();
         private readonly List<SlotEffectDefinition> _availableEffects = new List<SlotEffectDefinition>();
         private readonly Dictionary<BoardSlot, SlotEffectDefinition> _activeEffects
             = new Dictionary<BoardSlot, SlotEffectDefinition>();
@@ -42,6 +43,11 @@ namespace DescensoCartas3D.Combat
             _cardsByHero[hero] = card;
             _heroesByCard[card] = hero;
         }
+
+        /// <summary>Raised right when a slot is assigned a special effect (initial spawn or a later
+        /// phase-change regeneration), with the actual <see cref="BoardSlot"/> so presentation code
+        /// can play a birth VFX anchored to its world position.</summary>
+        public event Action<BoardSlot, SlotEffectDefinition> SlotEffectSpawned;
 
         public Card3D GetCard(HeroCombatantState hero)
             => hero != null && _cardsByHero.TryGetValue(hero, out Card3D card) ? card : null;
@@ -87,6 +93,25 @@ namespace DescensoCartas3D.Combat
             IRandomSource random)
         {
             ClearEffects();
+            return DistributeEffects(effects, random);
+        }
+
+        /// <summary>
+        /// Tops up special slots after a boss phase change: grids that still have an unconsumed
+        /// effect are left untouched, and only their empty slots (up to <see cref="EffectsPerGrid"/>)
+        /// receive a new one. Never clears effects that are already active.
+        /// </summary>
+        public IReadOnlyList<SlotEffectSpawn> RegenerateSlotEffects(
+            IReadOnlyList<SlotEffectDefinition> effects,
+            IRandomSource random)
+        {
+            return DistributeEffects(effects, random);
+        }
+
+        private IReadOnlyList<SlotEffectSpawn> DistributeEffects(
+            IReadOnlyList<SlotEffectDefinition> effects,
+            IRandomSource random)
+        {
             _roundSpawns.Clear();
             if (effects == null || effects.Count == 0 || random == null)
                 return Array.Empty<SlotEffectSpawn>();
@@ -96,6 +121,9 @@ namespace DescensoCartas3D.Combat
             {
                 if (effects[i] != null) _availableEffects.Add(effects[i]);
             }
+
+            if (_availableEffects.Count == 0)
+                return Array.Empty<SlotEffectSpawn>();
 
             _slotsByGrid.Clear();
             _unsectionedSlots.Clear();
@@ -119,12 +147,9 @@ namespace DescensoCartas3D.Combat
                 gridSlots.Add(slot);
             }
 
-            if (_availableEffects.Count == 0)
-                return Array.Empty<SlotEffectSpawn>();
-
             foreach (List<BoardSlot> gridSlots in _slotsByGrid.Values)
-                SpawnGridEffects(gridSlots, random);
-            SpawnGridEffects(_unsectionedSlots, random);
+                FillGridEffects(gridSlots, random);
+            FillGridEffects(_unsectionedSlots, random);
             return _roundSpawns.ToArray();
         }
 
@@ -151,23 +176,46 @@ namespace DescensoCartas3D.Combat
             _activeEffects.Clear();
         }
 
-        private void SpawnGridEffects(List<BoardSlot> gridSlots, IRandomSource random)
+        private void FillGridEffects(List<BoardSlot> gridSlots, IRandomSource random)
         {
             if (gridSlots == null || gridSlots.Count == 0) return;
+
+            int activeInGrid = 0;
+            for (int i = 0; i < gridSlots.Count; i++)
+            {
+                if (_activeEffects.ContainsKey(gridSlots[i])) activeInGrid++;
+            }
+
+            int needed = Math.Min(EffectsPerGrid, gridSlots.Count) - activeInGrid;
+            if (needed <= 0) return;
+
+            // A special slot never lands under a character unless every free slot in this
+            // grid is already taken - only then may it fall back to an occupied one.
             _availableSlots.Clear();
-            _availableSlots.AddRange(gridSlots);
+            _fallbackSlots.Clear();
+            for (int i = 0; i < gridSlots.Count; i++)
+            {
+                BoardSlot slot = gridSlots[i];
+                if (slot == null || _activeEffects.ContainsKey(slot)) continue;
+                if (slot.IsOccupied) _fallbackSlots.Add(slot);
+                else _availableSlots.Add(slot);
+            }
+
             _gridEffects.Clear();
             _gridEffects.AddRange(_availableEffects);
-            int count = Math.Min(EffectsPerGrid, _availableSlots.Count);
+            int count = Math.Min(needed, _availableSlots.Count + _fallbackSlots.Count);
             for (int i = 0; i < count; i++)
             {
-                BoardSlot slot = TakeRandom(_availableSlots, random);
+                List<BoardSlot> pool = _availableSlots.Count > 0 ? _availableSlots : _fallbackSlots;
+                BoardSlot slot = TakeRandom(pool, random);
                 SlotEffectDefinition effect = TakeRandom(_gridEffects, random);
                 if (slot == null || effect == null) continue;
 
                 _activeEffects.Add(slot, effect);
-                slot.SetSpecialEffectColor(effect.Color);
+                // The tile stays visually grey until the presentation layer flips it in step with
+                // the birth VFX (see CombatFeedbackVfx.PresentSlotSpawn) - never before it.
                 _roundSpawns.Add(new SlotEffectSpawn(effect, Describe(slot)));
+                SlotEffectSpawned?.Invoke(slot, effect);
                 if (_gridEffects.Count == 0) _gridEffects.AddRange(_availableEffects);
             }
         }

@@ -1,0 +1,16 @@
+[PerformanceValidation] PASS: Editor, 15/30/60 FPS, 10 frecuencias y 7 resoluciones.
+[CombatRulesValidation] PASS: Cañón de cristal rechaza los objetos que modifican una tirada (y esos mismos objetos siguen funcionando en una tirada normal), y las casillas especiales no vuelven a generarse después de la primera ronda.
+[BossPresentationValidation] PASS: objetivos reservados, daño solo al impacto, caras inválidas/obsoletas/duplicadas, fase, veneno, ciclo de cadenas y golpe cargado, movimiento bloqueado, encadenado caído, fase 2 (3d8 y 2 cadenas), escudo/inmunidad y compatibilidad de ejecución con semilla.
+[DiceValidation] PASS: geometría d6/d8/d10, 108 tiradas físicas (1/2/10 dados), 41 recuperaciones, bloqueo de aceptación/objetos, valores inválidos, callbacks obsoletos, bonos y repetición de tirada. Física global intacta.
+[PerformanceProbe] idle updateHz=30.01 target=30 vSync=0
+[PerformanceProbe] active updateHz=60.00 target=60 vSync=0
+[PerformanceProbe] background updateHz=15.00 target=15 vSync=0
+[PerformanceProbe] Ignored-VSync safety fallback PASS
+[PerformanceProbe] VFX routing, invisible particles and empty-layer invalidation PASS
+[PerformanceProbe] Tint, flash and motion restore PASS
+[PerformanceProbe] persistent-chain updateHz=30.00 target=30 vSync=0
+[PerformanceProbe] chain-cleared updateHz=30.00 target=30 vSync=0
+[PerformanceProbe] Physical attack, dice, VFX impact and result PASS
+[PerformanceProbe] post-impact updateHz=31.24 target=30 vSync=0
+[PerformanceProbe] 10d10, stopped preview rendering and texture cleanup PASS
+[PerformanceProbe] ALL PASS

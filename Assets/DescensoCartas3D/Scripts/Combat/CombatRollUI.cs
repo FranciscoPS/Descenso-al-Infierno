@@ -379,7 +379,12 @@ namespace DescensoCartas3D.Combat
                 chip.Glow.gameObject.SetActive(term.Total);
                 if (term.Total) chip.Glow.rectTransform.sizeDelta = new Vector2(chipW * 1.7f, chipH * 2.1f);
             }
-            for (int i = _terms.Count; i < _chips.Count; i++) _chips[i].Root.gameObject.SetActive(false);
+            // Operators live beside the chips (not inside them), so hide both for every unused term.
+            for (int i = _terms.Count; i < _chips.Count; i++)
+            {
+                _chips[i].Root.gameObject.SetActive(false);
+                _chips[i].Operator.gameObject.SetActive(false);
+            }
         }
 
         private Chip EnsureChip(int index)
@@ -451,7 +456,8 @@ namespace DescensoCartas3D.Combat
             string note = string.Empty;
             if (pending.Ability != null) note = $"{pending.Ability.DisplayName}  ·  vuelve en {pending.Ability.Cooldown} turnos";
             if (pending.HealAfterResolution > 0)
-                note += (note.Length > 0 ? "   ·   " : string.Empty) + $"Después recupera +{pending.HealAfterResolution} PV";
+                note += (note.Length > 0 ? "   ·   " : string.Empty)
+                    + $"Si sobrevive, recupera +{pending.HealAfterResolution} PV · permite sobrecuración";
             if (effectNote != null)
             {
                 effectNote.text = note;
