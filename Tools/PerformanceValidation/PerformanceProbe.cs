@@ -13,6 +13,7 @@ using Object = UnityEngine.Object;
 public sealed class PerformanceProbe : MonoBehaviour
 {
     public static Action<bool> Finished;
+    public bool OnlyGlassCannon;
     private readonly Stack<IEnumerator> routines = new Stack<IEnumerator>();
     private FramePacingGovernor governor;
     private CombatController controller;
@@ -56,6 +57,12 @@ public sealed class PerformanceProbe : MonoBehaviour
         Require(governor != null, "Missing pacing governor");
         Require(Object.FindAnyObjectByType<GamePerformanceDiagnostics>() == null, "Diagnostics must be opt-in");
         governor.SendMessage("OnApplicationFocus", true);
+        if (OnlyGlassCannon)
+        {
+            yield return SetupCombat();
+            yield return ValidateGlassCannon();
+            yield break;
+        }
         yield return Delay(2f);
         PerformanceFrameBudget.Reset();
         yield return Delay(0.3f);
@@ -116,6 +123,7 @@ public sealed class PerformanceProbe : MonoBehaviour
         yield return WaitForCombat();
         Debug.Log("[PerformanceProbe] Physical attack, dice, VFX impact and result PASS");
         yield return Measure("post-impact", 30);
+        yield return ValidateGlassCannon();
         yield return ValidateTenDice();
         yield return ValidateDiceRetry();
     }
@@ -193,6 +201,87 @@ public sealed class PerformanceProbe : MonoBehaviour
         }
         yield return Delay(1f);
     }
+    private IEnumerator ValidateGlassCannon()
+    {
+        CombatSession session = controller.Session;
+        var fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var inventory = (CombatInventory)typeof(CombatSession).GetField("_inventory", fields).GetValue(session);
+        foreach (CombatItemKind kind in new[] { CombatItemKind.GlassCannon, CombatItemKind.DarkSeal })
+            if (session.GetItemUses(kind) == 0)
+                inventory.Add(kind, 1);
+        int sealUses = session.GetItemUses(CombatItemKind.DarkSeal);
+        controller.UseItem(CombatItemKind.GlassCannon);
+        Require(session.PendingItemConfirmation == CombatItemKind.GlassCannon, "Cannon confirmation missing");
+        Capture("cannon-item");
+        controller.ConfirmItemUse();
+        PendingRoll pending = session.PendingRoll;
+        Require(pending != null && pending.Roll.Spec.Count == 10, "Cannon must open its own pending roll");
+        var rollUI = Object.FindAnyObjectByType<CombatRollUI>();
+        var view = (CombatDiceView)typeof(CombatRollUI).GetField("_diceView", fields).GetValue(rollUI);
+        FieldInfo arenaField = typeof(CombatDiceView).GetField("_arena", fields);
+        float deadline = Time.realtimeSinceStartup + 12f;
+        while (arenaField.GetValue(view) == null)
+        {
+            Require(Time.realtimeSinceStartup < deadline, "Cannon dice did not start");
+            yield return null;
+        }
+        var arena = (PhysicalDiceArena)arenaField.GetValue(view);
+        int[] faces = { 10, 10, 10, 10, 8, 1, 1, 1, 1, 1 }; // Reported case: 53 -> 106, still 15 damage.
+        for (int i = 0; i < faces.Length; i++)
+        {
+            Rigidbody body = arena.Bodies[i];
+            DiceGeometry.Face face = arena.Geometry.Faces.First(f => f.Value == faces[i]);
+            body.rotation = Quaternion.FromToRotation(face.Normal, Vector3.up);
+            body.position = PhysicalDiceArena.Origin + new Vector3((i % 5 - 2) * 1.75f,
+                -arena.Geometry.LowestPoint(Vector3.zero, body.rotation), (i / 5 - 0.5f) * 1.65f);
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.Sleep();
+        }
+        for (int step = 0; step < 36; step++) arena.Step();
+        while (!pending.Roll.IsResolved || controller.IsPresentationBusy)
+        {
+            Require(Time.realtimeSinceStartup < deadline, "Cannon result presentation timed out");
+            yield return null;
+        }
+        Require(pending.Roll.Total == 53 && !rollUI.IsPresentingDice, "Cannon did not show its result gate");
+        var cards = (List<CombatItemCardUI>)typeof(CombatRollUI).GetField("_itemCards", fields).GetValue(rollUI);
+        CombatItemCardUI seal = cards.First(c => c.gameObject.activeInHierarchy && c.Kind == CombatItemKind.DarkSeal);
+        seal.OnPointerClick(new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+            { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left });
+        Require(session.PendingItemConfirmation == CombatItemKind.DarkSeal, "The seal card is still disabled on cannon rolls");
+        var confirmation = Object.FindAnyObjectByType<CombatItemConfirmationUI>();
+        var impact = (Text)typeof(CombatItemConfirmationUI).GetField("impactText", fields).GetValue(confirmation);
+        Require(impact.gameObject.activeInHierarchy && impact.text.Contains("53 a 106") && impact.text.Contains("15 de daño"),
+            "Item confirmation must distinguish projected result from damage");
+        Capture("cannon-seal-confirmation");
+        int revision = pending.Roll.Revision;
+        var useButton = (Button)typeof(CombatItemConfirmationUI).GetField("confirmButton", fields).GetValue(confirmation);
+        Require(useButton.interactable, "Seal confirmation button is disabled");
+        useButton.onClick.Invoke();
+        yield return null;
+        Require(pending.Roll.Total == 106 && pending.Roll.BaseTotal == 53 && pending.Roll.Revision == revision,
+            "The seal must modify only the result, without repeating the physical throw");
+        Require(session.GetItemUses(CombatItemKind.DarkSeal) == sealUses - 1, "Seal inventory consumption");
+        var effect = (Text)typeof(CombatRollUI).GetField("effectText", fields).GetValue(rollUI);
+        Require(effect.text.Contains("15 de daño"), "Result gate must show 15 damage after doubling");
+        Capture("cannon-doubled-result");
+        deadline = Time.realtimeSinceStartup + 12f;
+        while (controller.IsPresentationBusy)
+        {
+            Require(Time.realtimeSinceStartup < deadline, "Seal feedback did not release the result gate");
+            yield return null;
+        }
+        yield return null;
+        var acceptButton = (Button)typeof(CombatRollUI).GetField("confirmButton", fields).GetValue(rollUI);
+        Require(acceptButton.interactable, "Cannon result acceptance is still disabled");
+        int bossHealth = session.Boss.Health;
+        acceptButton.onClick.Invoke();
+        yield return WaitForCombat();
+        Require(session.Boss.Health == bossHealth - 15, "Cannon must deal exactly 15 damage for the doubled 53");
+        Debug.Log("[PerformanceProbe] Cannon item card, physical 53, seal confirmation 106, preview and actual 15 damage PASS");
+    }
+
     private IEnumerator ValidateTenDice()
     {
         var go = new GameObject("TenDiceProbe", typeof(RectTransform), typeof(RawImage), typeof(CombatDiceView));
