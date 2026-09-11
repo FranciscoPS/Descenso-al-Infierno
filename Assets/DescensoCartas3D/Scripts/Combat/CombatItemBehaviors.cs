@@ -26,11 +26,6 @@ namespace DescensoCartas3D.Combat
         {
             if (session.Phase != CombatPhase.RollDecision || session.PendingRoll == null)
                 return "Ese ítem necesita una tirada pendiente.";
-            // Cañón de cristal (and any future self-contained roll) reads its own fixed table off
-            // the raw total; letting a modifier reshape that total lets a small multiplier jump
-            // several reward tiers at once, so every item in this family must refuse it here.
-            if (!session.PendingRoll.AcceptsModifierItems)
-                return $"{session.PendingRoll.Purpose} es una tirada independiente: no admite objetos que la modifiquen.";
             return string.Empty;
         }
     }

@@ -430,7 +430,7 @@ namespace DescensoCartas3D.Combat
                     case CombatItemKind.LightBoots:
                         return "El héroe activo obtiene un movimiento adicional durante este turno.";
                     case CombatItemKind.GlassCannon:
-                        return "Tira 10d10. Un resultado alto daña mucho al jefe; 50 o menos provoca retroceso a todos los héroes.";
+                        return "Tira 10d10. El total modificado debe superar 50; el daño depende de la tirada base, con mínimo 15 al acertar. Si falla, todos los héroes reciben 1d6.";
                     default:
                         return "Objeto de un solo uso.";
                 }

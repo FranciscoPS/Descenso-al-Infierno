@@ -16,13 +16,6 @@ namespace DescensoCartas3D.Combat
         public bool ConsumesPrimaryAction { get; }
         public CombatPhase ReturnPhase { get; }
         public int HealAfterResolution { get; internal set; }
-        /// <summary>
-        /// False for a self-contained roll with its own fixed table (Cañón de cristal's 10d10
-        /// buckets): items that add, multiply or floor a pending roll (Rebobinador, Sello del
-        /// oscuro, Dado trucado, Un paso atrás) must refuse it, or a multiplier can jump the roll
-        /// past several bucket boundaries at once and hand out far more than the bucket's own reward.
-        /// </summary>
-        public bool AcceptsModifierItems { get; }
 
         internal PendingRoll(
             HeroCombatantState actor,
@@ -31,8 +24,7 @@ namespace DescensoCartas3D.Combat
             IRollResolution resolution,
             bool consumesPrimaryAction,
             CombatPhase returnPhase,
-            AbilityDefinition ability = null,
-            bool acceptsModifierItems = true)
+            AbilityDefinition ability = null)
         {
             Actor = actor;
             Purpose = purpose;
@@ -41,7 +33,6 @@ namespace DescensoCartas3D.Combat
             _resolution = resolution;
             ConsumesPrimaryAction = consumesPrimaryAction;
             ReturnPhase = returnPhase;
-            AcceptsModifierItems = acceptsModifierItems;
         }
 
         internal void Resolve(CombatSession session)
@@ -49,9 +40,9 @@ namespace DescensoCartas3D.Combat
             _resolution.Resolve(session, this);
         }
 
-        internal string BuildPreview(CombatSession session)
+        internal string BuildPreview(CombatSession session, int? projectedTotal = null)
         {
-            return _resolution.BuildPreview(session, this);
+            return _resolution.BuildPreview(session, this, projectedTotal ?? Roll.Total);
         }
     }
 
@@ -886,8 +877,7 @@ namespace DescensoCartas3D.Combat
                 roll,
                 new GlassCannonResolution(),
                 false,
-                returnPhase,
-                acceptsModifierItems: false);
+                returnPhase);
             Publish(CombatEventType.Roll, $"Cañón de cristal: {roll.Describe()}.", CurrentHero);
             TransitionTo(CombatPhase.RollDecision);
         }
@@ -1069,11 +1059,12 @@ namespace DescensoCartas3D.Combat
             behavior.Apply(this, target);
         }
 
-        internal void ResolveGlassCannon(HeroCombatantState actor, int total)
+        internal void ResolveGlassCannon(HeroCombatantState actor, DiceRoll roll)
         {
             if (actor == null || !actor.IsAlive) return;
 
-            if (total <= 50)
+            int damage = GlassCannonResolution.ResolveDamage(roll.BaseTotal, roll.Total);
+            if (damage == 0)
             {
                 DiceRoll backlash = _dice.Roll(new DiceSpec(1, 6));
                 Publish(CombatEventType.Roll, $"El cañón falla. Retroceso compartido: {backlash.Describe()}.", actor);
@@ -1083,7 +1074,6 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
-            int damage = GlassCannonResolution.ResolveDamage(total);
             ApplyDamage(actor, Boss, damage, DamageType.Normal);
         }
 

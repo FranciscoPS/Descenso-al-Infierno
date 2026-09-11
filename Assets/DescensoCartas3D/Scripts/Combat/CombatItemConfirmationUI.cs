@@ -233,13 +233,13 @@ namespace DescensoCartas3D.Combat
                     case CombatItemKind.Rewinder:
                         return $"Tirada pendiente: {session.PendingRoll.Purpose}\nSe reemplazará el total actual de {roll.Total} por una nueva tirada.";
                     case CombatItemKind.DarkSeal:
-                        return $"Tirada pendiente: {session.PendingRoll.Purpose}\nEl total cambiará de {roll.Total} a {roll.Total * 2}.";
+                        return BuildModifiedRollImpact(session, roll.Total * 2);
                     case CombatItemKind.LoadedDie:
                         int loadedTotal = Mathf.Max(0, Mathf.Max(roll.Minimum, roll.Subtotal + 4) * roll.Multiplier);
-                        return $"Tirada pendiente: {session.PendingRoll.Purpose}\nEl total cambiará de {roll.Total} a {loadedTotal}.";
+                        return BuildModifiedRollImpact(session, loadedTotal);
                     case CombatItemKind.StepBack:
                         int stepBackTotal = Mathf.Max(0, Mathf.Max(roll.Minimum, roll.Subtotal - 10) * roll.Multiplier);
-                        return $"Tirada pendiente: {session.PendingRoll.Purpose}\nEl total cambiará de {roll.Total} a {stepBackTotal} y el usuario recuperará 10 PV.";
+                        return BuildModifiedRollImpact(session, stepBackTotal) + "\nEl usuario recuperará 10 PV después de resolver la tirada.";
                 }
             }
 
@@ -253,6 +253,13 @@ namespace DescensoCartas3D.Combat
                 default:
                     return "El efecto se aplicará inmediatamente y se consumirá un uso.";
             }
+        }
+
+        private static string BuildModifiedRollImpact(CombatSession session, int projectedTotal)
+        {
+            PendingRoll pending = session.PendingRoll;
+            return $"Tirada pendiente: {pending.Purpose}\nEl resultado cambiará de {pending.Roll.Total} a {projectedTotal}.\n"
+                + pending.BuildPreview(session, projectedTotal);
         }
 
         private static RectTransform CreatePanel(string objectName, Transform parent, Color color)

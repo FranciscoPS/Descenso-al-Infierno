@@ -16,13 +16,18 @@ public static class PerformanceBatch
             {
                 DiceValidation.Run();
                 PerformanceProbe.Finished = success => EditorApplication.Exit(success ? 0 : 1);
-                new GameObject("PerformanceProbe").AddComponent<PerformanceProbe>();
+                var probe = new GameObject("PerformanceProbe").AddComponent<PerformanceProbe>();
+                probe.OnlyGlassCannon = SessionState.GetBool("PerformanceBatch.CannonOnly", false);
             }
             catch (System.Exception exception) { Debug.LogException(exception); EditorApplication.Exit(1); }
         };
     }
-    public static void Begin()
+    public static void Begin() => BeginValidation(false);
+    public static void BeginCannon() => BeginValidation(true);
+
+    private static void BeginValidation(bool cannonOnly)
     {
+        SessionState.SetBool("PerformanceBatch.CannonOnly", cannonOnly);
         PerformanceValidation.Run();
         CombatRulesValidation.Run();
         BossPresentationValidation.Run();

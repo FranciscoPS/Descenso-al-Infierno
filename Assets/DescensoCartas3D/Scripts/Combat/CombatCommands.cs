@@ -87,7 +87,7 @@ namespace DescensoCartas3D.Combat
     internal interface IRollResolution
     {
         void Resolve(CombatSession session, PendingRoll pending);
-        string BuildPreview(CombatSession session, PendingRoll pending);
+        string BuildPreview(CombatSession session, PendingRoll pending, int total);
     }
 
     internal sealed class BasicAttackResolution : IRollResolution
@@ -97,10 +97,10 @@ namespace DescensoCartas3D.Combat
             session.ApplyDamage(pending.Actor, session.Boss, pending.Roll.Total, DamageType.Normal);
         }
 
-        public string BuildPreview(CombatSession session, PendingRoll pending)
+        public string BuildPreview(CombatSession session, PendingRoll pending, int total)
         {
             string target = session?.Boss?.DisplayName ?? "el jefe";
-            return $"Infligirá {pending.Roll.Total} de daño a {target}.";
+            return $"Infligirá {total} de daño a {target}.";
         }
     }
 
@@ -140,7 +140,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        public string BuildPreview(CombatSession session, PendingRoll pending)
+        public string BuildPreview(CombatSession session, PendingRoll pending, int total)
         {
             return _ability.Description;
         }
@@ -150,20 +150,23 @@ namespace DescensoCartas3D.Combat
     {
         public void Resolve(CombatSession session, PendingRoll pending)
         {
-            session.ResolveGlassCannon(pending.Actor, pending.Roll.Total);
+            session.ResolveGlassCannon(pending.Actor, pending.Roll);
         }
 
-        public string BuildPreview(CombatSession session, PendingRoll pending)
+        public string BuildPreview(CombatSession session, PendingRoll pending, int total)
         {
-            int total = pending.Roll.Total;
-            return total <= 50
+            int damage = ResolveDamage(pending.Roll.BaseTotal, total);
+            return damage == 0
                 ? "Fallará y todos los héroes recibirán 1d6 de retroceso."
-                : $"Infligirá {ResolveDamage(total)} de daño al jefe.";
+                : $"Infligirá {damage} de daño al jefe.";
         }
 
-        internal static int ResolveDamage(int total)
+        internal static int ResolveDamage(int baseTotal, int modifiedTotal)
         {
-            return total <= 60 ? 15 : total <= 70 ? 25 : total <= 80 ? 35 : total <= 90 ? 50 : 70;
+            // Modifiers can turn a miss into a hit. The base roll alone selects the damage
+            // tier: 53 x 2 succeeds with 15 damage, and a rescued miss also deals the minimum 15.
+            if (modifiedTotal <= 50) return 0;
+            return baseTotal <= 60 ? 15 : baseTotal <= 70 ? 25 : baseTotal <= 80 ? 35 : baseTotal <= 90 ? 50 : 70;
         }
     }
 
