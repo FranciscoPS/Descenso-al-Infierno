@@ -14,6 +14,7 @@ public sealed class PerformanceProbe : MonoBehaviour
 {
     public static Action<bool> Finished;
     public bool OnlyGlassCannon;
+    public bool OnlyRewards;
     private readonly Stack<IEnumerator> routines = new Stack<IEnumerator>();
     private FramePacingGovernor governor;
     private CombatController controller;
@@ -57,6 +58,12 @@ public sealed class PerformanceProbe : MonoBehaviour
         Require(governor != null, "Missing pacing governor");
         Require(Object.FindAnyObjectByType<GamePerformanceDiagnostics>() == null, "Diagnostics must be opt-in");
         governor.SendMessage("OnApplicationFocus", true);
+        if (OnlyRewards)
+        {
+            yield return SetupCombat();
+            yield return ValidateRewardAfterSlotRegeneration();
+            yield break;
+        }
         if (OnlyGlassCannon)
         {
             yield return SetupCombat();
@@ -201,6 +208,60 @@ public sealed class PerformanceProbe : MonoBehaviour
         }
         yield return Delay(1f);
     }
+    private IEnumerator ValidateRewardAfterSlotRegeneration()
+    {
+        CombatSession session = controller.Session;
+        var fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var spatial = (BoardCombatAdapter)typeof(CombatController).GetField("_spatial", fields).GetValue(controller);
+        spatial.ClearEffects(); // Model grids whose special effects have already been consumed.
+        typeof(CombatSession).GetProperty("Round").SetValue(session, 4);
+        int spawned = 0;
+        spatial.SlotEffectSpawned += (_, __) => spawned++;
+        // Cross both reward thresholds and the boss transformation through real session events.
+        // An accepted roll opens queued rewards, just as the attack that crossed the thresholds does.
+        controller.ChooseBasicAttack();
+        PendingRoll pending = session.PendingRoll;
+        Require(pending != null, "Reward fixture needs an attack");
+        session.ApplyDamage(session.CurrentHero, session.Boss, session.Boss.Health - 41, DamageType.Normal);
+        Require(session.CompletePhysicalRoll(pending, pending.Roll.Revision,
+            Enumerable.Repeat(1, pending.Roll.Spec.Count).ToArray()), "Complete reward fixture roll");
+        Require(session.ConfirmPendingRoll().Succeeded, "Accept reward fixture roll");
+        Require(session.Phase == CombatPhase.ItemReward, "Reward threshold must open the offer");
+        float deadline = Time.realtimeSinceStartup + 80f;
+        do
+        {
+            Require(Time.realtimeSinceStartup < deadline, "Reward/slot feedback never finished");
+            yield return null;
+        } while (controller.IsPresentationBusy || spawned == 0);
+        // Let the completion notification run without issuing another command or refreshing the UI.
+        yield return Delay(0.2f);
+        var offerUI = controller.GetComponent<CombatItemOfferUI>();
+        var root = (RectTransform)typeof(CombatItemOfferUI).GetField("root", fields).GetValue(offerUI);
+        Require(root.gameObject.activeInHierarchy, "Completed slot spawns must reveal the reward automatically");
+        string banner = controller.GetComponent<CombatPhaseBannerUI>().GetType()
+            .GetField("instructionText", fields).GetValue(controller.GetComponent<CombatPhaseBannerUI>()) is Text text
+            ? text.text : string.Empty;
+        Require(!banner.Contains("Resolviendo"), "Banner must leave the resolving state");
+        Capture("reward-after-slot-regeneration");
+        int rewards = 0;
+        while (session.Phase == CombatPhase.ItemReward)
+        {
+            Require(++rewards <= 2 && root.gameObject.activeInHierarchy, "Sequential milestone offer missing");
+            var card = root.GetComponentInChildren<CombatItemCardUI>();
+            offerUI.SendMessage("OnCardClicked", card);
+            var confirm = (Button)typeof(CombatItemOfferUI).GetField("confirmButton", fields).GetValue(offerUI);
+            Require(confirm.interactable, "Selected reward cannot be confirmed");
+            confirm.onClick.Invoke();
+            yield return null;
+        }
+        Require(rewards == 2 && session.Phase == CombatPhase.PostAction && !controller.IsPresentationBusy,
+            "Both rewards must return control to the hero after the attack");
+        controller.EndTurn();
+        yield return WaitForCombat();
+        Require(controller.CanChoosePrimaryAction, "Next hero must be able to act");
+        Debug.Log($"[PerformanceProbe] Round 4, boss transformation, {spawned} new slots, two reward UI choices and next turn PASS");
+    }
+
     private IEnumerator ValidateGlassCannon()
     {
         CombatSession session = controller.Session;

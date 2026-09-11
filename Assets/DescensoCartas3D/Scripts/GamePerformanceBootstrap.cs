@@ -20,6 +20,7 @@ namespace DescensoCartas3D
             PhysicsQuerySync.Reset();
             BoardPointerHitService.Reset();
             Physics.simulationMode = SimulationMode.Script;
+            GameDisplaySettings.ConfigureStartup();
             ConfigureFramePacing();
             CreateFramePacingGovernor();
         }
@@ -63,7 +64,8 @@ namespace DescensoCartas3D
         public static Vector2Int FitResolution(int width, int height)
         {
             if (width <= 0 || height <= 0) return Vector2Int.zero;
-            float scale = Mathf.Min(1f, 1920f / width, 1200f / height);
+            float scale = Mathf.Min(1f, GameDisplaySettings.RenderWidth / (float)width,
+                GameDisplaySettings.RenderHeight / (float)height);
             return new Vector2Int(Mathf.Max(1, Mathf.FloorToInt(width * scale)),
                 Mathf.Max(1, Mathf.FloorToInt(height * scale)));
         }
@@ -106,7 +108,6 @@ namespace DescensoCartas3D
         private float _measurementStarted;
         private int _measurementFrames;
         private bool _softwareOnly;
-        private bool _nativeResolution;
 
         private void Awake()
         {
@@ -114,16 +115,14 @@ namespace DescensoCartas3D
             _refreshRate = Screen.currentResolution.refreshRateRatio.value;
             _lastPointerPosition = Input.mousePosition;
             _pointerInitialized = true;
-            _nativeResolution = System.Array.Exists(System.Environment.GetCommandLineArgs(),
-                argument => argument == "-descenso-native-resolution");
             PerformanceFrameBudget.RequestFullRate(1f);
             ApplyTarget(GamePerformancePolicy.ActiveFps);
-            ApplyResolutionBudget();
         }
 
         private void Update()
         {
             float now = Time.realtimeSinceStartup;
+            if (!Application.isEditor && Input.GetKeyDown(KeyCode.F11)) GameDisplaySettings.ToggleFullscreen();
             if (HasInputActivity()) PerformanceFrameBudget.RequestFullRate(InputHoldDuration);
 
             int target = !_focused || _paused
@@ -134,7 +133,7 @@ namespace DescensoCartas3D
 
             if (now < _nextRefreshCheck) return;
             _nextRefreshCheck = now + RefreshCheckInterval;
-            ApplyResolutionBudget();
+            GameDisplaySettings.ApplyResolutionBudget();
             double refreshRate = Screen.currentResolution.refreshRateRatio.value;
             if (System.Math.Abs(refreshRate - _refreshRate) <= 0.1d) return;
             _refreshRate = GamePerformanceBootstrap.ConfigureFramePacing(_appliedTarget, _softwareOnly);
@@ -200,15 +199,6 @@ namespace DescensoCartas3D
                 Debug.LogWarning("[DESCENSO_PERF] VSync no limitó los FPS; se activa el límite por software.");
             }
             ResetMeasurement(now);
-        }
-
-        private void ApplyResolutionBudget()
-        {
-            // Screen.SetResolution does not size the Editor Game View. Leave windowed user sizing alone.
-            if (Application.isEditor || !Application.isFocused || _nativeResolution || !Screen.fullScreen) return;
-            Vector2Int size = GamePerformancePolicy.FitResolution(Screen.width, Screen.height);
-            if (size.x <= 0 || (size.x == Screen.width && size.y == Screen.height)) return;
-            Screen.SetResolution(size.x, size.y, Screen.fullScreenMode);
         }
     }
 
