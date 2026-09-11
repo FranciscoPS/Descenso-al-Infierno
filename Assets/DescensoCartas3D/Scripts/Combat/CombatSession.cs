@@ -16,6 +16,13 @@ namespace DescensoCartas3D.Combat
         public bool ConsumesPrimaryAction { get; }
         public CombatPhase ReturnPhase { get; }
         public int HealAfterResolution { get; internal set; }
+        /// <summary>
+        /// False for a self-contained roll with its own fixed table (Cañón de cristal's 10d10
+        /// buckets): items that add, multiply or floor a pending roll (Rebobinador, Sello del
+        /// oscuro, Dado trucado, Un paso atrás) must refuse it, or a multiplier can jump the roll
+        /// past several bucket boundaries at once and hand out far more than the bucket's own reward.
+        /// </summary>
+        public bool AcceptsModifierItems { get; }
 
         internal PendingRoll(
             HeroCombatantState actor,
@@ -24,7 +31,8 @@ namespace DescensoCartas3D.Combat
             IRollResolution resolution,
             bool consumesPrimaryAction,
             CombatPhase returnPhase,
-            AbilityDefinition ability = null)
+            AbilityDefinition ability = null,
+            bool acceptsModifierItems = true)
         {
             Actor = actor;
             Purpose = purpose;
@@ -33,6 +41,7 @@ namespace DescensoCartas3D.Combat
             _resolution = resolution;
             ConsumesPrimaryAction = consumesPrimaryAction;
             ReturnPhase = returnPhase;
+            AcceptsModifierItems = acceptsModifierItems;
         }
 
         internal void Resolve(CombatSession session)
@@ -71,6 +80,7 @@ namespace DescensoCartas3D.Combat
         private int _heroTurnIndex;
         private int _bossActionBudget;
         private int _bossActionsExecuted;
+        private bool _bossChainStepDone;
         private int _nextBossRollModifier;
         private bool _resolvingBossAction;
         private bool _movementUsesBonus;
@@ -380,12 +390,24 @@ namespace DescensoCartas3D.Combat
             if (PendingBossAction != null) return CombatCommandResult.Success();
             if (_bossActionsExecuted >= _bossActionBudget)
             {
+                // Chain turns close with a free step after every action: binding the next victims.
+                // It costs no action (ActionNumber 0) and happens once per turn.
+                if (Boss.IsChainTurn && !_bossChainStepDone && CountChainedHeroes() == 0)
+                {
+                    HeroCombatantState[] victims = SelectRandomLivingHeroes(Boss.ChainTargets);
+                    if (victims.Length > 0)
+                    {
+                        PendingBossAction = new PendingBossAction(Boss, BossActionKind.Chain, victims, null,
+                            "Encadenar", 0, 0);
+                        return CombatCommandResult.Success();
+                    }
+                }
                 EndBossPhase();
                 return CombatCommandResult.Success();
             }
 
-            // Strike turns open with the guaranteed hit on the chained sinners; chain turns close by
-            // binding the next victims. Both cost exactly one action; everything else is a plain attack.
+            // Strike turns open with the guaranteed hit on the chained sinners (one action, however
+            // many are chained); everything else is a plain attack on a random living sinner.
             BossActionKind kind = BossActionKind.Attack;
             HeroCombatantState[] targets;
             if (_bossActionsExecuted == 0 && Boss.IsStrikeTurn && CountChainedHeroes() > 0)
@@ -393,27 +415,16 @@ namespace DescensoCartas3D.Combat
                 kind = BossActionKind.ChargedStrike;
                 targets = GetChainedHeroesSnapshot();
             }
-            else if (_bossActionsExecuted == _bossActionBudget - 1 && Boss.IsChainTurn && CountChainedHeroes() == 0)
-            {
-                kind = BossActionKind.Chain;
-                targets = SelectRandomLivingHeroes(Boss.ChainTargets);
-                if (targets.Length == 0) kind = BossActionKind.Attack;
-            }
-            else targets = Array.Empty<HeroCombatantState>();
-
-            if (kind == BossActionKind.Attack)
+            else
             {
                 HeroCombatantState target = SelectRandomLivingHero();
                 targets = target != null ? new[] { target } : Array.Empty<HeroCombatantState>();
             }
 
-            bool rollsAttack = kind != BossActionKind.Chain;
-            DiceRoll roll = rollsAttack ? CreateBossAttackRoll() : null;
-            string purpose = kind == BossActionKind.Chain
-                ? "Encadenar"
-                : kind == BossActionKind.ChargedStrike ? Boss.Definition.ChargedStrikeName : "Ataque básico";
+            DiceRoll roll = CreateBossAttackRoll();
+            string purpose = kind == BossActionKind.ChargedStrike ? Boss.Definition.ChargedStrikeName : "Ataque básico";
             PendingBossAction = new PendingBossAction(Boss, kind, targets, roll, purpose,
-                _bossActionsExecuted + 1, rollsAttack ? _nextBossRollModifier : 0);
+                _bossActionsExecuted + 1, _nextBossRollModifier);
             return CombatCommandResult.Success();
         }
 
@@ -437,13 +448,16 @@ namespace DescensoCartas3D.Combat
             // Clear before publishing: event handlers must never commit this impact twice.
             _resolvingBossAction = true;
             PendingBossAction = null;
-            _bossActionsExecuted++;
+            bool chainStep = pending.Kind == BossActionKind.Chain;
+            if (chainStep) _bossChainStepDone = true;
+            else _bossActionsExecuted++;
             try
             {
-                Publish(
-                    CombatEventType.State,
-                    $"Acción del jefe {_bossActionsExecuted}/{_bossActionBudget}.",
-                    Boss);
+                if (!chainStep)
+                    Publish(
+                        CombatEventType.State,
+                        $"Acción del jefe {_bossActionsExecuted}/{_bossActionBudget}.",
+                        Boss);
                 if (pending.Roll != null)
                 {
                     _nextBossRollModifier -= pending.PoisonModifier;
@@ -469,7 +483,10 @@ namespace DescensoCartas3D.Combat
             }
             finally { _resolvingBossAction = false; }
 
-            if (!IsTerminal && _bossActionsExecuted >= _bossActionBudget) EndBossPhase();
+            // The turn ends after the last action unless the free chain step is still due.
+            if (!IsTerminal && _bossActionsExecuted >= _bossActionBudget
+                && (chainStep || !Boss.IsChainTurn || _bossChainStepDone || CountChainedHeroes() > 0))
+                EndBossPhase();
             return CombatCommandResult.Success();
         }
 
@@ -869,7 +886,8 @@ namespace DescensoCartas3D.Combat
                 roll,
                 new GlassCannonResolution(),
                 false,
-                returnPhase);
+                returnPhase,
+                acceptsModifierItems: false);
             Publish(CombatEventType.Roll, $"Cañón de cristal: {roll.Describe()}.", CurrentHero);
             TransitionTo(CombatPhase.RollDecision);
         }
@@ -1075,13 +1093,14 @@ namespace DescensoCartas3D.Combat
             Round++;
             Publish(CombatEventType.Round, $"RONDA {Round}.");
 
-            if (Round == 1 && _firstRoundEffectPrepared)
+            // Special slots are rolled once here, before the first round; a round change never
+            // rerolls them again. They do regenerate later, but only when the boss crosses a health
+            // threshold and changes phase - that top-up is driven by CombatController once the
+            // phase-change presentation finishes, not by the round counter.
+            if (Round == 1)
             {
-                _firstRoundEffectPrepared = false;
-            }
-            else
-            {
-                PublishRoundEffects(_spatial.SpawnRoundEffects(_catalog.SlotEffects, _spatialRandom));
+                if (_firstRoundEffectPrepared) _firstRoundEffectPrepared = false;
+                else PublishRoundEffects(_spatial.SpawnRoundEffects(_catalog.SlotEffects, _spatialRandom));
             }
 
             _turnOrder.Clear();
@@ -1173,6 +1192,7 @@ namespace DescensoCartas3D.Combat
             int livingCount = CountLivingHeroes();
             _bossActionBudget = Mathf.Max(1, livingCount - 1);
             _bossActionsExecuted = 0;
+            _bossChainStepDone = false;
             PendingBossAction = null;
             Boss.BeginTurn();
             TransitionTo(CombatPhase.BossTurn);

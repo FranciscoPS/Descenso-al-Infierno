@@ -53,7 +53,7 @@ namespace DescensoCartas3D.Combat
         }
 
         // -------------------------------------------------------------------- beats
-        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge }
+        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge, SlotSpawn }
 
         private struct Step
         {
@@ -109,6 +109,7 @@ namespace DescensoCartas3D.Combat
             public float Progress(float now) => Mathf.Clamp01((now - Started) / Duration);
             public bool IsFinished(float now) => now - Started >= Duration && Particles.Count == 0;
             public bool IsBlocking(float now) => now - Started < BlockUntil;
+            public virtual bool NeedsFullRate(float now) => true;
             public abstract void Draw(CombatFeedbackVfx fx, float now, float delta);
             public virtual void Dispose(CombatFeedbackVfx fx) { }
 
@@ -122,9 +123,10 @@ namespace DescensoCartas3D.Combat
                 });
             }
 
-            protected void SimulateParticles(CombatFeedbackVfx fx, float delta)
+            protected void SimulateParticles(CombatFeedbackVfx fx, float delta) => SimulateParticles(fx, delta, fx._buffer);
+
+            protected void SimulateParticles(CombatFeedbackVfx fx, float delta, VfxQuadBuffer buffer)
             {
-                VfxQuadBuffer buffer = fx._buffer;
                 for (int i = Particles.Count - 1; i >= 0; i--)
                 {
                     Particle particle = Particles[i];
@@ -385,6 +387,9 @@ namespace DescensoCartas3D.Combat
             private float _seed;
             private bool _seeded;
 
+            // Bound chains keep pulsing at the idle rate; only the wrap/charge/break needs 60 Hz.
+            public override bool NeedsFullRate(float now) => Broken || Tension > 0f || Elapsed(now) < WrapDuration + 0.4f;
+
             public void Bind(float now, bool instant)
             {
                 Started = now;
@@ -422,7 +427,8 @@ namespace DescensoCartas3D.Combat
 
             public override void Draw(CombatFeedbackVfx fx, float now, float delta)
             {
-                VfxQuadBuffer buffer = fx._buffer;
+                // Drawn on the underlay: any panel opened over the card (detail, dice, hand) covers it.
+                VfxQuadBuffer buffer = fx._underBuffer;
                 float elapsed = Elapsed(now);
                 if (!_seeded)
                 {
@@ -475,7 +481,7 @@ namespace DescensoCartas3D.Combat
                         }
                     }
                 }
-                SimulateParticles(fx, delta);
+                SimulateParticles(fx, delta, buffer);
             }
 
             private void DrawChain(VfxQuadBuffer buffer, Vector2 from, Vector2 to, float wrap, float elapsed, float tension, float radius, float phase)
@@ -530,16 +536,21 @@ namespace DescensoCartas3D.Combat
                     Vector2 center = Anchor.Screen;
                     float radius = Anchor.Radius;
                     float exit = Mathf.Clamp01((Duration - elapsed) / 0.2f);
-                    // Motes pulled into the body, faster and denser as the charge builds.
-                    _spawnAccumulator += delta * Mathf.Lerp(22f, 150f, ramp);
-                    while (_spawnAccumulator >= 1f)
+                    // Motes pulled into the body, faster and denser as the charge builds. Stop spawning
+                    // once the charge is spent so the last sparks can die out and the actor can end:
+                    // without this gate the loop kept emitting forever and the effect never disappeared.
+                    if (elapsed < Duration)
                     {
-                        _spawnAccumulator -= 1f;
-                        float distance = radius * Random.Range(4.5f, 7.5f);
-                        Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
-                        float life = Random.Range(0.4f, 0.65f);
-                        Emit(center + direction * distance, -direction * (distance / life), life, Random.Range(10f, 24f),
-                            Color.Lerp(Color, Color.white, Random.value * 0.5f), VfxTexture.Spark, 0f, 0f, true);
+                        _spawnAccumulator += delta * Mathf.Lerp(22f, 150f, ramp);
+                        while (_spawnAccumulator >= 1f)
+                        {
+                            _spawnAccumulator -= 1f;
+                            float distance = radius * Random.Range(4.5f, 7.5f);
+                            Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
+                            float life = Random.Range(0.4f, 0.65f);
+                            Emit(center + direction * distance, -direction * (distance / life), life, Random.Range(10f, 24f),
+                                Color.Lerp(Color, Color.white, Random.value * 0.5f), VfxTexture.Spark, 0f, 0f, true);
+                        }
                     }
                     // Rings collapsing into the core.
                     _ringClock += delta * Mathf.Lerp(1.2f, 3.4f, ramp);
@@ -1106,10 +1117,12 @@ namespace DescensoCartas3D.Combat
         private readonly Queue<Beat> _queue = new Queue<Beat>();
         private readonly List<CombatCardStatusUI> _heldStatus = new List<CombatCardStatusUI>();
         private readonly VfxQuadBuffer _buffer = new VfxQuadBuffer();
+        private readonly VfxQuadBuffer _underBuffer = new VfxQuadBuffer();
         private readonly List<CombatVfxGraphic> _graphics = new List<CombatVfxGraphic>();
         private readonly Vector3[] _corners = new Vector3[4];
         private CombatController _controller;
         private RectTransform _root;
+        private RectTransform _underRoot;
         private Canvas _canvas;
         private RectTransform _vignetteLayer;
         private RectTransform _underLayer;
@@ -1397,6 +1410,64 @@ namespace DescensoCartas3D.Combat
             Enqueue(beat);
         }
 
+        /// <summary>
+        /// A board slot just became special (initial spawn or a phase-change top-up). The tile stays
+        /// plain grey until this actually plays - the colour flips in the same instant the birth VFX
+        /// (a symbol born from the tile that rises and fades) appears, never before it. Independent of
+        /// <see cref="Present"/> because it carries no <see cref="CombatEvent"/> - the domain layer
+        /// never needs to know a <see cref="BoardSlot"/> exists.
+        /// </summary>
+        public void PresentSlotSpawn(BoardSlot slot, SlotEffectDefinition effect)
+        {
+            if (slot == null || effect == null) return;
+            if (!isActiveAndEnabled || effect.Effect == null)
+            {
+                slot.SetSpecialEffectColor(effect.Color);
+                return;
+            }
+            EnsureView();
+            SlotEffectVisual(effect.Effect.Kind, out Color color, out VfxIcon icon);
+            Transform slotTransform = slot.transform;
+            string label = effect.DisplayName.ToUpperInvariant();
+            var beat = new Beat { Kind = BeatKind.SlotSpawn, Duration = CombatPacing.SlotSpawn, Label = "slot-spawn" };
+            beat.Build = b =>
+            {
+                At(b, 0f, () =>
+                {
+                    slot.SetSpecialEffectColor(effect.Color);
+                    Anchor anchor = Capture(slotTransform);
+                    if (anchor == null) return;
+                    Add(new ShockwaveActor { Anchor = anchor, Color = color, Duration = 1.1f, Waves = 2f, Size = 5f });
+                    Add(new AuraActor { Anchor = anchor, Color = color, Duration = CombatPacing.FloatingValue * 0.6f, Strength = 0.55f });
+                    AddLabel(anchor, label, color, icon, CombatPacing.FloatingValue, 30);
+                });
+            };
+            Enqueue(beat);
+        }
+
+        private static void SlotEffectVisual(CombatEffectKind kind, out Color color, out VfxIcon icon)
+        {
+            switch (kind)
+            {
+                case CombatEffectKind.Heal:
+                    color = HealColor; icon = VfxIcon.Cross;
+                    break;
+                case CombatEffectKind.Shield:
+                    color = ShieldColor; icon = VfxIcon.Shield;
+                    break;
+                case CombatEffectKind.Damage:
+                case CombatEffectKind.TrueDamage:
+                    color = AttackColor; icon = VfxIcon.HeartBroken;
+                    break;
+                case CombatEffectKind.NextAttackBonus:
+                    color = UtilityColor; icon = VfxIcon.Sword;
+                    break;
+                default:
+                    color = UtilityColor; icon = VfxIcon.Dice;
+                    break;
+            }
+        }
+
         public void Present(CombatEvent combatEvent)
         {
             if (!isActiveAndEnabled) return;
@@ -1448,6 +1519,7 @@ namespace DescensoCartas3D.Combat
             _hitStop = 0f;
             _lastTravelSource = null;
             _buffer.Clear();
+            _underBuffer.Clear();
             for (int i = 0; i < _heldStatus.Count; i++)
                 if (_heldStatus[i] != null) _heldStatus[i].ReleasePresentation();
             _heldStatus.Clear();
@@ -1471,6 +1543,7 @@ namespace DescensoCartas3D.Combat
             if (_announcer != null) Destroy(_announcer.gameObject);
             CombatVfxLibrary.ReleaseAll();
             if (_root != null) Destroy(_root.gameObject);
+            if (_underRoot != null) Destroy(_underRoot.gameObject);
         }
 
         // --------------------------------------------------------------- playback
@@ -1486,10 +1559,14 @@ namespace DescensoCartas3D.Combat
             _clock += delta;
             bool active = _current != null || _queue.Count > 0 || _actors.Count > 0 || _threat > 0.001f || _threatTarget > 0f;
             if (!active) return;
-            PerformanceFrameBudget.RequestFullRate();
+            bool needsFullRate = _current != null || _queue.Count > 0 || _threat > 0.001f || _threatTarget > 0f;
+            for (int i = 0; i < _actors.Count && !needsFullRate; i++)
+                needsFullRate = _actors[i].NeedsFullRate(_clock);
+            if (needsFullRate) PerformanceFrameBudget.RequestFullRate();
             RefreshAnchors();
             AdvanceBeats();
             _buffer.Clear();
+            _underBuffer.Clear();
             for (int i = _actors.Count - 1; i >= 0; i--)
             {
                 Actor actor = _actors[i];
@@ -1541,7 +1618,7 @@ namespace DescensoCartas3D.Combat
             beat.NextStep = 0;
             beat.Build?.Invoke(beat);
             // Builders add steps in chronological order; no sort so equal times keep their order.
-            PerformanceFrameBudget.RequestFullRate(beat.Duration + 0.2f);
+            PerformanceFrameBudget.RequestFullRate();
         }
 
         private void Enqueue(Beat beat)
@@ -1549,7 +1626,7 @@ namespace DescensoCartas3D.Combat
             beat.Frame = Time.frameCount;
             _queue.Enqueue(beat);
             _lastQueued = beat;
-            PerformanceFrameBudget.RequestFullRate(beat.Duration + 0.2f);
+            PerformanceFrameBudget.RequestFullRate();
         }
 
         private static void At(Beat beat, float time, Action action)
@@ -2466,7 +2543,7 @@ namespace DescensoCartas3D.Combat
             if (actor.Started <= _clock) actor.Started = _clock;
             if (actor.Duration <= 0f) actor.Duration = 1f;
             _actors.Add(actor);
-            PerformanceFrameBudget.RequestFullRate(actor.Duration + 0.2f);
+            PerformanceFrameBudget.RequestFullRate();
         }
 
         private void AddLabel(Anchor anchor, string text, Color color, VfxIcon icon, float duration, int size)
@@ -2591,6 +2668,15 @@ namespace DescensoCartas3D.Combat
         private Anchor Capture(CombatantState combatant)
         {
             Transform target = combatant != null && _controller != null ? _controller.GetCombatantVisual(combatant) : null;
+            Anchor anchor = Capture(target);
+            if (anchor != null) anchor.Combatant = combatant;
+            return anchor;
+        }
+
+        /// <summary>Same anchoring/projection as the combatant overload, for a scene <see cref="Transform"/>
+        /// with no combatant behind it (a board slot's birth VFX, for instance).</summary>
+        private Anchor Capture(Transform target)
+        {
             if (target == null) return null;
             if (!_anchors.TryGetValue(target, out Anchor anchor))
             {
@@ -2599,7 +2685,6 @@ namespace DescensoCartas3D.Combat
                 anchor = new Anchor { Transform = target, Renderer = renderer, World = renderer != null ? renderer.bounds.center : target.position };
                 _anchors[target] = anchor;
             }
-            anchor.Combatant = combatant;
             Project(anchor);
             return anchor;
         }
@@ -2700,7 +2785,7 @@ namespace DescensoCartas3D.Combat
         private void MarkGraphicsDirty()
         {
             for (int i = 0; i < _graphics.Count; i++)
-                if (_graphics[i] != null) _graphics[i].SetVerticesDirty();
+                if (_graphics[i] != null) _graphics[i].RefreshGeometry();
         }
 
         // -------------------------------------------------------------- view setup
@@ -2730,11 +2815,31 @@ namespace DescensoCartas3D.Combat
             CreateGraphic(VfxTexture.Ring, true);
             CreateGraphic(VfxTexture.Dot, true);
             CreateGraphic(VfxTexture.Spark, true);
-            // Chains: the glow goes under the dark iron so every link keeps a lit rim; the lock on top.
+            // Chain links of the flying chain and the charged comet, above everything like the rest.
             CreateGraphic(VfxTexture.Link, true);
             CreateGraphic(VfxTexture.Link, false);
-            CreateGraphic(VfxTexture.Lock, true);
-            CreateGraphic(VfxTexture.Lock, false);
+
+            // Underlay: the bound-card chains and padlock live here, below every uGUI panel: the
+            // card detail sits at 20 and the item hand at 15, so a panel opened over the card hides them.
+            var underObject = new GameObject("CombatFeedbackUnderlay", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+            underObject.transform.SetParent(parentCanvas.transform, false);
+            underObject.transform.SetAsFirstSibling();
+            _underRoot = (RectTransform)underObject.transform;
+            Stretch(_underRoot);
+            Canvas underCanvas = underObject.GetComponent<Canvas>();
+            underCanvas.overrideSorting = true;
+            underCanvas.sortingOrder = 10;
+            CanvasGroup underGroup = underObject.GetComponent<CanvasGroup>();
+            underGroup.interactable = false;
+            underGroup.blocksRaycasts = false;
+            CreateGraphic(VfxTexture.Dot, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Ring, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Spark, true, _underRoot, _underBuffer);
+            // The glow goes under the dark iron so every link keeps a lit rim; the lock on top.
+            CreateGraphic(VfxTexture.Link, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Link, false, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Lock, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Lock, false, _underRoot, _underBuffer);
 
             _announcer = CombatAnnouncementUI.Create(parentCanvas);
             _camera = Camera.main;
@@ -2750,13 +2855,15 @@ namespace DescensoCartas3D.Combat
             return rect;
         }
 
-        private void CreateGraphic(VfxTexture texture, bool additive)
+        private void CreateGraphic(VfxTexture texture, bool additive) => CreateGraphic(texture, additive, _strokeLayer, _buffer);
+
+        private void CreateGraphic(VfxTexture texture, bool additive, RectTransform parent, VfxQuadBuffer buffer)
         {
             var obj = new GameObject($"Layer_{texture}_{(additive ? "Add" : "Blend")}", typeof(RectTransform), typeof(CanvasRenderer), typeof(CombatVfxGraphic));
-            obj.transform.SetParent(_strokeLayer, false);
+            obj.transform.SetParent(parent, false);
             Stretch((RectTransform)obj.transform);
             CombatVfxGraphic graphic = obj.GetComponent<CombatVfxGraphic>();
-            graphic.Buffer = _buffer;
+            graphic.Buffer = buffer;
             graphic.ConfigureLayer(texture, additive);
             _graphics.Add(graphic);
         }

@@ -20,6 +20,8 @@ namespace DescensoCartas3D.Combat
         [Min(1f)] public float readHold = 4f;
         [Tooltip("Duración de una cifra flotante (−N, +N…) sobre la carta.")]
         [Min(0.5f)] public float floatingValue = 3.6f;
+        [Tooltip("Espaciado entre la aparición de cada casilla especial (símbolo que nace de la casilla y se desvanece).")]
+        [Min(0.3f)] public float slotSpawn = 1.6f;
 
         [Header("Ataques")]
         [Tooltip("Tiempo que el jefe señala a su objetivo antes de lanzar los dados.")]
@@ -65,6 +67,7 @@ namespace DescensoCartas3D.Combat
     {
         public static float ReadHold { get; private set; } = 4f;
         public static float FloatingValue { get; private set; } = 3.6f;
+        public static float SlotSpawn { get; private set; } = 1.6f;
         public static float Telegraph { get; private set; } = 4f;
         public static float Travel { get; private set; } = 0.75f;
         public static float WindUp { get; private set; } = 1.3f;
@@ -85,6 +88,7 @@ namespace DescensoCartas3D.Combat
             if (profile == null) return;
             ReadHold = Mathf.Max(1f, profile.readHold);
             FloatingValue = Mathf.Max(0.5f, profile.floatingValue);
+            SlotSpawn = Mathf.Max(0.3f, profile.slotSpawn);
             Telegraph = Mathf.Max(0.3f, profile.telegraph);
             Travel = Mathf.Max(0.2f, profile.travel);
             WindUp = Mathf.Max(0.2f, profile.windUp);

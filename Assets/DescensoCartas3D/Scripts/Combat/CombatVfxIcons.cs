@@ -24,7 +24,8 @@ namespace DescensoCartas3D.Combat
         Flame,         // turno y habilidad del jefe
         Warning,       // fase del jefe, golpe cargado
         Chain,         // pecador encadenado
-        Lock           // cadenas cerradas: sin movimiento
+        Lock,          // cadenas cerradas: sin movimiento
+        Hourglass      // habilidad en cooldown (turnos restantes en la placa)
     }
 
     /// <summary>
@@ -90,6 +91,7 @@ namespace DescensoCartas3D.Combat
                 case VfxIcon.Warning: return Warning(p);
                 case VfxIcon.Chain: return ChainLinks(p);
                 case VfxIcon.Lock: return Padlock(p);
+                case VfxIcon.Hourglass: return Hourglass(p);
                 default: return 1f;
             }
         }
@@ -226,6 +228,15 @@ namespace DescensoCartas3D.Combat
             if (p.y < -0.05f) shackle = 1f;
             float keyhole = Mathf.Min(Circle(p, V(0f, -0.2f), 0.13f), Box(p, V(0f, -0.42f), V(0.06f, 0.2f), 0.02f));
             return Mathf.Max(Mathf.Min(body, shackle), -keyhole);
+        }
+
+        /// <summary>Hourglass: two bulbs meeting at a narrow neck, with end caps.</summary>
+        private static float Hourglass(Vector2 p)
+        {
+            float upper = Polygon(p, V(-0.5f, 0.6f), V(0.5f, 0.6f), V(0.07f, 0.04f), V(-0.07f, 0.04f)) - 0.05f;
+            float lower = Polygon(p, V(-0.07f, -0.04f), V(0.07f, -0.04f), V(0.5f, -0.6f), V(-0.5f, -0.6f)) - 0.05f;
+            float caps = Mathf.Min(Box(p, V(0f, 0.74f), V(0.64f, 0.1f), 0.05f), Box(p, V(0f, -0.74f), V(0.64f, 0.1f), 0.05f));
+            return Mathf.Min(Mathf.Min(upper, lower), caps);
         }
 
         // -------------------------------------------------------------- primitives

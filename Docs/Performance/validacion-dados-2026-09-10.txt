@@ -1,0 +1,29 @@
+Validación de dados — 2026-09-10
+Unity 6000.3.5f2, Windows, proyecto aislado. No ejecutado en macOS.
+
+Regresiones reproducibles con Tools/PerformanceValidation/Run.ps1:
+[PerformanceValidation] PASS: Editor, 15/30/60 FPS, 10 frecuencias y 7 resoluciones.
+[CombatRulesValidation] PASS: Cañón de cristal rechaza los objetos que modifican una tirada (y esos mismos objetos siguen funcionando en una tirada normal), y las casillas especiales no vuelven a generarse después de la primera ronda.
+[BossPresentationValidation] PASS: objetivos reservados, daño solo al impacto, caras inválidas/obsoletas/duplicadas, fase, veneno, ciclo de cadenas y golpe cargado, movimiento bloqueado, encadenado caído, fase 2 (3d8 y 2 cadenas), escudo/inmunidad y compatibilidad de ejecución con semilla.
+[DiceValidation] PASS: geometría d6/d8/d10, 108 tiradas físicas (1/2/10 dados), sin relanzamientos automáticos, reposo individual resistente a choques tardíos, atascos sin resultados inventados, bloqueo de aceptación/objetos, valores inválidos, callbacks obsoletos, bonos y repetición de tirada. Física global intacta.
+[PerformanceProbe] idle updateHz=30.01 target=30 vSync=0
+[PerformanceProbe] active updateHz=60.00 target=60 vSync=0
+[PerformanceProbe] background updateHz=15.00 target=15 vSync=0
+[PerformanceProbe] Ignored-VSync safety fallback PASS
+[PerformanceProbe] VFX routing, invisible particles and empty-layer invalidation PASS
+[PerformanceProbe] Tint, flash and motion restore PASS
+[PerformanceProbe] persistent-chain updateHz=30.00 target=30 vSync=0
+[PerformanceProbe] chain-cleared updateHz=30.00 target=30 vSync=0
+[PerformanceProbe] Physical attack, dice, VFX impact and result PASS
+[PerformanceProbe] post-impact updateHz=31.74 target=30 vSync=0
+[PerformanceProbe] 10d10, stopped preview rendering and texture cleanup PASS
+[PerformanceProbe] Failed dice wait for explicit retry; button, result callback and modifiers PASS
+[PerformanceProbe] ALL PASS
+
+Prueba ampliada adicional de estabilidad:
+d6/d8/d10 × cantidades 1/2/10/20 × 100 semillas (semilla = índice 1..100 × 7919).
+1.200 tiradas; 9.900 dados. Cada arena se simuló hasta resultado o límite de 20 s.
+[DiceAudit] DONE throws=1200 failures=0 longest=7.78
+Capturas de integración: 1920 × 1080.
+La muestra comprueba estabilidad; no garantiza la ausencia de cualquier atasco posible ni certifica equidad estadística.
+Unity emitió al arrancar la integración una excepción interna de UnityEditor.Search.SearchDatabase; las comprobaciones del juego y de la presentación terminaron en PASS.

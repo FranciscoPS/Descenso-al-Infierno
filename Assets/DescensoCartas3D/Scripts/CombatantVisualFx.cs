@@ -32,6 +32,7 @@ namespace DescensoCartas3D
         private float _tintTarget;
         private float _tintSpeed;
         private bool _colorApplied;
+        private bool _colorDirty;
 
         private bool _moving;
         private Vector3 _restPosition;
@@ -73,6 +74,7 @@ namespace DescensoCartas3D
             _flashDuration = Mathf.Max(0.05f, duration);
             _flashElapsed = 0f;
             _flashing = true;
+            _colorDirty = true;
             Suppress(true);
             PerformanceFrameBudget.RequestFullRate(duration + 0.1f);
         }
@@ -84,6 +86,7 @@ namespace DescensoCartas3D
             _tintColor = color;
             _tintTarget = Mathf.Clamp01(weight);
             _tintSpeed = 1f / Mathf.Max(0.01f, fadeDuration);
+            _colorDirty = true;
             Suppress(true);
             PerformanceFrameBudget.RequestFullRate(fadeDuration + 0.1f);
         }
@@ -132,10 +135,12 @@ namespace DescensoCartas3D
             EndMotion(true);
             RestoreColors();
             Suppress(false);
+            _colorDirty = false;
         }
 
         private void LateUpdate()
         {
+            if (!_moving && !_flashing && !_colorDirty && _tintWeight == _tintTarget) return;
             float delta = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             UpdateColors(delta);
             UpdateMotion(delta);
@@ -143,6 +148,8 @@ namespace DescensoCartas3D
 
         private void UpdateColors(float delta)
         {
+            if (!_colorDirty && !_flashing && _tintWeight == _tintTarget) return;
+            _colorDirty = false;
             if (_tintWeight != _tintTarget)
                 _tintWeight = Mathf.MoveTowards(_tintWeight, _tintTarget, _tintSpeed * delta);
 
@@ -316,6 +323,8 @@ namespace DescensoCartas3D
             EndMotion(true);
             if (_colorApplied) RestoreColors();
             Suppress(false);
+            // Reapply a retained tint if this visual is enabled again later.
+            _colorDirty = true;
         }
 
         private static float Smooth(float value) => value * value * (3f - 2f * value);
