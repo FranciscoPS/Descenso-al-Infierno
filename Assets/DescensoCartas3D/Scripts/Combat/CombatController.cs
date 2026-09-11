@@ -464,7 +464,11 @@ namespace DescensoCartas3D.Combat
             _spatial.SlotEffectSpawned += OnSlotEffectSpawned;
         }
 
-        private void OnSlotEffectSpawned(BoardSlot slot, SlotEffectDefinition effect) => _feedback?.PresentSlotSpawn(slot, effect);
+        private void OnSlotEffectSpawned(BoardSlot slot, SlotEffectDefinition effect)
+        {
+            if (_feedback != null) _feedback.PresentSlotSpawn(slot, effect);
+            else slot.SetSpecialEffectColor(effect.Color);
+        }
 
         /// <summary>Tops up special slots after a boss phase change finishes presenting, filling only
         /// the grids that need it (see <see cref="BoardCombatAdapter.RegenerateSlotEffects"/>).</summary>

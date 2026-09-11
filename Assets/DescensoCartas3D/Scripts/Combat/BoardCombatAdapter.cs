@@ -212,7 +212,8 @@ namespace DescensoCartas3D.Combat
                 if (slot == null || effect == null) continue;
 
                 _activeEffects.Add(slot, effect);
-                slot.SetSpecialEffectColor(effect.Color);
+                // The tile stays visually grey until the presentation layer flips it in step with
+                // the birth VFX (see CombatFeedbackVfx.PresentSlotSpawn) - never before it.
                 _roundSpawns.Add(new SlotEffectSpawn(effect, Describe(slot)));
                 SlotEffectSpawned?.Invoke(slot, effect);
                 if (_gridEffects.Count == 0) _gridEffects.AddRange(_availableEffects);

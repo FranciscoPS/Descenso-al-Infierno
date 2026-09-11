@@ -1411,14 +1411,20 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>
-        /// A board slot just became special (initial spawn or a phase-change top-up): a symbol
-        /// born from the tile rises and fades so the slot's new colour is unmistakably announced,
-        /// not just quietly applied. Independent of <see cref="Present"/> because it carries no
-        /// <see cref="CombatEvent"/> - the domain layer never needs to know a <see cref="BoardSlot"/> exists.
+        /// A board slot just became special (initial spawn or a phase-change top-up). The tile stays
+        /// plain grey until this actually plays - the colour flips in the same instant the birth VFX
+        /// (a symbol born from the tile that rises and fades) appears, never before it. Independent of
+        /// <see cref="Present"/> because it carries no <see cref="CombatEvent"/> - the domain layer
+        /// never needs to know a <see cref="BoardSlot"/> exists.
         /// </summary>
         public void PresentSlotSpawn(BoardSlot slot, SlotEffectDefinition effect)
         {
-            if (!isActiveAndEnabled || slot == null || effect == null || effect.Effect == null) return;
+            if (slot == null || effect == null) return;
+            if (!isActiveAndEnabled || effect.Effect == null)
+            {
+                slot.SetSpecialEffectColor(effect.Color);
+                return;
+            }
             EnsureView();
             SlotEffectVisual(effect.Effect.Kind, out Color color, out VfxIcon icon);
             Transform slotTransform = slot.transform;
@@ -1428,6 +1434,7 @@ namespace DescensoCartas3D.Combat
             {
                 At(b, 0f, () =>
                 {
+                    slot.SetSpecialEffectColor(effect.Color);
                     Anchor anchor = Capture(slotTransform);
                     if (anchor == null) return;
                     Add(new ShockwaveActor { Anchor = anchor, Color = color, Duration = 1.1f, Waves = 2f, Size = 5f });
