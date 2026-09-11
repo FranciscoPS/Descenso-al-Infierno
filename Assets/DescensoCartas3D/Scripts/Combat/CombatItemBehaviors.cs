@@ -94,7 +94,7 @@ namespace DescensoCartas3D.Combat
             target.GrantDeathWard();
             session.Publish(
                 CombatEventType.Item,
-                $"{target.DisplayName} sobrevivirá al próximo golpe letal de este turno.",
+                $"{target.DisplayName} queda protegido hasta su próximo golpe letal: sobrevivirá con 1 PV y será inmune al daño el resto del turno en que se active.",
                 session.CurrentHero,
                 target);
         }

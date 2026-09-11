@@ -9,17 +9,23 @@ namespace DescensoCartas3D
         [SerializeField, Min(0.1f)] private float pulseSpeed = 1.2f;
         [SerializeField, Range(0f, 1f)] private float brightness = 0.65f;
         [SerializeField, Min(1f)] private float pulseUpdatesPerSecond = 20f;
+        [Tooltip("Color del brillo por emisión. Necesario porque el material de la carta ahora es blanco (textura pintada), así que teñir el albedo hacia blanco ya no se nota.")]
+        [SerializeField] private Color glowColor = new Color(1f, 0.85f, 0.35f);
+        [SerializeField, Range(0f, 3f)] private float glowIntensity = 1.5f;
 
         private Renderer[] _renderers;
         private MaterialPropertyBlock[] _blocks;
         private Color[] _baseColors;
+        private Color[] _baseEmissions;
         private int[] _colorProperties;
+        private bool[] _supportsEmission;
         private bool _highlighted;
         private float _nextPulseUpdate;
         private bool _suppressed;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         /// <summary>
         /// While a flash or tint from <see cref="CombatantVisualFx"/> owns the card colour
@@ -93,7 +99,9 @@ namespace DescensoCartas3D
             _renderers = GetComponentsInChildren<Renderer>(true);
             _blocks = new MaterialPropertyBlock[_renderers.Length];
             _baseColors = new Color[_renderers.Length];
+            _baseEmissions = new Color[_renderers.Length];
             _colorProperties = new int[_renderers.Length];
+            _supportsEmission = new bool[_renderers.Length];
 
             for (int i = 0; i < _renderers.Length; i++)
             {
@@ -115,6 +123,21 @@ namespace DescensoCartas3D
                     _colorProperties[i] = ColorId;
                     _baseColors[i] = material.GetColor(ColorId);
                 }
+
+                if (material.HasProperty(EmissionColorId))
+                {
+                    _supportsEmission[i] = true;
+                    _baseEmissions[i] = material.GetColor(EmissionColorId);
+                    // Painted card materials sit at a neutral white albedo, so lerping the tint
+                    // towards white (below) is invisible; the pulse needs a real emissive glow
+                    // instead, same as the special board slots. The keyword can revert on reimport
+                    // if the material's stored emission colour is black, so it's forced here too.
+                    if (!material.IsKeywordEnabled("_EMISSION"))
+                    {
+                        material.EnableKeyword("_EMISSION");
+                        material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    }
+                }
             }
         }
 
@@ -125,12 +148,17 @@ namespace DescensoCartas3D
             for (int i = 0; i < _renderers.Length; i++)
             {
                 Renderer cardRenderer = _renderers[i];
-                int property = _colorProperties[i];
-                if (cardRenderer == null || property == 0) continue;
+                if (cardRenderer == null) continue;
 
-                Color color = Color.Lerp(_baseColors[i], Color.white, wave * brightness);
-                _blocks[i].SetColor(property, color);
-                cardRenderer.SetPropertyBlock(_blocks[i]);
+                int property = _colorProperties[i];
+                if (property != 0)
+                {
+                    Color color = Color.Lerp(_baseColors[i], Color.white, wave * brightness);
+                    _blocks[i].SetColor(property, color);
+                }
+                if (_supportsEmission[i])
+                    _blocks[i].SetColor(EmissionColorId, _baseEmissions[i] + glowColor * (wave * glowIntensity));
+                if (property != 0 || _supportsEmission[i]) cardRenderer.SetPropertyBlock(_blocks[i]);
             }
         }
 
@@ -141,11 +169,12 @@ namespace DescensoCartas3D
             for (int i = 0; i < _renderers.Length; i++)
             {
                 Renderer cardRenderer = _renderers[i];
-                int property = _colorProperties[i];
-                if (cardRenderer == null || property == 0) continue;
+                if (cardRenderer == null) continue;
 
-                _blocks[i].SetColor(property, _baseColors[i]);
-                cardRenderer.SetPropertyBlock(_blocks[i]);
+                int property = _colorProperties[i];
+                if (property != 0) _blocks[i].SetColor(property, _baseColors[i]);
+                if (_supportsEmission[i]) _blocks[i].SetColor(EmissionColorId, _baseEmissions[i]);
+                if (property != 0 || _supportsEmission[i]) cardRenderer.SetPropertyBlock(_blocks[i]);
             }
         }
     }

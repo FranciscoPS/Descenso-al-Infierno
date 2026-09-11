@@ -55,27 +55,32 @@ namespace DescensoCartas3D.Combat
                     new AbilityDefinition(
                         "Rabia Temeraria", 2, new DiceSpec(1, 6), CombatTargetPattern.Self,
                         new CombatEffectDefinition(CombatEffectKind.TrueDamage, EffectAmountMode.RollTotal),
-                        new CombatEffectDefinition(CombatEffectKind.NextAttackBonus, EffectAmountMode.Fixed, 6))),
+                        new CombatEffectDefinition(CombatEffectKind.NextAttackBonus, EffectAmountMode.Fixed, 6)),
+                    new Color(0.85f, 0.25f, 0.15f)),
                 new HeroDefinition(
                     "Carta_2", "nicolas", "Nicolás III", "Tanque", 26, 1, new DiceSpec(1, 6),
                     new AbilityDefinition(
                         "Escudo Divino", 2, new DiceSpec(1, 6), CombatTargetPattern.SelfAndBehind,
-                        new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal))),
+                        new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)),
+                    new Color(0.25f, 0.55f, 0.95f)),
                 new HeroDefinition(
                     "Carta_3", "cleopatra", "Cleopatra", "Curadora", 20, 2, new DiceSpec(1, 8),
                     new AbilityDefinition(
                         "Amor Dorado", 2, new DiceSpec(1, 8), CombatTargetPattern.AdjacentAllies,
-                        new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal))),
+                        new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal)),
+                    new Color(0.92f, 0.75f, 0.25f)),
                 new HeroDefinition(
                     "Carta_4", "pecador_1", "Pecador 1", "DPS", 24, 4, new DiceSpec(1, 8),
                     new AbilityDefinition(
                         "Golpe Condenado", 2, new DiceSpec(2, 6), CombatTargetPattern.Boss,
-                        new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.RollTotal))),
+                        new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.RollTotal)),
+                    new Color(0.65f, 0.12f, 0.22f)),
                 new HeroDefinition(
                     "Carta_5", "pecador_2", "Pecador 2", "Soporte", 24, 1, new DiceSpec(1, 6),
                     new AbilityDefinition(
                         "Pacto de Hierro", 2, new DiceSpec(1, 6), CombatTargetPattern.AdjacentAllies,
-                        new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)))
+                        new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)),
+                    new Color(0.55f, 0.35f, 0.85f))
             };
         }
 
