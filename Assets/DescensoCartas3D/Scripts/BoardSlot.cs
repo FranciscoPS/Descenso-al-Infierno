@@ -204,25 +204,25 @@ namespace DescensoCartas3D
             switch (_state)
             {
                 case Highlight.Valid:
-                {
-                    Color c = ResolveValidColor(0.5f);
-                    Apply(c, c * emissionIntensity);
-                    break;
-                }
+                    {
+                        Color c = ResolveValidColor(0.5f);
+                        Apply(c, c * emissionIntensity);
+                        break;
+                    }
                 case Highlight.Hover:
-                {
-                    Color c = HasSpecialEffect
-                        ? Color.Lerp(ActiveSpecialEffectColor, hoverColor, 0.36f)
-                        : hoverColor;
-                    Apply(c, c * emissionIntensity);
-                    break;
-                }
+                    {
+                        Color c = HasSpecialEffect
+                            ? Color.Lerp(ActiveSpecialEffectColor, hoverColor, 0.36f)
+                            : hoverColor;
+                        Apply(c, c * emissionIntensity);
+                        break;
+                    }
                 default:
-                {
-                    Color c = HasSpecialEffect ? ActiveSpecialEffectColor : normalColor;
-                    Apply(c, HasSpecialEffect ? c * emissionIntensity : Color.black);
-                    break;
-                }
+                    {
+                        Color c = HasSpecialEffect ? ActiveSpecialEffectColor : normalColor;
+                        Apply(c, HasSpecialEffect ? c * emissionIntensity : Color.black);
+                        break;
+                    }
             }
         }
 
