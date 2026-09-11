@@ -94,6 +94,7 @@ namespace DescensoCartas3D.Combat
 
         private void SetScreenVisible(bool visible)
         {
+            if (visible) controller?.HideItemUI();
             if (defeatScreen != null && defeatScreen.activeSelf != visible)
                 defeatScreen.SetActive(visible);
         }

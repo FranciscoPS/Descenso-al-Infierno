@@ -36,7 +36,14 @@ namespace DescensoCartas3D.Combat
         private void OnDisable()
         {
             Unbind();
+            Hide();
+        }
+
+        public void Hide()
+        {
             if (root != null) root.gameObject.SetActive(false);
+            _currentOffer = null;
+            _selectedIndex = -1;
         }
 
         private void OnDestroy()
@@ -81,8 +88,7 @@ namespace DescensoCartas3D.Combat
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible)
             {
-                _currentOffer = null;
-                _selectedIndex = -1;
+                Hide();
                 return;
             }
 

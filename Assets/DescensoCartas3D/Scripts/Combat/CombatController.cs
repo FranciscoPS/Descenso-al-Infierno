@@ -196,6 +196,14 @@ namespace DescensoCartas3D.Combat
             if (rebind) BindHostEvents();
         }
 
+        public void HideItemUI()
+        {
+            _itemHand?.Hide();
+            _itemOffer?.Hide();
+            _rollUI?.Hide();
+            _itemConfirmation?.Hide();
+        }
+
         public void ChooseBasicAttack()
         {
             ChooseBasicAttack(CurrentHeroCard);
