@@ -8,8 +8,8 @@ namespace DescensoCartas3D
 
         [Header("Colores")]
         [SerializeField] private Color normalColor = new Color(0.18f, 0.19f, 0.26f);
-        [SerializeField] private Color validLow = new Color(0.15f, 0.5f, 0.28f);
-        [SerializeField] private Color validHigh = new Color(0.3f, 0.95f, 0.5f);
+        [SerializeField] private Color validLow = new Color(0.5f, 0.5f, 0.55f);
+        [SerializeField] private Color validHigh = new Color(1f, 1f, 1f);
         [SerializeField] private Color hoverColor = new Color(0.95f, 0.85f, 0.25f);
         [SerializeField] private Color specialEffectColor = new Color(0.55f, 0.25f, 0.9f);
 
