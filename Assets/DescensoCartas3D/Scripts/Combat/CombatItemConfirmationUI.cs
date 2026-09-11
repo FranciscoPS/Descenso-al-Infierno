@@ -37,6 +37,11 @@ namespace DescensoCartas3D.Combat
         private void OnDisable()
         {
             Unbind();
+            Hide();
+        }
+
+        public void Hide()
+        {
             if (root != null) root.gameObject.SetActive(false);
         }
 
@@ -75,7 +80,7 @@ namespace DescensoCartas3D.Combat
         {
             CombatSession session = controller != null ? controller.Session : null;
             CombatItemKind? pending = session?.PendingItemConfirmation;
-            bool visible = pending.HasValue;
+            bool visible = pending.HasValue && !session.IsTerminal;
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible) return;
 

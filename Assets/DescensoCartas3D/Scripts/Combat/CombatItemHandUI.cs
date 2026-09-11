@@ -44,6 +44,11 @@ namespace DescensoCartas3D.Combat
         private void OnDisable()
         {
             Unbind();
+            Hide();
+        }
+
+        public void Hide()
+        {
             SetContextAttention(false);
             if (root != null) root.gameObject.SetActive(false);
         }
@@ -94,7 +99,7 @@ namespace DescensoCartas3D.Combat
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible)
             {
-                SetContextAttention(false);
+                Hide();
                 return;
             }
 

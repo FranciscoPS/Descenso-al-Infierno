@@ -101,9 +101,17 @@ namespace DescensoCartas3D.Combat
         private void OnDisable()
         {
             Unbind();
+            Hide();
+        }
+
+        public void Hide()
+        {
             _wasVisible = false;
             if (root != null) root.gameObject.SetActive(false);
             if (_diceStage != null) _diceStage.Hide();
+            if (_displayedRoll != null) _diceStage?.Clear();
+            _displayedRoll = null;
+            _hasPhysicalPresentation = false;
         }
 
         private void OnDestroy()
@@ -168,15 +176,7 @@ namespace DescensoCartas3D.Combat
 
             if (!visible)
             {
-                if (root != null) root.gameObject.SetActive(false);
-                if (_diceStage != null) _diceStage.Hide();
-                if (_displayedRoll != null)
-                {
-                    _diceStage?.Clear();
-                    _displayedRoll = null;
-                    _hasPhysicalPresentation = false;
-                }
-                _wasVisible = false;
+                Hide();
                 return;
             }
 
