@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace DescensoCartas3D
 {
@@ -13,13 +14,18 @@ namespace DescensoCartas3D
         [SerializeField] private Color hoverColor = new Color(0.95f, 0.85f, 0.25f);
         [SerializeField] private Color specialEffectColor = new Color(0.55f, 0.25f, 0.9f);
 
-        [Header("Brillo (emisión sobre el material PBR)")]
-        [Tooltip("Intensidad de emisión en reposo, para que el tinte de color no se pierda bajo el material con textura.")]
-        [SerializeField, Range(0f, 3f)] private float baseEmissionIntensity = 0.8f;
-        [Tooltip("Intensidad de emisión en el pico del pulso de las casillas especiales.")]
-        [SerializeField, Range(0f, 5f)] private float specialPulseIntensity = 3.5f;
-        [Tooltip("Velocidad del pulso (ciclos por segundo aprox.) de las casillas especiales.")]
-        [SerializeField, Min(0.05f)] private float specialPulseSpeed = 1.6f;
+        [Header("Brillo (emisión fija sobre el material PBR)")]
+        [Tooltip("Intensidad de emisión constante (sin animar) para que el tinte de color no se pierda bajo el material con textura.")]
+        [SerializeField, Range(0f, 1.5f)] private float emissionIntensity = 0.35f;
+
+        [Header("Halo de casillas especiales (vfx por fuera de la casilla)")]
+        [Tooltip("Cuánto más grande que la casilla es el halo (múltiplo del tamaño de la casilla).")]
+        [SerializeField, Min(1f)] private float auraScale = 1.5f;
+        [Tooltip("Opacidad mínima y máxima del halo durante el latido. Todas las casillas especiales laten sincronizadas (mismo reloj, sin desfase).")]
+        [SerializeField, Range(0f, 1f)] private float auraAlphaLow = 0.16f;
+        [SerializeField, Range(0f, 1f)] private float auraAlphaHigh = 0.4f;
+        [Tooltip("Velocidad del latido del halo.")]
+        [SerializeField, Min(0.05f)] private float auraPulseSpeed = 1.1f;
 
         [Header("Colocación")]
         [SerializeField, Min(0f)] private float restHeight = 0.06f;
@@ -48,11 +54,18 @@ namespace DescensoCartas3D
         private bool _supportsColor;
         private bool _supportsEmission;
         private bool _initialized;
-        private float _pulsePhase;
+
+        private Transform _aura;
+        private Renderer _auraRenderer;
+        private MaterialPropertyBlock _auraBlock;
+        private bool _auraUsesTint;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int TintColorId = Shader.PropertyToID("_TintColor");
+        private static Material _sharedAuraMaterial;
+        private static Texture2D _sharedAuraGradient;
 
         private void Awake()
         {
@@ -72,7 +85,6 @@ namespace DescensoCartas3D
                 if (legacyBorder != null) Destroy(legacyBorder.gameObject);
             }
             if (!HasSpecialEffect) ActiveSpecialEffectColor = specialEffectColor;
-            _pulsePhase = Random.Range(0f, Mathf.PI * 2f);
 
             if (_renderer != null)
             {
@@ -82,8 +94,8 @@ namespace DescensoCartas3D
                 _supportsColor = material != null && material.HasProperty(ColorId);
                 _supportsEmission = material != null && material.HasProperty(EmissionColorId);
                 // El material compartido puede volver a importarse con la keyword de emisión
-                // apagada (el Standard shader la desactiva solo si _EmissionColor queda en negro
-                // en el asset). La forzamos en tiempo de ejecución para no depender de eso.
+                // apagada (el Standard shader la desactiva si _EmissionColor queda en negro en el
+                // asset). La forzamos en tiempo de ejecución para no depender de eso.
                 if (_supportsEmission && !material.IsKeywordEnabled("_EMISSION"))
                 {
                     material.EnableKeyword("_EMISSION");
@@ -95,10 +107,12 @@ namespace DescensoCartas3D
 
         private void Update()
         {
-            // Las casillas especiales laten aunque nadie esté colocando cartas, para que se
-            // distingan del resto del tablero incluso fuera del pulso de colocación (Highlight.Valid).
-            if (!HasSpecialEffect || _state == Highlight.Valid) return;
-            ApplyCurrentHighlight();
+            if (!HasSpecialEffect)
+            {
+                if (_aura != null && _aura.gameObject.activeSelf) _aura.gameObject.SetActive(false);
+                return;
+            }
+            UpdateAuraPulse();
         }
 
         private void OnEnable()
@@ -174,12 +188,14 @@ namespace DescensoCartas3D
         {
             ActiveSpecialEffectColor = color;
             HasSpecialEffect = true;
+            EnsureAura();
             ApplyCurrentHighlight();
         }
 
         public void ClearSpecialEffect()
         {
             HasSpecialEffect = false;
+            if (_aura != null) _aura.gameObject.SetActive(false);
             ApplyCurrentHighlight();
         }
 
@@ -190,7 +206,7 @@ namespace DescensoCartas3D
                 case Highlight.Valid:
                 {
                     Color c = ResolveValidColor(0.5f);
-                    Apply(c, c * baseEmissionIntensity);
+                    Apply(c, c * emissionIntensity);
                     break;
                 }
                 case Highlight.Hover:
@@ -198,17 +214,13 @@ namespace DescensoCartas3D
                     Color c = HasSpecialEffect
                         ? Color.Lerp(ActiveSpecialEffectColor, hoverColor, 0.36f)
                         : hoverColor;
-                    Apply(c, c * baseEmissionIntensity);
+                    Apply(c, c * emissionIntensity);
                     break;
                 }
                 default:
                 {
-                    // Las casillas normales se dejan sin brillo extra (tal cual el material),
-                    // así el pulso de las especiales resalta por contraste y no porque todo el
-                    // tablero brille por igual.
                     Color c = HasSpecialEffect ? ActiveSpecialEffectColor : normalColor;
-                    float emission = HasSpecialEffect ? SpecialPulseIntensity() : 0f;
-                    Apply(c, c * emission);
+                    Apply(c, HasSpecialEffect ? c * emissionIntensity : Color.black);
                     break;
                 }
             }
@@ -218,15 +230,7 @@ namespace DescensoCartas3D
         {
             if (_state != Highlight.Valid) return;
             Color c = ResolveValidColor(blend);
-            Apply(c, c * baseEmissionIntensity);
-        }
-
-        /// <summary>Lento latido de brillo (no de tamaño) para que las casillas especiales se
-        /// noten en reposo sin resultar llamativo. Cada casilla arranca en una fase distinta.</summary>
-        private float SpecialPulseIntensity()
-        {
-            float wave = 0.5f + 0.5f * Mathf.Sin(Time.time * specialPulseSpeed + _pulsePhase);
-            return Mathf.Lerp(baseEmissionIntensity, specialPulseIntensity, wave);
+            Apply(c, c * emissionIntensity);
         }
 
         private Color ResolveValidColor(float blend)
@@ -244,6 +248,110 @@ namespace DescensoCartas3D
             if (_supportsColor) _propertyBlock.SetColor(ColorId, albedo);
             if (_supportsEmission) _propertyBlock.SetColor(EmissionColorId, emission);
             _renderer.SetPropertyBlock(_propertyBlock);
+        }
+
+        /// <summary>Halo plano por fuera de la casilla (no toca su material) que late en brillo,
+        /// no en tamaño, para marcar casillas especiales sin resultar llamativo. Todas las casillas
+        /// leen el mismo reloj (Time.time) así laten sincronizadas entre sí.</summary>
+        private void EnsureAura()
+        {
+            if (_aura != null)
+            {
+                _aura.gameObject.SetActive(true);
+                return;
+            }
+
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            go.name = "SpecialAura";
+            Collider col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+
+            go.transform.SetParent(transform, false);
+            go.transform.localRotation = Quaternion.identity;
+
+            BoxCollider box = GetComponent<BoxCollider>();
+            float footprintX = box != null ? box.size.x : 0.23f;
+            float footprintZ = box != null ? box.size.z : 0.23f;
+            float centerY = box != null ? box.center.y : 0f;
+            float halfHeight = box != null ? box.size.y * 0.5f : 0.14f;
+            go.transform.localPosition = new Vector3(0f, centerY - halfHeight, 0f);
+            // El primitivo Plane mide 10x10 unidades en escala 1.
+            go.transform.localScale = new Vector3(footprintX * auraScale / 10f, 1f, footprintZ * auraScale / 10f);
+
+            _auraRenderer = go.GetComponent<MeshRenderer>();
+            _auraRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            _auraRenderer.receiveShadows = false;
+            _auraRenderer.lightProbeUsage = LightProbeUsage.Off;
+            _auraRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            Material auraMaterial = GetSharedAuraMaterial();
+            if (auraMaterial == null)
+            {
+                Destroy(go);
+                return;
+            }
+            _auraRenderer.sharedMaterial = auraMaterial;
+            _auraUsesTint = auraMaterial.HasProperty(TintColorId);
+            _auraBlock = new MaterialPropertyBlock();
+
+            _aura = go.transform;
+        }
+
+        private void UpdateAuraPulse()
+        {
+            if (_aura == null || _auraRenderer == null) return;
+            if (!_aura.gameObject.activeSelf) _aura.gameObject.SetActive(true);
+
+            float wave = 0.5f + 0.5f * Mathf.Sin(Time.time * auraPulseSpeed);
+            float alpha = Mathf.Lerp(auraAlphaLow, auraAlphaHigh, wave);
+            Color c = ActiveSpecialEffectColor;
+            c.a = alpha;
+            _auraBlock.SetColor(_auraUsesTint ? TintColorId : ColorId, c);
+            _auraRenderer.SetPropertyBlock(_auraBlock);
+        }
+
+        private static Material GetSharedAuraMaterial()
+        {
+            if (_sharedAuraMaterial != null) return _sharedAuraMaterial;
+
+            Shader shader = Shader.Find("Particles/Additive")
+                ?? Shader.Find("Legacy Shaders/Particles/Additive")
+                ?? Shader.Find("Sprites/Default")
+                ?? Shader.Find("Diffuse");
+            if (shader == null) return null;
+            _sharedAuraMaterial = new Material(shader) { name = "BoardSlotAuraMat" };
+            if (_sharedAuraMaterial.HasProperty("_MainTex"))
+                _sharedAuraMaterial.mainTexture = GetSharedAuraGradient();
+            return _sharedAuraMaterial;
+        }
+
+        private static Texture2D GetSharedAuraGradient()
+        {
+            if (_sharedAuraGradient != null) return _sharedAuraGradient;
+
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                name = "BoardSlotAuraGradient"
+            };
+            Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
+            float maxDist = center.magnitude;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), center) / maxDist;
+                    float a = Mathf.Clamp01(1f - d);
+                    a *= a;
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _sharedAuraGradient = tex;
+            return tex;
         }
     }
 }
