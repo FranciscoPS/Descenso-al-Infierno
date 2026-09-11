@@ -15,11 +15,10 @@ MonoBehaviour:
   heroes:
   - cardKey: Carta_1
     id: filippo
-    displayName: Filippo Argenti
+    displayName: El Mago
     role: DPS
     maxHealth: 22
     speed: 3
-    accentColor: {r: 0.85, g: 0.25, b: 0.15, a: 1}
     basicAttackDice:
       count: 1
       sides: 10
@@ -39,13 +38,13 @@ MonoBehaviour:
       - kind: 4
         amountMode: 1
         fixedAmount: 6
+    accentColor: {r: 0.85, g: 0.25, b: 0.15, a: 1}
   - cardKey: Carta_2
     id: nicolas
-    displayName: "Nicol\xE1s III"
+    displayName: El ahorcado
     role: Tanque
     maxHealth: 26
     speed: 1
-    accentColor: {r: 0.25, g: 0.55, b: 0.95, a: 1}
     basicAttackDice:
       count: 1
       sides: 6
@@ -62,13 +61,13 @@ MonoBehaviour:
       - kind: 3
         amountMode: 0
         fixedAmount: 0
+    accentColor: {r: 0.25, g: 0.55, b: 0.95, a: 1}
   - cardKey: Carta_3
     id: cleopatra
-    displayName: Cleopatra
+    displayName: El golem
     role: Curadora
     maxHealth: 20
     speed: 2
-    accentColor: {r: 0.92, g: 0.75, b: 0.25, a: 1}
     basicAttackDice:
       count: 1
       sides: 8
@@ -85,13 +84,13 @@ MonoBehaviour:
       - kind: 2
         amountMode: 0
         fixedAmount: 0
+    accentColor: {r: 0.92, g: 0.75, b: 0.25, a: 1}
   - cardKey: Carta_4
     id: pecador_1
     displayName: Pecador 1
     role: DPS
     maxHealth: 24
     speed: 4
-    accentColor: {r: 0.65, g: 0.12, b: 0.22, a: 1}
     basicAttackDice:
       count: 1
       sides: 8
@@ -108,13 +107,13 @@ MonoBehaviour:
       - kind: 0
         amountMode: 0
         fixedAmount: 0
+    accentColor: {r: 0.65, g: 0.12, b: 0.22, a: 1}
   - cardKey: Carta_5
     id: pecador_2
     displayName: Pecador 2
     role: Soporte
     maxHealth: 24
     speed: 1
-    accentColor: {r: 0.55, g: 0.35, b: 0.85, a: 1}
     basicAttackDice:
       count: 1
       sides: 6
@@ -131,6 +130,7 @@ MonoBehaviour:
       - kind: 3
         amountMode: 0
         fixedAmount: 0
+    accentColor: {r: 0.55, g: 0.35, b: 0.85, a: 1}
   boss:
     id: el_juez
     displayName: El Juez

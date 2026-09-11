@@ -127,6 +127,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 697498502}
     m_Modifications:
+    - target: {fileID: 924271342670667851, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
+      propertyPath: cardImage
+      value: 
+      objectReference: {fileID: 21300000, guid: edbbe40276f66d4478f4329b95a38b0a, type: 3}
+    - target: {fileID: 1432511734167922818, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: edbbe40276f66d4478f4329b95a38b0a, type: 3}
     - target: {fileID: 3130908174573509022, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: m_LocalPosition.x
       value: -2.8
@@ -3044,6 +3052,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 697498502}
     m_Modifications:
+    - target: {fileID: 924271342670667851, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
+      propertyPath: cardImage
+      value: 
+      objectReference: {fileID: 21300000, guid: 32eea29b281310247a761f39f76e1d6d, type: 3}
+    - target: {fileID: 1432511734167922818, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: 32eea29b281310247a761f39f76e1d6d, type: 3}
     - target: {fileID: 3130908174573509022, guid: 0fd91157f516a4c5da3e62dd984ecb8e, type: 3}
       propertyPath: m_LocalPosition.x
       value: -1.4

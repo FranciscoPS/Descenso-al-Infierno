@@ -6,6 +6,14 @@ namespace DescensoCartas3D
     public class Card3D : MonoBehaviour
     {
         [SerializeField] private string cardKey;
+
+        [Header("Imagen de la carta")]
+        [Tooltip("SpriteRenderer del objeto Image dentro del prefab.")]
+        [SerializeField] private SpriteRenderer imageRenderer;
+        [Tooltip("Arrastra aquí el sprite de esta carta. Puedes asignar uno distinto en cada instancia de la escena.")]
+        [SerializeField] private Sprite cardImage;
+
+        [Header("Movimiento")]
         [SerializeField, Min(0.01f)] private float moveSpeed = 30f;
         [SerializeField, Min(0.01f)] private float rotateSpeed = 22f;
         [SerializeField, Min(0.0001f)] private float restThreshold = 0.02f;
@@ -46,6 +54,7 @@ namespace DescensoCartas3D
             HomePos = _targetPos = _cachedTransform.position;
             HomeRot = _targetRot = _cachedTransform.rotation;
             _isMoving = false;
+            ApplyCardImage();
             if (enabled) enabled = false;
         }
 
@@ -54,7 +63,25 @@ namespace DescensoCartas3D
             moveSpeed = Mathf.Max(0.01f, moveSpeed);
             rotateSpeed = Mathf.Max(0.01f, rotateSpeed);
             restThreshold = Mathf.Max(0.0001f, restThreshold);
+#if UNITY_EDITOR
+            // OnValidate can run during asset loading; refresh the renderer on the editor thread.
+            UnityEditor.EditorApplication.delayCall -= RefreshCardImageInEditor;
+            UnityEditor.EditorApplication.delayCall += RefreshCardImageInEditor;
+#endif
         }
+
+        private void ApplyCardImage()
+        {
+            if (imageRenderer != null && imageRenderer.sprite != cardImage)
+                imageRenderer.sprite = cardImage;
+        }
+
+#if UNITY_EDITOR
+        private void RefreshCardImageInEditor()
+        {
+            if (this != null) ApplyCardImage();
+        }
+#endif
 
         private void OnDestroy()
         {

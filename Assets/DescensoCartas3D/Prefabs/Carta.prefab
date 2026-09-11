@@ -11,12 +11,12 @@ GameObject:
   - component: {fileID: 4449788719264764783}
   - component: {fileID: 1432511734167922818}
   m_Layer: 0
-  m_Name: Golem_Art
+  m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &4449788719264764783
 Transform:
   m_ObjectHideFlags: 0
@@ -162,6 +162,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Card3D
   cardKey: 
+  imageRenderer: {fileID: 1432511734167922818}
+  cardImage: {fileID: 21300000, guid: 9b87fad1c70144c4682fbb7c108a1af4, type: 3}
   moveSpeed: 30
   rotateSpeed: 22
   restThreshold: 0.02
