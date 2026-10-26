@@ -253,7 +253,8 @@ namespace DescensoCartas3D.EditorTools
             return list;
         }
 
-        private static void RenderCamera(Camera source, string path, int width, float simTime)
+        /// <summary>Renderiza una cámara de la escena a PNG (16:9) con _Time fijo en simTime segundos.</summary>
+        public static void RenderCamera(Camera source, string path, int width, float simTime)
         {
             int height = Mathf.RoundToInt(width * 9f / 16f);
             var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);

@@ -11,9 +11,11 @@ Scripts de Python (sin dependencia de Unity) que describen una sola vez los efec
 Archivos:
 
 - `sgdsl.py`: el DSL. Tabla de nodos y slots, evaluador numpy y emisor del `.shadergraph`.
-- `fx.py`: los grafos (`velo_humo`, `estela_cinta`, `cielo_rojo`, `niebla_verde`, `llama_verde`, `resplandor`, `chispas`, `silueta`).
+- `fx.py`: los grafos (`velo_humo`, `estela_cinta`, `sabana_humo`, `cielo_rojo`, `niebla_verde`, `llama_verde`, `resplandor`, `chispas`, `silueta`).
 - `humo_scene.py`: fuente única de la estación del humo rojo, con los valores de cada material y la posición, escala y rotación de cada cinta.
 - `build_assets.py`: escribe todos los assets en una carpeta de staging (`python build_assets.py stage`).
+- `unity_assets.py`: GUID deterministas y plantillas `.meta`/`.mat` que comparten `build_assets.py` y `build_sabana.py`.
+- `sabana_mesh.py`, `gen_humo_hebras.py`, `build_sabana.py`: la sábana de humo calcada del juego (ver más abajo).
 - `preview3d.py` y `prev_humo.py`: previsualización 3D de las cintas sin Unity (`python prev_humo.py salida.png 10`).
 - `place.py`: calcula posición, escala, rotación Z y `_Bend` de una cinta a partir de dos puntos de pantalla y dos ángulos.
 - `probe.py`: imprime dónde cae en pantalla cada punto (a, c) de una cinta y el ángulo de sus hebras.
@@ -29,6 +31,51 @@ Cómo está hecho el humo rojo (`SG_VeloHumo`), de vértice a píxel:
 3. Pañuelo: una onda lenta (`_WaveCount`, `_WaveSpeed`) mueve el eje hacia la cámara (`_WaveAmpZ`) y de lado (`_WaveAmpX`) y ahueca la tela (`_WaveCup`). La normal se inclina con la misma onda para que la luz y la cara trasera acompañen.
 4. Trayectoria: sube recta, se dobla en arco (`_Bend`, `_BendStart`, `_BendEnd`), se inclina (`_Shear`) y una segunda curva (`_Bend2`) la saca de cuadro. La tela mide el doble de lo visible para que su final nunca se vea.
 5. Dibujo: hebras casi paralelas a la tela (`_BandSkew`) que suben con el flujo (`_FlowSpeed`, frenado `_FlowPow`) como trazos de tono plano (`_ToneVar`, `_ToneScale`), con líneas claras, destello salmón, cara trasera, canto claro y borde rasgado.
+
+## Sábana de humo calcada del juego (`SG_SabanaHumo`)
+
+Reemplaza al velo anterior (`Velo_Frente`, desactivado en la escena). Se calcó de la grabación
+`Screen Recording 2026-10-25 at 7.10.48 p.m..mov` (cuadro 140), midiendo silueta, campo de orientación de las hebras,
+paleta y movimiento. Lo que se aprendió de la referencia:
+
+- **Forma de hoja**: todas las hebras nacen en un punto pellizcado abajo a la izquierda de la columna, se abren en abanico
+  (la base en U es la hebra más baja), cruzan la columna en diagonal, se doblan a la derecha en el brazo y vuelven a
+  juntarse en la punta de arriba a la derecha; el final del brazo es una "cortina" por la que las hebras suben.
+- **Dibujo plano a mano alzada** (medido "desenrollando" la tela del juego a lo largo de las hebras): fondo #B7034D
+  (≈53 % de la tela), tres tonos de faceta hasta #D12654 (20/15/9 %), líneas #F35275 finas y casi todas tenues.
+  Las hebras ondulan juntas: su ángulo varía ~8° respecto del flujo local (ondas de 120-900 px); las líneas tiemblan,
+  tienen quiebres en "Z", se bifurcan y se afinan; las facetas son largas, angostas, de bordes dentados y puntas curvas.
+  La columna tiene más hebras finas que el brazo. Estelas color salmón (#EC6268) cruzan delante.
+- **Luz (volumen)**: hay franjas claras y oscuras a gran escala (pliegues) que en el juego quedan fijas en la tela y
+  cambian despacio (correlación 0,91 → 0,68 en 6 s) mientras el dibujo fluye a través de ellas.
+- **Contorno y movimiento**: borde liso con ondulación suave y canto claro fino; el borde se mueve ~0,2 % del ancho de
+  pantalla por segundo (aleteo de toda la tela) y el dibujo corre a lo largo de las hebras (~1 % del ancho por segundo).
+
+Piezas:
+
+- `sabana_mesh.py`: bordes medidos (píxeles del cuadro) → malla "loft" en el plano z=40 con cuatro juegos de UV
+  (uv0 = s/v de las hebras, uv1 = t/ancho, uv2 = dirección transversal, uv3 = distancias a la punta y a la fuente).
+  También las estelas y lenguas (`ESTELAS`). Con `python sabana_mesh.py carpeta preview.jpg referencia.png` dibuja la malla
+  sobre la referencia.
+- `gen_humo_hebras.py`: textura de datos `T_HumoHebras` (4096 × 1024, se repite a lo largo), dibujada como ilustración
+  vectorial con sobremuestreo: un campo de ondas periódico hace ondular todas las hebras juntas; encima, facetas (R),
+  líneas a mano alzada en manojos (G) y destellos (B). R guarda `(nivel + fracción) / 4` para que el mapa de luz pueda
+  subir o bajar facetas enteras de tono.
+- `luz_desde_referencia.py`: mide una sola vez la luz a gran escala del cuadro de referencia (suavizado ~35 px, sin
+  copiar el dibujo) y escribe `T_HumoLuz.png` en el proyecto. Es un PNG editable: blanco = pliegue iluminado,
+  gris 50 % = neutro, negro = sombra (X = t de la fuente a la punta, Y = v).
+- `fx.py` → `sabana_humo()`: el grafo. Grupos: 1) vértices (onda hacia la punta y aleteo de toda la tela),
+  2) hebras (la textura corre; el mapa de luz suma niveles de tono con un Floor filtrado por DDXY, nítido de cerca y sin
+  sesgo donde los mipmaps mezclan tonos; segunda capa de líneas solo en la columna), 3) contorno (ondas grandes, rasgado y
+  dientes con ruidos centrados que cambian con el tiempo; canto claro a trozos; lenguas opcionales en la punta).
+- `humo_scene.py` → `SABANA_*`: valores de los materiales `M_VFX_Sabana`, `M_VFX_Estela_Salmon`, `M_VFX_Lengua` y la cola
+  de dibujo (estelas detrás 2989, sábana 2990, estelas delante 2991, ciudad 3000).
+- `build_sabana.py`: escribe directo en el proyecto textura, grafo, materiales y `out/*.json` **sin tocar la escena**.
+  Luego en Unity: *Tools → Descenso al Infierno → VFX → Importar mallas de humo* (`SabanaHumoMeshImporter.cs`) crea o
+  actualiza los `.asset` de malla en `Assets/DescensoCartas3D/3D Models`.
+
+Ojo: volver a correr `build_sabana.py` reescribe los materiales con los valores de `humo_scene.py`; si se ajustan en el
+inspector, copiar los valores nuevos a `humo_scene.py` antes.
 
 Requisitos: Python 3 con `numpy` y `pillow` (`python3 -m venv venv && venv/bin/pip install numpy pillow`).
 

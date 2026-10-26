@@ -99,6 +99,8 @@ NODES = {
     "TriangleWave": dict(type=SG+"TriangleWaveNode", name="Triangle Wave", slots=[S(0,"In","DV",IN,(0,0,0,0)),S(1,"Out","DV",OUT,(0,0,0,0))]),
     "Cosine":   dict(type=SG+"CosineNode", name="Cosine", slots=[S(0,"In","DV",IN,(0,0,0,0)),S(1,"Out","DV",OUT,(0,0,0,0))]),
     "DotProduct": dict(type=SG+"DotProductNode", name="Dot Product", slots=[S(0,"A","DV",IN,(0,0,0,0)),S(1,"B","DV",IN,(0,1,0,0)),S(2,"Out","V1",OUT)]),
+    # DDXY = abs(ddx) + abs(ddy): cuánto cambia el valor por píxel de pantalla (solo en el fragmento)
+    "DDXY":     dict(type=SG+"DDXYNode", name="DDXY", slots=[S(0,"In","DV",IN,(0,0,0,0)),dict(id=1,disp="Out",name="Out",cls="DV",dir=OUT,default=(0,0,0,0),stage=2)]),
     # block nodes
     "BlockBaseColor": dict(type=SG+"BlockNode", name="SurfaceDescription.BaseColor", slots=[dict(id=0,disp="Base Color",name="BaseColor",cls="RGB",dir=IN,default=(0.5,0.5,0.5),stage=2)], fields={"m_SerializedDescriptor": "SurfaceDescription.BaseColor"}),
     "BlockAlpha":     dict(type=SG+"BlockNode", name="SurfaceDescription.Alpha", slots=[dict(id=0,disp="Alpha",name="Alpha",cls="V1",dir=IN,default=1.0,stage=2)], fields={"m_SerializedDescriptor": "SurfaceDescription.Alpha"}),
@@ -314,6 +316,9 @@ class Graph:
             x, = dyn("In"); return {1: np.clip(x, 0, 1).astype(F32)}
         if k == "OneMinus":
             x, = dyn("In"); return {1: (1 - x).astype(F32)}
+        if k == "DDXY":
+            a = inp("In")
+            return {1: (np.abs(np.gradient(a, axis=1)) + np.abs(np.gradient(a, axis=0))).astype(F32)}
         if k == "Absolute":
             x, = dyn("In"); return {1: np.abs(x)}
         if k == "Negate":

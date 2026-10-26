@@ -46,3 +46,43 @@ OBJECTS = [
     ("Estela_3", "M_VFX_Estela_3", (4.69, -5.73, 16), 6.86, -22.0),
     ("Estela_4", "M_VFX_Estela_4", (11.71, -3.28, 18), 2.37, -24.0),
 ]
+
+# Sábana calcada del juego (Screen Recording 7.10.48): malla en abanico de sabana_mesh.py + SG_SabanaHumo + T_HumoHebras.
+# Colores medidos en la grabación: fondo #B7034D, facetas hasta #D12654, líneas #F35275, destello salmón #EF6C68.
+# Orden de dibujo fijo (cola): estelas de atrás 2989, sábana 2990, estelas de adelante 2991, ciudad 3000.
+SABANA_TEXTURA_SEMILLA = 23
+SABANA_MATERIALS = {
+    # Contorno medido en el juego (desvío del borde por escalas): 0,70 px en 1,5-6 px, 2,35 px en 6-20 px, 7,8 px en 20-60 px;
+    # el borde se mueve ~0,22 % del ancho de pantalla por segundo.
+    "M_VFX_Sabana": dict(queue=2990, _Velocidad=0.02, _EscalaLargo=1.0, _LineasAnchoTela=7.0, _LineasColumna=0.8, _LineasColumnaHasta=0.45,
+                         _MargenPx=4.0, _ContornoPx=7.0, _ContornoEscala=7.0, _RasgadoPx=3.5, _RasgadoEscala=50.0,
+                         _DientesPx=0.6, _DientesEscala=230.0, _BordeVelocidad=1.0,
+                         _CantoPx=1.1, _CantoPresencia=0.65, _CantoDespegue=0.0,
+                         _LuzFuerza=0.9, _LuzVariacion=0.2, _LuzVelocidad=0.03,
+                         _FlecoLargo=0.0, _FlecoCantidad=6.0, _FlecoProporcion=0.35, _FlecoVelocidad=0.04,
+                         _ColorDestello=(0.961, 0.373, 0.439, 1),
+                         _OndaAmp=0.45, _OndaCantidad=1.6, _OndaVelocidad=0.07, _OndaInicio=0.2,
+                         _AleteoAmp=0.45, _AleteoEscala=5.0, _AleteoVelocidad=0.45),
+    # Estelas: cintas finas color salmón (#EC6268 medido) que cruzan delante de la columna; borde casi liso.
+    "M_VFX_Estela_Salmon": dict(queue=2991, _ColorBase=(0.925, 0.384, 0.408, 1), _ColorClaro=(0.957, 0.455, 0.431, 1),
+                                _ColorLinea=(0.965, 0.49, 0.45, 1), _ColorDestello=(0.965, 0.49, 0.45, 1), _ColorCanto=(0.94, 0.43, 0.43, 1),
+                                _Velocidad=0.03, _EscalaLargo=3.0, _CantoPx=0.0, _CantoPresencia=1.0, _CantoDespegue=0.0, _LuzFuerza=0.0, _LuzVariacion=0.0, _LineasColumna=0.0,
+                                _MargenPx=0.6, _ContornoPx=1.2, _ContornoEscala=5.0, _RasgadoPx=0.5, _RasgadoEscala=40.0, _DientesPx=0.4,
+                                _FlecoLargo=0.0, _OndaAmp=0.35, _OndaCantidad=1.2, _OndaVelocidad=0.06, _OndaInicio=0.0,
+                                _AleteoAmp=0.08, _AleteoEscala=4.0, _AleteoVelocidad=0.1),
+    # Lenguas: rosa más claro que la tela (bajo la cortina final del brazo).
+    "M_VFX_Lengua": dict(queue=2991, _ColorBase=(0.851, 0.204, 0.376, 1), _ColorClaro=(0.894, 0.267, 0.408, 1),
+                         _ColorLinea=(0.93, 0.36, 0.45, 1), _ColorDestello=(0.93, 0.36, 0.45, 1), _ColorCanto=(0.93, 0.36, 0.45, 1),
+                         _Velocidad=0.02, _EscalaLargo=2.0, _CantoPx=1.0, _CantoPresencia=1.0, _CantoDespegue=0.0, _LuzFuerza=0.0, _LuzVariacion=0.0, _LineasColumna=0.0,
+                         _MargenPx=0.6, _ContornoPx=1.0, _ContornoEscala=5.0, _RasgadoPx=0.6, _RasgadoEscala=40.0, _DientesPx=0.4,
+                         _FlecoLargo=0.0, _OndaAmp=0.25, _OndaCantidad=1.0, _OndaVelocidad=0.06, _OndaInicio=0.0,
+                         _AleteoAmp=0.1, _AleteoEscala=4.0, _AleteoVelocidad=0.1),
+}
+# Objetos de la sábana: (nombre, malla, material). La posición la trae cada malla (x, y del encuadre y su z).
+SABANA_OBJECTS = [
+    ("Sabana_Humo", "Sabana_Humo", "M_VFX_Sabana"),
+    ("Estela_Larga", "Estela_Larga", "M_VFX_Estela_Salmon"),
+    ("Estela_Esquina", "Estela_Esquina", "M_VFX_Estela_Salmon"),
+    ("Lengua_1", "Lengua_1", "M_VFX_Lengua"),
+    ("Lengua_2", "Lengua_2", "M_VFX_Lengua"),
+]

@@ -1,0 +1,73 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_VFX_Estela_Salmon
+  m_Shader: {fileID: -6465566751694194690, guid: ef61970014b051d691b5ec88c59a8ca7, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 2991
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _HebrasTex:
+        m_Texture: {fileID: 2800000, guid: cfbc4c5182be51a09eb43b4becba082f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LuzTex:
+        m_Texture: {fileID: 2800000, guid: f19cb108f86856fbbec06f6267d73723, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AleteoAmp: 0.08
+    - _AleteoEscala: 4
+    - _AleteoVelocidad: 0.1
+    - _BordeVelocidad: 0.3
+    - _CantoDespegue: 0
+    - _CantoPresencia: 1
+    - _CantoPx: 0
+    - _ContornoEscala: 5
+    - _ContornoPx: 1.2
+    - _DientesEscala: 230
+    - _DientesPx: 0.4
+    - _EscalaLargo: 3
+    - _FlecoCantidad: 9
+    - _FlecoLargo: 0
+    - _FlecoProporcion: 0.45
+    - _FlecoVelocidad: 0.04
+    - _LineasAnchoTela: 5
+    - _LineasColumna: 0
+    - _LineasColumnaHasta: 0.45
+    - _LuzFuerza: 0
+    - _LuzVariacion: 0
+    - _LuzVelocidad: 0.03
+    - _MargenPx: 0.6
+    - _OndaAmp: 0.35
+    - _OndaCantidad: 1.2
+    - _OndaInicio: 0
+    - _OndaVelocidad: 0.06
+    - _RasgadoEscala: 40
+    - _RasgadoPx: 0.5
+    - _Velocidad: 0.03
+    m_Colors:
+    - _ColorBase: {r: 0.925, g: 0.384, b: 0.408, a: 1}
+    - _ColorCanto: {r: 0.94, g: 0.43, b: 0.43, a: 1}
+    - _ColorClaro: {r: 0.957, g: 0.455, b: 0.431, a: 1}
+    - _ColorDestello: {r: 0.965, g: 0.49, b: 0.45, a: 1}
+    - _ColorLinea: {r: 0.965, g: 0.49, b: 0.45, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -448,6 +448,180 @@ def estela_cinta():
     g.output(col, alpha, position=pos, normal=nrm, clip=0.5)
     return g
 
+# ---------------------------------------------------------------- 1b. humo rojo calcado del juego: sábana en abanico
+def sabana_humo():
+    """Sábana de humo rojo calcada de la grabación (malla de sabana_mesh.py, textura de gen_humo_hebras.py).
+    La malla trae las hebras ya dibujadas en sus UV: uv0 = (s a lo largo, v a lo ancho), uv1 = (t de la fuente a la punta, ancho),
+    uv2 = dirección transversal, uv3 = (distancia a la punta, distancia a la fuente) en unidades de mundo."""
+    g = Graph("SG_SabanaHumo", surface="transparent", render_face="both")
+    tex = g.prop("tex", "Hebras (R tono, G líneas, B destello)", "_HebrasTex", None, tex_file=TEX("T_HumoHebras.png"), wrap=("repeat", "clamp"))
+    luz_tex = g.prop("tex", "Mapa de luz (blanco = pliegue iluminado)", "_LuzTex", None, tex_file=TEX("T_HumoLuz.png"), wrap=("clamp", "clamp"))
+    luz_f = g.prop("float", "Luz: fuerza (niveles de tono)", "_LuzFuerza", 0.6)
+    luz_var = g.prop("float", "Luz: variación con el tiempo (niveles)", "_LuzVariacion", 0.25)
+    luz_vel = g.prop("float", "Luz: velocidad de la variación", "_LuzVelocidad", 0.03)
+    c_base = g.prop("color", "Color: fondo de la tela", "_ColorBase", (0.718, 0.012, 0.302, 1))
+    c_claro = g.prop("color", "Color: faceta más clara", "_ColorClaro", (0.820, 0.149, 0.329, 1))
+    c_linea = g.prop("color", "Color: líneas", "_ColorLinea", (0.953, 0.322, 0.459, 1))
+    c_dest = g.prop("color", "Color: destello salmón", "_ColorDestello", (0.937, 0.424, 0.408, 1))
+    c_canto = g.prop("color", "Color: canto", "_ColorCanto", (0.953, 0.353, 0.451, 1))
+    vel = g.prop("float", "Flujo: velocidad (vueltas de textura por segundo)", "_Velocidad", 0.016)
+    esc = g.prop("float", "Hebras: escala a lo largo", "_EscalaLargo", 1.0)
+    l_ancho = g.prop("float", "Líneas: ancho de tela con líneas completas (mundo)", "_LineasAnchoTela", 5.0)
+    l_col = g.prop("float", "Líneas extra en la columna", "_LineasColumna", 0.8, (0, 1), slider=True)
+    l_col_fin = g.prop("float", "Líneas extra: hasta dónde llegan (0 fuente, 1 punta)", "_LineasColumnaHasta", 0.45, (0, 1), slider=True)
+    margen = g.prop("float", "Borde: recorte medio (px)", "_MargenPx", 4.0)
+    ond = g.prop("float", "Contorno ondulado: amplitud (px)", "_ContornoPx", 6.0)
+    ond_esc = g.prop("float", "Contorno ondulado: escala", "_ContornoEscala", 7.0)
+    ras = g.prop("float", "Borde rasgado: amplitud (px)", "_RasgadoPx", 3.7)
+    ras_esc = g.prop("float", "Borde rasgado: escala", "_RasgadoEscala", 70.0)
+    dien = g.prop("float", "Dientes del borde: amplitud (px)", "_DientesPx", 2.3)
+    dien_esc = g.prop("float", "Dientes del borde: escala", "_DientesEscala", 230.0)
+    b_vel = g.prop("float", "Borde: velocidad con que cambia", "_BordeVelocidad", 0.3)
+    canto = g.prop("float", "Canto: grosor (px)", "_CantoPx", 1.6)
+    c_pres = g.prop("float", "Canto: parte del borde con canto", "_CantoPresencia", 0.7, (0, 1), slider=True)
+    c_desp = g.prop("float", "Canto: cuánto se despega donde se corta (px)", "_CantoDespegue", 4.0)
+    f_largo = g.prop("float", "Punta: largo de las lenguas (mundo)", "_FlecoLargo", 2.0)
+    f_cant = g.prop("float", "Punta: cantidad de lenguas", "_FlecoCantidad", 9.0)
+    f_frac = g.prop("float", "Punta: proporción de hebras con lengua", "_FlecoProporcion", 0.45, (0, 1), slider=True)
+    f_vel = g.prop("float", "Punta: velocidad de las lenguas", "_FlecoVelocidad", 0.04)
+    o_amp = g.prop("float", "Ondulación: amplitud (mundo)", "_OndaAmp", 0.45)
+    o_num = g.prop("float", "Ondulación: ondas a lo largo", "_OndaCantidad", 1.6)
+    o_vel = g.prop("float", "Ondulación: velocidad", "_OndaVelocidad", 0.05)
+    o_ini = g.prop("float", "Ondulación: empieza en (0 fuente, 1 punta)", "_OndaInicio", 0.2, (0, 1), slider=True)
+    a_amp = g.prop("float", "Aleteo de los bordes: amplitud (mundo)", "_AleteoAmp", 0.3)
+    a_esc = g.prop("float", "Aleteo de los bordes: escala", "_AleteoEscala", 5.0)
+    a_vel = g.prop("float", "Aleteo de los bordes: velocidad", "_AleteoVelocidad", 0.08)
+    G1 = "1. Vértices: la tela ondula de lado y los bordes aletean"
+    G2 = "2. Hebras: la textura corre a lo largo de la tela; el mapa de luz sube o baja el tono de las facetas"
+    G3 = "3. Contorno: ondas, rasgado y dientes; canto claro; lenguas en la punta"
+    g.note(G1, "Ondulación", "Cada vértice se mueve en la dirección transversal de la tela (uv2). Una onda lenta viaja de la fuente a la punta "
+           "y crece hacia la punta (como una bandera); encima, un ruido (aleteo) mueve toda la tela, más los bordes que el centro.")
+    g.note(G2, "Hebras", "La malla ya trae las hebras en sus UV: s corre a lo largo y v a lo ancho. Restar Tiempo x Velocidad a s hace que el "
+           "dibujo avance por la tela y siga la curva sin deformarse. R = (nivel de tono + fracción) / 4, G = líneas, B = destello. "
+           "El mapa de luz, fijo en la tela (t, v), suma niveles: las facetas cuya fracción alcanza el siguiente entero suben de tono, "
+           "así la luz aparece por facetas enteras y en colores planos (Floor filtrado con DDXY: nítido de cerca y sin sesgo donde los mipmaps mezclan tonos). Donde la "
+           "tela se angosta (el pellizco y la punta) las líneas se juntan: ahí se apagan según el ancho de la tela (uv1.y).")
+    g.note(G3, "Contorno", "DDXY(v) dice cuánto cambia v por píxel: dividir la distancia al borde por eso da la distancia en píxeles. Al contorno "
+           "se le restan tres ruidos centrados (ondas grandes, rasgado y dientes en V con ruido 'ridged'), que corren con la tela y además "
+           "cambian con el tiempo. El canto claro se corta a trozos y donde falta aparece una línea despegada unos píxeles hacia adentro.")
+
+    # 1. vértices
+    tm = g.n("Time", group=G1).o("Time")
+    t_along = g.n("Split", group=G1, In=g.n("UV", group=G1, fields={"m_OutputChannel": 1})).o("R")
+    v_vert = g.n("Split", group=G1, In=g.n("UV", group=G1)).o("G")
+    acr = g.n("Split", group=G1, In=g.n("UV", group=G1, fields={"m_OutputChannel": 2}))
+    across = g.n("Combine", group=G1, R=acr.o("R"), G=acr.o("G"), B=0.0).o("RGB")
+    ramp = g.n("Smoothstep", group=G1, Edge1=g.P(o_ini, G1), Edge2=1.0, In=t_along)
+    phase = g.n("Multiply", group=G1, A=g.n("Subtract", group=G1, A=g.n("Multiply", group=G1, A=t_along, B=g.P(o_num, G1)),
+                                                B=g.n("Multiply", group=G1, A=tm, B=g.P(o_vel, G1))), B=TWO_PI)
+    wave = g.n("Multiply", group=G1, A=g.n("Sine", group=G1, In=phase), B=g.P(o_amp, G1))
+    nuv = g.n("Combine", group=G1, R=g.n("Subtract", group=G1, A=g.n("Multiply", group=G1, A=t_along, B=g.P(a_esc, G1)),
+                                         B=g.n("Multiply", group=G1, A=tm, B=g.P(a_vel, G1))),
+              G=g.n("Multiply", group=G1, A=v_vert, B=3.0))
+    flut = g.n("Subtract", group=G1, A=g.n("Multiply", group=G1, A=g.n("GradientNoise", group=G1, UV=nuv.o("RG"), Scale=1.0), B=2.0), B=1.0)
+    edge = g.n("Add", group=G1, A=0.35, B=g.n("Multiply", group=G1, A=g.n("Absolute", group=G1, In=g.n("Subtract", group=G1, A=g.n("Multiply", group=G1, A=v_vert, B=2.0), B=1.0)), B=0.65))
+    flut = g.n("Multiply", group=G1, A=g.n("Multiply", group=G1, A=flut, B=edge), B=g.P(a_amp, G1))
+    # la onda crece hacia la punta; el aleteo mueve toda la tela salvo justo en el pellizco (donde la tela es un punto)
+    dist_src = g.n("Split", group=G1, In=g.n("UV", group=G1, fields={"m_OutputChannel": 3})).o("G")
+    flut = g.n("Multiply", group=G1, A=flut, B=g.n("Saturate", group=G1, In=g.n("Divide", group=G1, A=dist_src, B=4.0)))
+    amount = g.n("Add", group=G1, A=g.n("Multiply", group=G1, A=wave, B=ramp), B=flut)
+    pos = g.n("Add", group=G1, A=g.n("Position", group=G1), B=g.n("Multiply", group=G1, A=across, B=amount))
+
+    # 2. hebras
+    sp0 = g.n("Split", group=G2, In=g.n("UV", group=G2))
+    v = sp0.o("G")
+    s = g.n("Subtract", group=G2, A=g.n("Multiply", group=G2, A=sp0.o("R"), B=g.P(esc, G2)), B=g.n("Multiply", group=G2, A=g.n("Time", group=G2).o("Time"), B=g.P(vel, G2)))
+    smp = g.n("SampleTexture2D", group=G2, preview=True, Texture=g.P(tex, G2), UV=g.n("Combine", group=G2, R=s, G=v).o("RG"))
+    sp1 = g.n("Split", group=G2, In=g.n("UV", group=G2, fields={"m_OutputChannel": 1}))
+    t_tela, ancho = sp1.o("R"), sp1.o("G")                                                            # t y ancho de la tela (mundo)
+    # luz: mapa fijo en la tela + una variación lenta; se suma en "niveles" al tono codificado
+    luz = g.n("SampleTexture2D", group=G2, Texture=g.P(luz_tex, G2), UV=g.n("Combine", group=G2, R=t_tela, G=v).o("RG")).o("R")
+    var = g.n("GradientNoise", group=G2, UV=g.n("Combine", group=G2, R=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=t_tela, B=3.0),
+                                                                          B=g.n("Multiply", group=G2, A=g.n("Time", group=G2).o("Time"), B=g.P(luz_vel, G2))),
+                                                  G=g.n("Multiply", group=G2, A=v, B=2.5)).o("RG"), Scale=1.0)
+    sesgo = g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=g.n("Subtract", group=G2, A=luz, B=0.5), B=g.n("Multiply", group=G2, A=g.P(luz_f, G2), B=2.0)),
+                B=g.n("Multiply", group=G2, A=g.n("Subtract", group=G2, A=var, B=0.5), B=g.n("Multiply", group=G2, A=g.P(luz_var, G2), B=2.0)))
+    h = g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=smp.o("R"), B=4.0), B=sesgo)
+    # Floor filtrado: promedio exacto de floor(x) sobre el ancho del píxel w = DDXY(h). Con w chico es un escalón nítido
+    # (bordes de luz sin dientes); donde la tela se angosta y los mipmaps mezclan tonos (w grande) da el promedio sin sesgo.
+    # Antiderivada de floor: G(x) = n * f + n * (n - 1) / 2, con n = floor(x), f = frac(x).
+    w = g.n("Maximum", group=G2, A=g.n("DDXY", group=G2, In=h), B=0.0001)
+    def antiderivada(x):
+        n = g.n("Floor", group=G2, In=x)
+        return g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=n, B=g.n("Fraction", group=G2, In=x)),
+                   B=g.n("Multiply", group=G2, A=g.n("Multiply", group=G2, A=n, B=g.n("Subtract", group=G2, A=n, B=1.0)), B=0.5))
+    mitad = g.n("Multiply", group=G2, A=w, B=0.5)
+    nivel = g.n("Divide", group=G2, A=g.n("Subtract", group=G2, A=antiderivada(g.n("Add", group=G2, A=h, B=mitad)),
+                                          B=antiderivada(g.n("Subtract", group=G2, A=h, B=mitad))), B=w)
+    nivel = g.n("Clamp", group=G2, In=nivel, Min=0.0, Max=3.0)
+    col = g.n("Lerp", group=G2, preview=True, A=g.P(c_base, G2), B=g.P(c_claro, G2), T=g.n("Divide", group=G2, A=nivel, B=3.0))
+    l_fade = g.n("Saturate", group=G2, In=g.n("Divide", group=G2, A=g.n("Subtract", group=G2, A=ancho, B=2.0), B=g.P(l_ancho, G2)))
+    # segunda capa de líneas (la misma textura espejada y a otra escala) solo en la columna: en el juego ahí hay más hebras
+    smp2 = g.n("SampleTexture2D", group=G2, Texture=g.P(tex, G2),
+               UV=g.n("Combine", group=G2, R=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=s, B=1.31), B=0.27),
+                      G=g.n("OneMinus", group=G2, In=v)).o("RG"))
+    en_col = g.n("Multiply", group=G2, A=g.n("OneMinus", group=G2, In=g.n("Smoothstep", group=G2, Edge1=g.n("Subtract", group=G2, A=g.P(l_col_fin, G2), B=0.12),
+                                                                           Edge2=g.n("Add", group=G2, A=g.P(l_col_fin, G2), B=0.12), In=t_tela)), B=g.P(l_col, G2))
+    lineas = g.n("Maximum", group=G2, A=smp.o("G"), B=g.n("Multiply", group=G2, A=smp2.o("G"), B=en_col))
+    col = g.n("Lerp", group=G2, A=col, B=g.P(c_linea, G2), T=g.n("Multiply", group=G2, A=lineas, B=l_fade))
+    col = g.n("Lerp", group=G2, preview=True, A=col, B=g.P(c_dest, G2), T=g.n("Multiply", group=G2, A=smp.o("B"), B=l_fade))
+
+    # 3. contorno. e = coordenada a lo largo del borde (vueltas de textura): s en los costados, v x ancho / 58 en la punta.
+    tm3 = g.n("Time", group=G3).o("Time")
+    tb = g.n("Multiply", group=G3, A=tm3, B=g.P(b_vel, G3))                                   # tiempo del borde
+    side = g.n("Multiply", group=G3, A=g.n("Step", group=G3, Edge=0.5, In=v), B=7.3)           # cada costado su propio ruido
+    e_tip = g.n("Divide", group=G3, A=g.n("Multiply", group=G3, A=v, B=ancho), B=58.0)
+
+    def centrado(e, escala, semilla, rapidez):
+        """Ruido de gradiente centrado (de -1 a 1) a lo largo del borde, que además cambia con el tiempo."""
+        uv = g.n("Combine", group=G3, R=g.n("Multiply", group=G3, A=e, B=escala),
+                 G=g.n("Add", group=G3, A=semilla, B=g.n("Multiply", group=G3, A=tb, B=rapidez))).o("RG")
+        return g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=g.n("GradientNoise", group=G3, UV=uv, Scale=1.0), B=2.0), B=1.0)
+
+    def contorno(e, semilla):
+        """Recorte del borde en px: margen + ondas grandes + rasgado + dientes en V (ruido 'ridged': 1 - |ruido|)."""
+        grande = g.n("Multiply", group=G3, A=centrado(e, g.P(ond_esc, G3), g.n("Add", group=G3, A=semilla, B=2.1), 0.5), B=g.P(ond, G3))
+        medio = g.n("Multiply", group=G3, A=centrado(e, g.P(ras_esc, G3), semilla, 1.0), B=g.P(ras, G3))
+        diente = g.n("Multiply", group=G3, A=g.n("Subtract", group=G3, A=g.n("OneMinus", group=G3, In=g.n("Absolute", group=G3,
+                     In=centrado(e, g.P(dien_esc, G3), g.n("Add", group=G3, A=semilla, B=5.3), 2.0))), B=0.64), B=g.P(dien, G3))
+        # los dientes aparecen a tramos (en el juego hay trechos lisos y trechos dentados)
+        tramo = g.n("Smoothstep", group=G3, Edge1=-0.1, Edge2=0.3, In=centrado(e, g.n("Multiply", group=G3, A=g.P(ras_esc, G3), B=0.25),
+                                                                                 g.n("Add", group=G3, A=semilla, B=17.7), 0.5))
+        diente = g.n("Multiply", group=G3, A=diente, B=tramo)
+        return g.n("Add", group=G3, A=g.P(margen, G3), B=g.n("Add", group=G3, A=grande, B=g.n("Add", group=G3, A=medio, B=diente)))
+
+    dpx = g.n("Divide", group=G3, A=g.n("Minimum", group=G3, A=v, B=g.n("OneMinus", group=G3, In=v)), B=g.n("DDXY", group=G3, In=v))
+    d_side = g.n("Subtract", group=G3, A=dpx, B=contorno(s, side))
+    sp3 = g.n("Split", group=G3, In=g.n("UV", group=G3, fields={"m_OutputChannel": 3}))
+    d_end = sp3.o("R")
+    ph = g.n("Add", group=G3, A=g.n("Multiply", group=G3, A=v, B=g.P(f_cant, G3)),
+             B=g.n("Multiply", group=G3, A=g.n("GradientNoise", group=G3, UV=g.n("Combine", group=G3, R=g.n("Multiply", group=G3, A=v, B=2.0),
+                                                                                    G=g.n("Multiply", group=G3, A=tm3, B=g.P(f_vel, G3))).o("RG"), Scale=1.0), B=0.6))
+    tri = g.n("Absolute", group=G3, In=g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=g.n("Fraction", group=G3, In=ph), B=2.0), B=1.0))
+    rnd = g.n("RandomRange", group=G3, Seed=g.n("Combine", group=G3, R=g.n("Floor", group=G3, In=ph), G=3.1).o("RG"), Min=0.0, Max=1.0)
+    # lengua = 1 en el eje de las hebras elegidas (afilada hacia los lados), 0 en el resto; donde no hay lengua se recorta todo el largo
+    has = g.n("Step", group=G3, Edge=g.n("OneMinus", group=G3, In=g.P(f_frac, G3)), In=rnd)
+    tongue = g.n("Multiply", group=G3, A=g.n("Power", group=G3, A=g.n("OneMinus", group=G3, In=tri), B=1.5), B=has)
+    cut = g.n("Multiply", group=G3, A=g.n("OneMinus", group=G3, In=tongue), B=g.P(f_largo, G3))
+    d_tip = g.n("Subtract", group=G3, A=g.n("Divide", group=G3, A=g.n("Subtract", group=G3, A=d_end, B=cut), B=g.n("DDXY", group=G3, In=d_end)),
+                B=contorno(e_tip, 13.7))
+    d = g.n("Minimum", group=G3, A=d_side, B=d_tip)
+    alpha = g.n("Saturate", group=G3, preview=True, In=g.n("Add", group=G3, A=d, B=0.5))
+    # canto: línea clara pegada al borde, cortada a trozos; donde se corta aparece despegada unos píxeles hacia adentro
+    e_all = g.n("Add", group=G3, A=s, B=e_tip)
+    pres = g.n("Smoothstep", group=G3, Edge1=-0.05, Edge2=0.05,
+               In=g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=centrado(e_all, 18.0, g.n("Add", group=G3, A=side, B=9.1), 0.3), B=0.5),
+                      B=g.n("Subtract", group=G3, A=0.5, B=g.P(c_pres, G3))))
+    pegado = g.n("OneMinus", group=G3, In=g.n("Saturate", group=G3, In=g.n("Subtract", group=G3, A=d, B=g.P(canto, G3))))
+    d_desp = g.n("Absolute", group=G3, In=g.n("Subtract", group=G3, A=d, B=g.P(c_desp, G3)))
+    despegado = g.n("OneMinus", group=G3, In=g.n("Saturate", group=G3, In=g.n("Subtract", group=G3, A=d_desp, B=g.n("Multiply", group=G3, A=g.P(canto, G3), B=0.4))))
+    rim = g.n("Lerp", group=G3, A=g.n("Multiply", group=G3, A=despegado, B=0.8), B=pegado, T=pres)
+    # cerca del pellizco y de la punta la tela mide pocos píxeles: sin canto ahí
+    near_src = g.n("Saturate", group=G3, In=g.n("Multiply", group=G3, A=g.n("Minimum", group=G3, A=sp3.o("R"), B=sp3.o("G")), B=0.5))
+    col = g.n("Lerp", group=G3, preview=True, A=col, B=g.P(c_canto, G3), T=g.n("Multiply", group=G3, A=rim, B=near_src))
+    g.output(col, alpha, position=pos)
+    return g
+
 # ---------------------------------------------------------------- 2. cielo rojo con estratos
 def cielo_rojo():
     g = Graph("SG_CieloRojo", surface="opaque")
@@ -658,5 +832,5 @@ def silueta():
     g.output(g.n("Multiply", group=G1, A=smp.o("RGBA"), B=cc), alpha)
     return g
 
-ALL = {"velo_humo": velo_humo, "estela_cinta": estela_cinta, "cielo_rojo": cielo_rojo, "niebla_verde": niebla_verde, "llama_verde": llama_verde,
+ALL = {"velo_humo": velo_humo, "estela_cinta": estela_cinta, "sabana_humo": sabana_humo, "cielo_rojo": cielo_rojo, "niebla_verde": niebla_verde, "llama_verde": llama_verde,
        "resplandor": resplandor, "chispas": chispas, "ceniza": lambda: chispas("SG_Ceniza", "alpha"), "silueta": silueta}
