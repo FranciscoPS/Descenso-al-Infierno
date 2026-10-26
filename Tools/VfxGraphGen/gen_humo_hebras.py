@@ -53,13 +53,15 @@ ESTILOS = {
                   LINEA_INTENSIDAD=(0.45, 1.0), LINEA_Z_CADA=900.0, BIFURCA=0.1, ZIGZAG=0, DESTELLOS=1, MANOJO=(1, 3),
                   NIVELES_LINEA=(0.35, 0.6, 0.85)),
     # Tubos del prototipo de tubos torcidos (tubos_mesh.py): la textura da la vuelta al tubo, así que se repite también a
-    # lo ancho (V); misma escala a lo largo que la sábana y ~840 px de vuelta completa (tubo de ~130 px de radio).
-    "tubo": dict(W=4096, H=1024, TX=4096 / 1854.0, TY=1024 / 840.0, PERIODICO_V=True,
-                 COBERTURA=(0.42, 0.23, 0.075), LINEAS_POR_COLUMNA=2.3,
+    # lo ancho (V). De cada tubo se ve solo la mitad de la vuelta (~160-200 px de pantalla en la columna y el brazo): con la
+    # vuelta completa en ~256 px de dibujo, facetas y manchas de luz se ven 1,3-1,6 veces más grandes que en la sábana
+    # (Francisco: "más grande y masivo", no pelo fino). Líneas algo más finas en el dibujo para que en pantalla queden de ~2 px.
+    "tubo": dict(W=4096, H=1024, TX=4096 / 1854.0, TY=1024 / 256.0, PERIODICO_V=True,
+                 COBERTURA=(0.42, 0.23, 0.075), LINEAS_POR_COLUMNA=2.0,
                  ONDAS=((900, 170, 11.0), (420, 100, 6.5), (220, 60, 3.2), (120, 40, 1.4)),
-                 FACETA_LARGO=(200, 900), FACETA_ANCHO=(5, 32), LINEA_LARGO=(250, 1300), LINEA_ANCHO=(1.2, 2.2),
-                 LINEA_INTENSIDAD=(0.15, 0.95), LINEA_Z_CADA=450.0, BIFURCA=0.2, ZIGZAG=0, DESTELLOS=3, MANOJO=(1, 5),
-                 NIVELES_LINEA=(0.35, 0.6, 0.9)),
+                 FACETA_LARGO=(260, 1100), FACETA_ANCHO=(9, 42), LINEA_LARGO=(300, 1400), LINEA_ANCHO=(1.0, 1.8),
+                 LINEA_INTENSIDAD=(0.3, 1.0), LINEA_Z_CADA=450.0, BIFURCA=0.25, ZIGZAG=0, DESTELLOS=3, MANOJO=(1, 4),
+                 NIVELES_LINEA=(0.45, 0.7, 1.0)),   # líneas más claras que en la sábana: en la trenza se leen nítidas
 }
 # Valores del estilo activo (generate() los fija; los usan Campo, quiebres, poligono y Lienzo).
 W = H = 0

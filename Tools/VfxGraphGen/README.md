@@ -10,7 +10,8 @@ Scripts de Python (sin dependencia de Unity) que describen una sola vez los efec
 
 Archivos:
 
-- `sgdsl.py`: el DSL. Tabla de nodos y slots, evaluador numpy y emisor del `.shadergraph`.
+- `sgdsl.py`: el DSL. Tabla de nodos y slots, evaluador numpy y emisor del `.shadergraph`. Los ids internos de cada
+  objeto del grafo son al azar, así que el `.shadergraph` cambia en cada build aunque el contenido sea el mismo.
 - `fx.py`: los grafos (`velo_humo`, `estela_cinta`, `sabana_humo`, `cielo_rojo`, `niebla_verde`, `llama_verde`, `resplandor`, `chispas`, `silueta`).
 - `humo_scene.py`: fuente única de la estación del humo rojo, con los valores de cada material y la posición, escala y rotación de cada cinta.
 - `build_assets.py`: escribe todos los assets en una carpeta de staging (`python build_assets.py stage`).
@@ -98,8 +99,30 @@ punta; el medio ancho del tronco es el círculo más grande que cabe en la silue
 la curva, para que los tubos no se doblen sobre sí mismos). Profundidad real con la proyección conservada (x, y escalados
 con la distancia a la cámara), triángulos ordenados de atrás hacia adelante y solo caras de adelante: la opacidad
 (`_Opacidad`) deja ver los tubos de atrás. `SG_TuboHumo` corre el dibujo por cada tubo (`T_HumoTubo` se repite también
-alrededor), ilumina con la normal en niveles de tono (`_LuzX/Y/Z`, `_LuzFuerza`, `_LuzBase`) y recorta el contorno donde
-el tubo deja de mirar a la cámara, con el canto claro de la sábana.
+alrededor), ilumina en niveles de tono (`_LuzX/Y/Z`, `_LuzFuerza`, `_LuzBase`) y recorta el contorno donde el tubo deja
+de mirar a la cámara, con el canto claro de la sábana.
+
+Volumen (Francisco: "se ve fino en lugar de grande y masivo"; mirado con los niveles de tono pintados en colores falsos):
+con la luz de cada tubo quedaba una franja clara repetida por tubo y bandas anchas de tono intermedio, y el dibujo se
+apretaba en los costados de cada tubo (pelo fino). Ahora:
+
+- La luz mezcla la normal del tubo con la del tronco (`_LuzTronco`): todo el haz se ilumina como un solo volumen. Le suma
+  el mapa de luz de pantalla medido en el juego (`_LuzMapa` = `T_HumoLuzPantalla`, de
+  `luz_desde_referencia.py cuadro.png --pantalla`; uv2.zw = posición en el cuadro de referencia, válida porque la cámara
+  es fija) y le resta la sombra de contacto de los tubos de adelante (`_SombraFuerza`).
+- Ese campo se corta en dos tonos (`_LuzEscalonado`, `_LuzEscalon`, `_LuzCorte`, `_LuzSuavidad`): el lado iluminado deja
+  el dibujo como está (el fondo no sube; las manchas claras son las facetas, como en la trenza) y el lado en sombra baja
+  las facetas un nivel. El borde entre los dos, al cruzar las facetas, toma forma de llama.
+- El dibujo se reparte como en un medio tubo achatado (`_Aplanado`, uv1.z; `TUBOS_REDONDEZ` = 0,45, la redondez de la
+  trenza) y la textura da la vuelta al tubo en ~256 px de dibujo: facetas 1,3-1,6 veces más grandes que en la sábana.
+- Líneas extra como en la sábana: pocas en la columna y muchas en el brazo (`_LineasColumna`, `_LineasBrazo`).
+
+Ojo con dos trampas de Unity:
+
+- El target Built-in de Shader Graph no lee uv4. La normal del tronco y la sombra de contacto viajan en el color de
+  vértice (RGB = normal × 0,5 + 0,5, A = sombra).
+- Si cambia el formato de vértice de una malla ya importada, la malla que queda en memoria puede no dibujarse con este
+  shader hasta recargarla desde disco. *Importar mallas de humo* ya la recarga.
 
 ### Ver las estaciones: `Selector_VFX` (`VfxSampleCameraSwitcher.cs`)
 

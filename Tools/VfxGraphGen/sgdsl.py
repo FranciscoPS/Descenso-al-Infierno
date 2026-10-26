@@ -95,6 +95,7 @@ NODES = {
         fields={"m_TextureType": 0, "m_NormalMapSpace": 0, "m_EnableGlobalMipBias": True, "m_MipSamplingMode": 1}),
     "Position": dict(type=SG+"PositionNode", name="Position", slots=[S(0,"Out","V3",OUT,(0,0,0))], fields={"m_PreviewMode": 2, "m_Space": 0, "m_PositionSource": 0}, version=1),
     "NormalVector": dict(type=SG+"NormalVectorNode", name="Normal Vector", slots=[S(0,"Out","V3",OUT,(0,0,1))], fields={"m_PreviewMode": 2, "m_Space": 0}),
+    "VertexColor": dict(type=SG+"VertexColorNode", name="Vertex Color", slots=[S(0,"Out","V4",OUT,(1,1,1,1))]),
     "NormalVectorView": dict(type=SG+"NormalVectorNode", name="Normal Vector", slots=[S(0,"Out","V3",OUT,(0,0,1))], fields={"m_PreviewMode": 2, "m_Space": 1}),
     "TriangleWave": dict(type=SG+"TriangleWaveNode", name="Triangle Wave", slots=[S(0,"In","DV",IN,(0,0,0,0)),S(1,"Out","DV",OUT,(0,0,0,0))]),
     "Cosine":   dict(type=SG+"CosineNode", name="Cosine", slots=[S(0,"In","DV",IN,(0,0,0,0)),S(1,"Out","DV",OUT,(0,0,0,0))]),
@@ -356,6 +357,9 @@ class Graph:
         if k == "Position":
             z = np.zeros_like(ctx["U"])
             return {0: np.stack([ctx["U"] - 0.5, ctx["V"] - 0.5, z], -1)}
+        if k == "VertexColor":
+            o = np.ones_like(ctx["U"])
+            return {0: np.stack([o, o, o, o], -1)}
         if k == "NormalVector":
             z = np.zeros_like(ctx["U"])
             return {0: np.stack([z, z, z + 1], -1)}

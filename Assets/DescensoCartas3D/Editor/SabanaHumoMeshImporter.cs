@@ -10,7 +10,9 @@ namespace DescensoCartas3D.EditorTools
     /// en assets de malla. Las mallas planas miran a la cámara; los tubos traen sus normales.
     /// El JSON trae cuatro juegos de UV que lee SG_SabanaHumo: uv0 = (s, v) a lo largo y a lo ancho de las hebras, más
     /// (desvío del v de la textura, multiplicador de flujo) en el prototipo de ramas, uv1 = (t de la fuente a la punta, ancho,
-    /// v de la sábana), uv2 = dirección transversal, uv3 = (distancia a la punta, distancia a la fuente).
+    /// v de la sábana; en los tubos, la vuelta del medio tubo achatado), uv2 = dirección transversal (y en los tubos, su
+    /// posición en la pantalla de referencia), uv3 = (distancia a la punta, distancia a la fuente) y, solo en los tubos,
+    /// color de vértice = (normal del tronco, sombra de los tubos de adelante); el target Built-in de Shader Graph no lee uv4.
     /// Solo corre en el editor: la escena guarda la malla resultante y no se calcula nada al jugar.
     /// </summary>
     public static class SabanaHumoMeshImporter
@@ -30,6 +32,7 @@ namespace DescensoCartas3D.EditorTools
             public float[] uv1;
             public float[] uv2;
             public float[] uv3;
+            public float[] colors;      // solo los tubos: (normal del tronco x 0,5 + 0,5, sombra de los tubos de adelante)
             public int[] triangles;
         }
 
@@ -41,12 +44,18 @@ namespace DescensoCartas3D.EditorTools
                 Debug.LogWarning("[Humo] No existe " + SourceDir + ". Corre Tools/VfxGraphGen/build_sabana.py primero.");
                 return;
             }
+            var imported = new System.Collections.Generic.List<string>();
             foreach (string path in Directory.GetFiles(SourceDir, "*.json"))
             {
                 Mesh mesh = Import(path);
+                imported.Add(AssetDatabase.GetAssetPath(mesh));
                 Debug.Log("[Humo] Malla importada: " + mesh.name + " (" + mesh.vertexCount + " vértices)", mesh);
             }
             AssetDatabase.SaveAssets();
+            // recargar desde disco: si cambió el formato de vértice (canales nuevos o quitados), la malla que quedó en memoria
+            // puede no dibujarse con los shaders que leen esos canales hasta recargarla
+            foreach (string assetPath in imported)
+                AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
         }
 
         public static Mesh Import(string jsonPath)
@@ -59,8 +68,11 @@ namespace DescensoCartas3D.EditorTools
             int uv0Size = data.uv0.Length / count;   // 4 = (s, v, desvío del v de la textura, flujo); 2 = (s, v) con desvío 0 y flujo 1
             var uv1 = new Vector3[count];
             int uv1Size = data.uv1.Length / count;   // 3 = (t, ancho, v de la sábana); 2 en mallas viejas
-            var uv2 = new Vector2[count];
+            var uv2 = new Vector4[count];
+            int uv2Size = data.uv2.Length / count;   // 4 en los tubos (dirección + posición en pantalla), 2 en el resto
             var uv3 = new Vector2[count];
+            bool hasColors = data.colors != null && data.colors.Length == 4 * count;
+            var colors = hasColors ? new Color[count] : null;
             for (int i = 0; i < count; i++)
             {
                 vertices[i] = new Vector3(data.vertices[3 * i], data.vertices[3 * i + 1], data.vertices[3 * i + 2]);
@@ -71,8 +83,11 @@ namespace DescensoCartas3D.EditorTools
                     ? new Vector4(data.uv0[4 * i], data.uv0[4 * i + 1], data.uv0[4 * i + 2], data.uv0[4 * i + 3])
                     : new Vector4(data.uv0[2 * i], data.uv0[2 * i + 1], 0f, 1f);
                 uv1[i] = new Vector3(data.uv1[uv1Size * i], data.uv1[uv1Size * i + 1], uv1Size > 2 ? data.uv1[uv1Size * i + 2] : uv0[i].y);
-                uv2[i] = new Vector2(data.uv2[2 * i], data.uv2[2 * i + 1]);
+                uv2[i] = uv2Size >= 4
+                    ? new Vector4(data.uv2[4 * i], data.uv2[4 * i + 1], data.uv2[4 * i + 2], data.uv2[4 * i + 3])
+                    : new Vector4(data.uv2[2 * i], data.uv2[2 * i + 1], 0f, 0f);
                 uv3[i] = new Vector2(data.uv3[2 * i], data.uv3[2 * i + 1]);
+                if (hasColors) colors[i] = new Color(data.colors[4 * i], data.colors[4 * i + 1], data.colors[4 * i + 2], data.colors[4 * i + 3]);
             }
 
             Directory.CreateDirectory(TargetDir);
@@ -80,7 +95,7 @@ namespace DescensoCartas3D.EditorTools
             Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
             bool create = mesh == null;
             if (create) mesh = new Mesh();
-            else mesh.Clear();
+            else mesh.Clear(false);   // sin conservar el formato de vértice: no quedan canales de una importación anterior
             mesh.name = data.name;
             mesh.indexFormat = count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertices(vertices);
@@ -89,6 +104,7 @@ namespace DescensoCartas3D.EditorTools
             mesh.SetUVs(1, uv1);
             mesh.SetUVs(2, uv2);
             mesh.SetUVs(3, uv3);
+            if (hasColors) mesh.SetColors(colors);
             mesh.SetTriangles(data.triangles, 0);
             mesh.RecalculateBounds();
             Bounds bounds = mesh.bounds;

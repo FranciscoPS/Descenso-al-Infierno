@@ -113,10 +113,19 @@ RAMAS_OBJECTS = [("Ramas_Humo", "Ramas_Humo", "M_VFX_Ramas"), ("Trenza_Humo", "T
 # normal en niveles de tono y la opacidad deja ver los tubos de atrás. Misma paleta y contorno que la sábana.
 TUBO_TEXTURA_SEMILLA = 25
 TUBO_MATERIALS = {
-    "M_VFX_Tubos": dict(queue=2990, _Velocidad=0.029, _BordeFlujo=0.02, _Opacidad=0.8, _EscalaLargo=1.0, _EscalaVuelta=1.0,
-                        _Helice=0.0, _GiroVelocidad=0.0, _LuzX=-0.45, _LuzY=0.6, _LuzZ=-0.65, _LuzFuerza=0.9, _LuzBase=-0.45,
-                        _LineasRadio=1.5, _LineasExtra=0.6, _BordeUmbral=0.1, _MargenPx=2.0, _ContornoPx=6.0, _ContornoEscala=7.0,
-                        _RasgadoPx=3.0, _RasgadoEscala=50.0, _BordeVelocidad=1.0, _CantoPx=1.1, _CantoPresencia=0.65,
+    # Francisco: "se ve muy uniforme, fino en lugar de grande y masivo". Segunda pasada: dibujo más grande, mapa de luz de
+    # pantalla medido en el juego, más opacidad, menos líneas. Tercera: la luz sale del tronco entero (_LuzTronco), los tubos
+    # de adelante oscurecen a los de atrás (_SombraFuerza), el dibujo se reparte como en un medio tubo achatado (_Aplanado)
+    # y la textura otra vez al doble de tamaño.
+    "M_VFX_Tubos": dict(queue=2990, _Velocidad=0.029, _BordeFlujo=0.02, _Opacidad=0.95, _EscalaLargo=1.0, _EscalaVuelta=1.0,
+                        _Helice=0.0, _GiroVelocidad=0.0, _LuzX=-0.45, _LuzY=0.6, _LuzZ=-0.65, _LuzFuerza=0.8, _LuzBase=-0.4,
+                        _LuzTronco=0.7, _SombraFuerza=1.0, _Aplanado=1.0,
+                        # luz en dos tonos: el lado iluminado deja el dibujo como está (el fondo no sube: así las manchas
+                        # claras son las facetas, como en la trenza) y el lado en sombra baja las facetas un nivel
+                        _LuzEscalonado=0.9, _LuzEscalon=0.5, _LuzCorte=0.1, _LuzSuavidad=0.2,
+                        _LuzMapa="T_HumoLuzPantalla", _LuzMapaFuerza=0.9,
+                        _LineasRadio=1.5, _LineasColumna=0.5, _LineasColumnaHasta=0.45, _LineasBrazo=1.8, _BordeUmbral=0.1, _MargenPx=2.0, _ContornoPx=6.0, _ContornoEscala=7.0,
+                        _RasgadoPx=3.0, _RasgadoEscala=50.0, _BordeVelocidad=1.0, _CantoPx=1.1, _CantoPresencia=0.5,
                         _OndaAmp=0.45, _OndaCantidad=1.6, _OndaVelocidad=0.07, _OndaInicio=0.2,
                         _AleteoAmp=0.3, _AleteoEscala=5.0, _AleteoVelocidad=0.45),
 }

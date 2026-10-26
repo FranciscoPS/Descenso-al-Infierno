@@ -7,7 +7,10 @@ En el juego estas franjas de luz quedan fijas en la tela y cambian despacio mien
 
 Eje X = t (0 en el pellizco, 1 en la punta); eje Y = v (fila de abajo = v 0, borde exterior; fila de arriba = v 1).
 
-Uso: python luz_desde_referencia.py cuadro_referencia.png [raíz del proyecto]
+También escribe T_HumoLuzPantalla.png, la misma luz en coordenadas de pantalla, para los tubos 3D (SG_TuboHumo).
+
+Uso: python luz_desde_referencia.py cuadro_referencia.png [raíz del proyecto] [--pantalla]
+(--pantalla escribe solo T_HumoLuzPantalla y no toca T_HumoLuz)
 """
 import os, sys
 import numpy as np
@@ -63,12 +66,47 @@ def mapa(ref_path):
     return out[::-1]                                                          # fila de arriba = v 1 (convención de Unity)
 
 
+PANTALLA = (512, 282)            # mapa en el espacio de la pantalla (para los tubos 3D), mismo aspecto que la referencia
+
+
+def mapa_pantalla(ref_path):
+    """La misma luz a gran escala, pero en coordenadas de pantalla (X = x / ancho, Y = 1 - y / alto del cuadro).
+    Los tubos 3D no tienen (t, v) de la sábana; como la cámara es fija, una luz pegada a la pantalla es una luz pegada a la forma."""
+    ref = np.asarray(Image.open(ref_path).convert("RGB"), np.float32)
+    r, g, b = ref[..., 0], ref[..., 1], ref[..., 2]
+    lum = r * 0.3 + g * 0.59 + b * 0.11
+    # solo dentro de la silueta aprobada (así no cuentan la luna ni el fondo), sin las estelas salmón
+    from PIL import ImageDraw
+    sil = Image.new("L", (ref.shape[1], ref.shape[0]), 0)
+    borde = [tuple(p) for p in sabana_mesh.EXTERIOR + (sabana_mesh.INTERIOR + sabana_mesh.PUNTA)[::-1]]
+    ImageDraw.Draw(sil).polygon(borde, fill=1)
+    tela = ((np.asarray(sil) > 0) & ~((g > 120) & (r > 225))).astype(np.float32)
+    num, den = desenfoque(lum * tela, SUAVIZADO_PX), desenfoque(tela, SUAVIZADO_PX)
+    luz = num / np.maximum(den, 1e-3)
+    h, w = luz.shape
+    xs = np.linspace(0, w - 1, PANTALLA[0]); ys = np.linspace(0, h - 1, PANTALLA[1])
+    X, Y = np.meshgrid(xs, ys)
+    vals = bilinear(luz[..., None], X, Y)[..., 0]
+    cobertura = bilinear(den[..., None], X, Y)[..., 0]
+    ok = cobertura > 0.4
+    z = (vals - vals[ok].mean()) / vals[ok].std()
+    peso = np.clip((cobertura - 0.1) / 0.3, 0, 1)
+    out = np.clip(0.5 + 0.25 * z * peso, 0, 1)
+    return out                                                                # fila de arriba del PNG = arriba de la pantalla (v = 1)
+
+
 if __name__ == "__main__":
-    ref_path = sys.argv[1]
-    project = sys.argv[2] if len(sys.argv) > 2 else os.path.abspath(os.path.join(HERE, "..", ".."))
-    rel = "Assets/DescensoCartas3D/Textures/VFX/T_HumoLuz.png"
-    img = (mapa(ref_path) * 255 + 0.5).astype(np.uint8)
-    Image.fromarray(img).save(os.path.join(project, rel))
-    with open(os.path.join(project, rel + ".meta"), "w", encoding="utf-8") as fh:
-        fh.write(texture_meta(rel, 1, 1, mips=0, max_size=256, srgb=0))
-    print(rel, img.shape, "media", round(float(img.mean()) / 255, 3))
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    ref_path = args[0]
+    project = args[1] if len(args) > 1 else os.path.abspath(os.path.join(HERE, "..", ".."))
+    # --pantalla escribe solo el mapa de los tubos y deja intacto T_HumoLuz (el aprobado de la sábana)
+    trabajos = [("Assets/DescensoCartas3D/Textures/VFX/T_HumoLuzPantalla.png", mapa_pantalla, 512)]
+    if "--pantalla" not in sys.argv:
+        trabajos.insert(0, ("Assets/DescensoCartas3D/Textures/VFX/T_HumoLuz.png", mapa, 256))
+    for rel, fn, tam in trabajos:
+        datos = fn(ref_path)
+        img = (datos * 255 + 0.5).astype(np.uint8)
+        Image.fromarray(img).save(os.path.join(project, rel))
+        with open(os.path.join(project, rel + ".meta"), "w", encoding="utf-8") as fh:
+            fh.write(texture_meta(rel, 1, 1, mips=0, max_size=tam, srgb=0))
+        print(rel, img.shape, "media", round(float(img.mean()) / 255, 3))

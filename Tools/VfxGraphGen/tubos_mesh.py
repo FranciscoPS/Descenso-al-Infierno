@@ -20,9 +20,18 @@ Cómo se arma:
 - Transparencia: los triángulos se ordenan de atrás hacia adelante (la cámara es fija) y el shader dibuja solo las caras de
   adelante; los tubos de atrás se ven a través de los de adelante según la opacidad del material.
 
+- Volumen (tercera pasada, Francisco: "se ve fino en lugar de grande y masivo"): la luz no sale solo de la normal de cada
+  tubo sino de la del tronco (la dirección desde el eje: todo el haz se ilumina como un solo volumen grande, como las
+  normales de una esfera en los árboles estilizados), los tubos de adelante oscurecen a los de atrás junto a su silueta
+  (sombra de contacto) y el dibujo se reparte como en un medio tubo achatado (el de la trenza): no se aprieta en los
+  costados de cada tubo, que es lo que lo hacía ver como pelo.
+
 Canales (SG_TuboHumo): uv0 = (s a lo largo del tubo / LARGO_TEXTURA, vuelta alrededor 0..1, multiplicador de flujo, número de
-tubo); uv1 = (t a lo largo del eje, radio del tubo en mundo); uv2 = normal del eje en el plano (para ondular); uv3 =
-(distancia a la punta, distancia al comienzo) en mundo. Normales = las del tubo diseñado.
+tubo); uv1 = (t a lo largo del eje, radio del tubo en mundo, vuelta del medio tubo achatado); uv2 = (normal del eje en el
+plano, para ondular; posición en el cuadro de referencia, para leer el mapa de luz de pantalla T_HumoLuzPantalla);
+uv3 = (distancia a la punta, distancia al comienzo) en mundo; color de vértice = (normal del tronco x 0,5 + 0,5, sombra de
+los tubos de adelante): el target Built-in de Shader Graph no lee uv4.
+Normales = las del tubo diseñado.
 
 Uso: python tubos_mesh.py [carpeta de salida] [preview.jpg referencia.png]
 """
@@ -39,6 +48,11 @@ TUBOS_FASE = 0.05            # vueltas, en el comienzo del eje
 # vueltas cada 1000 px de eje (pantalla de referencia), según t a lo largo del eje: gira en la columna, se calma en el brazo
 TUBOS_GIRO = ((0.0, 1.2), (0.4, 1.2), (0.55, 0.5), (1.0, 0.3))
 TUBOS_FLUJO = (1.0, 0.85, 0.7, 0.9)   # velocidad del dibujo de cada tubo (x la del material)
+# Medio tubo achatado (como la redondez de la trenza en ramas_mesh.py): 1 = tubo redondo (el dibujo se aprieta en los
+# costados), menos = el dibujo se reparte parejo a lo ancho de la cara visible del tubo.
+TUBOS_REDONDEZ = 0.45
+# Sombra de contacto: ancho de la franja oscura que deja un tubo de adelante sobre los de atrás (fracción de su radio).
+SOMBRA_ANCHO = 0.45
 N_LARGO, N_VUELTA = 260, 32
 
 # Eje (píxeles del cuadro de referencia): sube desde debajo de la ciudad, dobla y corre por el brazo hasta la punta.
@@ -136,7 +150,9 @@ def build():
     d = np.gradient(S, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True)
     n_plano = np.stack([-d[:, 1], d[:, 0]], 1)                        # normal del eje en el plano de la pantalla
     hacia_cam = np.array([0.0, 0.0, -1.0])
-    verts, norms, uv0, uv1, uv2, uv3, tris = [], [], [], [], [], [], []
+    S3 = np.c_[S, np.zeros(len(S))]; d3 = np.c_[d, np.zeros(len(d))]  # eje en 3D (profundidad 0)
+    # 1) centro, radio y marco de cada tubo (la sombra de contacto de un tubo necesita los demás)
+    tubos = []
     for k in range(TUBOS):
         phi = 2 * np.pi * (TUBOS_FASE + k / TUBOS + vueltas)
         a = TUBOS_ORBITA * hw
@@ -156,20 +172,52 @@ def build():
             N[i + 1] = rL - (2 / c2) * (v2 @ rL) * v2 if c2 > 1e-12 else rL
             B[i + 1] = np.cross(T[i + 1], N[i + 1])
         s_tubo = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
+        tubos.append((C, r, T, N, B, s_tubo))
+    # 2) vértices, anillo por anillo
+    verts, norms, uv0, uv1, uv2, uv3, colores, tris = [], [], [], [], [], [], [], []
+    ang = np.linspace(0, 2 * np.pi, N_VUELTA + 1)
+    medio = math.sin(TUBOS_REDONDEZ * math.pi / 2)
+    for k, (C, r, T, N, B, s_tubo) in enumerate(tubos):
         base = len(verts)
-        ang = np.linspace(0, 2 * np.pi, N_VUELTA + 1)
+        # ángulo (en el marco del tubo) de la dirección que mira a la cámara dentro del plano de la sección
+        f = hacia_cam - (T @ hacia_cam)[:, None] * T
+        f /= np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-9)
+        th_cam = np.arctan2(np.sum(f * B, 1), np.sum(f * N, 1))
         for i in range(len(C)):
-            for j, th in enumerate(ang):
-                nr = math.cos(th) * N[i] + math.sin(th) * B[i]
-                p = C[i] + r[i] * nr
-                # proyección conservada: x, y se escalan con la distancia a la cámara
-                kz = (sm.Z_SABANA + p[2] - sm.CAM_Z) / (sm.Z_SABANA - sm.CAM_Z)
-                verts.append([p[0] * kz, p[1] * kz, p[2]])
-                norms.append(nr.tolist())
-                uv0.append([s_tubo[i] / sm.LARGO_TEXTURA, j / N_VUELTA + 0.37 * k, TUBOS_FLUJO[k % len(TUBOS_FLUJO)], float(k)])
-                uv1.append([t[i], r[i], 0.0])
-                uv2.append([n_plano[i, 0], n_plano[i, 1]])
+            nr = np.cos(ang)[:, None] * N[i] + np.sin(ang)[:, None] * B[i]      # (N_VUELTA + 1, 3)
+            p = C[i] + r[i] * nr
+            # proyección conservada: x, y se escalan con la distancia a la cámara
+            kz = (sm.Z_SABANA + p[:, 2] - sm.CAM_Z) / (sm.Z_SABANA - sm.CAM_Z)
+            verts.extend(np.c_[p[:, :2] * kz[:, None], p[:, 2]].tolist())
+            norms.extend(nr.tolist())
+            vuelta = np.arange(N_VUELTA + 1) / N_VUELTA + 0.37 * k
+            # medio tubo achatado: en la cara visible (|ángulo a la cámara| < 90°) el dibujo cae donde caería en un medio
+            # tubo de esta redondez (como las ramas de la trenza); atrás queda igual, así que la vuelta no tiene costura
+            tv = (ang - th_cam[i] + np.pi) % (2 * np.pi) - np.pi
+            w = np.where(np.abs(tv) < np.pi / 2, np.arcsin(np.clip(np.sin(tv) * medio, -1, 1)) / TUBOS_REDONDEZ, tv)
+            v_plano = vuelta + (w - tv) / (2 * np.pi)
+            # normal del tronco: desde el eje, sin la componente a lo largo de él (todo el haz como un solo volumen)
+            dv = p - S3[i]
+            dv -= (dv @ d3[i])[:, None] * d3[i]
+            largo = np.linalg.norm(dv, axis=1, keepdims=True)
+            n_tronco = np.where(largo > 1e-6, dv / np.maximum(largo, 1e-9), nr)
+            # sombra de contacto: cerca de la silueta de un tubo que está más adelante (en pantalla), el de atrás se oscurece
+            sombra = np.zeros(len(p))
+            for m, (Cm, rm, Tm, _, _, _) in enumerate(tubos):
+                if m == k or rm[i] <= 1e-6:
+                    continue
+                u = Tm[i, :2] / max(np.linalg.norm(Tm[i, :2]), 1e-6)
+                q = p[:, :2] - Cm[i, :2]
+                gap = np.abs(q[:, 0] * u[1] - q[:, 1] * u[0]) - rm[i]          # distancia en pantalla a su silueta
+                adelante = np.clip((p[:, 2] - Cm[i, 2]) / (0.5 * rm[i]), 0, 1)
+                sombra = np.maximum(sombra, np.clip(1 - gap / (SOMBRA_ANCHO * rm[i]), 0, 1) ** 2 * adelante)
+            pr = sm.world_to_ref(p[:, :2])                                      # dónde cae en el cuadro de referencia (diseño)
+            for j in range(N_VUELTA + 1):
+                uv0.append([s_tubo[i] / sm.LARGO_TEXTURA, vuelta[j], TUBOS_FLUJO[k % len(TUBOS_FLUJO)], float(k)])
+                uv1.append([t[i], r[i], v_plano[j]])
+                uv2.append([n_plano[i, 0], n_plano[i, 1], pr[j, 0] / sm.REF_W, 1.0 - pr[j, 1] / (sm.REF_TOP + sm.REF_H)])
                 uv3.append([s_tubo[-1] - s_tubo[i], s_tubo[i]])
+                colores.append([0.5 + 0.5 * n_tronco[j, 0], 0.5 + 0.5 * n_tronco[j, 1], 0.5 + 0.5 * n_tronco[j, 2], sombra[j]])
         W = N_VUELTA + 1
         # orden de los vértices de cada cuadro tal que la cara de afuera quede de frente (horario visto desde afuera)
         for i in range(len(C) - 1):
@@ -187,7 +235,7 @@ def build():
     tris = tris[np.argsort(-zc, kind="stable")]
     flat = lambda rows: [round(float(x), 5) for r_ in rows for x in r_]
     data = dict(name="Tubos_Humo", z=sm.Z_SABANA, vertices=flat(verts), normals=flat(norms), uv0=flat(uv0), uv1=flat(uv1),
-                uv2=flat(uv2), uv3=flat(uv3), triangles=[int(x) for x in tris.ravel()])
+                uv2=flat(uv2), uv3=flat(uv3), colors=flat(colores), triangles=[int(x) for x in tris.ravel()])
     return data, S_px, hw_px
 
 

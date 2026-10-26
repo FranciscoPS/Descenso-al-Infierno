@@ -697,10 +697,13 @@ def tubo_humo():
     """Prototipo de tubos de humo trenzados (malla 3D de tubos_mesh.py, textura T_HumoTubo que se repite en los dos ejes).
     El dibujo de la sábana corre a lo largo de cada tubo; la luz y el contorno salen de la normal del tubo (tubos de verdad,
     no planos) y la opacidad deja ver los tubos de atrás. uv0 = (s a lo largo del tubo, vuelta 0..1, multiplicador de flujo,
-    número de tubo); uv1 = (t del eje, radio del tubo); uv2 = normal del eje en el plano; uv3 = (distancia a la punta,
-    distancia al comienzo), en unidades de mundo."""
+    número de tubo); uv1 = (t del eje, radio del tubo, vuelta del medio tubo achatado); uv2 = (normal del eje en el plano,
+    posición en el cuadro de referencia); uv3 = (distancia a la punta, distancia al comienzo), en unidades de mundo;
+    color de vértice = (normal del tronco x 0,5 + 0,5, sombra de los tubos de adelante; Built-in no tiene uv4)."""
     g = Graph("SG_TuboHumo", surface="transparent", render_face="front")
     tex = g.prop("tex", "Hebras (R tono, G líneas, B destello; se repite en los dos ejes)", "_HebrasTex", None, tex_file=TEX("T_HumoTubo.png"), wrap=("repeat", "repeat"))
+    luz_mapa = g.prop("tex", "Mapa de luz de pantalla (blanco = más facetas claras; medido en el juego)", "_LuzMapa", None, tex_file=TEX("T_HumoLuzPantalla.png"), wrap=("clamp", "clamp"))
+    luz_mapa_f = g.prop("float", "Mapa de luz de pantalla: fuerza (niveles de tono)", "_LuzMapaFuerza", 0.9)
     c_base = g.prop("color", "Color: fondo de la tela", "_ColorBase", (0.718, 0.012, 0.302, 1))
     c_claro = g.prop("color", "Color: faceta más clara", "_ColorClaro", (0.820, 0.149, 0.329, 1))
     c_linea = g.prop("color", "Color: líneas", "_ColorLinea", (0.953, 0.322, 0.459, 1))
@@ -717,8 +720,18 @@ def tubo_humo():
     luz_z = g.prop("float", "Luz: dirección z (negativo = desde la cámara)", "_LuzZ", -0.65)
     luz_f = g.prop("float", "Luz: fuerza (niveles de tono entre el lado en sombra y el iluminado)", "_LuzFuerza", 1.2)
     luz_b = g.prop("float", "Luz: nivel base", "_LuzBase", 0.2)
+    luz_tronco = g.prop("float", "Luz: del tronco (1 = el haz entero se ilumina como un solo volumen; 0 = cada tubo por separado)", "_LuzTronco", 0.7, (0, 1), slider=True)
+    sombra_f = g.prop("float", "Sombra de contacto: los tubos de adelante oscurecen a los de atrás (niveles de tono)", "_SombraFuerza", 1.0)
+    esc_k = g.prop("float", "Luz en dos tonos: cuánto (0 = luz continua; 1 = lado iluminado y lado en sombra con borde definido)", "_LuzEscalonado", 0.8, (0, 1), slider=True)
+    esc_a = g.prop("float", "Luz en dos tonos: niveles que sube el lado iluminado (y baja el lado en sombra)", "_LuzEscalon", 1.0)
+    corte = g.prop("float", "Luz en dos tonos: dónde se corta (valor del campo de luz)", "_LuzCorte", 0.0)
+    suav = g.prop("float", "Luz en dos tonos: suavidad del borde", "_LuzSuavidad", 0.2)
+    aplanado = g.prop("float", "Hebras: aplanado (0 = tubo redondo, el dibujo se aprieta en los costados; 1 = medio tubo achatado, como la trenza)", "_Aplanado", 1.0, (0, 1), slider=True)
     l_radio = g.prop("float", "Líneas: radio de tubo con líneas completas (mundo)", "_LineasRadio", 1.5)
-    l_extra = g.prop("float", "Líneas extra (segunda capa de la textura, espejada)", "_LineasExtra", 0.6, (0, 1), slider=True)
+    # segunda capa de líneas (la textura espejada), como en la sábana: pocas en la columna y muchas en el brazo (medido en el juego)
+    l_col = g.prop("float", "Líneas extra en la columna (segunda capa de la textura, espejada)", "_LineasColumna", 0.25, (0, 1), slider=True)
+    l_col_fin = g.prop("float", "Líneas extra: dónde termina la columna (0 fuente, 1 punta)", "_LineasColumnaHasta", 0.45, (0, 1), slider=True)
+    l_brazo = g.prop("float", "Líneas extra en el brazo (más de 1 aclara las tenues)", "_LineasBrazo", 1.0, (0, 2), slider=True)
     umbral = g.prop("float", "Contorno: dónde se corta el tubo (cuánto mira a la cámara, 0-1)", "_BordeUmbral", 0.1, (0, 0.5), slider=True)
     margen = g.prop("float", "Borde: recorte medio (px)", "_MargenPx", 2.0)
     ond = g.prop("float", "Contorno ondulado: amplitud (px)", "_ContornoPx", 6.0)
@@ -743,8 +756,12 @@ def tubo_humo():
            "una onda lenta que sube hacia la punta. Encima, un ruido distinto por tubo (uv0.w) los hace aletear un poco cada uno.")
     g.note(G2, "Tubos fijos, humo que corre", "La malla ya viene torcida y no se mueve: como en los tornados hechos con mallas, la "
            "rotación es una ilusión del dibujo que corre por los tubos torcidos (s - Tiempo x Velocidad x flujo del tubo). La textura "
-           "da la vuelta al tubo (v = vuelta) y se repite en los dos ejes. La luz es Lambert con la normal del tubo, pero sumada en "
-           "niveles enteros de tono con el Floor filtrado: lado iluminado con facetas claras, lado en sombra en el fondo de la tela.")
+           "da la vuelta al tubo (v = vuelta) y se repite en los dos ejes; con Aplanado se reparte como en un medio tubo achatado "
+           "(uv1.z), así no se aprieta en los costados de cada tubo. El campo de luz suma Lambert con una mezcla de la normal "
+           "del tubo y la del tronco (color de vértice RGB: con Luz del tronco en 1 el haz entero se ilumina como un solo volumen "
+           "grande), un mapa de luz de pantalla medido en el juego (regiones grandes claras y oscuras) y, restando, la sombra de "
+           "contacto de los tubos de adelante (color de vértice A). Ese campo se corta en dos tonos (Smoothstep: lado iluminado "
+           "y lado en sombra) y sube o baja niveles enteros de tono (Floor filtrado).")
     g.note(G3, "Contorno de un tubo", "Cuánto mira la superficie a la cámara (-normal.z del objeto) baja a 0 en la silueta del "
            "tubo. Dividirlo por DDXY da la distancia en píxeles a esa silueta (vale el doble de la real: se multiplica por 0,5). "
            "Se le restan ruidos que corren con el tubo (ondas y rasgado), y la línea clara del canto va pegada al corte. La "
@@ -775,6 +792,9 @@ def tubo_humo():
     s0, vuelta, flujo, tubo = sp0.o("R"), sp0.o("G"), sp0.o("B"), sp0.o("A")
     s = g.n("Subtract", group=G2, A=g.n("Multiply", group=G2, A=s0, B=g.P(esc, G2)),
             B=g.n("Multiply", group=G2, A=g.n("Multiply", group=G2, A=tm2, B=g.P(vel, G2)), B=flujo))
+    sp1 = g.n("Split", group=G2, In=g.n("UV", group=G2, fields={"m_OutputChannel": 1}))
+    # medio tubo achatado: uv1.z es la misma vuelta corregida en la cara visible (la diferencia es chica y sin costura)
+    vuelta = g.n("Lerp", group=G2, A=vuelta, B=sp1.o("B"), T=g.P(aplanado, G2))
     vt = g.n("Add", group=G2, A=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=vuelta, B=g.P(vueltas, G2)),
                                      B=g.n("Multiply", group=G2, A=s0, B=g.P(helice, G2))),
              B=g.n("Multiply", group=G2, A=tm2, B=g.P(giro, G2)))
@@ -782,8 +802,28 @@ def tubo_humo():
     nrm = g.n("Normalize", group=G2, In=g.n("NormalVector", group=G2))
     mira = g.n("Saturate", group=G2, preview=True, In=g.n("Negate", group=G2, In=g.n("Split", group=G2, In=nrm).o("B")))
     luz_dir = g.n("Normalize", group=G2, In=g.n("Combine", group=G2, R=g.P(luz_x, G2), G=g.P(luz_y, G2), B=g.P(luz_z, G2)).o("RGB"))
-    lam = g.n("DotProduct", group=G2, A=nrm, B=luz_dir)
-    sesgo = g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=lam, B=g.P(luz_f, G2)), B=g.P(luz_b, G2))
+    # normal de la luz: la del tubo mezclada con la del tronco (color de vértice RGB = normal x 0,5 + 0,5, desde el eje): con
+    # la del tronco el haz entero tiene un lado iluminado y otro en sombra, en vez de una franja clara repetida en cada tubo
+    sp4 = g.n("Split", group=G2, In=g.n("VertexColor", group=G2))
+    n_tronco = g.n("Subtract", group=G2, A=g.n("Multiply", group=G2, A=g.n("Combine", group=G2, R=sp4.o("R"), G=sp4.o("G"), B=sp4.o("B")).o("RGB"),
+                                                    B=2.0), B=1.0)
+    n_luz = g.n("Normalize", group=G2, In=g.n("Lerp", group=G2, A=nrm, B=n_tronco, T=g.P(luz_tronco, G2)))
+    lam = g.n("DotProduct", group=G2, A=n_luz, B=luz_dir)
+    # luz grande: el mapa de pantalla medido en el juego (uv2.zw = dónde cae el vértice en el cuadro de referencia). Como la
+    # cámara es fija, una luz pegada a la pantalla queda pegada a la forma: aclara regiones enteras como en la sábana
+    sp2 = g.n("Split", group=G2, In=g.n("UV", group=G2, fields={"m_OutputChannel": 2}))
+    luzp = g.n("SampleTexture2D", group=G2, preview=True, Texture=g.P(luz_mapa, G2), UV=g.n("Combine", group=G2, R=sp2.o("B"), G=sp2.o("A")).o("RG")).o("R")
+    grande = g.n("Multiply", group=G2, A=g.n("Subtract", group=G2, A=luzp, B=0.5), B=g.n("Multiply", group=G2, A=g.P(luz_mapa_f, G2), B=2.0))
+    campo = g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=lam, B=g.P(luz_f, G2)), B=grande)
+    # sombra de contacto (color de vértice A): junto a la silueta de un tubo de adelante, el de atrás baja de tono
+    campo = g.n("Subtract", group=G2, preview=True, A=campo, B=g.n("Multiply", group=G2, A=sp4.o("A"), B=g.P(sombra_f, G2)))
+    # luz en dos tonos (cel shading): el campo de luz se corta en un lado iluminado y otro en sombra con un borde definido.
+    # Una luz continua deja bandas anchas de tono intermedio; cortada, quedan masas claras y oscuras grandes, y su borde,
+    # al cruzar las facetas del dibujo, toma forma de llama (como las manchas de la trenza)
+    cel = g.n("Smoothstep", group=G2, Edge1=g.n("Subtract", group=G2, A=g.P(corte, G2), B=g.P(suav, G2)),
+              Edge2=g.n("Add", group=G2, A=g.P(corte, G2), B=g.P(suav, G2)), In=campo)
+    escalon = g.n("Multiply", group=G2, A=g.n("Subtract", group=G2, A=g.n("Multiply", group=G2, A=cel, B=2.0), B=1.0), B=g.P(esc_a, G2))
+    sesgo = g.n("Add", group=G2, A=g.n("Lerp", group=G2, A=campo, B=escalon, T=g.P(esc_k, G2)), B=g.P(luz_b, G2))
     h = g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=smp.o("R"), B=4.0), B=sesgo)
     # Floor filtrado (igual que en la sábana): nítido de cerca, promedio sin sesgo donde los mipmaps mezclan tonos
     w = g.n("Maximum", group=G2, A=g.n("DDXY", group=G2, In=h), B=0.0001)
@@ -796,12 +836,15 @@ def tubo_humo():
                                           B=antiderivada(g.n("Subtract", group=G2, A=h, B=mitad))), B=w)
     nivel = g.n("Clamp", group=G2, In=nivel, Min=0.0, Max=3.0)
     col = g.n("Lerp", group=G2, preview=True, A=g.P(c_base, G2), B=g.P(c_claro, G2), T=g.n("Divide", group=G2, A=nivel, B=3.0))
-    radio = g.n("Split", group=G2, In=g.n("UV", group=G2, fields={"m_OutputChannel": 1})).o("G")
-    l_fade = g.n("Saturate", group=G2, In=g.n("Divide", group=G2, A=g.n("Subtract", group=G2, A=radio, B=0.3), B=g.P(l_radio, G2)))
+    radio = sp1.o("G")
+    l_fade =g.n("Saturate", group=G2, In=g.n("Divide", group=G2, A=g.n("Subtract", group=G2, A=radio, B=0.3), B=g.P(l_radio, G2)))
     smp2 = g.n("SampleTexture2D", group=G2, Texture=g.P(tex, G2),
                UV=g.n("Combine", group=G2, R=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=s, B=1.31), B=0.27),
                       G=g.n("OneMinus", group=G2, In=vt)).o("RG"))
-    lineas = g.n("Maximum", group=G2, A=smp.o("G"), B=g.n("Multiply", group=G2, A=smp2.o("G"), B=g.P(l_extra, G2)))
+    k_col = g.n("OneMinus", group=G2, In=g.n("Smoothstep", group=G2, Edge1=g.n("Subtract", group=G2, A=g.P(l_col_fin, G2), B=0.12),
+                                             Edge2=g.n("Add", group=G2, A=g.P(l_col_fin, G2), B=0.12), In=sp1.o("R")))
+    en_col = g.n("Lerp", group=G2, A=g.P(l_brazo, G2), B=g.P(l_col, G2), T=k_col)
+    lineas = g.n("Maximum", group=G2, A=smp.o("G"), B=g.n("Saturate", group=G2, In=g.n("Multiply", group=G2, A=smp2.o("G"), B=en_col)))
     col = g.n("Lerp", group=G2, A=col, B=g.P(c_linea, G2), T=g.n("Multiply", group=G2, A=lineas, B=l_fade))
     col = g.n("Lerp", group=G2, preview=True, A=col, B=g.P(c_dest, G2), T=g.n("Multiply", group=G2, A=smp.o("B"), B=l_fade))
 

@@ -90,7 +90,12 @@ def grafo_y_materiales(clave, sg_nombre, tex_por_prop, materiales):
 
 
 grafo_y_materiales("sabana_humo", "SG_SabanaHumo", tex_guids, humo_scene.SABANA_MATERIALS)
-grafo_y_materiales("tubo_humo", "SG_TuboHumo", {"_HebrasTex": tex_guid_by_name["T_HumoTubo"]}, humo_scene.TUBO_MATERIALS)
+luzp_rel = f"{TEX_DIR}/T_HumoLuzPantalla.png"      # lo escribe luz_desde_referencia.py --pantalla
+if not os.path.exists(os.path.join(PROJECT, luzp_rel)):
+    raise SystemExit(f"Falta {luzp_rel}: corre luz_desde_referencia.py cuadro.png --pantalla")
+tex_guid_by_name["T_HumoLuzPantalla"] = guid("asset:" + luzp_rel)
+grafo_y_materiales("tubo_humo", "SG_TuboHumo", {"_HebrasTex": tex_guid_by_name["T_HumoTubo"], "_LuzMapa": tex_guid_by_name["T_HumoLuzPantalla"]},
+                   humo_scene.TUBO_MATERIALS)
 
 # mallas (las importa el editor: Tools > Descenso al Infierno > VFX > Importar mallas de humo)
 sabana_mesh.write_all(os.path.join(HERE, "out"))
