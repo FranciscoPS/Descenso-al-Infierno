@@ -18,7 +18,8 @@ def smooth_band(g, x, lo, hi, grp):
 TWO_PI = 6.2832
 
 def ribbon_deformer(g, G, wbase, wtop, wpow, taper_in, taper_out, turns, phase, spin, tn_amp, tn_scale, tn_speed, bend, sway_amp, sway_freq, sway_speed,
-                    osc_amp=None, osc_speed=None, osc_waves=None, shear=None, bend_start=None, bend_end=None, curl=None, wneck=None, wrap=None):
+                    osc_amp=None, osc_speed=None, osc_waves=None, shear=None, bend_start=None, bend_end=None, curl=None, wneck=None, wrap=None, neck=None,
+                    twist_pivot=None, wave=None, bend2=None):
     """Construye en el vértice una cinta retorcida y doblada a partir de las UV de una tira plana.
     UV.x = a lo largo (0 base, 1 punta); UV.y = a lo ancho (0..1).
     1) ancho según la altura, 2) torsión alrededor del eje (gira con el tiempo), 3) doblez en arco, 4) vaivén,
@@ -35,13 +36,25 @@ def ribbon_deformer(g, G, wbase, wtop, wpow, taper_in, taper_out, turns, phase, 
     taper = g.n("Multiply", group=G, A=g.n("Smoothstep", group=G, Edge1=0.0, Edge2=g.P(taper_in, G), In=a),
                 B=g.n("OneMinus", group=G, In=g.n("Smoothstep", group=G, Edge1=g.n("OneMinus", group=G, In=g.P(taper_out, G)), Edge2=1.0, In=a)))
     wt = g.n("Multiply", group=G, A=w, B=taper)
+    if wave is not None:
+        # 0) PAÑUELO: una onda lenta recorre la cinta de la base a la punta (fase = 2π(ondas·a − velocidad·t)).
+        #    Mueve el eje hacia la cámara y de lado, y cambia lo ahuecada que está la tela. La base queda quieta.
+        GV = wave["group"]
+        wph = g.n("Multiply", group=GV, A=g.n("Subtract", group=GV, A=g.n("Multiply", group=GV, A=a, B=g.P(wave["count"], GV)),
+                  B=g.n("Multiply", group=GV, A=t, B=g.P(wave["speed"], GV))), B=TWO_PI)
+        wenv = g.n("Smoothstep", group=GV, Edge1=0.0, Edge2=g.P(wave["base"], GV), In=a)
     if curl is None:
         x = g.n("Multiply", group=G, A=c, B=wt)
         sec, secn = g.n("Combine", group=G, R=x, G=0.0, B=0.0).o("RGB"), (0.0, 0.0, -1.0)
     else:
         # 1b) curvatura transversal: la sección no es una línea recta sino un arco de _Curl grados (180 = medio tubo).
         #     Los bordes se van hacia atrás: se ven de canto (siluetas) y las hebras se curvan al acercarse a ellos.
-        crad = g.n("Add", group=G, A=g.n("Multiply", group=G, A=g.P(curl, G), B=0.0174533), B=0.0001)   # grados -> radianes (+0.0001: con 0 sigue plana)
+        cdeg = g.P(curl, G)
+        if wave is not None:      # la tela se ahueca y se aplana al pasar la onda
+            # (0.5 + 0.5·seno): siempre ≥ 0, así la curvatura nunca pasa por cero (evita dividir por cero)
+            cup01 = g.n("Add", group=GV, A=0.5, B=g.n("Multiply", group=GV, A=g.n("Sine", group=GV, In=g.n("Add", group=GV, A=wph, B=0.9)), B=0.5))
+            cdeg = g.n("Add", group=GV, A=cdeg, B=g.n("Multiply", group=GV, A=g.n("Multiply", group=GV, A=cup01, B=g.P(wave["cup"], GV)), B=wenv))
+        crad = g.n("Add", group=G, A=g.n("Multiply", group=G, A=cdeg, B=0.0174533), B=0.0001)   # grados -> radianes (+0.0001: con 0 sigue plana)
         th_c = g.n("Multiply", group=G, A=c, B=crad)
         kap = g.n("Divide", group=G, A=crad, B=g.n("Add", group=G, A=wt, B=0.0001))
         sth, cth = g.n("Sine", group=G, In=th_c), g.n("Cosine", group=G, In=th_c)
@@ -49,6 +62,45 @@ def ribbon_deformer(g, G, wbase, wtop, wpow, taper_in, taper_out, turns, phase, 
         zc = g.n("Divide", group=G, A=g.n("OneMinus", group=G, In=cth), B=kap)
         sec = g.n("Combine", group=G, R=x, G=0.0, B=zc).o("RGB")
         secn = g.n("Combine", group=G, R=sth, G=0.0, B=g.n("Negate", group=G, In=cth)).o("RGB")
+    # eje del tubo (pivote de todas las torsiones): el centro del arco; con poca curvatura tiende a 0 (la propia cinta)
+    if curl is not None:
+        zpiv = g.n("Multiply", group=G, A=g.n("Divide", group=G, A=wt, B=crad), B=g.n("Smoothstep", group=G, Edge1=0.0, Edge2=1.0, In=crad))
+        piv = g.n("Combine", group=G, R=0.0, G=0.0, B=zpiv).o("RGB")
+    else:
+        zpiv, piv = None, None
+    if neck is not None:
+        # 1c) CUELLO (toalla retorcida): alrededor de _NeckPos la sección (el "anillo") se achica, se aplasta en elipse
+        #     y gira _NeckTwist vueltas alrededor del centro del tubo. Con el tiempo el cuello respira (se retuerce y se
+        #     suelta un poco) y el eje de la elipse va girando, así el anillo central se deforma mientras sube el humo.
+        GN = neck["group"]
+        npos, nsize = g.P(neck["pos"], GN), g.P(neck["size"], GN)
+        dn = g.n("Divide", group=GN, A=g.n("Absolute", group=GN, In=g.n("Subtract", group=GN, A=a, B=npos)), B=g.n("Maximum", group=GN, A=nsize, B=0.001))
+        bump = g.n("OneMinus", group=GN, preview=True, In=g.n("Smoothstep", group=GN, Edge1=0.0, Edge2=1.0, In=dn))     # 1 en el cuello, 0 fuera
+        ramp = g.n("Smoothstep", group=GN, Edge1=g.n("Subtract", group=GN, A=npos, B=nsize), Edge2=g.n("Add", group=GN, A=npos, B=nsize), In=a)   # 0 antes, 1 después
+        osc = g.n("Sine", group=GN, In=g.n("Multiply", group=GN, A=g.n("Multiply", group=GN, A=t, B=g.P(neck["speed"], GN)), B=TWO_PI))
+        swing = g.P(neck["swing"], GN)
+        # giro total al cruzar el cuello + respiración solo dentro del cuello (el techo no se mueve de sitio)
+        nphi = g.n("Multiply", group=GN, A=g.n("Add", group=GN, A=g.n("Multiply", group=GN, A=g.P(neck["twist"], GN), B=ramp),
+                   B=g.n("Multiply", group=GN, A=g.n("Multiply", group=GN, A=swing, B=osc), B=bump)), B=TWO_PI)
+        # el anillo se achica (y respira)
+        nscl = g.n("OneMinus", group=GN, In=g.n("Multiply", group=GN, A=g.n("Multiply", group=GN, A=g.P(neck["pinch"], GN), B=bump),
+                   B=g.n("Add", group=GN, A=1.0, B=g.n("Multiply", group=GN, A=g.n("Multiply", group=GN, A=swing, B=osc), B=0.5))))
+        nsq = g.n("Multiply", group=GN, A=g.P(neck["squash"], GN), B=bump)
+        # eje de la elipse: gira despacio con el tiempo
+        psi = g.n("Multiply", group=GN, A=g.n("Multiply", group=GN, A=t, B=g.n("Multiply", group=GN, A=g.P(neck["speed"], GN), B=0.7)), B=TWO_PI)
+        # el giro y el aplastado se hacen alrededor del eje del tubo
+        q = sec if piv is None else g.n("Subtract", group=GN, A=sec, B=piv)
+        q = g.n("RotateAboutAxis", group=GN, In=q, Axis=(0.0, 1.0, 0.0), Rotation=g.n("Negate", group=GN, In=psi))
+        sv = g.n("Combine", group=GN, R=g.n("Multiply", group=GN, A=nscl, B=g.n("Add", group=GN, A=1.0, B=nsq)), G=1.0,
+                 B=g.n("Multiply", group=GN, A=nscl, B=g.n("Subtract", group=GN, A=1.0, B=nsq))).o("RGB")
+        q = g.n("Multiply", group=GN, A=q, B=sv)
+        rot = g.n("Add", group=GN, A=psi, B=nphi)
+        q = g.n("RotateAboutAxis", group=GN, In=q, Axis=(0.0, 1.0, 0.0), Rotation=rot)
+        sec = q if piv is None else g.n("Add", group=GN, A=q, B=piv)
+        # la normal sigue la misma deformación (escala inversa) y el mismo giro
+        nq = g.n("RotateAboutAxis", group=GN, In=secn, Axis=(0.0, 1.0, 0.0), Rotation=g.n("Negate", group=GN, In=psi))
+        nq = g.n("Normalize", group=GN, In=g.n("Divide", group=GN, A=nq, B=sv))
+        secn = g.n("RotateAboutAxis", group=GN, In=nq, Axis=(0.0, 1.0, 0.0), Rotation=rot)
     y = a
     # 2) torsión: ángulo = (vueltas·a + fase + giro·t)·2π + ruido lento
     ang = g.n("Add", group=G, A=g.n("Add", group=G, A=g.n("Multiply", group=G, A=a, B=g.P(turns, G)), B=g.P(phase, G)), B=g.n("Multiply", group=G, A=t, B=g.P(spin, G)))
@@ -59,8 +111,27 @@ def ribbon_deformer(g, G, wbase, wtop, wpow, taper_in, taper_out, turns, phase, 
         oph = g.n("Multiply", group=G, A=g.n("Add", group=G, A=g.n("Multiply", group=G, A=t, B=g.P(osc_speed, G)), B=g.n("Multiply", group=G, A=a, B=g.P(osc_waves, G))), B=TWO_PI)
         ang = g.n("Add", group=G, A=ang, B=g.n("Multiply", group=G, A=g.n("Sine", group=G, In=oph), B=g.P(osc_amp, G)))
     theta = g.n("Multiply", group=G, A=ang, B=TWO_PI)
-    off = g.n("RotateAboutAxis", group=G, In=sec, Axis=(0.0, 1.0, 0.0), Rotation=theta)
+    # la torsión gira la sección alrededor de un pivote: 0 = el frente de la sábana, 1 = el eje del tubo (con cuello
+    #    hay que usar 1: después de girar el anillo, el frente queda lejos y un giro pequeño movería todo el techo)
+    if piv is None or twist_pivot is None:
+        off = g.n("RotateAboutAxis", group=G, In=sec, Axis=(0.0, 1.0, 0.0), Rotation=theta)
+    else:
+        tpiv = g.n("Multiply", group=G, A=piv, B=g.P(twist_pivot, G))
+        off = g.n("Add", group=G, A=g.n("RotateAboutAxis", group=G, In=g.n("Subtract", group=G, A=sec, B=tpiv), Axis=(0.0, 1.0, 0.0), Rotation=theta), B=tpiv)
     nrm = g.n("RotateAboutAxis", group=G, In=secn, Axis=(0.0, 1.0, 0.0), Rotation=theta)
+    if wave is not None:
+        # el eje de la cinta ondula: hacia la cámara (Z) y de lado (X). Derivadas para inclinar la normal igual.
+        sz, cz = g.n("Sine", group=GV, In=wph), g.n("Cosine", group=GV, In=wph)
+        ph2 = g.n("Add", group=GV, A=wph, B=g.P(wave["lag"], GV))
+        sx, cx = g.n("Sine", group=GV, In=ph2), g.n("Cosine", group=GV, In=ph2)
+        az = g.n("Multiply", group=GV, A=g.P(wave["amp_z"], GV), B=wenv); ax = g.n("Multiply", group=GV, A=g.P(wave["amp_x"], GV), B=wenv)
+        k2 = g.n("Multiply", group=GV, A=g.P(wave["count"], GV), B=TWO_PI)
+        dz = g.n("Multiply", group=GV, A=g.n("Multiply", group=GV, A=az, B=k2), B=cz)
+        dx = g.n("Multiply", group=GV, A=g.n("Multiply", group=GV, A=ax, B=k2), B=cx)
+        off = g.n("Add", group=GV, A=off, B=g.n("Combine", group=GV, R=g.n("Multiply", group=GV, A=ax, B=sx), G=0.0, B=g.n("Multiply", group=GV, A=az, B=sz)).o("RGB"))
+        ns = g.n("Split", group=GV, In=nrm)
+        ny = g.n("Negate", group=GV, In=g.n("Add", group=GV, A=g.n("Multiply", group=GV, A=ns.o("R"), B=dx), B=g.n("Multiply", group=GV, A=ns.o("B"), B=dz)))
+        nrm = g.n("Normalize", group=GV, In=g.n("Add", group=GV, A=nrm, B=g.n("Combine", group=GV, R=0.0, G=ny, B=0.0).o("RGB")))
     # 3) doblez: la línea central es recta hasta _BendStart, gira _Bend radianes en arco hasta _BendEnd y luego
     #    sigue recta en la última dirección (con 0 y 1 es un arco uniforme en toda la cinta). La sección gira con ella.
     ys_ = g.P(bend_start, G); ye_ = g.P(bend_end, G)
@@ -73,6 +144,28 @@ def ribbon_deformer(g, G, wbase, wtop, wpow, taper_in, taper_out, turns, phase, 
     sphi, cphi = g.n("Sine", group=G, In=phi), g.n("Cosine", group=G, In=phi)
     spine = g.n("Combine", group=G, R=g.n("Add", group=G, A=g.n("Divide", group=G, A=g.n("OneMinus", group=G, In=cphi), B=B), B=g.n("Multiply", group=G, A=yout, B=sphi)),
                 G=g.n("Add", group=G, A=g.n("Add", group=G, A=yin, B=g.n("Divide", group=G, A=sphi, B=B)), B=g.n("Multiply", group=G, A=yout, B=cphi)), B=0.0).o("RGB")
+    if bend2 is not None:
+        # 3b) SEGUNDA CURVA: más arriba la cinta vuelve a girar (_Bend2 radianes entre _Bend2Start y _Bend2End).
+        #     Sirve para que una tela muy larga salga de cuadro por donde queremos en vez de terminar a la vista.
+        GB = bend2["group"]
+        b1 = g.P(bend, G)                                   # dirección al terminar la primera curva
+        s2_, e2_ = g.P(bend2["start"], GB), g.P(bend2["end"], GB)
+        span2 = g.n("Maximum", group=GB, A=g.n("Subtract", group=GB, A=e2_, B=s2_), B=0.001)
+        k2 = g.n("Divide", group=GB, A=g.n("Add", group=GB, A=g.P(bend2["angle"], GB), B=0.0001), B=span2)
+        # el tramo recto después de la primera curva se corta donde empieza la segunda
+        mid = g.n("Clamp", group=GB, In=g.n("Subtract", group=GB, A=y, B=ye_), Min=0.0, Max=g.n("Maximum", group=GB, A=g.n("Subtract", group=GB, A=s2_, B=ye_), B=0.0))
+        d3 = g.n("Clamp", group=GB, In=g.n("Subtract", group=GB, A=y, B=s2_), Min=0.0, Max=span2)
+        d4 = g.n("Maximum", group=GB, A=g.n("Subtract", group=GB, A=y, B=e2_), B=0.0)
+        a2 = g.n("Add", group=GB, A=b1, B=g.n("Multiply", group=GB, A=k2, B=d3))                     # ángulo dentro de la segunda curva
+        sb1, cb1 = g.n("Sine", group=GB, In=b1), g.n("Cosine", group=GB, In=b1)
+        sa2, ca2 = g.n("Sine", group=GB, In=a2), g.n("Cosine", group=GB, In=a2)
+        # posición = primera curva (con su tramo recto recortado) + arco 2 + tramo recto final
+        arc2 = g.n("Combine", group=GB, R=g.n("Divide", group=GB, A=g.n("Subtract", group=GB, A=cb1, B=ca2), B=k2),
+                   G=g.n("Divide", group=GB, A=g.n("Subtract", group=GB, A=sa2, B=sb1), B=k2), B=0.0).o("RGB")
+        tail = g.n("Multiply", group=GB, A=g.n("Combine", group=GB, R=sa2, G=ca2, B=0.0).o("RGB"), B=d4)
+        corr = g.n("Multiply", group=GB, A=g.n("Combine", group=GB, R=sphi, G=cphi, B=0.0).o("RGB"), B=g.n("Subtract", group=GB, A=yout, B=mid))
+        spine = g.n("Add", group=GB, A=g.n("Add", group=GB, A=g.n("Subtract", group=GB, A=spine, B=corr), B=arc2), B=tail)
+        phi = g.n("Add", group=GB, A=phi, B=g.n("Multiply", group=GB, A=k2, B=d3))
     nphi = g.n("Negate", group=G, In=phi)
     off2 = g.n("RotateAboutAxis", group=G, In=off, Axis=(0.0, 0.0, 1.0), Rotation=nphi)
     nrm2 = g.n("RotateAboutAxis", group=G, In=nrm, Axis=(0.0, 0.0, 1.0), Rotation=nphi)
@@ -127,6 +220,32 @@ def ribbon_deformer(g, G, wbase, wtop, wpow, taper_in, taper_out, turns, phase, 
     nrm2 = g.n("RotateAboutAxis", group=GW, In=nrm2, Axis=axis, Rotation=g.n("Negate", group=GW, In=al))
     return pos, nrm2, a, c01, t
 
+def bend2_props(g, group, angle=0.0, start=0.6, end=0.8):
+    return dict(group=group,
+        angle=g.prop("float", "Segunda curva: giro (radianes, positivo = a la derecha)", "_Bend2", angle, (-3, 3), slider=True),
+        start=g.prop("float", "Segunda curva: dónde empieza (a lo largo)", "_Bend2Start", start, (0, 1), slider=True),
+        end=g.prop("float", "Segunda curva: dónde termina (a lo largo)", "_Bend2End", end, (0, 1), slider=True))
+
+def wave_props(g, group, amp_z=0.0, amp_x=0.0, count=1.0, speed=0.03, lag=1.6, cup=0.0, base=0.3):
+    return dict(group=group,
+        amp_z=g.prop("float", "Pañuelo: onda hacia la cámara (fracción del largo)", "_WaveAmpZ", amp_z, (0, 0.4), slider=True),
+        amp_x=g.prop("float", "Pañuelo: onda de lado (fracción del largo)", "_WaveAmpX", amp_x, (0, 0.4), slider=True),
+        count=g.prop("float", "Pañuelo: ondas a lo largo", "_WaveCount", count, (0, 4), slider=True),
+        speed=g.prop("float", "Pañuelo: velocidad de la onda (ondas por segundo)", "_WaveSpeed", speed),
+        lag=g.prop("float", "Pañuelo: desfase entre la onda de lado y la de cámara (radianes)", "_WaveLag", lag, (0, 6.3), slider=True),
+        cup=g.prop("float", "Pañuelo: cuánto se ahueca la tela al pasar la onda (grados)", "_WaveCup", cup, (0, 180), slider=True),
+        base=g.prop("float", "Pañuelo: largo de la base quieta", "_WaveBase", base, (0.01, 1), slider=True))
+
+def neck_props(g, group, pos=0.4, size=0.15, pinch=0.0, twist=0.0, squash=0.0, speed=0.05, swing=0.25):
+    return dict(group=group,
+        pos=g.prop("float", "Cuello: posición a lo largo", "_NeckPos", pos, (0, 1), slider=True),
+        size=g.prop("float", "Cuello: largo de la zona retorcida", "_NeckSize", size, (0.01, 0.5), slider=True),
+        pinch=g.prop("float", "Cuello: cuánto se achica el anillo (0 = nada)", "_NeckPinch", pinch, (0, 0.9), slider=True),
+        twist=g.prop("float", "Cuello: vueltas de torsión al cruzarlo", "_NeckTwist", twist, (-2, 2), slider=True),
+        squash=g.prop("float", "Cuello: aplastado del anillo (elipse)", "_NeckSquash", squash, (0, 0.8), slider=True),
+        speed=g.prop("float", "Cuello: velocidad de la respiración", "_NeckSpeed", speed),
+        swing=g.prop("float", "Cuello: cuánto respira (vueltas y achique)", "_NeckSwing", swing, (0, 1), slider=True))
+
 def wrap_props(g, group, axis_angle=30.0, center=0.2, radius=0.06, angle=0.0, swing=0.0, center_swing=0.0, swing_speed=0.03, fade_start=0.35, fade_end=0.7):
     return dict(group=group,
         axis_angle=g.prop("float", "Enrollado: inclinación del eje (grados, compensa la rotación Z del objeto)", "_WrapAxisAngle", axis_angle, (-90, 90), slider=True),
@@ -164,6 +283,7 @@ def ribbon_props(g, wbase, wtop, wpow, taper_in, taper_out, turns, phase, spin, 
         osc_waves=g.prop("float", "Balanceo de la torsión: ondas a lo largo", "_RollWaves", 0.7),
         shear=g.prop("float", "Forma: inclinación de las hebras (cizalla)", "_Shear", 0.0, (-2, 2), slider=True),
         curl=g.prop("float", "Forma: curvatura transversal (grados; 0 = plana, 180 = medio tubo)", "_Curl", 0.0, (0, 330), slider=True),
+        twist_pivot=g.prop("float", "Torsión: pivote (0 = frente de la sábana, 1 = eje del tubo)", "_TwistPivot", 0.0, (0, 1), slider=True),
     )
 
 # ---------------------------------------------------------------- 1. velo de humo (sábana retorcida)
@@ -213,6 +333,8 @@ def velo_humo():
     G1 = "1. Vértices: cinta retorcida + doblez + vaivén + balanceo"
     G2, G3, G4, G5, G6, G7, G8 = ("2. Flujo y ondulación", "3. Bandas de color (como pinceladas planas)", "4. Líneas claras entre bandas",
                                   "5. Destello salmón cerca del borde", "6. Cara trasera y pliegue de canto", "7. Borde rasgado y línea clara", "8. Dedos en la punta y base")
+    rp["wave"] = wave_props(g, "1c. Vértices: pañuelo (ondas lentas que recorren la tela)")
+    rp["bend2"] = bend2_props(g, "1d. Vértices: segunda curva (para que la tela larga salga de cuadro)")
     pos, nrm, a, c01, t = ribbon_deformer(g, G1, **rp)
     # 2. coordenada de flujo: avanza hacia la punta con el tiempo; ruido para ondular los bordes de las bandas
     # s = escala·a^frenado − t·velocidad: con frenado > 1 el humo sube rápido abajo y se frena en la punta (el "techo")

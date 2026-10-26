@@ -26,41 +26,44 @@ Material:
     m_Ints: []
     m_Floats:
     - _AcrossShade: 0.1
-    - _BandSkew: -1
+    - _BandSkew: -0.15
     - _BandSpin: 0
     - _BandWidthVar: 2
-    - _BandWobble: 0.18
+    - _BandWobble: 0.12
     - _BandWobbleScale: 2.2
-    - _Bands: 20
-    - _Bend: 1.453
-    - _BendEnd: 0.529
-    - _BendStart: 0.269
-    - _Curl: 160.8
+    - _Bands: 14
+    - _Bend: 1.367
+    - _Bend2: -0.7
+    - _Bend2End: 0.48
+    - _Bend2Start: 0.3
+    - _BendEnd: 0.22
+    - _BendStart: 0.106
+    - _Curl: 0
     - _EdgeCut: 0.03
     - _EdgeLineStrength: 0.7
     - _EdgeLineWidth: 0.012
     - _EdgeNoise: 0.08
-    - _FadeBase: 0.05
+    - _FadeBase: 0.025
     - _FineDensity: 1.5
     - _FineStrength: 0.2
     - _FlowPow: 1.5
-    - _FlowScale: 4
+    - _FlowScale: 11.3
     - _FlowSpeed: 0.21
     - _GlowPos: 0.12
     - _GlowStrength: 1
     - _GlowWidth: 0.06
-    - _LineAmount: 0.4
+    - _LineAmount: 0.45
     - _LineBreaks: 0.35
     - _LineWidth: 0.06
     - _RimStrength: 0.7
     - _RimWidth: 0.15
-    - _RollAmp: 0.02
+    - _RollAmp: 0
     - _RollSpeed: 0.05
     - _RollWaves: 0.7
-    - _Shear: 0.152
-    - _SpinSpeed: 0
-    - _SwayAmp: 0.012
-    - _SwayFreq: 1.5
+    - _Shear: 0.264
+    - _SpinSpeed: -0.012
+    - _SwayAmp: 0.006
+    - _SwayFreq: 3
     - _SwaySpeed: 0.05
     - _TaperIn: 0.01
     - _TaperOut: 0.05
@@ -68,16 +71,24 @@ Material:
     - _TipStart: 0.8
     - _ToneScale: 2.2
     - _ToneVar: 1.2
-    - _TwistNoise: 0.05
-    - _TwistNoiseScale: 2
+    - _TwistNoise: 0.03
+    - _TwistNoiseScale: 4
     - _TwistNoiseSpeed: 0.05
-    - _TwistPhase: 0
-    - _TwistTurns: 0
+    - _TwistPhase: 0.072
+    - _TwistPivot: 0
+    - _TwistTurns: 0.8
     - _VeryLightAmount: 0.3
-    - _WidthBase: 0.842
-    - _WidthNeck: 1
-    - _WidthPow: 0.562
-    - _WidthTop: 0.169
+    - _WaveAmpX: 0.02
+    - _WaveAmpZ: 0.05
+    - _WaveBase: 0.125
+    - _WaveCount: 3
+    - _WaveCup: 80
+    - _WaveLag: 1.6
+    - _WaveSpeed: 0.016
+    - _WidthBase: 0.33
+    - _WidthNeck: 0.5
+    - _WidthPow: 0.6
+    - _WidthTop: 0.11
     m_Colors:
     - _BackTint: {r: 0.88, g: 0.84, b: 0.92, a: 1}
     - _ColorDark: {r: 0.73, g: 0.1, b: 0.3, a: 1}

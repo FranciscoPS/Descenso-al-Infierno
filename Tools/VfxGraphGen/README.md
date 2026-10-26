@@ -24,10 +24,11 @@ Archivos:
 
 Cómo está hecho el humo rojo (`SG_VeloHumo`), de vértice a píxel:
 
-1. Una tira plana (UV.x a lo largo, UV.y a lo ancho) se curva a lo ancho (`_Curl`, medio tubo) y se estrecha hacia la punta.
-2. Se inclina con `_Shear`, sube recta y se dobla en arco entre `_BendStart` y `_BendEnd`. Así se forman la columna, la esquina y el "techo".
-3. Las hebras van inclinadas respecto al eje (`_BandSkew`, una hélice). Todo el dibujo viaja a lo largo de ellas (`_FlowSpeed`, frenado `_FlowPow`) y se curva al llegar a las siluetas, que es lo que se ve como "girar y meterse por detrás".
-4. Las bandas de tono plano cambian de tono a lo largo de cada hebra (`_ToneVar`, `_ToneScale`) como trazos de pincel. Llevan líneas claras, destello salmón, cara trasera, canto claro y borde rasgado.
+1. Una tira plana (UV.x a lo largo, UV.y a lo ancho) se estrecha hacia la punta (`_WidthBase`, `_WidthTop`, `_WidthPow`, `_WidthNeck`).
+2. Torsión: la sección gira alrededor del eje de la tira (`_TwistTurns` vueltas a lo largo, `_SpinSpeed` vueltas por segundo). La torsión recorre la tela y hace que se dé vuelta sobre sí misma.
+3. Pañuelo: una onda lenta (`_WaveCount`, `_WaveSpeed`) mueve el eje hacia la cámara (`_WaveAmpZ`) y de lado (`_WaveAmpX`) y ahueca la tela (`_WaveCup`). La normal se inclina con la misma onda para que la luz y la cara trasera acompañen.
+4. Trayectoria: sube recta, se dobla en arco (`_Bend`, `_BendStart`, `_BendEnd`), se inclina (`_Shear`) y una segunda curva (`_Bend2`) la saca de cuadro. La tela mide el doble de lo visible para que su final nunca se vea.
+5. Dibujo: hebras casi paralelas a la tela (`_BandSkew`) que suben con el flujo (`_FlowSpeed`, frenado `_FlowPow`) como trazos de tono plano (`_ToneVar`, `_ToneScale`), con líneas claras, destello salmón, cara trasera, canto claro y borde rasgado.
 
 Requisitos: Python 3 con `numpy` y `pillow` (`python3 -m venv venv && venv/bin/pip install numpy pillow`).
 

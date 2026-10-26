@@ -47,6 +47,7 @@ Material:
     - _TwistNoiseScale: 2
     - _TwistNoiseSpeed: 0.05
     - _TwistPhase: 0
+    - _TwistPivot: 0
     - _TwistTurns: 0.15
     - _WidthBase: 0.09
     - _WidthNeck: 1

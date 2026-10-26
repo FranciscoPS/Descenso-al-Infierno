@@ -72,6 +72,7 @@ namespace DescensoCartas3D.EditorTools
                     string[] parts = File.ReadAllText(RequestFile).Trim().Split(' ');
                     File.Delete(RequestFile);
                     if (parts.Length > 1 && parts[0] == "dump") { DumpShaderSource(parts[1]); return; }
+                    if (parts.Length > 1 && parts[0] == "apply") { ApplyTransforms(parts[1]); return; }
                     SessionState.SetString(KeyId, parts.Length > 0 ? parts[0] : "cap");
                     SessionState.SetInt(KeyFrames, parts.Length > 1 ? int.Parse(parts[1]) : 4);
                     SessionState.SetFloat(KeyInterval, parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0.5f);
@@ -188,6 +189,47 @@ namespace DescensoCartas3D.EditorTools
             File.WriteAllText(Path.Combine(ReqDir, "dump_log.txt"), log.ToString());
             File.WriteAllText(Path.Combine(ReqDir, "dump_source.txt"), result ?? "(sin resultado)");
             File.WriteAllText(Path.Combine(ReqDir, "dump_done.txt"), "ok");
+        }
+
+        /// <summary>
+        /// Aplica posiciones/escalas/rotaciones y visibilidad a objetos de la escena abierta, con Undo y sin guardar.
+        /// Así se actualiza la escena aunque tenga cambios sin guardar del usuario (no se reescribe el archivo).
+        /// Formato de cada línea: nombre px py pz sx sy sz rx ry rz activo(1/0)
+        /// </summary>
+        private static void ApplyTransforms(string file)
+        {
+            Directory.CreateDirectory(ReqDir);
+            var log = new StringBuilder();
+            try
+            {
+                Scene scene = SceneManager.GetSceneByPath(ScenePath);
+                if (!scene.IsValid() || !scene.isLoaded) { log.AppendLine("ERROR escena no abierta"); }
+                else
+                {
+                    var byName = new Dictionary<string, GameObject>();
+                    foreach (GameObject root in scene.GetRootGameObjects())
+                        foreach (Transform tr in root.GetComponentsInChildren<Transform>(true))
+                            if (!byName.ContainsKey(tr.gameObject.name)) byName[tr.gameObject.name] = tr.gameObject;
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    foreach (string raw in File.ReadAllLines(file))
+                    {
+                        string line = raw.Trim();
+                        if (line.Length == 0 || line.StartsWith("#")) continue;
+                        string[] p = line.Split(' ');
+                        if (!byName.TryGetValue(p[0], out GameObject go)) { log.AppendLine("no existe: " + p[0]); continue; }
+                        Undo.RecordObject(go.transform, "VFX: aplicar transformaciones");
+                        go.transform.localPosition = new Vector3(float.Parse(p[1], inv), float.Parse(p[2], inv), float.Parse(p[3], inv));
+                        go.transform.localScale = new Vector3(float.Parse(p[4], inv), float.Parse(p[5], inv), float.Parse(p[6], inv));
+                        go.transform.localEulerAngles = new Vector3(float.Parse(p[7], inv), float.Parse(p[8], inv), float.Parse(p[9], inv));
+                        bool active = p[10] == "1";
+                        if (go.activeSelf != active) { Undo.RecordObject(go, "VFX: visibilidad"); go.SetActive(active); }
+                        log.AppendLine("ok: " + p[0]);
+                    }
+                    EditorSceneManager.MarkSceneDirty(scene);
+                }
+            }
+            catch (Exception e) { log.AppendLine("ERROR " + e); }
+            File.WriteAllText(Path.Combine(ReqDir, "apply_done.txt"), log.ToString());
         }
 
         private static void EnsureScene()
