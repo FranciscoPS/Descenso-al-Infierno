@@ -1,0 +1,119 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_VFX_Panel
+  m_Shader: {fileID: -6465566751694194690, guid: ef61970014b051d691b5ec88c59a8ca7, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _BUILTIN_SURFACE_TYPE_TRANSPARENT
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 2989
+  stringTagMap:
+    RenderType: Transparent
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _HebrasTex:
+        m_Texture: {fileID: 2800000, guid: a7ddc7a5f619511d8426e78c233850d0, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LuzTex:
+        m_Texture: {fileID: 2800000, guid: f19cb108f86856fbbec06f6267d73723, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AleteoAmp: 0.45
+    - _AleteoEscala: 5
+    - _AleteoVelocidad: 0.45
+    - _BUILTIN_AlphaClip: 0
+    - _BUILTIN_Blend: 0
+    - _BUILTIN_CullMode: 0
+    - _BUILTIN_DstBlend: 10
+    - _BUILTIN_QueueControl: 1
+    - _BUILTIN_QueueOffset: 0
+    - _BUILTIN_SrcBlend: 5
+    - _BUILTIN_Surface: 1
+    - _BUILTIN_ZTest: 4
+    - _BUILTIN_ZWrite: 0
+    - _BUILTIN_ZWriteControl: 0
+    - _BordeFlujo: 0.02
+    - _BordeVelocidad: 1
+    - _CantoDespegue: 0
+    - _CantoPresencia: 0.65
+    - _CantoPx: 1.1
+    - _ContornoEscala: 7
+    - _ContornoPx: 7
+    - _DientesEscala: 230
+    - _DientesPx: 0.6
+    - _EscalaLargo: 1
+    - _FlecoCantidad: 9
+    - _FlecoLargo: 0
+    - _FlecoProporcion: 0.45
+    - _FlecoVelocidad: 0.04
+    - _GiroDesdeV: 0.4
+    - _GiroHastaT: 0.5
+    - _GiroInclinacion: 0
+    - _GiroPicoT: 0.4
+    - _LineasAnchoTela: 0.6
+    - _LineasBrazo: 0
+    - _LineasColumna: 0
+    - _LineasColumnaHasta: 0.45
+    - _LuzFuerza: 0
+    - _LuzVariacion: 0.15
+    - _LuzVelocidad: 0.03
+    - _MargenPx: 4
+    - _OndaAmp: 0.45
+    - _OndaCantidad: 1.6
+    - _OndaInicio: 0.2
+    - _OndaVelocidad: 0.07
+    - _PliegueAncho: 0
+    - _PliegueCierre: 0.145
+    - _PliegueDesde: 0.19
+    - _PliegueHasta: 0.455
+    - _PliegueOndas: 0.8
+    - _PliegueOscila: 0.5
+    - _PliegueRasgadoPx: 2.5
+    - _PliegueVelocidad: 0.11
+    - _RasgadoEscala: 50
+    - _RasgadoPx: 3.5
+    - _RizoAnchoPx: 0
+    - _RizoDesde: 0.24
+    - _RizoHasta: 0.52
+    - _RizoLineaPx: 1.3
+    - _RizoOscila: 0.5
+    - _RizoVelocidad: 0.09
+    - _Velocidad: 0.013
+    m_Colors:
+    - _ColorBase: {r: 0.729, g: 0.012, b: 0.314, a: 1}
+    - _ColorCanto: {r: 0.953, g: 0.353, b: 0.451, a: 1}
+    - _ColorClaro: {r: 0.827, g: 0.157, b: 0.373, a: 1}
+    - _ColorDestello: {r: 0.961, g: 0.373, b: 0.439, a: 1}
+    - _ColorLinea: {r: 0.937, g: 0.337, b: 0.404, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
+--- !u!114 &5975240273239080604
+MonoBehaviour:
+  m_ObjectHideFlags: 11
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 639247ca83abc874e893eb93af2b5e44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.ShaderGraph.Editor::UnityEditor.Rendering.BuiltIn.AssetVersion
+  version: 0

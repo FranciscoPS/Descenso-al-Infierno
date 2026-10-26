@@ -16,6 +16,8 @@ Archivos:
 - `build_assets.py`: escribe todos los assets en una carpeta de staging (`python build_assets.py stage`).
 - `unity_assets.py`: GUID deterministas y plantillas `.meta`/`.mat` que comparten `build_assets.py` y `build_sabana.py`.
 - `sabana_mesh.py`, `gen_humo_hebras.py`, `build_sabana.py`: la sábana de humo calcada del juego (ver más abajo).
+- `ramas_mesh.py`: prototipo de ramas torcidas fijas sobre la misma silueta (ver al final).
+- `tubos_mesh.py`: prototipo de tubos torcidos 3D con transparencia (`SG_TuboHumo`, ver al final).
 - `preview3d.py` y `prev_humo.py`: previsualización 3D de las cintas sin Unity (`python prev_humo.py salida.png 10`).
 - `place.py`: calcula posición, escala, rotación Z y `_Bend` de una cinta a partir de dos puntos de pantalla y dos ángulos.
 - `probe.py`: imprime dónde cae en pantalla cada punto (a, c) de una cinta y el ángulo de sus hebras.
@@ -76,6 +78,41 @@ Piezas:
 
 Ojo: volver a correr `build_sabana.py` reescribe los materiales con los valores de `humo_scene.py`; si se ajustan en el
 inspector, copiar los valores nuevos a `humo_scene.py` antes.
+
+### Prototipo: ramas torcidas fijas (`ramas_mesh.py`, estación `VFX_1b_HumoRamas`, Display 4)
+
+Prueba de la idea "el humo es un tronco de ramas torcidas fijas y el dibujo sube por ellas" (como los tornados hechos con
+mallas: la malla ya viene torcida y solo corre la textura). Dos variantes sobre la silueta aprobada, con el mismo shader:
+`Ramas_Humo` (tres ramas trenzadas) y `Trenza_Humo` (dos hojas anchas que se cruzan; activa por defecto). Cada rama es un
+medio tubo achatado en coordenadas (t, v) de la sábana, con su luz de tubo (`T_HumoLuzRama`) y su velocidad de flujo; la
+profundidad la da el orden de los triángulos (cámara fija). Para eso `SG_SabanaHumo` lee dos canales más: `uv0.z` (desvío
+del v de la textura respecto del v de los bordes) y `uv0.w` (multiplicador de flujo); en la sábana valen 0 y 1.
+Medido contra el cuadro de referencia: misma silueta y color; ángulo de hebras igual que la sábana con la trenza y peor
+con las tres ramas. En esa toma el juego muestra una sola hoja en abanico con la tira trasera en el borde derecho, no una
+trenza.
+
+### Prototipo: tubos torcidos 3D (`tubos_mesh.py`, `SG_TuboHumo`, estación `VFX_1c_HumoTubos`)
+
+Malla 3D de cuatro tubos trenzados fijos alrededor de un eje que sube por la columna, dobla y sigue el brazo hasta la
+punta; el medio ancho del tronco es el círculo más grande que cabe en la silueta aprobada (y no pasa de 0,8 del radio de
+la curva, para que los tubos no se doblen sobre sí mismos). Profundidad real con la proyección conservada (x, y escalados
+con la distancia a la cámara), triángulos ordenados de atrás hacia adelante y solo caras de adelante: la opacidad
+(`_Opacidad`) deja ver los tubos de atrás. `SG_TuboHumo` corre el dibujo por cada tubo (`T_HumoTubo` se repite también
+alrededor), ilumina con la normal en niveles de tono (`_LuzX/Y/Z`, `_LuzFuerza`, `_LuzBase`) y recorta el contorno donde
+el tubo deja de mirar a la cámara, con el canto claro de la sábana.
+
+### Ver las estaciones: `Selector_VFX` (`VfxSampleCameraSwitcher.cs`)
+
+En Play, las teclas 1-5 cambian la cámara del Display 1: 1 trenza (humo nuevo), 2 sábana (humo anterior), 3 agua (niebla
+verde), 4 linterna (llama verde), 5 tubos torcidos. H oculta la ayuda.
+
+### Medir contra el juego
+
+El cuadro de referencia viene de un video: para comparar, las capturas de Unity se desenfocan (sigma 0,9) y se comprimen
+(JPEG 80), que es lo que iguala su nitidez. La grabación 7.10.48 tiene cortes (cuadros 123, 232, 263) y la cámara panea
+desde el cuadro ~155: el movimiento se mide en los cuadros 123-155. Medido así (octubre 2026): el dibujo corre a 2,8 % del
+ancho por segundo a lo largo de las hebras (de ahí `_Velocidad` = 0,029); el brazo tiene más líneas finas que la columna
+(`_LineasBrazo`); las estelas cuentan como líneas si no se separan por grosor.
 
 Requisitos: Python 3 con `numpy` y `pillow` (`python3 -m venv venv && venv/bin/pip install numpy pillow`).
 

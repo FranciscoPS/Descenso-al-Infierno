@@ -6,9 +6,11 @@ using UnityEngine.Rendering;
 namespace DescensoCartas3D.EditorTools
 {
     /// <summary>
-    /// Convierte las mallas de humo que genera Tools/VfxGraphGen (sabana_mesh.py → out/*.json) en assets de malla.
-    /// El JSON trae cuatro juegos de UV que lee SG_SabanaHumo: uv0 = (s, v) a lo largo y a lo ancho de las hebras,
-    /// uv1 = (t de la fuente a la punta, ancho), uv2 = dirección transversal, uv3 = (distancia a la punta, distancia a la fuente).
+    /// Convierte las mallas de humo que genera Tools/VfxGraphGen (sabana_mesh.py, ramas_mesh.py y tubos_mesh.py → out/*.json)
+    /// en assets de malla. Las mallas planas miran a la cámara; los tubos traen sus normales.
+    /// El JSON trae cuatro juegos de UV que lee SG_SabanaHumo: uv0 = (s, v) a lo largo y a lo ancho de las hebras, más
+    /// (desvío del v de la textura, multiplicador de flujo) en el prototipo de ramas, uv1 = (t de la fuente a la punta, ancho,
+    /// v de la sábana), uv2 = dirección transversal, uv3 = (distancia a la punta, distancia a la fuente).
     /// Solo corre en el editor: la escena guarda la malla resultante y no se calcula nada al jugar.
     /// </summary>
     public static class SabanaHumoMeshImporter
@@ -23,6 +25,7 @@ namespace DescensoCartas3D.EditorTools
         {
             public string name;
             public float[] vertices;
+            public float[] normals;     // solo las mallas 3D (tubos); las planas miran a la cámara
             public float[] uv0;
             public float[] uv1;
             public float[] uv2;
@@ -52,16 +55,22 @@ namespace DescensoCartas3D.EditorTools
             int count = data.vertices.Length / 3;
             var vertices = new Vector3[count];
             var normals = new Vector3[count];
-            var uv0 = new Vector2[count];
-            var uv1 = new Vector2[count];
+            var uv0 = new Vector4[count];
+            int uv0Size = data.uv0.Length / count;   // 4 = (s, v, desvío del v de la textura, flujo); 2 = (s, v) con desvío 0 y flujo 1
+            var uv1 = new Vector3[count];
+            int uv1Size = data.uv1.Length / count;   // 3 = (t, ancho, v de la sábana); 2 en mallas viejas
             var uv2 = new Vector2[count];
             var uv3 = new Vector2[count];
             for (int i = 0; i < count; i++)
             {
                 vertices[i] = new Vector3(data.vertices[3 * i], data.vertices[3 * i + 1], data.vertices[3 * i + 2]);
-                normals[i] = Vector3.back;   // la tela mira a la cámara
-                uv0[i] = new Vector2(data.uv0[2 * i], data.uv0[2 * i + 1]);
-                uv1[i] = new Vector2(data.uv1[2 * i], data.uv1[2 * i + 1]);
+                normals[i] = data.normals != null && data.normals.Length == data.vertices.Length
+                    ? new Vector3(data.normals[3 * i], data.normals[3 * i + 1], data.normals[3 * i + 2])
+                    : Vector3.back;   // la tela mira a la cámara
+                uv0[i] = uv0Size >= 4
+                    ? new Vector4(data.uv0[4 * i], data.uv0[4 * i + 1], data.uv0[4 * i + 2], data.uv0[4 * i + 3])
+                    : new Vector4(data.uv0[2 * i], data.uv0[2 * i + 1], 0f, 1f);
+                uv1[i] = new Vector3(data.uv1[uv1Size * i], data.uv1[uv1Size * i + 1], uv1Size > 2 ? data.uv1[uv1Size * i + 2] : uv0[i].y);
                 uv2[i] = new Vector2(data.uv2[2 * i], data.uv2[2 * i + 1]);
                 uv3[i] = new Vector2(data.uv3[2 * i], data.uv3[2 * i + 1]);
             }

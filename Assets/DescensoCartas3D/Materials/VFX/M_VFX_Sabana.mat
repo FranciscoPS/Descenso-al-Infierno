@@ -11,13 +11,15 @@ Material:
   m_Shader: {fileID: -6465566751694194690, guid: ef61970014b051d691b5ec88c59a8ca7, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _BUILTIN_SURFACE_TYPE_TRANSPARENT
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: 2990
-  stringTagMap: {}
+  stringTagMap:
+    RenderType: Transparent
   disabledShaderPasses: []
   m_LockedProperties: 
   m_SavedProperties:
@@ -36,6 +38,18 @@ Material:
     - _AleteoAmp: 0.45
     - _AleteoEscala: 5
     - _AleteoVelocidad: 0.45
+    - _BUILTIN_AlphaClip: 0
+    - _BUILTIN_Blend: 0
+    - _BUILTIN_CullMode: 0
+    - _BUILTIN_DstBlend: 10
+    - _BUILTIN_QueueControl: 1
+    - _BUILTIN_QueueOffset: 0
+    - _BUILTIN_SrcBlend: 5
+    - _BUILTIN_Surface: 1
+    - _BUILTIN_ZTest: 4
+    - _BUILTIN_ZWrite: 0
+    - _BUILTIN_ZWriteControl: 0
+    - _BordeFlujo: 0.02
     - _BordeVelocidad: 1
     - _CantoDespegue: 0
     - _CantoPresencia: 0.65
@@ -49,8 +63,13 @@ Material:
     - _FlecoLargo: 0
     - _FlecoProporcion: 0.35
     - _FlecoVelocidad: 0.04
-    - _LineasAnchoTela: 7
-    - _LineasColumna: 0.8
+    - _GiroDesdeV: 0.4
+    - _GiroHastaT: 0.5
+    - _GiroInclinacion: 0
+    - _GiroPicoT: 0.4
+    - _LineasAnchoTela: 2.5
+    - _LineasBrazo: 1.8
+    - _LineasColumna: 0.25
     - _LineasColumnaHasta: 0.45
     - _LuzFuerza: 0.9
     - _LuzVariacion: 0.2
@@ -60,9 +79,23 @@ Material:
     - _OndaCantidad: 1.6
     - _OndaInicio: 0.2
     - _OndaVelocidad: 0.07
+    - _PliegueAncho: 0.25
+    - _PliegueCierre: 0.045
+    - _PliegueDesde: 0.19
+    - _PliegueHasta: 0.455
+    - _PliegueOndas: 0.8
+    - _PliegueOscila: 0.35
+    - _PliegueRasgadoPx: 1.5
+    - _PliegueVelocidad: 0.14
     - _RasgadoEscala: 50
     - _RasgadoPx: 3.5
-    - _Velocidad: 0.02
+    - _RizoAnchoPx: 26
+    - _RizoDesde: 0.24
+    - _RizoHasta: 0.52
+    - _RizoLineaPx: 1.3
+    - _RizoOscila: 0.5
+    - _RizoVelocidad: 0.09
+    - _Velocidad: 0.029
     m_Colors:
     - _ColorBase: {r: 0.718, g: 0.012, b: 0.302, a: 1}
     - _ColorCanto: {r: 0.953, g: 0.353, b: 0.451, a: 1}
@@ -71,3 +104,16 @@ Material:
     - _ColorLinea: {r: 0.953, g: 0.322, b: 0.459, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
+--- !u!114 &2778738551866058432
+MonoBehaviour:
+  m_ObjectHideFlags: 11
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 639247ca83abc874e893eb93af2b5e44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.ShaderGraph.Editor::UnityEditor.Rendering.BuiltIn.AssetVersion
+  version: 0

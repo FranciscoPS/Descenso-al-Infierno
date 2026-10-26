@@ -451,8 +451,9 @@ def estela_cinta():
 # ---------------------------------------------------------------- 1b. humo rojo calcado del juego: sábana en abanico
 def sabana_humo():
     """Sábana de humo rojo calcada de la grabación (malla de sabana_mesh.py, textura de gen_humo_hebras.py).
-    La malla trae las hebras ya dibujadas en sus UV: uv0 = (s a lo largo, v a lo ancho), uv1 = (t de la fuente a la punta, ancho),
-    uv2 = dirección transversal, uv3 = (distancia a la punta, distancia a la fuente) en unidades de mundo."""
+    La malla trae las hebras ya dibujadas en sus UV: uv0 = (s a lo largo, v a lo ancho, desvío del v de la textura, flujo),
+    uv1 = (t de la fuente a la punta, ancho), uv2 = dirección transversal, uv3 = (distancia a la punta, distancia a la fuente)
+    en unidades de mundo. uv0.z = 0 y uv0.w = 1 en la sábana; el prototipo de ramas (ramas_mesh.py) los usa."""
     g = Graph("SG_SabanaHumo", surface="transparent", render_face="both")
     tex = g.prop("tex", "Hebras (R tono, G líneas, B destello)", "_HebrasTex", None, tex_file=TEX("T_HumoHebras.png"), wrap=("repeat", "clamp"))
     luz_tex = g.prop("tex", "Mapa de luz (blanco = pliegue iluminado)", "_LuzTex", None, tex_file=TEX("T_HumoLuz.png"), wrap=("clamp", "clamp"))
@@ -469,6 +470,7 @@ def sabana_humo():
     l_ancho = g.prop("float", "Líneas: ancho de tela con líneas completas (mundo)", "_LineasAnchoTela", 5.0)
     l_col = g.prop("float", "Líneas extra en la columna", "_LineasColumna", 0.8, (0, 1), slider=True)
     l_col_fin = g.prop("float", "Líneas extra: hasta dónde llegan (0 fuente, 1 punta)", "_LineasColumnaHasta", 0.45, (0, 1), slider=True)
+    l_brazo = g.prop("float", "Líneas extra en el brazo (desde donde terminan las de la columna; más de 1 aclara las tenues)", "_LineasBrazo", 0.0, (0, 2), slider=True)
     margen = g.prop("float", "Borde: recorte medio (px)", "_MargenPx", 4.0)
     ond = g.prop("float", "Contorno ondulado: amplitud (px)", "_ContornoPx", 6.0)
     ond_esc = g.prop("float", "Contorno ondulado: escala", "_ContornoEscala", 7.0)
@@ -477,6 +479,7 @@ def sabana_humo():
     dien = g.prop("float", "Dientes del borde: amplitud (px)", "_DientesPx", 2.3)
     dien_esc = g.prop("float", "Dientes del borde: escala", "_DientesEscala", 230.0)
     b_vel = g.prop("float", "Borde: velocidad con que cambia", "_BordeVelocidad", 0.3)
+    b_flujo = g.prop("float", "Borde: velocidad con que corre a lo largo (igual a la de la sábana en sus piezas)", "_BordeFlujo", 0.016)
     canto = g.prop("float", "Canto: grosor (px)", "_CantoPx", 1.6)
     c_pres = g.prop("float", "Canto: parte del borde con canto", "_CantoPresencia", 0.7, (0, 1), slider=True)
     c_desp = g.prop("float", "Canto: cuánto se despega donde se corta (px)", "_CantoDespegue", 4.0)
@@ -491,9 +494,28 @@ def sabana_humo():
     a_amp = g.prop("float", "Aleteo de los bordes: amplitud (mundo)", "_AleteoAmp", 0.3)
     a_esc = g.prop("float", "Aleteo de los bordes: escala", "_AleteoEscala", 5.0)
     a_vel = g.prop("float", "Aleteo de los bordes: velocidad", "_AleteoVelocidad", 0.08)
+    pl_ancho = g.prop("float", "Pliegue: ancho máximo (fracción del ancho de la tela; 0 = sin pliegue)", "_PliegueAncho", 0.0)
+    pl_desde = g.prop("float", "Pliegue: desde (t)", "_PliegueDesde", 0.19, (0, 1), slider=True)
+    pl_hasta = g.prop("float", "Pliegue: hasta, donde se cierra (t)", "_PliegueHasta", 0.455, (0, 1), slider=True)
+    pl_cierre = g.prop("float", "Pliegue: largo del cierre (t; igual que en la malla de la tira)", "_PliegueCierre", 0.145)
+    pl_osc = g.prop("float", "Pliegue: cuánto se abre y se cierra", "_PliegueOscila", 0.5, (0, 1), slider=True)
+    pl_vel = g.prop("float", "Pliegue: velocidad (vueltas por segundo)", "_PliegueVelocidad", 0.11)
+    pl_ondas = g.prop("float", "Pliegue: ondas a lo largo", "_PliegueOndas", 0.8)
+    pl_ras = g.prop("float", "Pliegue: rasgado (px)", "_PliegueRasgadoPx", 2.5)
+    rz_sep = g.prop("float", "Rizo del borde exterior: separación (px; 0 = sin rizo)", "_RizoAnchoPx", 0.0)
+    rz_desde = g.prop("float", "Rizo: desde (t)", "_RizoDesde", 0.24, (0, 1), slider=True)
+    rz_hasta = g.prop("float", "Rizo: hasta (t)", "_RizoHasta", 0.52, (0, 1), slider=True)
+    rz_osc = g.prop("float", "Rizo: cuánto se abre y se cierra", "_RizoOscila", 0.5, (0, 1), slider=True)
+    rz_vel = g.prop("float", "Rizo: velocidad (vueltas por segundo)", "_RizoVelocidad", 0.09)
+    rz_linea = g.prop("float", "Rizo: grosor de la línea (px)", "_RizoLineaPx", 1.3)
+    gi_amp = g.prop("float", "Giro: inclinación de las hebras junto al pliegue (desplazamiento en v; 0 = sin giro)", "_GiroInclinacion", 0.0)
+    gi_v0 = g.prop("float", "Giro: desde qué v se inclinan", "_GiroDesdeV", 0.4, (0, 1), slider=True)
+    gi_t1 = g.prop("float", "Giro: t de inclinación máxima", "_GiroPicoT", 0.40, (0, 1), slider=True)
+    gi_t2 = g.prop("float", "Giro: t donde vuelve a cero", "_GiroHastaT", 0.50, (0, 1), slider=True)
     G1 = "1. Vértices: la tela ondula de lado y los bordes aletean"
     G2 = "2. Hebras: la textura corre a lo largo de la tela; el mapa de luz sube o baja el tono de las facetas"
     G3 = "3. Contorno: ondas, rasgado y dientes; canto claro; lenguas en la punta"
+    G4 = "4. Torsión: el pliegue deja ver la tira trasera y el borde exterior se enrolla"
     g.note(G1, "Ondulación", "Cada vértice se mueve en la dirección transversal de la tela (uv2). Una onda lenta viaja de la fuente a la punta "
            "y crece hacia la punta (como una bandera); encima, un ruido (aleteo) mueve toda la tela, más los bordes que el centro.")
     g.note(G2, "Hebras", "La malla ya trae las hebras en sus UV: s corre a lo largo y v a lo ancho. Restar Tiempo x Velocidad a s hace que el "
@@ -504,11 +526,17 @@ def sabana_humo():
     g.note(G3, "Contorno", "DDXY(v) dice cuánto cambia v por píxel: dividir la distancia al borde por eso da la distancia en píxeles. Al contorno "
            "se le restan tres ruidos centrados (ondas grandes, rasgado y dientes en V con ruido 'ridged'), que corren con la tela y además "
            "cambian con el tiempo. El canto claro se corta a trozos y donde falta aparece una línea despegada unos píxeles hacia adentro.")
+    g.note(G4, "Torsión", "La tela se tuerce: en el borde interior de la columna la cara delantera termina en un pliegue y detrás asoma la "
+           "tira trasera (otra malla, Panel_Trasero). El pliegue es otro borde más: se recorta una franja de ancho 'corte' (en v) y su "
+           "distancia en píxeles entra en el mínimo con los otros bordes, así hereda el canto claro. El corte se abre y se cierra con "
+           "un seno lento que viaja hacia arriba: eso se lee como rotación. El rizo es una línea paralela al borde exterior que se "
+           "separa y vuelve a juntarse (el canto que se enrolla).")
 
     # 1. vértices
     tm = g.n("Time", group=G1).o("Time")
-    t_along = g.n("Split", group=G1, In=g.n("UV", group=G1, fields={"m_OutputChannel": 1})).o("R")
-    v_vert = g.n("Split", group=G1, In=g.n("UV", group=G1)).o("G")
+    sp1v = g.n("Split", group=G1, In=g.n("UV", group=G1, fields={"m_OutputChannel": 1}))
+    t_along = sp1v.o("R")
+    v_vert = sp1v.o("B")                                   # v de la sábana: la tira trasera ondula pegada a ella
     acr = g.n("Split", group=G1, In=g.n("UV", group=G1, fields={"m_OutputChannel": 2}))
     across = g.n("Combine", group=G1, R=acr.o("R"), G=acr.o("G"), B=0.0).o("RGB")
     ramp = g.n("Smoothstep", group=G1, Edge1=g.P(o_ini, G1), Edge2=1.0, In=t_along)
@@ -530,12 +558,25 @@ def sabana_humo():
     # 2. hebras
     sp0 = g.n("Split", group=G2, In=g.n("UV", group=G2))
     v = sp0.o("G")
-    s = g.n("Subtract", group=G2, A=g.n("Multiply", group=G2, A=sp0.o("R"), B=g.P(esc, G2)), B=g.n("Multiply", group=G2, A=g.n("Time", group=G2).o("Time"), B=g.P(vel, G2)))
-    smp = g.n("SampleTexture2D", group=G2, preview=True, Texture=g.P(tex, G2), UV=g.n("Combine", group=G2, R=s, G=v).o("RG"))
+    # uv0.w multiplica la velocidad del flujo (1 en la sábana; en el prototipo de ramas cada rama fluye a la suya)
+    s = g.n("Subtract", group=G2, A=g.n("Multiply", group=G2, A=sp0.o("R"), B=g.P(esc, G2)),
+            B=g.n("Multiply", group=G2, A=g.n("Multiply", group=G2, A=g.n("Time", group=G2).o("Time"), B=g.P(vel, G2)), B=sp0.o("A")))
+    # uv0.z desplaza el v de la textura respecto del v de los bordes (0 en la sábana; en las ramas el dibujo queda fijo
+    # en el ángulo del tubo aunque la rama se recorte en la silueta)
+    v_dib = g.n("Add", group=G2, A=v, B=sp0.o("B"))
     sp1 = g.n("Split", group=G2, In=g.n("UV", group=G2, fields={"m_OutputChannel": 1}))
     t_tela, ancho = sp1.o("R"), sp1.o("G")                                                            # t y ancho de la tela (mundo)
+    # giro: junto al pliegue las hebras dibujadas se inclinan (corren hacia el borde interior al subir) y chocan en diagonal
+    # contra el pliegue, como en el juego; la inclinación crece a lo largo de la columna y vuelve a cero pasada la esquina
+    sube = g.n("Saturate", group=G2, In=g.n("Divide", group=G2, A=g.n("Subtract", group=G2, A=t_tela, B=g.P(pl_desde, G2)),
+                                                     B=g.n("Subtract", group=G2, A=g.P(gi_t1, G2), B=g.P(pl_desde, G2))))
+    baja = g.n("OneMinus", group=G2, In=g.n("Smoothstep", group=G2, Edge1=g.P(gi_t1, G2), Edge2=g.P(gi_t2, G2), In=t_tela))
+    giro = g.n("Multiply", group=G2, A=g.n("Multiply", group=G2, A=g.P(gi_amp, G2), B=g.n("Multiply", group=G2, A=sube, B=baja)),
+               B=g.n("Smoothstep", group=G2, Edge1=g.P(gi_v0, G2), Edge2=1.0, In=v))
+    v_tex = g.n("Subtract", group=G2, preview=True, A=v_dib, B=giro)
+    smp = g.n("SampleTexture2D", group=G2, preview=True, Texture=g.P(tex, G2), UV=g.n("Combine", group=G2, R=s, G=v_tex).o("RG"))
     # luz: mapa fijo en la tela + una variación lenta; se suma en "niveles" al tono codificado
-    luz = g.n("SampleTexture2D", group=G2, Texture=g.P(luz_tex, G2), UV=g.n("Combine", group=G2, R=t_tela, G=v).o("RG")).o("R")
+    luz = g.n("SampleTexture2D", group=G2, Texture=g.P(luz_tex, G2), UV=g.n("Combine", group=G2, R=t_tela, G=v_dib).o("RG")).o("R")
     var = g.n("GradientNoise", group=G2, UV=g.n("Combine", group=G2, R=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=t_tela, B=3.0),
                                                                           B=g.n("Multiply", group=G2, A=g.n("Time", group=G2).o("Time"), B=g.P(luz_vel, G2))),
                                                   G=g.n("Multiply", group=G2, A=v, B=2.5)).o("RG"), Scale=1.0)
@@ -556,19 +597,24 @@ def sabana_humo():
     nivel = g.n("Clamp", group=G2, In=nivel, Min=0.0, Max=3.0)
     col = g.n("Lerp", group=G2, preview=True, A=g.P(c_base, G2), B=g.P(c_claro, G2), T=g.n("Divide", group=G2, A=nivel, B=3.0))
     l_fade = g.n("Saturate", group=G2, In=g.n("Divide", group=G2, A=g.n("Subtract", group=G2, A=ancho, B=2.0), B=g.P(l_ancho, G2)))
-    # segunda capa de líneas (la misma textura espejada y a otra escala) solo en la columna: en el juego ahí hay más hebras
+    # segunda capa de líneas (la misma textura espejada y a otra escala), con su propia cantidad en la columna y en el brazo:
+    # en el juego las hebras se juntan al ir hacia la punta y el brazo tiene muchas más líneas finas que la columna
     smp2 = g.n("SampleTexture2D", group=G2, Texture=g.P(tex, G2),
                UV=g.n("Combine", group=G2, R=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=s, B=1.31), B=0.27),
-                      G=g.n("OneMinus", group=G2, In=v)).o("RG"))
-    en_col = g.n("Multiply", group=G2, A=g.n("OneMinus", group=G2, In=g.n("Smoothstep", group=G2, Edge1=g.n("Subtract", group=G2, A=g.P(l_col_fin, G2), B=0.12),
-                                                                           Edge2=g.n("Add", group=G2, A=g.P(l_col_fin, G2), B=0.12), In=t_tela)), B=g.P(l_col, G2))
-    lineas = g.n("Maximum", group=G2, A=smp.o("G"), B=g.n("Multiply", group=G2, A=smp2.o("G"), B=en_col))
+                      G=g.n("OneMinus", group=G2, In=v_tex)).o("RG"))
+    k_col = g.n("OneMinus", group=G2, In=g.n("Smoothstep", group=G2, Edge1=g.n("Subtract", group=G2, A=g.P(l_col_fin, G2), B=0.12),
+                                             Edge2=g.n("Add", group=G2, A=g.P(l_col_fin, G2), B=0.12), In=t_tela))
+    en_col = g.n("Lerp", group=G2, A=g.P(l_brazo, G2), B=g.P(l_col, G2), T=k_col)
+    lineas = g.n("Maximum", group=G2, A=smp.o("G"), B=g.n("Saturate", group=G2, In=g.n("Multiply", group=G2, A=smp2.o("G"), B=en_col)))
     col = g.n("Lerp", group=G2, A=col, B=g.P(c_linea, G2), T=g.n("Multiply", group=G2, A=lineas, B=l_fade))
     col = g.n("Lerp", group=G2, preview=True, A=col, B=g.P(c_dest, G2), T=g.n("Multiply", group=G2, A=smp.o("B"), B=l_fade))
 
     # 3. contorno. e = coordenada a lo largo del borde (vueltas de textura): s en los costados, v x ancho / 58 en la punta.
     tm3 = g.n("Time", group=G3).o("Time")
     tb = g.n("Multiply", group=G3, A=tm3, B=g.P(b_vel, G3))                                   # tiempo del borde
+    # coordenada del borde a lo largo: corre a _BordeFlujo (no a la velocidad del dibujo), así piezas con distinto flujo
+    # (la sábana y su tira trasera) comparten exactamente el mismo contorno donde se tocan
+    s_b = g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=sp0.o("R"), B=g.P(esc, G3)), B=g.n("Multiply", group=G3, A=tm3, B=g.P(b_flujo, G3)))
     side = g.n("Multiply", group=G3, A=g.n("Step", group=G3, Edge=0.5, In=v), B=7.3)           # cada costado su propio ruido
     e_tip = g.n("Divide", group=G3, A=g.n("Multiply", group=G3, A=v, B=ancho), B=58.0)
 
@@ -591,7 +637,7 @@ def sabana_humo():
         return g.n("Add", group=G3, A=g.P(margen, G3), B=g.n("Add", group=G3, A=grande, B=g.n("Add", group=G3, A=medio, B=diente)))
 
     dpx = g.n("Divide", group=G3, A=g.n("Minimum", group=G3, A=v, B=g.n("OneMinus", group=G3, In=v)), B=g.n("DDXY", group=G3, In=v))
-    d_side = g.n("Subtract", group=G3, A=dpx, B=contorno(s, side))
+    d_side = g.n("Subtract", group=G3, A=dpx, B=contorno(s_b, side))
     sp3 = g.n("Split", group=G3, In=g.n("UV", group=G3, fields={"m_OutputChannel": 3}))
     d_end = sp3.o("R")
     ph = g.n("Add", group=G3, A=g.n("Multiply", group=G3, A=v, B=g.P(f_cant, G3)),
@@ -605,10 +651,22 @@ def sabana_humo():
     cut = g.n("Multiply", group=G3, A=g.n("OneMinus", group=G3, In=tongue), B=g.P(f_largo, G3))
     d_tip = g.n("Subtract", group=G3, A=g.n("Divide", group=G3, A=g.n("Subtract", group=G3, A=d_end, B=cut), B=g.n("DDXY", group=G3, In=d_end)),
                 B=contorno(e_tip, 13.7))
-    d = g.n("Minimum", group=G3, A=d_side, B=d_tip)
+    # 4. torsión: pliegue en el borde interior de la columna (corte animado) y rizo en el borde exterior
+    tm4 = g.n("Time", group=G4).o("Time")
+    zona_pl = g.n("Multiply", group=G4, A=g.n("Smoothstep", group=G4, Edge1=g.P(pl_desde, G4), Edge2=g.n("Add", group=G4, A=g.P(pl_desde, G4), B=0.03), In=t_tela),
+                  B=g.n("OneMinus", group=G4, In=g.n("Smoothstep", group=G4, Edge1=g.n("Subtract", group=G4, A=g.P(pl_hasta, G4), B=g.P(pl_cierre, G4)), Edge2=g.P(pl_hasta, G4), In=t_tela)))
+    seno_pl = g.n("Sine", group=G4, In=g.n("Multiply", group=G4, A=g.n("Add", group=G4, A=g.n("Multiply", group=G4, A=tm4, B=g.P(pl_vel, G4)),
+                                                                        B=g.n("Multiply", group=G4, A=t_tela, B=g.P(pl_ondas, G4))), B=TWO_PI))
+    abre = g.n("OneMinus", group=G4, In=g.n("Multiply", group=G4, A=g.P(pl_osc, G4), B=g.n("Add", group=G4, A=0.5, B=g.n("Multiply", group=G4, A=seno_pl, B=0.5))))
+    corte = g.n("Multiply", group=G4, preview=True, A=g.n("Multiply", group=G4, A=g.P(pl_ancho, G4), B=zona_pl), B=abre)
+    d_pl = g.n("Divide", group=G4, A=g.n("Subtract", group=G4, A=g.n("OneMinus", group=G4, In=corte), B=v), B=g.n("DDXY", group=G4, In=v))
+    d_pl = g.n("Subtract", group=G4, A=d_pl, B=g.n("Multiply", group=G4, A=centrado(s_b, 45.0, 23.3, 0.6), B=g.P(pl_ras, G4)))
+    # donde no hay corte, el pliegue no cuenta (sumarle mucho lo saca del mínimo)
+    d_pl = g.n("Add", group=G4, A=d_pl, B=g.n("Multiply", group=G4, A=g.n("OneMinus", group=G4, In=g.n("Saturate", group=G4, In=g.n("Multiply", group=G4, A=corte, B=400.0))), B=1000.0))
+    d = g.n("Minimum", group=G3, A=g.n("Minimum", group=G3, A=d_side, B=d_tip), B=d_pl)
     alpha = g.n("Saturate", group=G3, preview=True, In=g.n("Add", group=G3, A=d, B=0.5))
     # canto: línea clara pegada al borde, cortada a trozos; donde se corta aparece despegada unos píxeles hacia adentro
-    e_all = g.n("Add", group=G3, A=s, B=e_tip)
+    e_all = g.n("Add", group=G3, A=s_b, B=e_tip)
     pres = g.n("Smoothstep", group=G3, Edge1=-0.05, Edge2=0.05,
                In=g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=centrado(e_all, 18.0, g.n("Add", group=G3, A=side, B=9.1), 0.3), B=0.5),
                       B=g.n("Subtract", group=G3, A=0.5, B=g.P(c_pres, G3))))
@@ -618,9 +676,167 @@ def sabana_humo():
     rim = g.n("Lerp", group=G3, A=g.n("Multiply", group=G3, A=despegado, B=0.8), B=pegado, T=pres)
     # cerca del pellizco y de la punta la tela mide pocos píxeles: sin canto ahí
     near_src = g.n("Saturate", group=G3, In=g.n("Multiply", group=G3, A=g.n("Minimum", group=G3, A=sp3.o("R"), B=sp3.o("G")), B=0.5))
+    # rizo: línea paralela al borde exterior (solo v < 0.5) a 'sep' px, que se abre, se cierra y se une al borde en los extremos
+    zona_rz = g.n("Multiply", group=G4, A=g.n("Smoothstep", group=G4, Edge1=g.P(rz_desde, G4), Edge2=g.n("Add", group=G4, A=g.P(rz_desde, G4), B=0.04), In=t_tela),
+                  B=g.n("OneMinus", group=G4, In=g.n("Smoothstep", group=G4, Edge1=g.n("Subtract", group=G4, A=g.P(rz_hasta, G4), B=0.08), Edge2=g.P(rz_hasta, G4), In=t_tela)))
+    seno_rz = g.n("Sine", group=G4, In=g.n("Multiply", group=G4, A=g.n("Add", group=G4, A=g.n("Multiply", group=G4, A=tm4, B=g.P(rz_vel, G4)),
+                                                                        B=g.n("Add", group=G4, A=g.n("Multiply", group=G4, A=t_tela, B=1.7), B=0.37)), B=TWO_PI))
+    abre_rz = g.n("OneMinus", group=G4, In=g.n("Multiply", group=G4, A=g.P(rz_osc, G4), B=g.n("Add", group=G4, A=0.5, B=g.n("Multiply", group=G4, A=seno_rz, B=0.5))))
+    var_rz = g.n("Add", group=G4, A=1.0, B=g.n("Multiply", group=G4, A=centrado(s_b, 9.0, 31.7, 0.4), B=0.25))
+    sep = g.n("Multiply", group=G4, A=g.n("Multiply", group=G4, A=g.P(rz_sep, G4), B=zona_rz), B=g.n("Multiply", group=G4, A=abre_rz, B=var_rz))
+    exterior = g.n("OneMinus", group=G4, In=g.n("Step", group=G4, Edge=0.5, In=v))
+    linea_rz = g.n("OneMinus", group=G4, In=g.n("Saturate", group=G4, In=g.n("Subtract", group=G4, A=g.n("Absolute", group=G4, In=g.n("Subtract", group=G4, A=d_side, B=sep)),
+                                                                                         B=g.n("Multiply", group=G4, A=g.P(rz_linea, G4), B=0.5))))
+    linea_rz = g.n("Multiply", group=G4, preview=True, A=g.n("Multiply", group=G4, A=linea_rz, B=exterior), B=g.n("Saturate", group=G4, In=g.n("Subtract", group=G4, A=sep, B=2.0)))
+    col = g.n("Lerp", group=G4, A=col, B=g.P(c_canto, G4), T=g.n("Multiply", group=G4, A=linea_rz, B=0.85))
     col = g.n("Lerp", group=G3, preview=True, A=col, B=g.P(c_canto, G3), T=g.n("Multiply", group=G3, A=rim, B=near_src))
     g.output(col, alpha, position=pos)
     return g
+
+def tubo_humo():
+    """Prototipo de tubos de humo trenzados (malla 3D de tubos_mesh.py, textura T_HumoTubo que se repite en los dos ejes).
+    El dibujo de la sábana corre a lo largo de cada tubo; la luz y el contorno salen de la normal del tubo (tubos de verdad,
+    no planos) y la opacidad deja ver los tubos de atrás. uv0 = (s a lo largo del tubo, vuelta 0..1, multiplicador de flujo,
+    número de tubo); uv1 = (t del eje, radio del tubo); uv2 = normal del eje en el plano; uv3 = (distancia a la punta,
+    distancia al comienzo), en unidades de mundo."""
+    g = Graph("SG_TuboHumo", surface="transparent", render_face="front")
+    tex = g.prop("tex", "Hebras (R tono, G líneas, B destello; se repite en los dos ejes)", "_HebrasTex", None, tex_file=TEX("T_HumoTubo.png"), wrap=("repeat", "repeat"))
+    c_base = g.prop("color", "Color: fondo de la tela", "_ColorBase", (0.718, 0.012, 0.302, 1))
+    c_claro = g.prop("color", "Color: faceta más clara", "_ColorClaro", (0.820, 0.149, 0.329, 1))
+    c_linea = g.prop("color", "Color: líneas", "_ColorLinea", (0.953, 0.322, 0.459, 1))
+    c_dest = g.prop("color", "Color: destello salmón", "_ColorDestello", (0.961, 0.373, 0.439, 1))
+    c_canto = g.prop("color", "Color: canto", "_ColorCanto", (0.953, 0.353, 0.451, 1))
+    opac = g.prop("float", "Opacidad (1 = opaco; menos deja ver los tubos de atrás)", "_Opacidad", 0.85, (0, 1), slider=True)
+    vel = g.prop("float", "Flujo: velocidad a lo largo (vueltas de textura por segundo)", "_Velocidad", 0.029)
+    esc = g.prop("float", "Hebras: escala a lo largo", "_EscalaLargo", 1.0)
+    vueltas = g.prop("float", "Hebras: repeticiones alrededor del tubo", "_EscalaVuelta", 1.0)
+    helice = g.prop("float", "Hebras: hélice (vueltas alrededor por cada vuelta de textura a lo largo)", "_Helice", 0.0)
+    giro = g.prop("float", "Giro: la textura da vueltas alrededor del tubo (vueltas por segundo)", "_GiroVelocidad", 0.0)
+    luz_x = g.prop("float", "Luz: dirección x (derecha)", "_LuzX", -0.45)
+    luz_y = g.prop("float", "Luz: dirección y (arriba)", "_LuzY", 0.6)
+    luz_z = g.prop("float", "Luz: dirección z (negativo = desde la cámara)", "_LuzZ", -0.65)
+    luz_f = g.prop("float", "Luz: fuerza (niveles de tono entre el lado en sombra y el iluminado)", "_LuzFuerza", 1.2)
+    luz_b = g.prop("float", "Luz: nivel base", "_LuzBase", 0.2)
+    l_radio = g.prop("float", "Líneas: radio de tubo con líneas completas (mundo)", "_LineasRadio", 1.5)
+    l_extra = g.prop("float", "Líneas extra (segunda capa de la textura, espejada)", "_LineasExtra", 0.6, (0, 1), slider=True)
+    umbral = g.prop("float", "Contorno: dónde se corta el tubo (cuánto mira a la cámara, 0-1)", "_BordeUmbral", 0.1, (0, 0.5), slider=True)
+    margen = g.prop("float", "Borde: recorte medio (px)", "_MargenPx", 2.0)
+    ond = g.prop("float", "Contorno ondulado: amplitud (px)", "_ContornoPx", 6.0)
+    ond_esc = g.prop("float", "Contorno ondulado: escala", "_ContornoEscala", 7.0)
+    ras = g.prop("float", "Borde rasgado: amplitud (px)", "_RasgadoPx", 3.0)
+    ras_esc = g.prop("float", "Borde rasgado: escala", "_RasgadoEscala", 50.0)
+    b_vel = g.prop("float", "Borde: velocidad con que cambia", "_BordeVelocidad", 1.0)
+    b_flujo = g.prop("float", "Borde: velocidad con que corre a lo largo", "_BordeFlujo", 0.02)
+    canto = g.prop("float", "Canto: grosor (px)", "_CantoPx", 1.1)
+    c_pres = g.prop("float", "Canto: parte del borde con canto", "_CantoPresencia", 0.65, (0, 1), slider=True)
+    o_amp = g.prop("float", "Ondulación: amplitud (mundo)", "_OndaAmp", 0.45)
+    o_num = g.prop("float", "Ondulación: ondas a lo largo", "_OndaCantidad", 1.6)
+    o_vel = g.prop("float", "Ondulación: velocidad", "_OndaVelocidad", 0.07)
+    o_ini = g.prop("float", "Ondulación: empieza en (0 abajo, 1 punta)", "_OndaInicio", 0.2, (0, 1), slider=True)
+    a_amp = g.prop("float", "Aleteo de cada tubo: amplitud (mundo)", "_AleteoAmp", 0.3)
+    a_esc = g.prop("float", "Aleteo de cada tubo: escala", "_AleteoEscala", 5.0)
+    a_vel = g.prop("float", "Aleteo de cada tubo: velocidad", "_AleteoVelocidad", 0.45)
+    G1 = "1. Vértices: el tronco ondula de lado y cada tubo aletea"
+    G2 = "2. Hebras: la textura corre por cada tubo; la luz sale de la normal en niveles de tono"
+    G3 = "3. Contorno: donde el tubo deja de mirar a la cámara; canto claro y transparencia"
+    g.note(G1, "Ondulación", "Todos los vértices de un corte del tronco se mueven juntos de lado (uv2 = normal del eje en el plano): "
+           "una onda lenta que sube hacia la punta. Encima, un ruido distinto por tubo (uv0.w) los hace aletear un poco cada uno.")
+    g.note(G2, "Tubos fijos, humo que corre", "La malla ya viene torcida y no se mueve: como en los tornados hechos con mallas, la "
+           "rotación es una ilusión del dibujo que corre por los tubos torcidos (s - Tiempo x Velocidad x flujo del tubo). La textura "
+           "da la vuelta al tubo (v = vuelta) y se repite en los dos ejes. La luz es Lambert con la normal del tubo, pero sumada en "
+           "niveles enteros de tono con el Floor filtrado: lado iluminado con facetas claras, lado en sombra en el fondo de la tela.")
+    g.note(G3, "Contorno de un tubo", "Cuánto mira la superficie a la cámara (-normal.z del objeto) baja a 0 en la silueta del "
+           "tubo. Dividirlo por DDXY da la distancia en píxeles a esa silueta (vale el doble de la real: se multiplica por 0,5). "
+           "Se le restan ruidos que corren con el tubo (ondas y rasgado), y la línea clara del canto va pegada al corte. La "
+           "opacidad final deja ver los tubos de atrás (los triángulos vienen ordenados de atrás hacia adelante).")
+
+    # 1. vértices
+    tm = g.n("Time", group=G1).o("Time")
+    sp1v = g.n("Split", group=G1, In=g.n("UV", group=G1, fields={"m_OutputChannel": 1}))
+    t_eje = sp1v.o("R")
+    tubo_v = g.n("Split", group=G1, In=g.n("UV", group=G1)).o("A")
+    acr = g.n("Split", group=G1, In=g.n("UV", group=G1, fields={"m_OutputChannel": 2}))
+    across = g.n("Combine", group=G1, R=acr.o("R"), G=acr.o("G"), B=0.0).o("RGB")
+    ramp = g.n("Smoothstep", group=G1, Edge1=g.P(o_ini, G1), Edge2=1.0, In=t_eje)
+    phase = g.n("Multiply", group=G1, A=g.n("Subtract", group=G1, A=g.n("Multiply", group=G1, A=t_eje, B=g.P(o_num, G1)),
+                                                B=g.n("Multiply", group=G1, A=tm, B=g.P(o_vel, G1))), B=TWO_PI)
+    wave = g.n("Multiply", group=G1, A=g.n("Sine", group=G1, In=phase), B=g.P(o_amp, G1))
+    nuv = g.n("Combine", group=G1, R=g.n("Subtract", group=G1, A=g.n("Multiply", group=G1, A=t_eje, B=g.P(a_esc, G1)),
+                                         B=g.n("Multiply", group=G1, A=tm, B=g.P(a_vel, G1))),
+              G=g.n("Multiply", group=G1, A=tubo_v, B=3.7))
+    flut = g.n("Subtract", group=G1, A=g.n("Multiply", group=G1, A=g.n("GradientNoise", group=G1, UV=nuv.o("RG"), Scale=1.0), B=2.0), B=1.0)
+    flut = g.n("Multiply", group=G1, A=flut, B=g.P(a_amp, G1))
+    amount = g.n("Add", group=G1, A=g.n("Multiply", group=G1, A=wave, B=ramp), B=flut)
+    pos = g.n("Add", group=G1, A=g.n("Position", group=G1), B=g.n("Multiply", group=G1, A=across, B=amount))
+
+    # 2. hebras y luz
+    tm2 = g.n("Time", group=G2).o("Time")
+    sp0 = g.n("Split", group=G2, In=g.n("UV", group=G2))
+    s0, vuelta, flujo, tubo = sp0.o("R"), sp0.o("G"), sp0.o("B"), sp0.o("A")
+    s = g.n("Subtract", group=G2, A=g.n("Multiply", group=G2, A=s0, B=g.P(esc, G2)),
+            B=g.n("Multiply", group=G2, A=g.n("Multiply", group=G2, A=tm2, B=g.P(vel, G2)), B=flujo))
+    vt = g.n("Add", group=G2, A=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=vuelta, B=g.P(vueltas, G2)),
+                                     B=g.n("Multiply", group=G2, A=s0, B=g.P(helice, G2))),
+             B=g.n("Multiply", group=G2, A=tm2, B=g.P(giro, G2)))
+    smp = g.n("SampleTexture2D", group=G2, preview=True, Texture=g.P(tex, G2), UV=g.n("Combine", group=G2, R=s, G=vt).o("RG"))
+    nrm = g.n("Normalize", group=G2, In=g.n("NormalVector", group=G2))
+    mira = g.n("Saturate", group=G2, preview=True, In=g.n("Negate", group=G2, In=g.n("Split", group=G2, In=nrm).o("B")))
+    luz_dir = g.n("Normalize", group=G2, In=g.n("Combine", group=G2, R=g.P(luz_x, G2), G=g.P(luz_y, G2), B=g.P(luz_z, G2)).o("RGB"))
+    lam = g.n("DotProduct", group=G2, A=nrm, B=luz_dir)
+    sesgo = g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=lam, B=g.P(luz_f, G2)), B=g.P(luz_b, G2))
+    h = g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=smp.o("R"), B=4.0), B=sesgo)
+    # Floor filtrado (igual que en la sábana): nítido de cerca, promedio sin sesgo donde los mipmaps mezclan tonos
+    w = g.n("Maximum", group=G2, A=g.n("DDXY", group=G2, In=h), B=0.0001)
+    def antiderivada(x):
+        n = g.n("Floor", group=G2, In=x)
+        return g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=n, B=g.n("Fraction", group=G2, In=x)),
+                   B=g.n("Multiply", group=G2, A=g.n("Multiply", group=G2, A=n, B=g.n("Subtract", group=G2, A=n, B=1.0)), B=0.5))
+    mitad = g.n("Multiply", group=G2, A=w, B=0.5)
+    nivel = g.n("Divide", group=G2, A=g.n("Subtract", group=G2, A=antiderivada(g.n("Add", group=G2, A=h, B=mitad)),
+                                          B=antiderivada(g.n("Subtract", group=G2, A=h, B=mitad))), B=w)
+    nivel = g.n("Clamp", group=G2, In=nivel, Min=0.0, Max=3.0)
+    col = g.n("Lerp", group=G2, preview=True, A=g.P(c_base, G2), B=g.P(c_claro, G2), T=g.n("Divide", group=G2, A=nivel, B=3.0))
+    radio = g.n("Split", group=G2, In=g.n("UV", group=G2, fields={"m_OutputChannel": 1})).o("G")
+    l_fade = g.n("Saturate", group=G2, In=g.n("Divide", group=G2, A=g.n("Subtract", group=G2, A=radio, B=0.3), B=g.P(l_radio, G2)))
+    smp2 = g.n("SampleTexture2D", group=G2, Texture=g.P(tex, G2),
+               UV=g.n("Combine", group=G2, R=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=s, B=1.31), B=0.27),
+                      G=g.n("OneMinus", group=G2, In=vt)).o("RG"))
+    lineas = g.n("Maximum", group=G2, A=smp.o("G"), B=g.n("Multiply", group=G2, A=smp2.o("G"), B=g.P(l_extra, G2)))
+    col = g.n("Lerp", group=G2, A=col, B=g.P(c_linea, G2), T=g.n("Multiply", group=G2, A=lineas, B=l_fade))
+    col = g.n("Lerp", group=G2, preview=True, A=col, B=g.P(c_dest, G2), T=g.n("Multiply", group=G2, A=smp.o("B"), B=l_fade))
+
+    # 3. contorno, canto y transparencia
+    tm3 = g.n("Time", group=G3).o("Time")
+    tb = g.n("Multiply", group=G3, A=tm3, B=g.P(b_vel, G3))
+    s_b = g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=s0, B=g.P(esc, G3)), B=g.n("Multiply", group=G3, A=tm3, B=g.P(b_flujo, G3)))
+    semilla = g.n("Multiply", group=G3, A=tubo, B=7.3)
+
+    def centrado(e, escala, sem, rapidez):
+        uv = g.n("Combine", group=G3, R=g.n("Multiply", group=G3, A=e, B=escala),
+                 G=g.n("Add", group=G3, A=sem, B=g.n("Multiply", group=G3, A=tb, B=rapidez))).o("RG")
+        return g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=g.n("GradientNoise", group=G3, UV=uv, Scale=1.0), B=2.0), B=1.0)
+
+    grande = g.n("Multiply", group=G3, A=centrado(s_b, g.P(ond_esc, G3), g.n("Add", group=G3, A=semilla, B=2.1), 0.5), B=g.P(ond, G3))
+    medio = g.n("Multiply", group=G3, A=centrado(s_b, g.P(ras_esc, G3), semilla, 1.0), B=g.P(ras, G3))
+    # en los tubos finos (cerca de la punta) las ondas del borde se achican con el radio
+    finos = g.n("Saturate", group=G3, In=g.n("Divide", group=G3, A=g.n("Split", group=G3, In=g.n("UV", group=G3, fields={"m_OutputChannel": 1})).o("G"), B=2.0))
+    recorte = g.n("Add", group=G3, A=g.P(margen, G3), B=g.n("Multiply", group=G3, A=g.n("Add", group=G3, A=grande, B=medio), B=finos))
+    dpx = g.n("Multiply", group=G3, A=g.n("Divide", group=G3, A=g.n("Subtract", group=G3, A=mira, B=g.P(umbral, G3)),
+                                          B=g.n("Maximum", group=G3, A=g.n("DDXY", group=G3, In=mira), B=0.0001)), B=0.5)
+    d_side = g.n("Subtract", group=G3, A=dpx, B=recorte)
+    d_end = g.n("Split", group=G3, In=g.n("UV", group=G3, fields={"m_OutputChannel": 3})).o("R")
+    d_tip = g.n("Subtract", group=G3, A=g.n("Divide", group=G3, A=d_end, B=g.n("Maximum", group=G3, A=g.n("DDXY", group=G3, In=d_end), B=0.0001)),
+                B=g.P(margen, G3))
+    d = g.n("Minimum", group=G3, A=d_side, B=d_tip)
+    alpha = g.n("Multiply", group=G3, preview=True, A=g.n("Saturate", group=G3, In=g.n("Add", group=G3, A=d, B=0.5)), B=g.P(opac, G3))
+    pres = g.n("Smoothstep", group=G3, Edge1=-0.05, Edge2=0.05,
+               In=g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=centrado(s_b, 18.0, g.n("Add", group=G3, A=semilla, B=9.1), 0.3), B=0.5),
+                      B=g.n("Subtract", group=G3, A=0.5, B=g.P(c_pres, G3))))
+    pegado = g.n("OneMinus", group=G3, In=g.n("Saturate", group=G3, In=g.n("Subtract", group=G3, A=d, B=g.P(canto, G3))))
+    col = g.n("Lerp", group=G3, preview=True, A=col, B=g.P(c_canto, G3), T=g.n("Multiply", group=G3, A=pegado, B=pres))
+    g.output(col, alpha, position=pos)
+    return g
+
 
 # ---------------------------------------------------------------- 2. cielo rojo con estratos
 def cielo_rojo():
@@ -832,5 +1048,5 @@ def silueta():
     g.output(g.n("Multiply", group=G1, A=smp.o("RGBA"), B=cc), alpha)
     return g
 
-ALL = {"velo_humo": velo_humo, "estela_cinta": estela_cinta, "sabana_humo": sabana_humo, "cielo_rojo": cielo_rojo, "niebla_verde": niebla_verde, "llama_verde": llama_verde,
+ALL = {"velo_humo": velo_humo, "estela_cinta": estela_cinta, "sabana_humo": sabana_humo, "tubo_humo": tubo_humo, "cielo_rojo": cielo_rojo, "niebla_verde": niebla_verde, "llama_verde": llama_verde,
        "resplandor": resplandor, "chispas": chispas, "ceniza": lambda: chispas("SG_Ceniza", "alpha"), "silueta": silueta}

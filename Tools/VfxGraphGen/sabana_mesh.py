@@ -12,12 +12,20 @@ diagonal, se doblan a la derecha y al final se curvan hacia arriba, como en el j
 
 Canales de la malla (los lee SG_SabanaHumo):
 - uv0 = (s, v): s = distancia a lo largo de la hebra en unidades de mundo / LARGO_TEXTURA; v = 0 borde exterior, 1 interior.
-- uv1 = (t, ancho): t = 0 en la fuente y 1 en la punta; ancho local de la tela en unidades de mundo.
+- uv1 = (t, ancho, v de la sábana): t = 0 en la fuente y 1 en la punta; ancho local de la tela en unidades de mundo; la v de
+  la sábana en ese punto (igual a uv0.y salvo en la tira trasera, que la usa para ondular pegada a la sábana).
 - uv2 = dirección transversal (x, y) en espacio del objeto, para ondular la tela de lado.
 - uv3 = (distancia a la punta en mundo, distancia a la fuente en mundo).
 
 Las estelas (cintas finas color salmón que cruzan delante de la columna) usan la misma malla con dos bordes paralelos
 a una línea central medida, afilados en las puntas.
+
+Tira trasera (Panel_Trasero): la tela se tuerce en el borde derecho de la columna. Ahí el juego muestra otra cara de la
+tela, una franja de hebras casi verticales que convergen en la esquina interior, separada de la cara delantera por un
+pliegue (medido: ~70-110 px de ancho a media altura, 0 en la esquina; en la cinemática esa cara fluye hacia arriba a menos
+de la mitad de la velocidad de la delantera y su ancho va y viene con un periodo de ~9 s). La tira trasera es la franja
+v ∈ [1 - ancho(t), 1] de la sábana, con el ancho cerrándose hasta 0 en la esquina: así su borde derecho es exactamente la
+silueta de la sábana y sus hebras convergen arriba. La sábana recorta esa franja en el shader (pliegue animado) y la deja ver.
 
 Uso: python sabana_mesh.py [carpeta de salida] [preview.png referencia.png]
 """
@@ -32,6 +40,11 @@ REF_W, REF_TOP, REF_H = 1834.0, 8.0, 1002.0
 LARGO_TEXTURA = 58.0          # unidades de mundo que abarca un ciclo de la textura de hebras a lo largo
 MARGEN_PX = 4.0               # la malla se ensancha esto hacia afuera: el contorno ondulado del shader la come en promedio
 N_T, N_V = 180, 28            # subdivisiones a lo largo y a lo ancho
+# Tira trasera: tramo de la sábana (t) donde está, ancho máximo (fracción de v) y largo de una vuelta de su textura (mundo).
+PANEL_T = (0.175, 0.455)
+PANEL_ANCHO = 0.33            # > _PliegueAncho del material de la sábana, para que el pliegue nunca muestre un hueco
+PANEL_CIERRE = (0.41, 0.455)  # entre estos t el ancho baja a 0 (la franja converge en la esquina interior)
+PANEL_LARGO_TEXTURA = LARGO_TEXTURA   # la misma escala que la sábana: sus ruidos de borde (por vuelta) quedan iguales
 
 # Bordes medidos (píxeles del cuadro de referencia), desde la fuente hasta la punta.
 EXTERIOR = [(365, 712), (355, 670), (352, 620), (360, 570), (376, 520), (390, 475), (402, 425), (410, 380), (416, 330),
@@ -140,28 +153,72 @@ def build_estela(name, center_px, width_px, z, taper_in, taper_out, n_t=120, n_v
     return pack(name, z, P), P
 
 
-def pack(name, z, P):
-    """Malla con los cuatro juegos de UV que lee SG_SabanaHumo, a partir de la grilla P[t, v]."""
+def smoothstep(a, b, x):
+    k = np.clip((x - a) / (b - a), 0, 1)
+    return k * k * (3 - 2 * k)
+
+
+def build_panel():
+    """Tira trasera: la franja v ∈ [1 - ancho(t), 1] de la sábana entre PANEL_T, con el ancho cerrándose en la esquina.
+    Su t (uv1.x) es el t de la sábana, así su borde derecho ondula exactamente igual que la silueta de la sábana."""
+    _, P = build()
+    n_rows = P.shape[0]
+    tt = np.linspace(0, 1, n_rows)
+    rows = np.where((tt >= PANEL_T[0]) & (tt <= PANEL_T[1]))[0]
+    n_u = 12
+    u = np.linspace(0, 1, n_u + 1)
+    vv = np.linspace(0, 1, P.shape[1])
+    # datos de la sábana en cada vértice, para que la tira comparta su borde derecho y se mueva pegada a ella
+    hoja = grids(P)
+    Q = np.zeros((len(rows), n_u + 1, 2))
+    V = np.zeros((len(rows), n_u + 1))
+    extra = {k: np.zeros((len(rows), n_u + 1) + hoja[k].shape[2:]) for k in ("s", "dist_punta", "dist_fuente", "across")}
+    for k, i in enumerate(rows):
+        w = PANEL_ANCHO * (1 - smoothstep(PANEL_CIERRE[0], PANEL_CIERRE[1], tt[i]))
+        w = max(w, 0.004)                                   # un hilo en la esquina, para que la malla no se degenere
+        v_rows = 1 - w * (1 - u)
+        V[k] = v_rows
+        Q[k, :, 0] = np.interp(v_rows, vv, P[i, :, 0])
+        Q[k, :, 1] = np.interp(v_rows, vv, P[i, :, 1])
+        for key in ("s", "dist_punta", "dist_fuente"):
+            extra[key][k] = np.interp(v_rows, vv, hoja[key][i])
+        for c in range(2):
+            extra["across"][k, :, c] = np.interp(v_rows, vv, hoja["across"][i, :, c])
+    extra["across"] /= np.maximum(np.linalg.norm(extra["across"], axis=2, keepdims=True), 1e-6)
+    return pack("Panel_Trasero", Z_SABANA, Q, largo=PANEL_LARGO_TEXTURA, t_sabana=tt[rows], v_sabana=V, hoja=extra), Q
+
+
+def grids(P):
+    """Por vértice de la grilla P[t, v]: s (largo recorrido, mundo), distancias a la punta y a la fuente, dirección transversal."""
+    seg = np.linalg.norm(np.diff(P, axis=0), axis=2)
+    s_world = np.vstack([np.zeros((1, P.shape[1])), np.cumsum(seg, axis=0)])
+    across = np.gradient(P, axis=1)
+    across = across / np.maximum(np.linalg.norm(across, axis=2, keepdims=True), 1e-6)
+    return dict(s=s_world, dist_punta=s_world[-1:, :] - s_world, dist_fuente=s_world, across=across)
+
+
+def pack(name, z, P, largo=LARGO_TEXTURA, t_sabana=None, v_sabana=None, hoja=None):
+    """Malla con los cuatro juegos de UV que lee SG_SabanaHumo, a partir de la grilla P[t, v].
+    largo: unidades de mundo por vuelta de textura; t_sabana: t de la sábana para cada fila (si la malla es parte de ella);
+    v_sabana y hoja: v, s, distancias y dirección transversal de la sábana en cada vértice (la tira trasera los copia)."""
     n_t, n_v = P.shape[0] - 1, P.shape[1] - 1
-    t = np.linspace(0, 1, n_t + 1)[:, None]
+    t = np.linspace(0, 1, n_t + 1)[:, None] if t_sabana is None else np.asarray(t_sabana, float)[:, None]
     v = np.linspace(0, 1, n_v + 1)[None, :]
+    v_hoja = np.broadcast_to(v, (n_t + 1, n_v + 1)) if v_sabana is None else v_sabana
 
     # s: distancia acumulada a lo largo de cada hebra (mundo); ancho local; dirección transversal.
-    seg = np.linalg.norm(np.diff(P, axis=0), axis=2)
-    s_world = np.vstack([np.zeros((1, n_v + 1)), np.cumsum(seg, axis=0)])
-    total = s_world[-1:, :]
-    across = np.gradient(P, axis=1)
+    g = grids(P) if hoja is None else hoja
+    s_world, d_punta, d_fuente, across = g["s"], g["dist_punta"], g["dist_fuente"], g["across"]
     width = np.linalg.norm(P[:, -1, :] - P[:, 0, :], axis=1)[:, None] * np.ones((1, n_v + 1))
-    across = across / np.maximum(np.linalg.norm(across, axis=2, keepdims=True), 1e-6)
 
     verts, uv0, uv1, uv2, uv3 = [], [], [], [], []
     for i in range(n_t + 1):
         for j in range(n_v + 1):
             verts.append([float(P[i, j, 0]), float(P[i, j, 1]), 0.0])
-            uv0.append([float(s_world[i, j] / LARGO_TEXTURA), float(v[0, j])])
-            uv1.append([float(t[i, 0]), float(width[i, j])])
+            uv0.append([float(s_world[i, j] / largo), float(v[0, j])])
+            uv1.append([float(t[i, 0]), float(width[i, j]), float(v_hoja[i, j])])
             uv2.append([float(across[i, j, 0]), float(across[i, j, 1])])
-            uv3.append([float(total[0, j] - s_world[i, j]), float(s_world[i, j])])
+            uv3.append([float(d_punta[i, j]), float(d_fuente[i, j])])
     tris = []
     W = n_v + 1
     for i in range(n_t):
@@ -173,8 +230,8 @@ def pack(name, z, P):
 
 
 def build_all():
-    """Todas las mallas del humo rojo: la sábana y las estelas."""
-    out = [build()]
+    """Todas las mallas del humo rojo: la sábana, la tira trasera y las estelas."""
+    out = [build(), build_panel()]
     out += [build_estela(*e) for e in ESTELAS]
     return out
 

@@ -1,5 +1,18 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-1943279172150284792
+MonoBehaviour:
+  m_ObjectHideFlags: 11
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 639247ca83abc874e893eb93af2b5e44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.ShaderGraph.Editor::UnityEditor.Rendering.BuiltIn.AssetVersion
+  version: 0
 --- !u!21 &2100000
 Material:
   serializedVersion: 8
@@ -11,13 +24,15 @@ Material:
   m_Shader: {fileID: -6465566751694194690, guid: ef61970014b051d691b5ec88c59a8ca7, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _BUILTIN_SURFACE_TYPE_TRANSPARENT
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: 2991
-  stringTagMap: {}
+  stringTagMap:
+    RenderType: Transparent
   disabledShaderPasses: []
   m_LockedProperties: 
   m_SavedProperties:
@@ -36,6 +51,18 @@ Material:
     - _AleteoAmp: 0.08
     - _AleteoEscala: 4
     - _AleteoVelocidad: 0.1
+    - _BUILTIN_AlphaClip: 0
+    - _BUILTIN_Blend: 0
+    - _BUILTIN_CullMode: 0
+    - _BUILTIN_DstBlend: 10
+    - _BUILTIN_QueueControl: 1
+    - _BUILTIN_QueueOffset: 0
+    - _BUILTIN_SrcBlend: 5
+    - _BUILTIN_Surface: 1
+    - _BUILTIN_ZTest: 4
+    - _BUILTIN_ZWrite: 0
+    - _BUILTIN_ZWriteControl: 0
+    - _BordeFlujo: 0.03
     - _BordeVelocidad: 0.3
     - _CantoDespegue: 0
     - _CantoPresencia: 1
@@ -49,7 +76,12 @@ Material:
     - _FlecoLargo: 0
     - _FlecoProporcion: 0.45
     - _FlecoVelocidad: 0.04
+    - _GiroDesdeV: 0.4
+    - _GiroHastaT: 0.5
+    - _GiroInclinacion: 0
+    - _GiroPicoT: 0.4
     - _LineasAnchoTela: 5
+    - _LineasBrazo: 0
     - _LineasColumna: 0
     - _LineasColumnaHasta: 0.45
     - _LuzFuerza: 0
@@ -60,8 +92,22 @@ Material:
     - _OndaCantidad: 1.2
     - _OndaInicio: 0
     - _OndaVelocidad: 0.06
+    - _PliegueAncho: 0
+    - _PliegueCierre: 0.145
+    - _PliegueDesde: 0.19
+    - _PliegueHasta: 0.455
+    - _PliegueOndas: 0.8
+    - _PliegueOscila: 0.5
+    - _PliegueRasgadoPx: 2.5
+    - _PliegueVelocidad: 0.11
     - _RasgadoEscala: 40
     - _RasgadoPx: 0.5
+    - _RizoAnchoPx: 0
+    - _RizoDesde: 0.24
+    - _RizoHasta: 0.52
+    - _RizoLineaPx: 1.3
+    - _RizoOscila: 0.5
+    - _RizoVelocidad: 0.09
     - _Velocidad: 0.03
     m_Colors:
     - _ColorBase: {r: 0.925, g: 0.384, b: 0.408, a: 1}

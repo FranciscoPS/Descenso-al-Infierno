@@ -21,29 +21,71 @@ Lo que se midió en el juego y reproduce:
   Las claras se juntan en franjas a lo largo (pliegues: dan el volumen) y muchas llevan una línea en el borde iluminado.
 - Cerca de los bordes, algunas líneas en zigzag apretado (la tela arrugada en el canto).
 
-Uso: python gen_humo_hebras.py salida.png [semilla] [vista_en_color.png]
+Estilos (ESTILOS): "sabana" es la cara delantera de la tela; "panel" es la tira trasera del borde derecho de la columna
+(T_HumoPanel.png): una franja angosta con muchas líneas finas, largas y casi rectas, y pocas facetas (medido en el juego:
+~7 % de píxeles de línea y ~23 % de facetas, contra ~2 % y ~48 % en la cara delantera). "tubo" es el dibujo de la
+sábana para el prototipo de tubos torcidos (T_HumoTubo.png): se repite también a lo ancho, porque da la vuelta al tubo.
+
+Uso: python gen_humo_hebras.py salida.png [semilla] [vista_en_color.png] [estilo]
 """
 import sys
 import numpy as np
 from PIL import Image, ImageDraw
 
-W, H = 4096, 1024           # a lo largo (repite) x a lo ancho
 SS = 2                      # sobremuestreo para bordes suaves
-TX = W / 1854.0             # texeles por píxel de pantalla a lo largo (58 unidades de mundo = 1854 px a 1920 x 1080)
-TY = H / 400.0              # texeles por píxel de pantalla a lo ancho (la tela mide ~400 px)
-COBERTURA = (0.42, 0.23, 0.075)   # fracción con tono >= 1, >= 2 y = 3 (medido en toda la tela del juego: 52 % de fondo)
-LINEAS_POR_COLUMNA = 2.3         # líneas sueltas por sección (con las de borde y las ramas cruzan ~5, lo medido)
-# Ondulación compartida de las hebras: (largo de onda a lo largo, ancho de coherencia a lo ancho, amplitud), en px de pantalla.
-ONDAS = ((900, 170, 11.0), (420, 100, 6.5), (220, 60, 3.2), (120, 40, 1.4))
+ESTILOS = {
+    # Cara delantera de la sábana: W x H texeles; TX, TY = texeles por píxel de pantalla a lo largo y a lo ancho
+    # (58 unidades de mundo = 1854 px a 1920 x 1080; la tela mide ~400 px de ancho).
+    "sabana": dict(W=4096, H=1024, TX=4096 / 1854.0, TY=1024 / 400.0,
+                   COBERTURA=(0.42, 0.23, 0.075),       # fracción con tono >= 1, >= 2 y = 3 (medido: 52 % de fondo)
+                   LINEAS_POR_COLUMNA=2.3,               # líneas sueltas por sección (con las de borde y las ramas cruzan ~5)
+                   # ondulación compartida: (largo de onda a lo largo, ancho de coherencia a lo ancho, amplitud), en px
+                   ONDAS=((900, 170, 11.0), (420, 100, 6.5), (220, 60, 3.2), (120, 40, 1.4)),
+                   FACETA_LARGO=(200, 900), FACETA_ANCHO=(5, 32), LINEA_LARGO=(250, 1300), LINEA_ANCHO=(1.2, 2.2),
+                   LINEA_INTENSIDAD=(0.15, 0.95), LINEA_Z_CADA=450.0, BIFURCA=0.2, ZIGZAG=2, DESTELLOS=3, MANOJO=(1, 5),
+                   NIVELES_LINEA=(0.35, 0.6, 0.9)),          # medido por zonas: en el brazo y la punta las líneas son claras
+    # Tira trasera (panel del borde derecho de la columna): misma escala a lo largo que la sábana, ~145 px de ancho.
+    "panel": dict(W=4096, H=512, TX=4096 / 1854.0, TY=512 / 145.0,
+                  COBERTURA=(0.22, 0.07, 0.0),
+                  LINEAS_POR_COLUMNA=3.6,
+                  ONDAS=((600, 110, 3.0), (300, 60, 1.6), (150, 30, 0.7)),
+                  FACETA_LARGO=(150, 600), FACETA_ANCHO=(4, 18), LINEA_LARGO=(500, 1600), LINEA_ANCHO=(1.0, 1.6),
+                  LINEA_INTENSIDAD=(0.45, 1.0), LINEA_Z_CADA=900.0, BIFURCA=0.1, ZIGZAG=0, DESTELLOS=1, MANOJO=(1, 3),
+                  NIVELES_LINEA=(0.35, 0.6, 0.85)),
+    # Tubos del prototipo de tubos torcidos (tubos_mesh.py): la textura da la vuelta al tubo, así que se repite también a
+    # lo ancho (V); misma escala a lo largo que la sábana y ~840 px de vuelta completa (tubo de ~130 px de radio).
+    "tubo": dict(W=4096, H=1024, TX=4096 / 1854.0, TY=1024 / 840.0, PERIODICO_V=True,
+                 COBERTURA=(0.42, 0.23, 0.075), LINEAS_POR_COLUMNA=2.3,
+                 ONDAS=((900, 170, 11.0), (420, 100, 6.5), (220, 60, 3.2), (120, 40, 1.4)),
+                 FACETA_LARGO=(200, 900), FACETA_ANCHO=(5, 32), LINEA_LARGO=(250, 1300), LINEA_ANCHO=(1.2, 2.2),
+                 LINEA_INTENSIDAD=(0.15, 0.95), LINEA_Z_CADA=450.0, BIFURCA=0.2, ZIGZAG=0, DESTELLOS=3, MANOJO=(1, 5),
+                 NIVELES_LINEA=(0.35, 0.6, 0.9)),
+}
+# Valores del estilo activo (generate() los fija; los usan Campo, quiebres, poligono y Lienzo).
+W = H = 0
+TX = TY = 1.0
+ONDAS = ()
+PERIODICO_V = False          # el estilo "tubo" se repite también a lo ancho
+
+
+def usar_estilo(nombre):
+    global W, H, TX, TY, ONDAS, PERIODICO_V
+    e = ESTILOS[nombre]
+    W, H, TX, TY, ONDAS = e["W"], e["H"], e["TX"], e["TY"], e["ONDAS"]
+    PERIODICO_V = e.get("PERIODICO_V", False)
+    return e
 
 
 class Campo:
-    """Suma de ondas aleatorias, exactamente periódica a lo largo (cada onda da un número entero de vueltas en W)."""
+    """Suma de ondas aleatorias, exactamente periódica a lo largo (cada onda da un número entero de vueltas en W) y,
+    si el estilo lo pide, también a lo ancho (un número entero de vueltas en H)."""
     def __init__(self, rng, octavas, modos=20):
         ks, qs, ps, amps = [], [], [], []
         for lx, ly, amp in octavas:
             k = np.maximum(1, np.round(W / (lx * TX) * rng.uniform(0.7, 1.4, modos)))
             q = rng.choice([-1, 1], modos) * rng.uniform(0.6, 1.4, modos) / (ly * TY)
+            if PERIODICO_V:
+                q = np.round(q * H) / H
             ks.append(k); qs.append(q); ps.append(rng.uniform(0, 2 * np.pi, modos))
             amps.append(np.full(modos, amp * TY * np.sqrt(2.0 / modos)))
         self.k, self.q, self.p, self.a = (np.concatenate(v) for v in (ks, qs, ps, amps))
@@ -83,18 +125,23 @@ def perfil_punta(u, a, b, potencia=0.8):
 
 
 class Lienzo:
-    """Capa en escala de grises sobremuestreada que se repite a lo largo (cada polígono se dibuja también desplazado W)."""
+    """Capa en escala de grises sobremuestreada que se repite a lo largo (cada polígono se dibuja también desplazado W) y,
+    en el estilo "tubo", también a lo ancho (desplazado H)."""
     def __init__(self, fondo=None):
         self.img = Image.new("L", (W * SS, H * SS), 0) if fondo is None else fondo
         self.draw = ImageDraw.Draw(self.img)
 
     def poligono(self, pts, valor):
         pts = np.asarray(pts) * SS
-        for dx in (-W * SS, 0, W * SS):
-            xs = pts[:, 0] + dx
-            if xs.max() < 0 or xs.min() > W * SS:
+        for dy in ((-H * SS, 0, H * SS) if PERIODICO_V else (0,)):
+            ys = pts[:, 1] + dy
+            if ys.max() < 0 or ys.min() > H * SS:
                 continue
-            self.draw.polygon([(float(a), float(b)) for a, b in zip(xs, pts[:, 1])], fill=int(round(valor * 255)))
+            for dx in (-W * SS, 0, W * SS):
+                xs = pts[:, 0] + dx
+                if xs.max() < 0 or xs.min() > W * SS:
+                    continue
+                self.draw.polygon([(float(a), float(b)) for a, b in zip(xs, ys)], fill=int(round(valor * 255)))
 
     def cobertura(self, umbral):
         return float((np.asarray(self.img) >= umbral * 255 - 1).mean())
@@ -103,7 +150,8 @@ class Lienzo:
         return np.asarray(self.img.reduce(SS), np.float32) / 255.0
 
 
-def generate(seed=7):
+def generate(seed=7, estilo="sabana"):
+    E = usar_estilo(estilo)
     rng = np.random.default_rng(seed)
     campo = Campo(rng, ONDAS)                                   # ondulación compartida por todas las hebras
     pliegue = Campo(rng, ((1400, 260, 1.0), (700, 160, 0.6)), modos=12)   # franjas de luz a lo largo (volumen)
@@ -125,12 +173,19 @@ def generate(seed=7):
         by = 2 * np.pi * frac.q[k] * ys + frac.p[k]
         fondo += frac.a[k] * (np.outer(np.cos(by), np.cos(arg[k])) - np.outer(np.sin(by), np.sin(arg[k])))
     fondo = 0.5 + 0.5 * fondo / (2.2 * fondo.std())
-    fondo = Image.fromarray((np.clip(fondo, 0.08, 0.92) / 4 * 255).astype(np.uint8)).resize((W * SS, H * SS), Image.BICUBIC)
+    fondo = (np.clip(fondo, 0.08, 0.92) / 4 * 255).astype(np.uint8)
+    if PERIODICO_V:
+        # ampliar con dos celdas de margen tomadas del lado opuesto: sin costura al dar la vuelta al tubo
+        celda = 4 * SS
+        fondo = Image.fromarray(np.pad(fondo, 2, mode="wrap")).resize(((fondo.shape[1] + 4) * celda, (fondo.shape[0] + 4) * celda), Image.BICUBIC)
+        fondo = fondo.crop((2 * celda, 2 * celda, 2 * celda + W * SS, 2 * celda + H * SS))
+    else:
+        fondo = Image.fromarray(fondo).resize((W * SS, H * SS), Image.BICUBIC)
     tono = Lienzo(fondo)
     lineas = [Lienzo() for _ in range(3)]                       # líneas tenues, medias y brillantes
     brillo = Lienzo()
 
-    def linea(xa, largo_px, y0, ancho_px, intensidad, z_cada=450.0, temblor=0.35, bifurca=0.2, punta=(0.15, 0.3)):
+    def linea(xa, largo_px, y0, ancho_px, intensidad, z_cada=E["LINEA_Z_CADA"], temblor=0.35, bifurca=E["BIFURCA"], punta=(0.15, 0.3)):
         x = np.arange(xa, xa + largo_px * TX, 3 * TX)
         if len(x) < 4:
             return
@@ -205,7 +260,7 @@ def generate(seed=7):
                 i, j = celdas[k]
                 yield (i + rng.random()) * W / gx, ((j + rng.random()) * 1.1 / gy - 0.05) * H
     proximo = centros()
-    for nivel, objetivo in ((1.0, COBERTURA[2]), (2 / 3, COBERTURA[1]), (1 / 3, COBERTURA[0])):
+    for nivel, objetivo in ((1.0, E["COBERTURA"][2]), (2 / 3, E["COBERTURA"][1]), (1 / 3, E["COBERTURA"][0])):
         intentos = 0
         while union.cobertura(1.0) < objetivo and intentos < 8000:
             for _ in range(4):
@@ -213,8 +268,8 @@ def generate(seed=7):
                 xa, yc = next(proximo)
                 if rng.random() > 0.85 + 0.15 * luz(xa, yc) ** (1.0 + 2.0 * nivel):    # la luz grande la pone T_HumoLuz
                     continue
-                largo = float(np.exp(rng.uniform(np.log(200), np.log(900))))
-                ancho = float(np.exp(rng.uniform(np.log(5), np.log(32))))
+                largo = float(np.exp(rng.uniform(*np.log(E["FACETA_LARGO"]))))
+                ancho = float(np.exp(rng.uniform(*np.log(E["FACETA_ANCHO"]))))
                 pol, borde = faceta(xa, largo, yc, ancho, linea_borde=0.08 + 0.25 * nivel)
                 if pol is not None:
                     union.poligono(pol, 1.0)
@@ -225,18 +280,18 @@ def generate(seed=7):
             lineas[1 if nivel < 0.9 else 2].poligono(borde, 1.0)
 
     # --- líneas en manojos: cada manojo tiene 1-4 líneas casi paralelas
-    largo_total = LINEAS_POR_COLUMNA * W / TX                    # px de línea para que ~5 crucen cada sección
+    largo_total = E["LINEAS_POR_COLUMNA"] * W / TX               # px de línea para que ~5 crucen cada sección
     hecho = 0.0
     carriles = rng.permutation(np.linspace(0.01, 0.99, 40))           # manojos repartidos parejo a lo ancho
     while hecho < largo_total:
         y_manojo, xa = (carriles[int(hecho / largo_total * 40) % 40] + rng.uniform(-0.012, 0.012)) * H, rng.uniform(0, W)
-        for j in range(int(rng.integers(1, 5))):
-            largo = float(np.exp(rng.uniform(np.log(250), np.log(1300))))
+        for j in range(int(rng.integers(*E["MANOJO"]))):
+            largo = float(np.exp(rng.uniform(*np.log(E["LINEA_LARGO"]))))
             y0 = y_manojo + j * rng.uniform(5, 14) * TY * rng.choice([-1, 1])
-            linea(xa + rng.uniform(-150, 150) * TX, largo, y0, rng.uniform(1.2, 2.2), rng.uniform(0.15, 0.95))
+            linea(xa + rng.uniform(-150, 150) * TX, largo, y0, rng.uniform(*E["LINEA_ANCHO"]), rng.uniform(*E["LINEA_INTENSIDAD"]))
             hecho += largo
     # --- líneas arrugadas cerca de los bordes (zigzag apretado)
-    for _ in range(2):
+    for _ in range(E["ZIGZAG"]):
         y0 = (rng.uniform(0.02, 0.12) if rng.random() < 0.5 else rng.uniform(0.88, 0.98)) * H
         xa, largo = rng.uniform(0, W), rng.uniform(120, 300)
         x = np.arange(xa, xa + largo * TX, 1.5 * TX)
@@ -247,14 +302,14 @@ def generate(seed=7):
         u = (x - x[0]) / (x[-1] - x[0])
         lineas[1].poligono(poligono(x, y, 0.5 * 1.2 * perfil_punta(u, 0.15, 0.25, 0.6) + 0.15), 1.0)
     # --- destello salmón: pocas hebras largas y más gruesas
-    for _ in range(3):
+    for _ in range(E["DESTELLOS"]):
         y0, xa, largo = rng.uniform(0.15, 0.85) * H, rng.uniform(0, W), rng.uniform(600, 1300)
         x = np.arange(xa, xa + largo * TX, 3 * TX)
         y = hebra(y0, x) + quiebres(rng, x, rng.uniform(15, 30), 0.9, 300.0)
         u = (x - x[0]) / (x[-1] - x[0])
         brillo.poligono(poligono(x, y, 0.5 * rng.uniform(2.0, 3.2) * perfil_punta(u, 0.2, 0.4, 0.7) + 0.15), 1.0)
 
-    g = np.maximum.reduce([capa.final() * v for capa, v in zip(lineas, (0.3, 0.5, 0.72))])     # en el juego casi todas son tenues
+    g = np.maximum.reduce([capa.final() * v for capa, v in zip(lineas, E["NIVELES_LINEA"])])     # en el juego casi todas son tenues
     rgb = np.stack([tono.final(), g, brillo.final()], axis=-1)
     return (np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)
 
@@ -274,7 +329,7 @@ def palette_preview(img):
 if __name__ == "__main__":
     out = sys.argv[1]
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 7
-    img = generate(seed)
+    img = generate(seed, sys.argv[4] if len(sys.argv) > 4 else "sabana")
     Image.fromarray(img).save(out)
     if len(sys.argv) > 3:
         Image.fromarray(palette_preview(img)).save(sys.argv[3])
