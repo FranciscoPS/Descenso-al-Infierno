@@ -1,0 +1,14 @@
+Captura: 2026-10-25T19:08:59  escena activa: Assets/DescensoCartas3D/Scenes/VFX_Sample.unity  colorSpace: Gamma
+Motas: mesh=Quad mat=M_VFX_Motas shader=Descenso/VFX/SG_Chispas
+Cielo: mesh=Quad mat=M_VFX_CieloRojo shader=Descenso/VFX/SG_CieloRojo
+Columna_Frente: mesh=ColumnaHumo_A mat=M_VFX_HumoRojo_Frente shader=Descenso/VFX/SG_HumoRojo
+Brasero: mesh=Quad mat=M_VFX_Silueta_Brasero shader=Descenso/VFX/SG_Silueta
+Resplandor: mesh=Quad mat=M_VFX_Resplandor shader=Descenso/VFX/SG_Resplandor
+Ciudad: mesh=Quad mat=M_VFX_Silueta_Ciudad shader=Descenso/VFX/SG_Silueta
+Columna_Medio: mesh=ColumnaHumo_C mat=M_VFX_HumoRojo_Medio shader=Descenso/VFX/SG_HumoRojo
+Niebla_Medio: mesh=Quad mat=M_VFX_Niebla_Medio shader=Descenso/VFX/SG_NieblaVerde
+Niebla_Fondo: mesh=Quad mat=M_VFX_Niebla_Fondo shader=Descenso/VFX/SG_NieblaVerde
+Columna_Fondo: mesh=ColumnaHumo_B mat=M_VFX_HumoRojo_Fondo shader=Descenso/VFX/SG_HumoRojo
+Llama: mesh=Quad mat=M_VFX_LlamaVerde shader=Descenso/VFX/SG_LlamaVerde
+Niebla_Frente: mesh=Quad mat=M_VFX_Niebla_Frente shader=Descenso/VFX/SG_NieblaVerde
+Rocas: mesh=Quad mat=M_VFX_Silueta_Rocas shader=Descenso/VFX/SG_Silueta

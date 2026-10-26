@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_VFX_Niebla_Frente
+  m_Shader: {fileID: -6465566751694194690, guid: 62bcc2c56145551dbc3e1737b07a5b1b, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _BandSpeed: 0.03
+    - _BandStrength: 0.3
+    - _CrestAmp: 0.14
+    - _CrestHeight: 0.62
+    - _CrestScale: 3.2
+    - _CrestSoft: 0.07
+    - _CrestSpeed: 0.05
+    - _GradDepth: 0.5
+    - _Opacity: 0.96
+    - _WispSpeed: 0.08
+    - _WispStrength: 0.6
+    - _WispWidth: 0.03
+    m_Colors:
+    - _BandScale: {r: 0.6, g: 5, b: 0, a: 0}
+    - _ColorDeep: {r: 0.15, g: 0.8, b: 0.73, a: 1}
+    - _ColorMid: {r: 0.26, g: 0.94, b: 0.88, a: 1}
+    - _ColorTop: {r: 0.55, g: 0.98, b: 0.93, a: 1}
+    - _WispColorA: {r: 0.88, g: 0.99, b: 0.7, a: 1}
+    - _WispColorB: {r: 0.94, g: 1, b: 0.99, a: 1}
+    - _WispScale: {r: 0.9, g: 16, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
