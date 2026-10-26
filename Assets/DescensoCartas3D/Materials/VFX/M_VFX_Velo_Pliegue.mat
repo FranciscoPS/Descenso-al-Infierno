@@ -11,13 +11,16 @@ Material:
   m_Shader: {fileID: -6465566751694194690, guid: 608fe476ab145cb0951d18e7fae602cc, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _BUILTIN_ALPHATEST_ON
+  - _BUILTIN_AlphaClip
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
-  stringTagMap: {}
+  stringTagMap:
+    RenderType: TransparentCutout
   disabledShaderPasses: []
   m_LockedProperties: 
   m_SavedProperties:
@@ -26,6 +29,17 @@ Material:
     m_Ints: []
     m_Floats:
     - _AcrossShade: 0.1
+    - _BUILTIN_AlphaClip: 1
+    - _BUILTIN_Blend: 0
+    - _BUILTIN_CullMode: 0
+    - _BUILTIN_DstBlend: 0
+    - _BUILTIN_QueueControl: 0
+    - _BUILTIN_QueueOffset: 0
+    - _BUILTIN_SrcBlend: 1
+    - _BUILTIN_Surface: 0
+    - _BUILTIN_ZTest: 4
+    - _BUILTIN_ZWrite: 1
+    - _BUILTIN_ZWriteControl: 0
     - _BandSkew: 0.45
     - _BandSpin: 0.0135
     - _BandWidthVar: 2
@@ -33,6 +47,9 @@ Material:
     - _BandWobbleScale: 1.3
     - _Bands: 3
     - _Bend: 0.21
+    - _Bend2: 0
+    - _Bend2End: 0.8
+    - _Bend2Start: 0.6
     - _BendEnd: 1
     - _BendStart: 0
     - _Curl: 60
@@ -82,6 +99,13 @@ Material:
     - _TwistPivot: 0
     - _TwistTurns: -0.05
     - _VeryLightAmount: 0.3
+    - _WaveAmpX: 0
+    - _WaveAmpZ: 0
+    - _WaveBase: 0.3
+    - _WaveCount: 1
+    - _WaveCup: 0
+    - _WaveLag: 1.6
+    - _WaveSpeed: 0.03
     - _WidthBase: 0.5
     - _WidthNeck: 1
     - _WidthPow: 1
@@ -97,3 +121,16 @@ Material:
     - _RimColor: {r: 0.97, g: 0.4, b: 0.4, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
+--- !u!114 &6304768443482788526
+MonoBehaviour:
+  m_ObjectHideFlags: 11
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 639247ca83abc874e893eb93af2b5e44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.ShaderGraph.Editor::UnityEditor.Rendering.BuiltIn.AssetVersion
+  version: 0

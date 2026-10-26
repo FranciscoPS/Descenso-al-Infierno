@@ -1,5 +1,18 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-9016880192422605539
+MonoBehaviour:
+  m_ObjectHideFlags: 11
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 639247ca83abc874e893eb93af2b5e44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.ShaderGraph.Editor::UnityEditor.Rendering.BuiltIn.AssetVersion
+  version: 0
 --- !u!21 &2100000
 Material:
   serializedVersion: 8
@@ -11,13 +24,16 @@ Material:
   m_Shader: {fileID: -6465566751694194690, guid: 608fe476ab145cb0951d18e7fae602cc, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _BUILTIN_ALPHATEST_ON
+  - _BUILTIN_AlphaClip
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
-  stringTagMap: {}
+  stringTagMap:
+    RenderType: TransparentCutout
   disabledShaderPasses: []
   m_LockedProperties: 
   m_SavedProperties:
@@ -26,69 +42,80 @@ Material:
     m_Ints: []
     m_Floats:
     - _AcrossShade: 0.1
-    - _BandSkew: -0.15
+    - _BUILTIN_AlphaClip: 1
+    - _BUILTIN_Blend: 0
+    - _BUILTIN_CullMode: 0
+    - _BUILTIN_DstBlend: 0
+    - _BUILTIN_QueueControl: 0
+    - _BUILTIN_QueueOffset: 0
+    - _BUILTIN_SrcBlend: 1
+    - _BUILTIN_Surface: 0
+    - _BUILTIN_ZTest: 4
+    - _BUILTIN_ZWrite: 1
+    - _BUILTIN_ZWriteControl: 0
+    - _BandSkew: -0.8
     - _BandSpin: 0
-    - _BandWidthVar: 2
+    - _BandWidthVar: 2.6
     - _BandWobble: 0.12
     - _BandWobbleScale: 2.2
-    - _Bands: 14
-    - _Bend: 1.367
-    - _Bend2: -0.7
-    - _Bend2End: 0.48
-    - _Bend2Start: 0.3
-    - _BendEnd: 0.22
-    - _BendStart: 0.106
-    - _Curl: 0
+    - _Bands: 10.57
+    - _Bend: 0.6
+    - _Bend2: -0.91
+    - _Bend2End: 0.73
+    - _Bend2Start: 0.439
+    - _BendEnd: 0.475
+    - _BendStart: 1
+    - _Curl: 101
     - _EdgeCut: 0.03
     - _EdgeLineStrength: 0.7
     - _EdgeLineWidth: 0.012
-    - _EdgeNoise: 0.08
-    - _FadeBase: 0.025
+    - _EdgeNoise: 0.13
+    - _FadeBase: 0.41
     - _FineDensity: 1.5
     - _FineStrength: 0.2
-    - _FlowPow: 1.5
-    - _FlowScale: 11.3
+    - _FlowPow: 1.183
+    - _FlowScale: 2.7
     - _FlowSpeed: 0.21
-    - _GlowPos: 0.12
+    - _GlowPos: 0.56
     - _GlowStrength: 1
-    - _GlowWidth: 0.06
+    - _GlowWidth: 0.3
     - _LineAmount: 0.45
     - _LineBreaks: 0.35
     - _LineWidth: 0.06
     - _RimStrength: 0.7
     - _RimWidth: 0.15
-    - _RollAmp: 0
-    - _RollSpeed: 0.05
-    - _RollWaves: 0.7
-    - _Shear: 0.264
-    - _SpinSpeed: -0.012
-    - _SwayAmp: 0.006
-    - _SwayFreq: 3
-    - _SwaySpeed: 0.05
-    - _TaperIn: 0.01
-    - _TaperOut: 0.05
-    - _TipNoise: 0.06
+    - _RollAmp: 0.15
+    - _RollSpeed: 0.01
+    - _RollWaves: 0.88
+    - _Shear: 0.69
+    - _SpinSpeed: 0
+    - _SwayAmp: 0.099
+    - _SwayFreq: 20.85
+    - _SwaySpeed: 0.65
+    - _TaperIn: 0.26
+    - _TaperOut: 0.5
+    - _TipNoise: 0.5
     - _TipStart: 0.8
     - _ToneScale: 2.2
     - _ToneVar: 1.2
-    - _TwistNoise: 0.03
-    - _TwistNoiseScale: 4
-    - _TwistNoiseSpeed: 0.05
-    - _TwistPhase: 0.072
+    - _TwistNoise: 0
+    - _TwistNoiseScale: -3.4
+    - _TwistNoiseSpeed: 2.13
+    - _TwistPhase: 0
     - _TwistPivot: 0
-    - _TwistTurns: 0.8
+    - _TwistTurns: 0
     - _VeryLightAmount: 0.3
     - _WaveAmpX: 0.02
     - _WaveAmpZ: 0.05
-    - _WaveBase: 0.125
+    - _WaveBase: 0.925
     - _WaveCount: 3
-    - _WaveCup: 80
+    - _WaveCup: 25.1
     - _WaveLag: 1.6
     - _WaveSpeed: 0.016
-    - _WidthBase: 0.33
-    - _WidthNeck: 0.5
-    - _WidthPow: 0.6
-    - _WidthTop: 0.11
+    - _WidthBase: 0
+    - _WidthNeck: 0.05
+    - _WidthPow: 0.1
+    - _WidthTop: 0.654
     m_Colors:
     - _BackTint: {r: 0.88, g: 0.84, b: 0.92, a: 1}
     - _ColorDark: {r: 0.73, g: 0.1, b: 0.3, a: 1}
