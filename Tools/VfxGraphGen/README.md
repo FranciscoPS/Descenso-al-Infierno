@@ -1,21 +1,33 @@
 # VfxGraphGen — generador de los Shader Graph de VFX
 
-Scripts de Python (sin dependencia de Unity) que describen una sola vez los cinco efectos de
-`Assets/DescensoCartas3D/Shaders/VFX` y a partir de esa descripción:
+Scripts de Python (sin dependencia de Unity) que describen una sola vez los efectos de
+`Assets/DescensoCartas3D/Shaders/VFX` y, a partir de esa descripción:
 
 - **evalúan el grafo en numpy** con la misma matemática que genera Shader Graph 17.3
-  (ruido gradiente con hash Tchou, rotate, tiling, smoothstep, posterize, etc.) para previsualizar en PNG;
+  (ruido gradiente con hash Tchou, Rotate About Axis, smoothstep, posterize, etc.) para previsualizar en PNG;
 - **emiten los `.shadergraph`** (formato JSON multiobjeto de Shader Graph), los materiales `.mat`
   y la escena `VFX_Sample.unity` con sus `.meta`.
 
 Archivos:
 
-- `sgdsl.py` — el DSL: tabla de nodos/slots, evaluador numpy y emisor del `.shadergraph`.
-- `fx.py` — los cinco grafos: `humo_gris`, `humo_rojo`, `fuego_verde`, `halo`, `chispas`.
-- `render.py` — previsualización: `python render.py humo_rojo salida.png --t 3 _Tiling=0.35,2.4`.
-- `build_assets.py` — escribe todos los assets en una carpeta de staging: `python build_assets.py stage`.
-- `validate_sg.py` — comprueba que todas las referencias internas de un `.shadergraph` resuelven.
-- `scene_header.yaml` — cabecera de escena (ajustes de render/lightmaps) copiada de una escena existente.
+- `sgdsl.py`: el DSL. Tabla de nodos y slots, evaluador numpy y emisor del `.shadergraph`.
+- `fx.py`: los grafos (`velo_humo`, `estela_cinta`, `cielo_rojo`, `niebla_verde`, `llama_verde`, `resplandor`, `chispas`, `silueta`).
+- `humo_scene.py`: fuente única de la estación del humo rojo, con los valores de cada material y la posición, escala y rotación de cada cinta.
+- `build_assets.py`: escribe todos los assets en una carpeta de staging (`python build_assets.py stage`).
+- `preview3d.py` y `prev_humo.py`: previsualización 3D de las cintas sin Unity (`python prev_humo.py salida.png 10`).
+- `place.py`: calcula posición, escala, rotación Z y `_Bend` de una cinta a partir de dos puntos de pantalla y dos ángulos.
+- `probe.py`: imprime dónde cae en pantalla cada punto (a, c) de una cinta y el ángulo de sus hebras.
+- `render.py`: previsualización 2D de un grafo.
+- `validate_sg.py`: comprueba que todas las referencias internas de un `.shadergraph` resuelven.
+- `gen_meshes.py`, `gen_textures.py`: la tira `CintaHumo.obj` y las texturas de fondo.
+- `scene_header.yaml`, `model_meta_template.yaml`: cabeceras copiadas de assets existentes.
+
+Cómo está hecho el humo rojo (`SG_VeloHumo`), de vértice a píxel:
+
+1. Una tira plana (UV.x a lo largo, UV.y a lo ancho) se curva a lo ancho (`_Curl`, medio tubo) y se estrecha hacia la punta.
+2. Se inclina con `_Shear`, sube recta y se dobla en arco entre `_BendStart` y `_BendEnd`. Así se forman la columna, la esquina y el "techo".
+3. Las hebras van inclinadas respecto al eje (`_BandSkew`, una hélice). Todo el dibujo viaja a lo largo de ellas (`_FlowSpeed`, frenado `_FlowPow`) y se curva al llegar a las siluetas, que es lo que se ve como "girar y meterse por detrás".
+4. Las bandas de tono plano cambian de tono a lo largo de cada hebra (`_ToneVar`, `_ToneScale`) como trazos de pincel. Llevan líneas claras, destello salmón, cara trasera, canto claro y borde rasgado.
 
 Requisitos: Python 3 con `numpy` y `pillow` (`python3 -m venv venv && venv/bin/pip install numpy pillow`).
 

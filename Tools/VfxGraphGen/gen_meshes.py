@@ -134,6 +134,27 @@ WISPS = {
     "ColumnaHumo_C": [("Estela_C1", 1.3, 0.7, 0.16), ("Estela_C2", 1.9, 2.9, 0.10)],
 }
 
+
+def strip(name, along=200, across=12):
+    """Tira plana: x a lo ancho (-0.5..0.5), y a lo largo (0..1). UV.x = a lo largo, UV.y = a lo ancho.
+    El shader (SG_VeloHumo / SG_EstelaCinta) ignora estas posiciones y construye la cinta retorcida desde las UV."""
+    lines = [f"# Tira para cintas de humo ({along}x{across})", f"o {name}", f"g {name}"]
+    for i in range(along + 1):
+        for j in range(across + 1):
+            x, y = j / across - 0.5, i / along
+            lines.append(f"v {-x:.5f} {y:.5f} 0.00000")
+    for i in range(along + 1):
+        for j in range(across + 1):
+            lines.append(f"vt {i / along:.5f} {j / across:.5f}")
+    lines.append("vn 0.00000 0.00000 -1.00000")
+    s = across + 1
+    for i in range(along):
+        for j in range(across):
+            a = i * s + j + 1; b = a + 1; c = a + s; d = c + 1
+            lines.append(f"f {a}/{a}/1 {d}/{d}/1 {c}/{c}/1")
+            lines.append(f"f {a}/{a}/1 {b}/{b}/1 {d}/{d}/1")
+    return "\n".join(lines) + "\n"
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "meshes"
     os.makedirs(out, exist_ok=True)

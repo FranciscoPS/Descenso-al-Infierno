@@ -66,6 +66,7 @@ NODES = {
     "Clamp":    dict(type=SG+"ClampNode", name="Clamp", slots=[S(0,"In","DV",IN,(0,0,0,0)),S(1,"Min","DV",IN,(0,0,0,0)),S(2,"Max","DV",IN,(1,1,1,1)),S(3,"Out","DV",OUT,(0,0,0,0))]),
     "Remap":    dict(type=SG+"RemapNode", name="Remap", slots=[S(0,"In","DV",IN,(-1,-1,-1,-1)),S(1,"InMinMax","V2",IN,(-1,1)),S(2,"OutMinMax","V2",IN,(0,1)),S(3,"Out","DV",OUT,(0,0,0,0))]),
     "Length":   dict(type=SG+"LengthNode", name="Length", slots=[S(0,"In","DV",IN,(0,0,0,0)),S(1,"Out","V1",OUT)]),
+    "Normalize": dict(type=SG+"NormalizeNode", name="Normalize", slots=[S(0,"In","DV",IN,(0,0,0,0)),S(1,"Out","DV",OUT,(0,0,0,0))]),
     "Distance": dict(type=SG+"DistanceNode", name="Distance", slots=[S(0,"A","DV",IN,(0,0,0,0)),S(1,"B","DV",IN,(0,0,0,0)),S(2,"Out","V1",OUT)]),
     "Split":    dict(type=SG+"SplitNode", name="Split", slots=[S(0,"In","DV",IN,(0,0,0,0)),S(1,"R","V1",OUT),S(2,"G","V1",OUT),S(3,"B","V1",OUT),S(4,"A","V1",OUT)]),
     "Combine":  dict(type=SG+"CombineNode", name="Combine", slots=[S(0,"R","V1",IN),S(1,"G","V1",IN),S(2,"B","V1",IN),S(3,"A","V1",IN),S(4,"RGBA","V4",OUT,(0,0,0,0)),S(5,"RGB","V3",OUT,(0,0,0)),S(6,"RG","V2",OUT,(0,0))]),
@@ -80,6 +81,7 @@ NODES = {
         dict(id=2, disp="UV", name="UV", cls="UV", dir=IN, default=(0, 0), labels=[]),
         dict(id=3, disp="Sampler", name="Sampler", cls="SAMPLER", dir=IN, default=None)],
         fields={"m_TextureType": 0, "m_NormalMapSpace": 0, "m_EnableGlobalMipBias": True, "m_MipSamplingMode": 0}),
+    "RotateAboutAxis": dict(type=SG+"RotateAboutAxisNode", name="Rotate About Axis", slots=[S(0,"In","V3",IN,(0,0,0)),S(1,"Axis","V3",IN,(0,0,0)),S(2,"Rotation","V1",IN,0.0),S(3,"Out","V3",OUT,(0,0,0))], fields={"m_Unit": 0}),
     "SampleTexture2DLOD": dict(type=SG+"SampleTexture2DNode", name="Sample Texture 2D", slots=[
         dict(id=0, disp="RGBA", name="RGBA", cls="V4", dir=OUT, default=(0, 0, 0, 0), stage=3, labels=[]),
         dict(id=4, disp="R", name="R", cls="V1", dir=OUT, default=0.0, stage=3, labels=[]),
@@ -100,6 +102,7 @@ NODES = {
     # block nodes
     "BlockBaseColor": dict(type=SG+"BlockNode", name="SurfaceDescription.BaseColor", slots=[dict(id=0,disp="Base Color",name="BaseColor",cls="RGB",dir=IN,default=(0.5,0.5,0.5),stage=2)], fields={"m_SerializedDescriptor": "SurfaceDescription.BaseColor"}),
     "BlockAlpha":     dict(type=SG+"BlockNode", name="SurfaceDescription.Alpha", slots=[dict(id=0,disp="Alpha",name="Alpha",cls="V1",dir=IN,default=1.0,stage=2)], fields={"m_SerializedDescriptor": "SurfaceDescription.Alpha"}),
+    "BlockAlphaClip": dict(type=SG+"BlockNode", name="SurfaceDescription.AlphaClipThreshold", slots=[dict(id=0,disp="Alpha Clip Threshold",name="AlphaClipThreshold",cls="V1",dir=IN,default=0.5,stage=2)], fields={"m_SerializedDescriptor": "SurfaceDescription.AlphaClipThreshold"}),
     "BlockPosition":  dict(type=SG+"BlockNode", name="VertexDescription.Position", slots=[dict(id=0,disp="Position",name="Position",cls="POS",dir=IN,default=(0,0,0),stage=1)], fields={"m_SerializedDescriptor": "VertexDescription.Position"}),
     "BlockNormal":    dict(type=SG+"BlockNode", name="VertexDescription.Normal", slots=[dict(id=0,disp="Normal",name="Normal",cls="NRM",dir=IN,default=(0,0,0),stage=1)], fields={"m_SerializedDescriptor": "VertexDescription.Normal"}),
     "BlockTangent":   dict(type=SG+"BlockNode", name="VertexDescription.Tangent", slots=[dict(id=0,disp="Tangent",name="Tangent",cls="TAN",dir=IN,default=(0,0,0),stage=1)], fields={"m_SerializedDescriptor": "VertexDescription.Tangent"}),
@@ -157,12 +160,13 @@ class Node:
         return self.out(name)
 
 class Graph:
-    def __init__(self, name, path="Descenso/VFX", surface="transparent", blend="alpha", render_face="both", zwrite="auto", notes_at=None):
+    def __init__(self, name, path="Descenso/VFX", surface="transparent", blend="alpha", render_face="both", zwrite="auto", notes_at=None, alpha_clip=False):
         self.name, self.path = name, path
         self.surface, self.blend, self.render_face, self.zwrite = surface, blend, render_face, zwrite
+        self.alpha_clip = alpha_clip
         self.nodes, self.props, self.groups, self.notes = [], [], [], []
         self.group_order = []
-        self.base_color = None; self.alpha = None; self.position = None
+        self.base_color = None; self.alpha = None; self.position = None; self.normal = None; self.clip = None
         self.id = oid()
     # ---- builders
     def prop(self, kind, disp, ref, default, rng=None, hdr=False, slider=False, **kw):
@@ -186,10 +190,11 @@ class Graph:
         return self.add(Node(self, "Color", group=group, literal=(r, g, b, a), fields={"m_Color": {"color": {"r": r, "g": g, "b": b, "a": a}, "mode": 1 if hdr else 0}}))
     def note(self, group, title, content, size=(420, 160)):
         self.notes.append(dict(group=group, title=title, content=content, size=size, id=oid()))
-    def output(self, base_color, alpha, position=None):
-        self.base_color = base_color if isinstance(base_color, Ref) else base_color.out()
-        self.alpha = alpha if isinstance(alpha, Ref) else alpha.out()
-        self.position = None if position is None else (position if isinstance(position, Ref) else position.out())
+    def output(self, base_color, alpha, position=None, normal=None, clip=None):
+        R = lambda x: None if x is None else (x if isinstance(x, Ref) else x.out())
+        self.base_color = R(base_color); self.alpha = R(alpha)
+        self.position = R(position); self.normal = R(normal)
+        self.clip = clip if (clip is None or isinstance(clip, (int, float))) else R(clip)
 
     # ---------------------------------------------------------------- evaluation (numpy)
     def eval(self, W, H, t, overrides=None):
@@ -207,6 +212,25 @@ class Graph:
         bc = val(self.base_color); al = val(self.alpha)
         bc = adapt(bc, 3); al = adapt(al, 1)
         return bc, al
+
+    def eval_uv(self, U, V, t, overrides=None, view_normal=None, want=("base_color", "alpha", "position", "normal")):
+        """Evalúa salidas del grafo en UV arbitrarias (arrays (H, W)). view_normal: array (H, W, 3) para Normal Vector (View)."""
+        overrides = overrides or {}
+        H, W = U.shape
+        ctx = dict(W=W, H=H, t=F32(t), U=U.astype(F32), V=V.astype(F32), overrides=overrides)
+        if view_normal is not None: ctx["view_normal"] = view_normal.astype(F32)
+        cache = {}
+        def val(ref):
+            node = ref.node
+            if node.id not in cache:
+                cache[node.id] = self._eval_node(node, val, ctx)
+            return cache[node.id][ref.slot]
+        out = {}
+        for k in want:
+            ref = getattr(self, k, None)
+            if ref is None: continue
+            out[k] = adapt(val(ref), 1 if k == "alpha" else 3)
+        return out
 
     def _eval_node(self, node, val, ctx):
         k = node.kind; W, H = ctx["W"], ctx["H"]
@@ -311,6 +335,8 @@ class Graph:
         if k == "Remap":
             x, = dyn("In"); imm = inp("InMinMax", 2); omm = inp("OutMinMax", 2)
             return {3: (omm[..., :1] + (x - imm[..., :1]) * (omm[..., 1:2] - omm[..., :1]) / (imm[..., 1:2] - imm[..., :1])).astype(F32)}
+        if k == "Normalize":
+            x, = dyn("In"); n = np.sqrt((x * x).sum(-1, keepdims=True)); return {1: (x / np.maximum(n, 1e-12)).astype(F32)}
         if k == "Length":
             x, = dyn("In"); return {1: np.sqrt((x * x).sum(-1, keepdims=True)).astype(F32)}
         if k == "Distance":
@@ -329,9 +355,17 @@ class Graph:
             z = np.zeros_like(ctx["U"])
             return {0: np.stack([z, z, z + 1], -1)}
         if k == "NormalVectorView":
+            if "view_normal" in ctx:
+                return {0: ctx["view_normal"]}
             # vista previa como tubo desenrollado: u=0.25..0.75 es la cara visible, nz = cos, nx = -sin
             a = (ctx["U"] - 0.5) * 2 * np.pi
             return {0: np.stack([-np.sin(a), np.zeros_like(a), np.cos(a)], -1).astype(F32)}
+        if k == "RotateAboutAxis":
+            v = inp("In", 3); ax = inp("Axis", 3); r = inp("Rotation", 1)[..., 0]
+            n = np.sqrt((ax * ax).sum(-1, keepdims=True)); ax = ax / np.maximum(n, 1e-8)
+            s, c = np.sin(r)[..., None], np.cos(r)[..., None]
+            cr = np.cross(ax, v); dt = (ax * v).sum(-1, keepdims=True)
+            return {3: (v * c + cr * s + ax * dt * (1 - c)).astype(F32)}
         if k == "TriangleWave":
             x, = dyn("In"); return {1: (2.0 * np.abs(2 * (x - np.floor(0.5 + x))) - 1.0).astype(F32)}
         if k == "Cosine":
@@ -556,13 +590,19 @@ def emit(g):
     # block nodes
     bpos = g.n("BlockPosition"); bnrm = g.n("BlockNormal"); btan = g.n("BlockTangent")
     bcol = g.n("BlockBaseColor"); balp = g.n("BlockAlpha")
-    for b in (bpos, bnrm, btan, bcol, balp):
+    frag_blocks = [bcol, balp]
+    if g.alpha_clip:
+        bclip = g.n("BlockAlphaClip"); frag_blocks.append(bclip)
+        if isinstance(g.clip, Ref): bclip.inputs[0] = g.clip
+        elif g.clip is not None: bclip.values[0] = float(g.clip)
+    for b in [bpos, bnrm, btan] + frag_blocks:
         b.size = (200.0, 41.0); b.group_id = None
     bcol.inputs[0] = g.base_color; balp.inputs[0] = g.alpha
     if g.position is not None: bpos.inputs[0] = g.position
+    if g.normal is not None: bnrm.inputs[0] = g.normal
     bx = g.block_x
     bpos.pos = (bx, -600.0); bnrm.pos = (bx, -559.0); btan.pos = (bx, -518.0)
-    bcol.pos = (bx, 0.0); balp.pos = (bx, 41.0)
+    for i, b in enumerate(frag_blocks): b.pos = (bx, 41.0 * i)
     objs = []
     # properties
     for p in g.props:
@@ -602,7 +642,7 @@ def emit(g):
                  "m_ActiveSubTarget": {"m_Id": sub_id}, "m_AllowMaterialOverride": False,
                  "m_SurfaceType": 1 if g.surface == "transparent" else 0, "m_ZWriteControl": {"auto": 0, "on": 1, "off": 2}[g.zwrite], "m_ZTestMode": 4,
                  "m_AlphaMode": {"alpha": 0, "premultiply": 1, "additive": 2, "multiply": 3}[g.blend],
-                 "m_RenderFace": {"front": 2, "back": 1, "both": 0}[g.render_face], "m_AlphaClip": False, "m_CustomEditorGUI": ""})
+                 "m_RenderFace": {"front": 2, "back": 1, "both": 0}[g.render_face], "m_AlphaClip": bool(g.alpha_clip), "m_CustomEditorGUI": ""})
     graph = {"m_SGVersion": 3, "m_Type": SG+"GraphData", "m_ObjectId": g.id,
              "m_Properties": [{"m_Id": p.id} for p in g.props], "m_Keywords": [], "m_Dropdowns": [],
              "m_CategoryData": [{"m_Id": cat["m_ObjectId"]}],
@@ -611,7 +651,7 @@ def emit(g):
              "m_StickyNoteDatas": [{"m_Id": i} for i in notes],
              "m_Edges": edges,
              "m_VertexContext": {"m_Position": {"x": float(bx), "y": -600.0}, "m_Blocks": [{"m_Id": bpos.id}, {"m_Id": bnrm.id}, {"m_Id": btan.id}]},
-             "m_FragmentContext": {"m_Position": {"x": float(bx), "y": 0.0}, "m_Blocks": [{"m_Id": bcol.id}, {"m_Id": balp.id}]},
+             "m_FragmentContext": {"m_Position": {"x": float(bx), "y": 0.0}, "m_Blocks": [{"m_Id": b.id} for b in frag_blocks]},
              "m_PreviewData": {"serializedMesh": {"m_SerializedMesh": "{\"mesh\":{\"fileID\":10210,\"guid\":\"0000000000000000e000000000000000\",\"type\":0}}", "m_Guid": ""}, "preventRotation": True},
              "m_Path": g.path, "m_GraphPrecision": 0, "m_PreviewMode": 2, "m_OutputNode": {"m_Id": ""}, "m_SubDatas": [],
              "m_ActiveTargets": [{"m_Id": tgt_id}]}

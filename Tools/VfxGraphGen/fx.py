@@ -15,134 +15,315 @@ def smooth_band(g, x, lo, hi, grp):
     return g.n("Smoothstep", group=grp, Edge1=lo, Edge2=hi, In=x)
 
 # ---------------------------------------------------------------- 1. humo rojo (textura de hebras animada)
-def sway_vertex(g, along, t, amp, freq, spd, grp):
-    """Vaivén de vértices: dos ruidos lentos a lo largo del eje mueven la columna en Y y Z (objeto); crece hacia la punta."""
-    s1 = g.n("Subtract", group=grp, A=noise1d(g, g.n("Subtract", group=grp, A=g.n("Multiply", group=grp, A=along, B=g.P(freq, grp)), B=g.n("Multiply", group=grp, A=t, B=g.P(spd, grp))), 0.5, grp), B=0.5)
-    s2 = g.n("Subtract", group=grp, A=noise1d(g, g.n("Add", group=grp, A=g.n("Subtract", group=grp, A=g.n("Multiply", group=grp, A=along, B=g.n("Multiply", group=grp, A=g.P(freq, grp), B=0.8)), B=g.n("Multiply", group=grp, A=t, B=g.n("Multiply", group=grp, A=g.P(spd, grp), B=0.9))), B=5.0), 3.5, grp), B=0.5)
-    amount = g.n("Multiply", group=grp, A=g.n("Multiply", group=grp, A=g.P(amp, grp), B=2.0), B=g.n("Power", group=grp, A=along, B=1.5))
-    return g.n("Multiply", group=grp, A=g.n("Combine", group=grp, R=0.0, G=s1, B=s2).o("RGB"), B=amount)
+TWO_PI = 6.2832
 
-def humo_rojo():
-    g = Graph("SG_HumoRojo", render_face="front")
-    tex = g.prop("tex", "Textura de hebras", "_StrandTex", None, tex_file=TEX("T_HumoRojo_Hebras.png"), wrap=("repeat", "repeat"))
-    talong = g.prop("float", "Repeticiones a lo largo", "_TileAlong", 1.0)
-    taround = g.prop("float", "Repeticiones alrededor", "_TileAround", 1.0)
-    skew = g.prop("float", "Hélice (inclinación de las hebras)", "_Skew", 0.5, (-3, 3), slider=True)
-    lvar = g.prop("float", "Variación de luz a lo largo", "_LightVar", 0.22, (0, 0.6), slider=True)
-    vrise = g.prop("float", "Velocidad de subida", "_RiseSpeed", 0.05)
-    vrot = g.prop("float", "Velocidad de giro", "_SpinSpeed", 0.1)
-    lobes = g.prop("float", "Hebras gruesas: cantidad", "_Lobes", 5.0)
-    lobeamp = g.prop("float", "Hebras gruesas: relieve", "_LobeAmp", 0.008, (0, 0.1), slider=True)
-    gap = g.prop("float", "Hebras gruesas: separación arriba", "_GapStrength", 0.5, (0, 1.5), slider=True)
-    swayamp = g.prop("float", "Vaivén: amplitud", "_SwayAmp", 0.035, (0, 0.2), slider=True)
-    swayfreq = g.prop("float", "Vaivén: ondas a lo largo", "_SwayFreq", 1.4)
-    swayspd = g.prop("float", "Vaivén: velocidad", "_SwaySpeed", 0.07)
-    dscale = g.prop("float", "Ondulación de hebras: escala", "_DistortScale", 1.8)
-    dstr = g.prop("float", "Ondulación de hebras: fuerza", "_DistortStrength", 0.07, (0, 0.3), slider=True)
-    dspd = g.prop("float", "Ondulación de hebras: velocidad", "_DistortSpeed", 0.12)
-    estart = g.prop("float", "Borde: dónde empieza (ángulo)", "_EdgeStart", 0.58, (0, 1), slider=True)
-    enoise = g.prop("float", "Borde: desgarro", "_EdgeNoise", 0.5, (0, 1.5), slider=True)
-    escale = g.prop("float", "Borde: escala del desgarro", "_EdgeScale", 5.0)
-    espd = g.prop("float", "Borde: velocidad del desgarro", "_EdgeSpeed", 0.08)
-    rimw = g.prop("float", "Contorno salmón: grosor", "_RimWidth", 0.06, (0, 0.5), slider=True)
-    rimc = g.prop("color", "Contorno salmón: color", "_RimColor", (0.96, 0.50, 0.46, 1))
-    rims = g.prop("float", "Contorno salmón: intensidad", "_RimStrength", 0.55, (0, 1), slider=True)
-    fstart = g.prop("float", "Desvanecer base", "_FadeStart", 0.10, (0.001, 0.5), slider=True)
-    fend = g.prop("float", "Desvanecer punta", "_FadeEnd", 0.20, (0.001, 0.5), slider=True)
-    shade = g.prop("float", "Sombra del lado oscuro", "_ShadeDark", 0.18, (0, 0.7), slider=True)
-    ldir = g.prop("color", "Dirección de la luz (x, y, z)", "_LightDir", (-0.55, 0.55, -0.63, 0))
-    tint = g.prop("color", "Tinte", "_Tint", (1, 1, 1, 1))
-    bright = g.prop("float", "Brillo", "_Brightness", 1.0, (0, 2), slider=True)
-    opacity = g.prop("float", "Opacidad", "_Opacity", 1.0, (0, 1), slider=True)
+def ribbon_deformer(g, G, wbase, wtop, wpow, taper_in, taper_out, turns, phase, spin, tn_amp, tn_scale, tn_speed, bend, sway_amp, sway_freq, sway_speed,
+                    osc_amp=None, osc_speed=None, osc_waves=None, shear=None, bend_start=None, bend_end=None, curl=None, wneck=None, wrap=None):
+    """Construye en el vértice una cinta retorcida y doblada a partir de las UV de una tira plana.
+    UV.x = a lo largo (0 base, 1 punta); UV.y = a lo ancho (0..1).
+    1) ancho según la altura, 2) torsión alrededor del eje (gira con el tiempo), 3) doblez en arco, 4) vaivén,
+    5) (opcional) enrollado: la parte que queda a un lado de un eje se enrolla hacia atrás alrededor de él.
+    Devuelve (posición objeto, normal objeto, a, c01, t)."""
+    uv = g.n("UV", group=G)
+    sp = g.n("Split", group=G, In=uv)
+    a, c01 = sp.o("R"), sp.o("G")
+    t = g.n("Time", group=G).o("Time")
+    c = g.n("Subtract", group=G, A=c01, B=0.5)
+    # 1) ancho: de la base a la punta, con puntas afiladas opcionales
+    aw = a if wneck is None else g.n("Saturate", group=G, In=g.n("Divide", group=G, A=a, B=g.P(wneck, G)))   # el ancho cambia hasta el "cuello" y luego se mantiene
+    w = g.n("Lerp", group=G, A=g.P(wbase, G), B=g.P(wtop, G), T=g.n("Power", group=G, A=aw, B=g.P(wpow, G)))
+    taper = g.n("Multiply", group=G, A=g.n("Smoothstep", group=G, Edge1=0.0, Edge2=g.P(taper_in, G), In=a),
+                B=g.n("OneMinus", group=G, In=g.n("Smoothstep", group=G, Edge1=g.n("OneMinus", group=G, In=g.P(taper_out, G)), Edge2=1.0, In=a)))
+    wt = g.n("Multiply", group=G, A=w, B=taper)
+    if curl is None:
+        x = g.n("Multiply", group=G, A=c, B=wt)
+        sec, secn = g.n("Combine", group=G, R=x, G=0.0, B=0.0).o("RGB"), (0.0, 0.0, -1.0)
+    else:
+        # 1b) curvatura transversal: la sección no es una línea recta sino un arco de _Curl grados (180 = medio tubo).
+        #     Los bordes se van hacia atrás: se ven de canto (siluetas) y las hebras se curvan al acercarse a ellos.
+        crad = g.n("Add", group=G, A=g.n("Multiply", group=G, A=g.P(curl, G), B=0.0174533), B=0.0001)   # grados -> radianes (+0.0001: con 0 sigue plana)
+        th_c = g.n("Multiply", group=G, A=c, B=crad)
+        kap = g.n("Divide", group=G, A=crad, B=g.n("Add", group=G, A=wt, B=0.0001))
+        sth, cth = g.n("Sine", group=G, In=th_c), g.n("Cosine", group=G, In=th_c)
+        x = g.n("Divide", group=G, A=sth, B=kap)
+        zc = g.n("Divide", group=G, A=g.n("OneMinus", group=G, In=cth), B=kap)
+        sec = g.n("Combine", group=G, R=x, G=0.0, B=zc).o("RGB")
+        secn = g.n("Combine", group=G, R=sth, G=0.0, B=g.n("Negate", group=G, In=cth)).o("RGB")
+    y = a
+    # 2) torsión: ángulo = (vueltas·a + fase + giro·t)·2π + ruido lento
+    ang = g.n("Add", group=G, A=g.n("Add", group=G, A=g.n("Multiply", group=G, A=a, B=g.P(turns, G)), B=g.P(phase, G)), B=g.n("Multiply", group=G, A=t, B=g.P(spin, G)))
+    tn = noise1d(g, g.n("Subtract", group=G, A=g.n("Multiply", group=G, A=a, B=g.P(tn_scale, G)), B=g.n("Multiply", group=G, A=t, B=g.P(tn_speed, G))), 0.5, G)
+    ang = g.n("Add", group=G, A=ang, B=g.n("Multiply", group=G, A=g.n("Subtract", group=G, A=tn, B=0.5), B=g.P(tn_amp, G)))
+    if osc_amp is not None:
+        # balanceo: la torsión va y viene como una ola que recorre la cinta (la sábana "rueda" sin dar la vuelta completa)
+        oph = g.n("Multiply", group=G, A=g.n("Add", group=G, A=g.n("Multiply", group=G, A=t, B=g.P(osc_speed, G)), B=g.n("Multiply", group=G, A=a, B=g.P(osc_waves, G))), B=TWO_PI)
+        ang = g.n("Add", group=G, A=ang, B=g.n("Multiply", group=G, A=g.n("Sine", group=G, In=oph), B=g.P(osc_amp, G)))
+    theta = g.n("Multiply", group=G, A=ang, B=TWO_PI)
+    off = g.n("RotateAboutAxis", group=G, In=sec, Axis=(0.0, 1.0, 0.0), Rotation=theta)
+    nrm = g.n("RotateAboutAxis", group=G, In=secn, Axis=(0.0, 1.0, 0.0), Rotation=theta)
+    # 3) doblez: la línea central es recta hasta _BendStart, gira _Bend radianes en arco hasta _BendEnd y luego
+    #    sigue recta en la última dirección (con 0 y 1 es un arco uniforme en toda la cinta). La sección gira con ella.
+    ys_ = g.P(bend_start, G); ye_ = g.P(bend_end, G)
+    span = g.n("Maximum", group=G, A=g.n("Subtract", group=G, A=ye_, B=ys_), B=0.001)
+    B = g.n("Divide", group=G, A=g.n("Add", group=G, A=g.P(bend, G), B=0.0001), B=span)      # curvatura dentro del arco
+    yin = g.n("Minimum", group=G, A=y, B=ys_)                                                 # tramo recto inicial
+    yarc = g.n("Clamp", group=G, In=g.n("Subtract", group=G, A=y, B=ys_), Min=0.0, Max=span)  # tramo en arco
+    yout = g.n("Maximum", group=G, A=g.n("Subtract", group=G, A=y, B=ye_), B=0.0)            # tramo recto final
+    phi = g.n("Multiply", group=G, A=yarc, B=B)
+    sphi, cphi = g.n("Sine", group=G, In=phi), g.n("Cosine", group=G, In=phi)
+    spine = g.n("Combine", group=G, R=g.n("Add", group=G, A=g.n("Divide", group=G, A=g.n("OneMinus", group=G, In=cphi), B=B), B=g.n("Multiply", group=G, A=yout, B=sphi)),
+                G=g.n("Add", group=G, A=g.n("Add", group=G, A=yin, B=g.n("Divide", group=G, A=sphi, B=B)), B=g.n("Multiply", group=G, A=yout, B=cphi)), B=0.0).o("RGB")
+    nphi = g.n("Negate", group=G, In=phi)
+    off2 = g.n("RotateAboutAxis", group=G, In=off, Axis=(0.0, 0.0, 1.0), Rotation=nphi)
+    nrm2 = g.n("RotateAboutAxis", group=G, In=nrm, Axis=(0.0, 0.0, 1.0), Rotation=nphi)
+    # 4) vaivén: ruido lento a lo largo, crece hacia la punta
+    fr = g.P(sway_freq, G); spd = g.P(sway_speed, G)
+    s1 = g.n("Subtract", group=G, A=noise1d(g, g.n("Subtract", group=G, A=g.n("Multiply", group=G, A=a, B=fr), B=g.n("Multiply", group=G, A=t, B=spd)), 2.5, G), B=0.5)
+    s2 = g.n("Subtract", group=G, A=noise1d(g, g.n("Subtract", group=G, A=g.n("Multiply", group=G, A=a, B=fr), B=g.n("Multiply", group=G, A=t, B=spd)), 7.5, G), B=0.5)
+    amt = g.n("Multiply", group=G, A=g.n("Multiply", group=G, A=g.P(sway_amp, G), B=2.0), B=g.n("Power", group=G, A=a, B=1.5))
+    sway = g.n("Multiply", group=G, A=g.n("Combine", group=G, R=s1, G=0.0, B=s2).o("RGB"), B=amt)
+    pos = g.n("Add", group=G, A=g.n("Add", group=G, A=spine, B=off2), B=sway)
+    if shear is not None:
+        # inclinación (cizalla): cada punto se desplaza a la derecha en proporción a su altura. Así las hebras suben
+        # en diagonal pero la base de la sábana sigue horizontal (como el humo que sale de una fila de tejados)
+        psh = g.n("Split", group=G, In=pos)
+        pos = g.n("Add", group=G, A=pos, B=g.n("Combine", group=G, R=g.n("Multiply", group=G, A=psh.o("G"), B=g.P(shear, G)), G=0.0, B=0.0).o("RGB"))
+        nsh = g.n("Split", group=G, In=nrm2)
+        nrm2 = g.n("Normalize", group=G, In=g.n("Combine", group=G, R=nsh.o("R"), G=g.n("Subtract", group=G, A=nsh.o("G"), B=g.n("Multiply", group=G, A=nsh.o("R"), B=g.P(shear, G))), B=nsh.o("B")).o("RGB"))
+    if wrap is None:
+        return pos, nrm2, a, c01, t
+    # 5) ENROLLADO: un eje recto (inclinado _WrapAxisAngle respecto al eje Y del objeto) parte la sábana en dos.
+    #    Lo que queda del lado derecho del eje se enrolla hacia atrás (lejos de la cámara) sobre un cilindro de
+    #    radio R; pasado el ángulo máximo sigue recto. Las hebras que cruzan el eje en diagonal se curvan hasta
+    #    quedar verticales en la silueta y desaparecen por detrás: así se ve que el humo "se mete por detrás girando".
+    GW = wrap["group"]
+    beta = g.n("Multiply", group=GW, A=g.P(wrap["axis_angle"], GW), B=0.0174533)
+    sb, cb = g.n("Sine", group=GW, In=beta), g.n("Cosine", group=GW, In=beta)
+    psp = g.n("Split", group=GW, In=pos)
+    # distancia (con signo) de cada punto al eje, medida en el plano XY del objeto
+    cswing = g.n("Multiply", group=GW, A=g.n("Sine", group=GW, In=g.n("Add", group=GW, A=g.n("Multiply", group=GW, A=g.n("Multiply", group=GW, A=t, B=g.P(wrap["swing_speed"], GW)), B=TWO_PI), B=1.3)),
+                 B=g.P(wrap["center_swing"], GW))
+    u = g.n("Subtract", group=GW, A=g.n("Add", group=GW, A=g.n("Multiply", group=GW, A=psp.o("R"), B=cb), B=g.n("Multiply", group=GW, A=psp.o("G"), B=sb)),
+            B=g.n("Add", group=GW, A=g.P(wrap["center"], GW), B=cswing))
+    dp = g.n("Maximum", group=GW, A=u, B=0.0)
+    # ángulo del enrollado: valor base + balanceo lento; se suelta por encima de cierta ALTURA (Y del objeto):
+    #    abajo está enrollado del todo y arriba la sábana sigue hacia la derecha (el "techo" del humo)
+    aswing = g.n("Multiply", group=GW, A=g.n("Sine", group=GW, In=g.n("Multiply", group=GW, A=g.n("Multiply", group=GW, A=t, B=g.P(wrap["swing_speed"], GW)), B=TWO_PI)), B=g.P(wrap["swing"], GW))
+    wfade = g.n("OneMinus", group=GW, In=g.n("Smoothstep", group=GW, Edge1=g.P(wrap["fade_start"], GW), Edge2=g.P(wrap["fade_end"], GW), In=psp.o("G")))
+    wphi = g.n("Add", group=GW, A=g.n("Multiply", group=GW, A=g.n("Multiply", group=GW, A=g.n("Add", group=GW, A=g.P(wrap["angle"], GW), B=aswing), B=0.0174533), B=wfade), B=0.0001)
+    R = g.n("Maximum", group=GW, A=g.P(wrap["radius"], GW), B=0.001)
+    Rphi = g.n("Multiply", group=GW, A=R, B=wphi)
+    s_ = g.n("Minimum", group=GW, A=dp, B=Rphi)                                  # tramo sobre el cilindro
+    r_ = g.n("Maximum", group=GW, A=g.n("Subtract", group=GW, A=dp, B=Rphi), B=0.0)  # tramo recto después
+    al = g.n("Divide", group=GW, A=s_, B=R)                                      # ángulo girado en cada punto
+    sa, ca = g.n("Sine", group=GW, In=al), g.n("Cosine", group=GW, In=al)
+    spp, cpp = g.n("Sine", group=GW, In=wphi), g.n("Cosine", group=GW, In=wphi)
+    inplane = g.n("Subtract", group=GW, A=g.n("Add", group=GW, A=g.n("Multiply", group=GW, A=R, B=sa), B=g.n("Multiply", group=GW, A=r_, B=cpp)), B=dp)
+    depth = g.n("Add", group=GW, A=g.n("Multiply", group=GW, A=R, B=g.n("OneMinus", group=GW, In=ca)), B=g.n("Multiply", group=GW, A=r_, B=spp))
+    shift = g.n("Combine", group=GW, R=g.n("Multiply", group=GW, A=cb, B=inplane), G=g.n("Multiply", group=GW, A=sb, B=inplane), B=depth).o("RGB")
+    pos = g.n("Add", group=GW, A=pos, B=shift)
+    # la normal gira lo mismo que la superficie alrededor del eje (cara trasera visible pasado 90°)
+    axis = g.n("Combine", group=GW, R=g.n("Negate", group=GW, In=sb), G=cb, B=0.0).o("RGB")
+    nrm2 = g.n("RotateAboutAxis", group=GW, In=nrm2, Axis=axis, Rotation=g.n("Negate", group=GW, In=al))
+    return pos, nrm2, a, c01, t
 
-    G1, G2, G3, G4, G5, G6, G7, G8, G9 = ("1. UV del tubo y tiempo", "2. Hélice que sube y gira", "3. Vértices: hebras gruesas que giran + vaivén",
-                                          "4. Ondulación de las hebras (distorsión)", "5. Muestrear las hebras", "6. Borde desgarrado y hebras que se separan",
-                                          "7. Contorno salmón", "8. Sombra por normal + desvanecer extremos", "9. Color y alpha")
-    uv = g.n("UV", group=G1)
-    sp = g.n("Split", group=G1, In=uv)
-    u, v = sp.o("R"), sp.o("G")                      # u alrededor, v a lo largo
-    t = g.n("Time", group=G1).o("Time")
-    # 2. coordenadas de textura en hélice
-    along = g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=v, B=g.P(talong, G2)), B=g.n("Multiply", group=G2, A=t, B=g.P(vrise, G2)))
-    around = g.n("Add", group=G2, A=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=u, B=g.P(taround, G2)), B=g.n("Multiply", group=G2, A=along, B=g.P(skew, G2))), B=g.n("Multiply", group=G2, A=t, B=g.P(vrot, G2)))
-    tuv = g.n("Combine", group=G2, preview=True, R=along, G=around).o("RG")
-    # 3. vértices: relieve de hebras gruesas (coseno alrededor, girando con la textura) + vaivén
-    phase = g.n("Multiply", group=G3, A=g.n("Divide", group=G3, A=around, B=g.P(taround, G3)), B=g.n("Multiply", group=G3, A=g.P(lobes, G3), B=6.2832))
-    lobe = g.n("Multiply", group=G3, preview=True, A=g.n("Cosine", group=G3, In=phase), B=g.n("Multiply", group=G3, A=g.P(lobeamp, G3), B=g.n("Smoothstep", group=G3, Edge1=0.1, Edge2=0.8, In=v)))
-    sway = sway_vertex(g, v, t, swayamp, swayfreq, swayspd, G3)
-    pos = g.n("Add", group=G3, A=g.n("Add", group=G3, A=g.n("Position", group=G3), B=g.n("Multiply", group=G3, A=g.n("NormalVector", group=G3), B=lobe)), B=sway)
-    # 4. ondulación de la textura
-    td = g.n("Multiply", group=G4, A=t, B=g.P(dspd, G4))
-    sc = g.P(dscale, G4)
-    n1 = g.n("GradientNoise", group=G4, preview=True, UV=g.n("TilingAndOffset", group=G4, UV=uv, Tiling=(1.0, 1.0), Offset=g.n("Multiply", group=G4, A=td, B=(-1.0, 0.3, 0.0, 0.0))), Scale=sc)
-    n2 = g.n("GradientNoise", group=G4, UV=g.n("TilingAndOffset", group=G4, UV=uv, Tiling=(1.0, 1.0), Offset=g.n("Add", group=G4, A=g.n("Multiply", group=G4, A=td, B=(-0.8, -0.4, 0.0, 0.0)), B=(4.2, 1.3, 0.0, 0.0))), Scale=sc)
-    dvec = g.n("Multiply", group=G4, A=g.n("Subtract", group=G4, A=g.n("Combine", group=G4, R=n1, G=n2).o("RG"), B=(0.5, 0.5, 0.0, 0.0)), B=g.P(dstr, G4))
-    uvd = g.n("Add", group=G4, A=tuv, B=dvec)
-    # 5. textura
-    # OJO: la textura debe estar en modo Repeat en U y V: la coordenada "alrededor" sale de [0,1].
-    smp = g.n("SampleTexture2D", group=G5, preview=True, Texture=g.P(tex, G5), UV=uvd)
-    col = g.n("Multiply", group=G5, A=g.n("Multiply", group=G5, A=smp.o("RGBA"), B=g.P(tint, G5)), B=g.P(bright, G5))
-    # zonas más claras y más oscuras a lo largo de la columna (ruido lento)
-    lv = noise1d(g, g.n("Add", group=G5, A=g.n("Multiply", group=G5, A=v, B=1.6), B=g.n("Multiply", group=G5, A=t, B=0.012)), 2.5, G5)
-    col = g.n("Multiply", group=G5, preview=True, A=col, B=g.n("Add", group=G5, A=1.0, B=g.n("Multiply", group=G5, A=g.n("Subtract", group=G5, A=lv, B=0.5), B=g.n("Multiply", group=G5, A=g.P(lvar, G5), B=2.0))))
-    # 6. borde: de canto se desgarra; arriba las hebras gruesas se separan (huecos entre lóbulos)
-    nv = g.n("NormalVectorView", group=G6)
-    nsp = g.n("Split", group=G6, In=nv)
-    rim = g.n("OneMinus", group=G6, preview=True, In=g.n("Absolute", group=G6, In=nsp.o("B")))
-    en = g.n("GradientNoise", group=G6, preview=True, UV=g.n("TilingAndOffset", group=G6, UV=uv, Tiling=(1.0, 0.45), Offset=g.n("Multiply", group=G6, A=g.n("Multiply", group=G6, A=t, B=g.P(espd, G6)), B=(0.0, -1.0, 0.0, 0.0))), Scale=g.P(escale, G6))
-    gaps = g.n("Multiply", group=G6, preview=True, A=g.n("Multiply", group=G6, A=g.n("Subtract", group=G6, A=0.5, B=g.n("Multiply", group=G6, A=g.n("Cosine", group=G6, In=phase), B=0.5)), B=g.P(gap, G6)), B=g.n("Smoothstep", group=G6, Edge1=0.2, Edge2=0.7, In=v))
-    rimn = g.n("Add", group=G6, A=g.n("Add", group=G6, A=rim, B=g.n("Multiply", group=G6, A=g.n("Subtract", group=G6, A=en, B=0.5), B=g.P(enoise, G6))), B=gaps)
-    es = g.P(estart, G6)
-    body = g.n("OneMinus", group=G6, preview=True, In=g.n("Smoothstep", group=G6, Edge1=es, Edge2=g.n("Add", group=G6, A=es, B=0.04), In=rimn))
-    # 7. contorno salmón justo antes del borde
-    rimband = g.n("Multiply", group=G7, preview=True, A=g.n("Smoothstep", group=G7, Edge1=g.n("Subtract", group=G7, A=es, B=g.P(rimw, G7)), Edge2=es, In=rimn), B=body)
-    col = g.n("Lerp", group=G7, A=col, B=g.P(rimc, G7), T=g.n("Multiply", group=G7, A=rimband, B=g.P(rims, G7)))
-    # 8. sombra según la normal y desvanecer extremos
-    ld = g.P(ldir, G8)
-    ldsp = g.n("Split", group=G8, In=ld)
-    l3 = g.n("Combine", group=G8, R=ldsp.o("R"), G=ldsp.o("G"), B=ldsp.o("B")).o("RGB")
-    lit = g.n("Saturate", group=G8, preview=True, In=g.n("Add", group=G8, A=g.n("Multiply", group=G8, A=g.n("DotProduct", group=G8, A=nv, B=l3), B=0.5), B=0.5))
-    col = g.n("Multiply", group=G8, preview=True, A=col, B=g.n("Lerp", group=G8, A=g.n("OneMinus", group=G8, In=g.P(shade, G8)), B=1.0, T=lit))
-    vv = g.n("Add", group=G8, A=v, B=g.n("Multiply", group=G8, A=g.n("Subtract", group=G8, A=en, B=0.5), B=0.12))
-    ends = g.n("Multiply", group=G8, A=g.n("Smoothstep", group=G8, Edge1=0.0, Edge2=g.P(fstart, G8), In=vv),
-               B=g.n("OneMinus", group=G8, In=g.n("Smoothstep", group=G8, Edge1=g.n("OneMinus", group=G8, In=g.P(fend, G8)), Edge2=1.0, In=vv)))
-    # 9. salida
-    alpha = g.n("Multiply", group=G9, preview=True, A=g.n("Multiply", group=G9, A=body, B=ends), B=g.P(opacity, G9))
-    g.output(col, alpha, position=pos)
+def wrap_props(g, group, axis_angle=30.0, center=0.2, radius=0.06, angle=0.0, swing=0.0, center_swing=0.0, swing_speed=0.03, fade_start=0.35, fade_end=0.7):
+    return dict(group=group,
+        axis_angle=g.prop("float", "Enrollado: inclinación del eje (grados, compensa la rotación Z del objeto)", "_WrapAxisAngle", axis_angle, (-90, 90), slider=True),
+        center=g.prop("float", "Enrollado: posición del eje (unidades del objeto)", "_WrapCenter", center, (-1, 1), slider=True),
+        radius=g.prop("float", "Enrollado: radio del cilindro", "_WrapRadius", radius, (0.001, 0.5), slider=True),
+        angle=g.prop("float", "Enrollado: ángulo (grados; 0 = plano, 180 = vuelve por detrás)", "_WrapAngle", angle, (0, 360), slider=True),
+        swing=g.prop("float", "Enrollado: balanceo del ángulo (grados)", "_WrapSwing", swing, (0, 90), slider=True),
+        center_swing=g.prop("float", "Enrollado: balanceo del eje (unidades)", "_WrapCenterSwing", center_swing, (0, 0.3), slider=True),
+        swing_speed=g.prop("float", "Enrollado: velocidad del balanceo", "_WrapSwingSpeed", swing_speed),
+        fade_start=g.prop("float", "Enrollado: empieza a soltarse (altura Y del objeto)", "_WrapFadeStart", fade_start, (-0.5, 1.5), slider=True),
+        fade_end=g.prop("float", "Enrollado: suelto del todo (altura Y del objeto)", "_WrapFadeEnd", fade_end, (-0.5, 1.5), slider=True))
+
+def ribbon_props(g, wbase, wtop, wpow, taper_in, taper_out, turns, phase, spin, tn_amp, bend, sway_amp):
+    return dict(
+        wbase=g.prop("float", "Forma: ancho en la base", "_WidthBase", wbase, (0, 3), slider=True),
+        wtop=g.prop("float", "Forma: ancho en la punta", "_WidthTop", wtop, (0, 1.5), slider=True),
+        wpow=g.prop("float", "Forma: curva del ancho", "_WidthPow", wpow, (0.1, 4), slider=True),
+        wneck=g.prop("float", "Forma: dónde llega al ancho de la punta (cuello)", "_WidthNeck", 1.0, (0.05, 1), slider=True),
+        taper_in=g.prop("float", "Forma: afilar la base", "_TaperIn", taper_in, (0.001, 0.5), slider=True),
+        taper_out=g.prop("float", "Forma: afilar la punta", "_TaperOut", taper_out, (0.001, 0.5), slider=True),
+        turns=g.prop("float", "Torsión: vueltas a lo largo", "_TwistTurns", turns, (-3, 3), slider=True),
+        phase=g.prop("float", "Torsión: fase inicial (vueltas)", "_TwistPhase", phase, (-1, 1), slider=True),
+        spin=g.prop("float", "Torsión: velocidad de giro (vueltas/s)", "_SpinSpeed", spin),
+        tn_amp=g.prop("float", "Torsión: irregularidad", "_TwistNoise", tn_amp, (0, 1), slider=True),
+        tn_scale=g.prop("float", "Torsión: escala de la irregularidad", "_TwistNoiseScale", 2.0),
+        tn_speed=g.prop("float", "Torsión: velocidad de la irregularidad", "_TwistNoiseSpeed", 0.05),
+        bend=g.prop("float", "Doblez: giro total (radianes)", "_Bend", bend, (-4, 4), slider=True),
+        bend_start=g.prop("float", "Doblez: dónde empieza la curva (a lo largo)", "_BendStart", 0.0, (0, 1), slider=True),
+        bend_end=g.prop("float", "Doblez: dónde termina la curva (a lo largo; 1 = toda la cinta)", "_BendEnd", 1.0, (0, 1), slider=True),
+        sway_amp=g.prop("float", "Vaivén: amplitud", "_SwayAmp", sway_amp, (0, 0.3), slider=True),
+        sway_freq=g.prop("float", "Vaivén: ondas a lo largo", "_SwayFreq", 1.5),
+        sway_speed=g.prop("float", "Vaivén: velocidad", "_SwaySpeed", 0.05),
+        osc_amp=g.prop("float", "Balanceo de la torsión: amplitud (vueltas)", "_RollAmp", 0.06, (0, 0.5), slider=True),
+        osc_speed=g.prop("float", "Balanceo de la torsión: velocidad", "_RollSpeed", 0.05),
+        osc_waves=g.prop("float", "Balanceo de la torsión: ondas a lo largo", "_RollWaves", 0.7),
+        shear=g.prop("float", "Forma: inclinación de las hebras (cizalla)", "_Shear", 0.0, (-2, 2), slider=True),
+        curl=g.prop("float", "Forma: curvatura transversal (grados; 0 = plana, 180 = medio tubo)", "_Curl", 0.0, (0, 330), slider=True),
+    )
+
+# ---------------------------------------------------------------- 1. velo de humo (sábana retorcida)
+def velo_humo():
+    g = Graph("SG_VeloHumo", surface="opaque", render_face="both", alpha_clip=True)
+    rp = ribbon_props(g, wbase=0.42, wtop=0.46, wpow=1.0, taper_in=0.01, taper_out=0.05, turns=0.10, phase=0.0, spin=0.0, tn_amp=0.05, bend=0.5, sway_amp=0.012)
+    hc = g.prop("color", "Destello: color", "_GlowColor", (0.980, 0.400, 0.380, 1))
+    hp = g.prop("float", "Destello: posición a lo ancho", "_GlowPos", 0.9, (0, 1), slider=True)
+    fscale = g.prop("float", "Flujo: escala a lo largo", "_FlowScale", 3.0)
+    flow = g.prop("float", "Flujo: velocidad de subida", "_FlowSpeed", 0.09)
+    fpow = g.prop("float", "Flujo: frenado hacia la punta (1 = constante, 2 = 4 veces más lento arriba)", "_FlowPow", 1.0, (0.5, 3), slider=True)
+    nb = g.prop("float", "Bandas: cantidad a lo ancho", "_Bands", 5.0)
+    skew = g.prop("float", "Hebras: inclinación respecto al eje (hélice; negativo = suben a la derecha)", "_BandSkew", 0.45, (-2, 2), slider=True)
+    spin = g.prop("float", "Hebras: giro (deslizamiento de lado, anchos/s)", "_BandSpin", 0.0135, (-0.1, 0.1), slider=True)
+    wob = g.prop("float", "Bandas: ondulación de los bordes", "_BandWobble", 0.09, (0, 0.3), slider=True)
+    wobs = g.prop("float", "Bandas: escala de la ondulación", "_BandWobbleScale", 1.3)
+    warpv = g.prop("float", "Bandas: variación de ancho", "_BandWidthVar", 2.0, (0, 4), slider=True)
+    shadeg = g.prop("float", "Bandas: degradado a lo ancho (luz de un lado)", "_AcrossShade", 0.10, (0, 0.5), slider=True)
+    cdark = g.prop("color", "Bandas: color oscuro", "_ColorDark", (0.730, 0.100, 0.300, 1))
+    clight = g.prop("color", "Bandas: color claro", "_ColorLight", (0.805, 0.150, 0.318, 1))
+    cvl = g.prop("color", "Bandas: color muy claro", "_ColorVeryLight", (0.860, 0.225, 0.340, 1))
+    vlp = g.prop("float", "Bandas: cuántas son muy claras", "_VeryLightAmount", 0.3, (0, 1), slider=True)
+    tvs = g.prop("float", "Trazos: escala del cambio de tono a lo largo de la hebra", "_ToneScale", 0.6)
+    tva = g.prop("float", "Trazos: cuánto cambia el tono a lo largo (0 = banda lisa)", "_ToneVar", 0.0, (0, 2), slider=True)
+    lcol = g.prop("color", "Líneas: color", "_LineColor", (0.974, 0.388, 0.392, 1))
+    lw = g.prop("float", "Líneas: grosor (fracción de banda)", "_LineWidth", 0.035, (0, 0.3), slider=True)
+    lp = g.prop("float", "Líneas: cuántos bordes tienen línea", "_LineAmount", 0.6, (0, 1), slider=True)
+    lb = g.prop("float", "Líneas: cortes", "_LineBreaks", 0.35, (0, 1), slider=True)
+    fn = g.prop("float", "Líneas finas: densidad", "_FineDensity", 3.0)
+    fs = g.prop("float", "Líneas finas: intensidad", "_FineStrength", 0.45, (0, 1), slider=True)
+
+    hw = g.prop("float", "Destello: grosor", "_GlowWidth", 0.045, (0, 0.3), slider=True)
+    hs = g.prop("float", "Destello: intensidad", "_GlowStrength", 1.0, (0, 1), slider=True)
+    btint = g.prop("color", "Cara trasera: tinte", "_BackTint", (0.88, 0.84, 0.92, 1))
+    rimc = g.prop("color", "Pliegue de canto: color", "_RimColor", (0.97, 0.40, 0.40, 1))
+    rimw = g.prop("float", "Pliegue de canto: grosor", "_RimWidth", 0.15, (0, 0.6), slider=True)
+    rims = g.prop("float", "Pliegue de canto: intensidad", "_RimStrength", 0.7, (0, 1), slider=True)
+    ecut = g.prop("float", "Borde: dónde corta", "_EdgeCut", 0.03, (0, 0.6), slider=True)
+    enoise = g.prop("float", "Borde: desgarro", "_EdgeNoise", 0.08, (0, 1), slider=True)
+    escale = g.prop("vec2", "Borde: escala del desgarro (largo, ancho)", "_EdgeScale", (5.0, 2.0))
+    elw = g.prop("float", "Borde: grosor de la línea clara", "_EdgeLineWidth", 0.012, (0, 0.2), slider=True)
+    els = g.prop("float", "Borde: intensidad de la línea clara", "_EdgeLineStrength", 0.7, (0, 1), slider=True)
+    tips = g.prop("float", "Puntas: dónde empiezan los dedos", "_TipStart", 0.80, (0, 1), slider=True)
+    tipn = g.prop("float", "Puntas: irregularidad", "_TipNoise", 0.06, (0, 0.5), slider=True)
+    fbase = g.prop("float", "Base: desvanecer", "_FadeBase", 0.10, (0.001, 0.5), slider=True)
+
+    G1 = "1. Vértices: cinta retorcida + doblez + vaivén + balanceo"
+    G2, G3, G4, G5, G6, G7, G8 = ("2. Flujo y ondulación", "3. Bandas de color (como pinceladas planas)", "4. Líneas claras entre bandas",
+                                  "5. Destello salmón cerca del borde", "6. Cara trasera y pliegue de canto", "7. Borde rasgado y línea clara", "8. Dedos en la punta y base")
+    pos, nrm, a, c01, t = ribbon_deformer(g, G1, **rp)
+    # 2. coordenada de flujo: avanza hacia la punta con el tiempo; ruido para ondular los bordes de las bandas
+    # s = escala·a^frenado − t·velocidad: con frenado > 1 el humo sube rápido abajo y se frena en la punta (el "techo")
+    s = g.n("Subtract", group=G2, A=g.n("Multiply", group=G2, A=g.n("Power", group=G2, A=a, B=g.P(fpow, G2)), B=g.P(fscale, G2)), B=g.n("Multiply", group=G2, A=t, B=g.P(flow, G2)))
+    # coordenada de hebra: constante a lo largo de cada hebra. Las hebras van inclinadas respecto al eje de la cinta
+    # (hélice alrededor de la columna) y se deslizan de lado con el tiempo; todo el dibujo usa (s, cs), así los
+    # detalles viajan A LO LARGO de las hebras y desaparecen por la silueta: el humo "gira" mientras sube
+    cs = g.n("Subtract", group=G2, A=g.n("Add", group=G2, A=c01, B=g.n("Multiply", group=G2, A=a, B=g.P(skew, G2))), B=g.n("Multiply", group=G2, A=t, B=g.P(spin, G2)))
+    ws = g.P(wobs, G2)
+    wn = g.n("GradientNoise", group=G2, preview=True, UV=g.n("Combine", group=G2, R=g.n("Multiply", group=G2, A=s, B=ws), G=g.n("Add", group=G2, A=g.n("Multiply", group=G2, A=cs, B=ws), B=1.7)).o("RG"), Scale=1.0)
+    wobble = g.n("Multiply", group=G2, A=g.n("Subtract", group=G2, A=wn, B=0.5), B=g.P(wob, G2))
+    # 3. campo de bandas: a lo ancho + ondulación + inclinación que avanza con el flujo (las bandas se deslizan de lado = giro)
+    # deformación fija a lo ancho: hace que las bandas tengan anchos distintos (no todas iguales)
+    wv = g.P(warpv, G3)
+    xw = g.n("GradientNoise", group=G3, UV=g.n("Combine", group=G3, R=g.n("Multiply", group=G3, A=cs, B=2.5), G=9.1).o("RG"), Scale=1.0)
+    across = g.n("Add", group=G3, A=cs, B=g.n("Divide", group=G3, A=g.n("Multiply", group=G3, A=g.n("Subtract", group=G3, A=xw, B=0.5), B=wv), B=g.P(nb, G3)))
+    field = g.n("Multiply", group=G3, A=g.n("Add", group=G3, A=across, B=wobble), B=g.P(nb, G3))
+    band = g.n("Floor", group=G3, In=field)
+    fr = g.n("Fraction", group=G3, preview=True, In=field)
+    def rnd(seed_y, grp):
+        return g.n("RandomRange", group=grp, Seed=g.n("Combine", group=grp, R=band, G=seed_y).o("RG"), Min=0.0, Max=1.0)
+    r1, r2, r3 = rnd(0.37, G3), rnd(4.21, G3), rnd(9.13, G3)
+    # tono por trazo: cada banda cambia de tono a lo largo (ruido que viaja con el flujo) y se cuantiza a 3 tonos
+    #    planos -> trazos de pincel con principio y fin que suben con el humo (es lo que se ve moverse)
+    tn_ = g.n("GradientNoise", group=G3, UV=g.n("Combine", group=G3, R=g.n("Add", group=G3, A=g.n("Multiply", group=G3, A=s, B=g.P(tvs, G3)), B=g.n("Multiply", group=G3, A=band, B=3.7)),
+              G=g.n("Multiply", group=G3, A=band, B=1.3)).o("RG"), Scale=1.0)
+    # + (fr-0.5)·0.5: el corte entre trazos cruza la banda en diagonal -> extremos en punta, no cortes rectos
+    tvar = g.n("Add", group=G3, A=g.n("Subtract", group=G3, A=tn_, B=0.5), B=g.n("Multiply", group=G3, A=g.n("Subtract", group=G3, A=fr, B=0.5), B=0.5))
+    tsel = g.n("Saturate", group=G3, In=g.n("Add", group=G3, A=r1, B=g.n("Multiply", group=G3, A=tvar, B=g.P(tva, G3))))
+    tlev = g.n("Divide", group=G3, A=g.n("Floor", group=G3, In=g.n("Multiply", group=G3, A=tsel, B=2.999)), B=2.0)
+    tone = g.n("Lerp", group=G3, A=g.P(cdark, G3), B=g.P(clight, G3), T=tlev)
+    tone = g.n("Lerp", group=G3, preview=True, A=tone, B=g.P(cvl, G3), T=g.n("Step", group=G3, Edge=g.n("OneMinus", group=G3, In=g.P(vlp, G3)), In=r2))
+    # luz de un lado de la sábana (el lado del destello) a oscuro del otro
+    sg = g.P(shadeg, G3)
+    tone = g.n("Multiply", group=G3, A=tone, B=g.n("Lerp", group=G3, A=g.n("OneMinus", group=G3, In=sg), B=g.n("Add", group=G3, A=1.0, B=g.n("Multiply", group=G3, A=sg, B=0.5)),
+               T=g.n("Lerp", group=G3, A=c01, B=g.n("OneMinus", group=G3, In=c01), T=g.n("Step", group=G3, Edge=0.5, In=g.P(hp, G3)))))
+    # 4. línea clara al inicio de algunas bandas, con grosor variable y cortes que viajan con el flujo
+    lwv = g.n("Multiply", group=G4, A=g.P(lw, G4), B=g.n("Add", group=G4, A=0.5, B=r2))
+    show = g.n("Step", group=G4, Edge=g.n("OneMinus", group=G4, In=g.P(lp, G4)), In=r3)
+    bn = g.n("GradientNoise", group=G4, UV=g.n("Combine", group=G4, R=g.n("Multiply", group=G4, A=s, B=2.0), G=g.n("Multiply", group=G4, A=band, B=3.7)).o("RG"), Scale=1.0)
+    brk = g.n("Smoothstep", group=G4, Edge1=g.P(lb, G4), Edge2=g.n("Add", group=G4, A=g.P(lb, G4), B=0.08), In=bn)
+    line = g.n("Multiply", group=G4, preview=True, A=g.n("OneMinus", group=G4, In=g.n("Smoothstep", group=G4, Edge1=lwv, Edge2=g.n("Add", group=G4, A=lwv, B=0.02), In=fr)), B=g.n("Multiply", group=G4, A=show, B=brk))
+    # líneas finas: más onduladas que las bandas (un ruido extra más fino las hace temblar como trazos a mano)
+    wig = g.n("GradientNoise", group=G4, UV=g.n("Combine", group=G4, R=g.n("Multiply", group=G4, A=s, B=2.0), G=g.n("Add", group=G4, A=g.n("Multiply", group=G4, A=cs, B=3.0), B=2.2)).o("RG"), Scale=1.0)
+    f2 = g.n("Add", group=G4, A=g.n("Multiply", group=G4, A=field, B=g.P(fn, G4)), B=g.n("Multiply", group=G4, A=g.n("Subtract", group=G4, A=wig, B=0.5), B=0.35))
+    b2 = g.n("Floor", group=G4, In=f2)
+    r4 = g.n("RandomRange", group=G4, Seed=g.n("Combine", group=G4, R=b2, G=2.9).o("RG"), Min=0.0, Max=1.0)
+    bn2 = g.n("GradientNoise", group=G4, UV=g.n("Combine", group=G4, R=g.n("Multiply", group=G4, A=s, B=3.0), G=g.n("Multiply", group=G4, A=b2, B=5.3)).o("RG"), Scale=1.0)
+    fine = g.n("Multiply", group=G4, preview=True, A=g.n("OneMinus", group=G4, In=g.n("Smoothstep", group=G4, Edge1=0.05, Edge2=0.10, In=g.n("Fraction", group=G4, In=f2))),
+               B=g.n("Multiply", group=G4, A=g.n("Step", group=G4, Edge=0.7, In=r4), B=g.n("Smoothstep", group=G4, Edge1=0.45, Edge2=0.55, In=bn2)))
+    col = g.n("Lerp", group=G4, A=tone, B=g.P(lcol, G4), T=g.n("Multiply", group=G4, A=fine, B=g.P(fs, G4)))
+    col = g.n("Lerp", group=G4, preview=True, A=col, B=g.P(lcol, G4), T=line)
+    # 5. destello: franja salmón gruesa cerca de un borde (la luz del fuego en el pliegue superior), a tramos
+    hcoord = g.n("Add", group=G5, A=cs, B=g.n("Multiply", group=G5, A=wobble, B=0.8))
+    hpv = g.P(hp, G5); hwv = g.P(hw, G5)
+    hband = g.n("Multiply", group=G5, A=g.n("Smoothstep", group=G5, Edge1=g.n("Subtract", group=G5, A=hpv, B=hwv), Edge2=g.n("Add", group=G5, A=g.n("Subtract", group=G5, A=hpv, B=hwv), B=0.01), In=hcoord),
+                B=g.n("OneMinus", group=G5, In=g.n("Smoothstep", group=G5, Edge1=hpv, Edge2=g.n("Add", group=G5, A=hpv, B=0.01), In=hcoord)))
+    hseg = g.n("Smoothstep", group=G5, Edge1=0.28, Edge2=0.36, In=g.n("GradientNoise", group=G5, UV=g.n("Combine", group=G5, R=g.n("Multiply", group=G5, A=s, B=0.6), G=5.5).o("RG"), Scale=1.0))
+    col = g.n("Lerp", group=G5, preview=True, A=col, B=g.P(hc, G5), T=g.n("Multiply", group=G5, A=g.n("Multiply", group=G5, A=hband, B=hseg), B=g.P(hs, G5)))
+    # 6. cara trasera más apagada; banda clara donde la sábana se ve de canto (pliegue)
+    nz = g.n("Split", group=G6, In=g.n("NormalVectorView", group=G6)).o("B")
+    front = g.n("Smoothstep", group=G6, Edge1=-0.02, Edge2=0.02, In=nz)
+    col = g.n("Lerp", group=G6, A=g.n("Multiply", group=G6, A=col, B=g.P(btint, G6)), B=col, T=front)
+    edgeon = g.n("OneMinus", group=G6, preview=True, In=g.n("Smoothstep", group=G6, Edge1=0.0, Edge2=g.P(rimw, G6), In=g.n("Absolute", group=G6, In=nz)))
+    col = g.n("Lerp", group=G6, A=col, B=g.P(rimc, G6), T=g.n("Multiply", group=G6, A=edgeon, B=g.P(rims, G6)))
+    # 7. borde rasgado: distancia al borde + ruido (mordiscos + dientes); línea clara justo dentro del borde
+    e = g.n("Multiply", group=G7, A=g.n("Minimum", group=G7, A=c01, B=g.n("OneMinus", group=G7, In=c01)), B=2.0)
+    euv = g.n("Multiply", group=G7, A=g.n("Combine", group=G7, R=s, G=c01).o("RG"), B=g.P(escale, G7))
+    en = g.n("GradientNoise", group=G7, preview=True, UV=euv, Scale=1.0)
+    en2 = g.n("GradientNoise", group=G7, UV=g.n("Multiply", group=G7, A=euv, B=(4.0, 3.0, 0.0, 0.0)), Scale=1.0)
+    teeth = g.n("OneMinus", group=G7, In=g.n("Absolute", group=G7, In=g.n("Subtract", group=G7, A=g.n("Multiply", group=G7, A=en2, B=2.0), B=1.0)))
+    rough = g.n("Add", group=G7, A=g.n("Subtract", group=G7, A=en, B=0.5), B=g.n("Multiply", group=G7, A=g.n("Subtract", group=G7, A=teeth, B=0.5), B=0.15))
+    eN = g.n("Add", group=G7, A=e, B=g.n("Multiply", group=G7, A=rough, B=g.P(enoise, G7)))
+    ec = g.P(ecut, G7)
+    body = g.n("Smoothstep", group=G7, preview=True, Edge1=ec, Edge2=g.n("Add", group=G7, A=ec, B=0.01), In=eN)
+    lwe = g.n("Add", group=G7, A=ec, B=g.P(elw, G7))
+    eline = g.n("Multiply", group=G7, A=body, B=g.n("OneMinus", group=G7, In=g.n("Smoothstep", group=G7, Edge1=lwe, Edge2=g.n("Add", group=G7, A=lwe, B=0.01), In=eN)))
+    col = g.n("Lerp", group=G7, preview=True, A=col, B=g.P(lcol, G7), T=g.n("Multiply", group=G7, A=eline, B=g.P(els, G7)))
+    # 8. dedos: cada banda termina a una altura distinta (la punta se abre en tiras); la base aparece con ruido
+    tipv = g.n("Add", group=G8, A=g.P(tips, G8), B=g.n("Multiply", group=G8, A=g.n("OneMinus", group=G8, In=g.P(tips, G8)), B=r2))
+    tipv = g.n("Add", group=G8, A=tipv, B=g.n("Multiply", group=G8, A=g.n("Subtract", group=G8, A=en, B=0.5), B=g.P(tipn, G8)))
+    keep = g.n("OneMinus", group=G8, preview=True, In=g.n("Smoothstep", group=G8, Edge1=tipv, Edge2=g.n("Add", group=G8, A=tipv, B=0.005), In=a))
+    ab = g.n("Add", group=G8, A=a, B=g.n("Multiply", group=G8, A=g.n("Subtract", group=G8, A=en, B=0.5), B=0.08))
+    base = g.n("Smoothstep", group=G8, Edge1=0.0, Edge2=g.P(fbase, G8), In=ab)
+    alpha = g.n("Multiply", group=G8, preview=True, A=g.n("Multiply", group=G8, A=body, B=keep), B=base)
+    g.output(col, alpha, position=pos, normal=nrm, clip=0.5)
     return g
 
-def estela_humo():
-    """Estela fina que rodea la columna: cinta helicoidal con color salmón, tramos que se deslizan, y que desaparece
-    cuando pasa por detrás (normal de vista hacia atrás). Comparte el vaivén de vértices con la columna."""
-    g = Graph("SG_EstelaHumo", render_face="both")
-    ca = g.prop("color", "Color del borde", "_ColorEdge", (0.96, 0.42, 0.40, 1))
-    cb = g.prop("color", "Color del centro", "_ColorCore", (1.0, 0.66, 0.52, 1))
-    soft = g.prop("float", "Suavidad del borde", "_EdgeSoft", 0.55, (0.05, 1), slider=True)
-    bscale = g.prop("float", "Tramos: escala", "_BreakScale", 3.0)
-    bspd = g.prop("float", "Tramos: velocidad de deslizamiento", "_BreakSpeed", 0.06)
-    bmin = g.prop("float", "Tramos: opacidad mínima", "_BreakMin", 0.25, (0, 1), slider=True)
-    swayamp = g.prop("float", "Vaivén: amplitud", "_SwayAmp", 0.035, (0, 0.2), slider=True)
-    swayfreq = g.prop("float", "Vaivén: ondas a lo largo", "_SwayFreq", 1.4)
-    swayspd = g.prop("float", "Vaivén: velocidad", "_SwaySpeed", 0.07)
-    fstart = g.prop("float", "Desvanecer base", "_FadeStart", 0.12, (0.001, 0.5), slider=True)
-    fend = g.prop("float", "Desvanecer punta", "_FadeEnd", 0.20, (0.001, 0.5), slider=True)
-    opacity = g.prop("float", "Opacidad", "_Opacity", 0.95, (0, 1), slider=True)
-    G1, G2, G3, G4, G5 = "1. UV y tiempo", "2. Vértices: vaivén (igual que la columna)", "3. Forma de la cinta y tramos", "4. Ocultar al pasar por detrás", "5. Color y alpha"
-    uv = g.n("UV", group=G1)
-    sp = g.n("Split", group=G1, In=uv)
-    u, v = sp.o("R"), sp.o("G")                      # u a lo largo del eje, v a lo ancho de la cinta
-    t = g.n("Time", group=G1).o("Time")
-    pos = g.n("Add", group=G2, A=g.n("Position", group=G2), B=sway_vertex(g, u, t, swayamp, swayfreq, swayspd, G2))
-    across = g.n("OneMinus", group=G3, In=g.n("Absolute", group=G3, In=g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=v, B=2.0), B=1.0)))
-    edge = g.n("Smoothstep", group=G3, preview=True, Edge1=0.0, Edge2=g.P(soft, G3), In=across)
-    br = noise1d(g, g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=u, B=g.P(bscale, G3)), B=g.n("Multiply", group=G3, A=t, B=g.P(bspd, G3))), 0.5, G3, preview=True)
-    vis = g.n("Lerp", group=G3, A=g.P(bmin, G3), B=1.0, T=g.n("Smoothstep", group=G3, Edge1=0.38, Edge2=0.55, In=br))
-    ends = g.n("Multiply", group=G3, A=g.n("Smoothstep", group=G3, Edge1=0.0, Edge2=g.P(fstart, G3), In=u), B=g.n("OneMinus", group=G3, In=g.n("Smoothstep", group=G3, Edge1=g.n("OneMinus", group=G3, In=g.P(fend, G3)), Edge2=1.0, In=u)))
-    nz = g.n("Split", group=G4, In=g.n("NormalVectorView", group=G4)).o("B")
-    front = g.n("Smoothstep", group=G4, preview=True, Edge1=-0.05, Edge2=0.3, In=nz)
-    col = g.n("Lerp", group=G5, preview=True, A=g.P(ca, G5), B=g.P(cb, G5), T=g.n("Smoothstep", group=G5, Edge1=0.3, Edge2=1.0, In=across))
-    alpha = g.n("Multiply", group=G5, preview=True, A=g.n("Multiply", group=G5, A=g.n("Multiply", group=G5, A=edge, B=vis), B=g.n("Multiply", group=G5, A=ends, B=front)), B=g.P(opacity, G5))
-    g.output(col, alpha, position=pos)
+# ---------------------------------------------------------------- 1b. estela (cinta fina salmón que se retuerce)
+def estela_cinta():
+    g = Graph("SG_EstelaCinta", surface="opaque", render_face="both", alpha_clip=True)
+    rp = ribbon_props(g, wbase=0.02, wtop=0.035, wpow=1.0, taper_in=0.25, taper_out=0.35, turns=1.2, phase=0.0, spin=0.04, tn_amp=0.2, bend=0.6, sway_amp=0.04)
+    cf = g.prop("color", "Color: cara delantera", "_ColorFront", (0.97, 0.47, 0.42, 1))
+    cb = g.prop("color", "Color: cara trasera", "_ColorBack", (0.86, 0.30, 0.35, 1))
+    cl = g.prop("color", "Color: línea central", "_ColorLine", (1.0, 0.66, 0.54, 1))
+    lw = g.prop("float", "Línea central: grosor", "_LineWidth", 0.18, (0, 0.5), slider=True)
+    gsc = g.prop("float", "Tramos: escala", "_GapScale", 3.0)
+    gsp = g.prop("float", "Tramos: velocidad", "_GapSpeed", 0.12)
+    gcut = g.prop("float", "Tramos: huecos (0 = ninguno)", "_GapCut", 0.25, (0, 1), slider=True)
+    G1, G2, G3 = "1. Vértices: cinta retorcida + doblez + vaivén", "2. Color de cada cara y línea central", "3. Tramos que se deslizan"
+    pos, nrm, a, c01, t = ribbon_deformer(g, G1, **rp)
+    nz = g.n("Split", group=G2, In=g.n("NormalVectorView", group=G2)).o("B")
+    front = g.n("Smoothstep", group=G2, Edge1=-0.02, Edge2=0.02, In=nz)
+    col = g.n("Lerp", group=G2, A=g.P(cb, G2), B=g.P(cf, G2), T=front)
+    ce = g.n("Absolute", group=G2, In=g.n("Subtract", group=G2, A=c01, B=0.5))
+    line = g.n("OneMinus", group=G2, In=g.n("Smoothstep", group=G2, Edge1=g.P(lw, G2), Edge2=g.n("Add", group=G2, A=g.P(lw, G2), B=0.03), In=ce))
+    col = g.n("Lerp", group=G2, preview=True, A=col, B=g.P(cl, G2), T=g.n("Multiply", group=G2, A=line, B=front))
+    gn = noise1d(g, g.n("Subtract", group=G3, A=g.n("Multiply", group=G3, A=a, B=g.P(gsc, G3)), B=g.n("Multiply", group=G3, A=t, B=g.P(gsp, G3))), 0.5, G3, preview=True)
+    gc = g.P(gcut, G3)
+    alpha = g.n("Smoothstep", group=G3, preview=True, Edge1=gc, Edge2=g.n("Add", group=G3, A=gc, B=0.02), In=gn)
+    g.output(col, alpha, position=pos, normal=nrm, clip=0.5)
     return g
 
 # ---------------------------------------------------------------- 2. cielo rojo con estratos
@@ -155,6 +336,8 @@ def cielo_rojo():
     speed = g.prop("float", "Velocidad", "_Speed", 0.01)
     c1 = g.prop("float", "Corte oscuro", "_CutDark", 0.40, (0, 1), slider=True)
     c2 = g.prop("float", "Corte claro", "_CutLight", 0.63, (0, 1), slider=True)
+    hzc = g.prop("color", "Bruma del horizonte: color", "_HorizonColor", (0.706, 0.117, 0.296, 1))
+    hzh = g.prop("float", "Bruma del horizonte: altura", "_HorizonHeight", 0.45, (0, 1), slider=True)
     G1, G2 = "1. Estratos (ruido estirado)", "2. Tres tonos"
     uv = g.n("UV", group=G1)
     t = g.n("Time", group=G1).o("Time")
@@ -165,6 +348,9 @@ def cielo_rojo():
     light = smooth_band(g, n, g.P(c2, G2), g.n("Add", group=G2, A=g.P(c2, G2), B=0.02), G2)
     col = g.n("Lerp", group=G2, A=g.P(ca, G2), B=g.P(cb, G2), T=dark)
     col = g.n("Lerp", group=G2, preview=True, A=col, B=g.P(cc, G2), T=light)
+    v = g.n("Split", group=G2, In=uv).o("G")
+    hz = g.n("Smoothstep", group=G2, Edge1=g.P(hzh, G2), Edge2=0.0, In=v)
+    col = g.n("Lerp", group=G2, preview=True, A=col, B=g.P(hzc, G2), T=hz)
     g.output(col, g.const(1.0, group=G2))
     return g
 
@@ -303,8 +489,8 @@ def resplandor():
     return g
 
 # ---------------------------------------------------------------- 6. chispas / motas (aditivo)
-def chispas():
-    g = Graph("SG_Chispas", blend="additive")
+def chispas(name="SG_Chispas", blend="additive"):
+    g = Graph(name, blend=blend)
     cells = g.prop("vec2", "Celdas (columnas, filas)", "_Cells", (10.0, 4.0))
     speed = g.prop("float", "Velocidad de subida", "_Speed", 0.12)
     drift = g.prop("float", "Deriva horizontal", "_Drift", 0.05)
@@ -327,7 +513,8 @@ def chispas():
     life = g.n("Fraction", group=G3, preview=True, In=g.n("Add", group=G3, A=g.n("Multiply", group=G3, A=t, B=spd), B=r2))
     swing = g.n("Sine", group=G3, In=g.n("Add", group=G3, A=g.n("Multiply", group=G3, A=t, B=1.7), B=g.n("Multiply", group=G3, A=r1, B=6.2832)))
     px = g.n("Add", group=G3, A=g.n("Add", group=G3, A=0.5, B=g.n("Multiply", group=G3, A=g.n("Subtract", group=G3, A=r3, B=0.5), B=0.6)), B=g.n("Multiply", group=G3, A=g.n("Multiply", group=G3, A=swing, B=g.P(sway, G3)), B=life))
-    pos = g.n("Combine", group=G3, R=px, G=life)
+    fall = g.P(g.prop("float", "Caer en vez de subir (0/1)", "_Fall", 0.0, (0, 1), slider=True), G3)
+    pos = g.n("Combine", group=G3, R=px, G=g.n("Lerp", group=G3, A=life, B=g.n("OneMinus", group=G3, In=life), T=fall))
     dist = g.n("Distance", group=G4, preview=True, A=f, B=pos.o("RG"))
     sz = g.P(size, G4)
     dot = g.n("Smoothstep", group=G4, preview=True, Edge1=sz, Edge2=g.n("Multiply", group=G4, A=sz, B=0.3), In=dist)
@@ -346,8 +533,8 @@ def silueta():
     smp = g.n("SampleTexture2D", group=G1, preview=True, Texture=g.P(tex, G1), UV=g.n("UV", group=G1))
     cc = g.P(col, G1)
     alpha = g.n("Multiply", group=G1, A=smp.o("A"), B=g.n("Split", group=G1, In=cc).o("A"))
-    g.output(cc, alpha)
+    g.output(g.n("Multiply", group=G1, A=smp.o("RGBA"), B=cc), alpha)
     return g
 
-ALL = {"humo_rojo": humo_rojo, "estela_humo": estela_humo, "cielo_rojo": cielo_rojo, "niebla_verde": niebla_verde, "llama_verde": llama_verde,
-       "resplandor": resplandor, "chispas": chispas, "silueta": silueta}
+ALL = {"velo_humo": velo_humo, "estela_cinta": estela_cinta, "cielo_rojo": cielo_rojo, "niebla_verde": niebla_verde, "llama_verde": llama_verde,
+       "resplandor": resplandor, "chispas": chispas, "ceniza": lambda: chispas("SG_Ceniza", "alpha"), "silueta": silueta}

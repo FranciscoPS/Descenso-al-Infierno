@@ -61,7 +61,7 @@ def material(name, shader_ref, floats, colors, texs, queue=-1):
             f"    serializedVersion: 3\n    m_TexEnvs:{te}    m_Ints: []\n    m_Floats:{fl}    m_Colors:{co}  m_BuildTextureStacks: []\n  m_AllowLocking: 1\n")
 
 # ------------------------------------------------------------------ texturas
-TEXTURES = {"T_HumoRojo_Hebras": (0, 0), "T_Silueta_Ciudad": (1, 1), "T_Silueta_Rocas": (1, 1), "T_Silueta_Brasero": (1, 1), "T_Llama_Suave": (1, 1)}
+TEXTURES = {"T_Silueta_Ciudad": (1, 1), "T_Silueta_Rocas": (1, 1), "T_Silueta_Brasero": (1, 1), "T_Llama_Suave": (1, 1), "T_Luna_Media": (1, 1), "T_Ciudad_Color": (1, 1), "T_Catedral": (1, 1)}
 tex_guid = {}
 folder_meta(TEX_DIR)
 for name, (wu, wv) in TEXTURES.items():
@@ -83,13 +83,10 @@ def write_mesh(mname, text):
     meta = meta.replace("  internalIDToNameTable: []\n", f"  internalIDToNameTable:\n  - first:\n      43: 4300000\n    second: {mname}\n")
     write(rel + ".meta", meta)
     mesh_ref[mname] = f"{{fileID: 4300000, guid: {guid('asset:' + rel)}, type: 3}}"
-for mname, (ctrl, rfn) in gen_meshes.TUBES.items():
-    write_mesh(mname, gen_meshes.tube(mname, ctrl, rfn))
-    for wname, turns, phase, width in gen_meshes.WISPS[mname]:
-        write_mesh(wname, gen_meshes.helix_ribbon(wname, ctrl, rfn, turns, phase, width))
+write_mesh("CintaHumo", gen_meshes.strip("CintaHumo"))
 
 # ------------------------------------------------------------------ shader graphs
-GRAPHS = {"humo_rojo": "SG_HumoRojo", "estela_humo": "SG_EstelaHumo", "cielo_rojo": "SG_CieloRojo", "niebla_verde": "SG_NieblaVerde", "llama_verde": "SG_LlamaVerde",
+GRAPHS = {"velo_humo": "SG_VeloHumo", "estela_cinta": "SG_EstelaCinta", "ceniza": "SG_Ceniza", "cielo_rojo": "SG_CieloRojo", "niebla_verde": "SG_NieblaVerde", "llama_verde": "SG_LlamaVerde",
           "resplandor": "SG_Resplandor", "chispas": "SG_Chispas", "silueta": "SG_Silueta"}
 graph_props, sg_guid = {}, {}
 folder_meta(SH_DIR); folder_meta(MAT_DIR)
@@ -127,15 +124,16 @@ def flat_mat(name, c):
     write(rel, material(name, f"{{fileID: 4800000, guid: {FLATCOLOR_GUID}, type: 3}}", {}, {"_Color": c}, {}))
     write(rel + ".meta", native_meta(rel)); mat_guid[name] = guid("asset:" + rel)
 
-# humo rojo (colas de render: de atrás hacia delante, cada columna seguida de sus estelas)
-make_mat("M_VFX_CieloRojo", "cielo_rojo")
-make_mat("M_VFX_HumoRojo_Fondo", "humo_rojo", queue=2990, _Tint=(0.84, 0.80, 0.90, 1), _RiseSpeed=0.03, _SpinSpeed=0.06, _RimStrength=0.5, _TileAlong=0.8, _DistortSpeed=0.1)
-make_mat("M_VFX_Estela_Fondo", "estela_humo", queue=2991, _Opacity=0.7)
-make_mat("M_VFX_HumoRojo_Medio", "humo_rojo", queue=2995, _Tint=(0.93, 0.90, 0.95, 1), _RiseSpeed=0.04, _SpinSpeed=0.08, _TileAlong=1.2)
-make_mat("M_VFX_Estela_Medio", "estela_humo", queue=2996, _Opacity=0.85)
-make_mat("M_VFX_HumoRojo_Frente", "humo_rojo", queue=3000)
-make_mat("M_VFX_Estela_Frente", "estela_humo", queue=3001, _Opacity=1.0)
-make_mat("M_VFX_Silueta_Ciudad", "silueta", _MainTex="T_Silueta_Ciudad", _Color=(0.34, 0.085, 0.21, 1))
+# humo rojo: velos (sábanas retorcidas) y estelas; todo opaco con recorte alfa (profundidad correcta, sin problemas de orden)
+make_mat("M_VFX_CieloRojo", "cielo_rojo", _ColorBase=(0.613, 0.092, 0.266, 1), _ColorDark=(0.585, 0.085, 0.255, 1), _ColorLight=(0.650, 0.105, 0.280, 1))
+# Velos y estelas del humo rojo: definidos en humo_scene.py (fuente única, también la usa preview3d.py)
+import humo_scene
+for _name, (_graph, _over) in humo_scene.MATERIALS.items():
+    make_mat(_name, _graph, **_over)
+make_mat("M_VFX_Luna", "silueta", _MainTex="T_Luna_Media", _Color=(1, 1, 1, 1))
+make_mat("M_VFX_CiudadColor", "silueta", _MainTex="T_Ciudad_Color", _Color=(1, 1, 1, 1))
+make_mat("M_VFX_Catedral", "silueta", _MainTex="T_Catedral", _Color=(1, 1, 1, 1))
+make_mat("M_VFX_Ceniza", "ceniza", _Color=(0.22, 0.04, 0.10, 1), _Cells=(16.0, 9.0), _Speed=0.06, _Size=0.05, _Density=0.35, _Sway=0.25, _Intensity=0.9, _Fall=1.0, _Drift=0.015)
 # niebla verde
 flat_mat("M_VFX_FondoNiebla", (0.16, 0.58, 0.56, 1))
 make_mat("M_VFX_Niebla_Fondo", "niebla_verde", _ColorTop=(0.66, 0.97, 0.94, 1), _ColorMid=(0.42, 0.90, 0.86, 1), _ColorDeep=(0.30, 0.82, 0.78, 1),
@@ -147,7 +145,6 @@ make_mat("M_VFX_Motas", "chispas", _Size=0.03, _Density=0.35, _Intensity=0.7)
 make_mat("M_VFX_Silueta_Rocas", "silueta", _MainTex="T_Silueta_Rocas", _Color=(0.015, 0.03, 0.03, 1))
 # llama verde
 flat_mat("M_VFX_ParedCripta", (0.035, 0.115, 0.095, 1))
-flat_mat("M_VFX_Hornacina", (0.05, 0.17, 0.14, 1))
 make_mat("M_VFX_LlamaVerde", "llama_verde", _Brightness=1.1, _Opacity=0.95, _ColorBody=(0.20, 0.92, 0.48, 1), _ColorCore=(0.55, 1.0, 0.72, 1))
 make_mat("M_VFX_Resplandor", "resplandor", _Intensity=0.4, _Power=2.4, _Color=(0.22, 0.90, 0.48, 1))
 make_mat("M_VFX_Silueta_Brasero", "silueta", _MainTex="T_Silueta_Brasero", _Color=(0.03, 0.10, 0.08, 1))
@@ -275,20 +272,19 @@ def station(name, pos, build):
 
 # Estación 1 · París: cielo con estratos, una columna gigante que cruza el encuadre en diagonal (con estelas que la
 # rodean), dos columnas más atrás, y la ciudad recortada.
-def column(p, name, mesh, mat, wisp_mat, pos, scale, euler):
-    objs = [mesh_object(f"VFX_1_HumoRojo/{name}", mat, pos, (scale, scale, scale), p, euler=euler, mesh=mesh_ref[mesh])]
-    for wname, turns, phase, width in gen_meshes.WISPS[mesh]:
-        objs.append(mesh_object(f"VFX_1_HumoRojo/{name}_{wname}", wisp_mat, pos, (scale, scale, scale), p, euler=euler, mesh=mesh_ref[wname]))
-    return objs
-
 def st_humo(p):
-    objs = [camera_object("VFX_1_HumoRojo/Cam_1_HumoRojo", 0, (0.6, 0.105, 0.278), p, tag="MainCamera"),
-            mesh_object("VFX_1_HumoRojo/Cielo", "M_VFX_CieloRojo", (0, 0, 60), (110, 70, 1), p)]
-    objs += column(p, "Columna_Fondo", "ColumnaHumo_B", "M_VFX_HumoRojo_Fondo", "M_VFX_Estela_Fondo", (-20, 3, 30), 34, (0, 0, 118))
-    objs += column(p, "Columna_Medio", "ColumnaHumo_C", "M_VFX_HumoRojo_Medio", "M_VFX_Estela_Medio", (17, 0, 34), 38, (0, 0, 42))
-    objs += column(p, "Columna_Frente", "ColumnaHumo_A", "M_VFX_HumoRojo_Frente", "M_VFX_Estela_Frente", (1, -5, 24), 56, (0, 0, 24))
-    objs.append(mesh_object("VFX_1_HumoRojo/Ciudad", "M_VFX_Silueta_Ciudad", (0, -3.4, 0.5), (16, 2.6, 1), p))
-    return objs
+    # Composición calcada del plano de París (cámara: z=-12, FOV 36°, 16:9). A profundidad z el encuadre mide
+    # alto = 2*(z+12)*tan(18°) y ancho = alto*16/9. La grabación (2.8:1) se encaja en proporciones reales: ocupa
+    # todo el ancho y su borde superior queda al 25% del alto (así los ángulos del humo son los del juego).
+    # Euler Z negativo inclina la cinta hacia la derecha; _Bend positivo dobla la punta hacia la derecha.
+    C = mesh_ref["CintaHumo"]
+    return [camera_object("VFX_1_HumoRojo/Cam_1_HumoRojo", 0, (0.613, 0.092, 0.266), p, tag="MainCamera"),
+            mesh_object("VFX_1_HumoRojo/Cielo", "M_VFX_CieloRojo", (0, 0, 60), (110, 70, 1), p),
+            mesh_object("VFX_1_HumoRojo/Luna", "M_VFX_Luna", (2.9, 11.4, 58), (13.4, 13.4, 1), p),
+            mesh_object("VFX_1_HumoRojo/Catedral", "M_VFX_Catedral", (19.6, 1.9, 52), (26, 26, 1), p),
+            *[mesh_object(f"VFX_1_HumoRojo/{n}", m, pos, s, p, euler=(0, 0, rz), mesh=C) for n, m, pos, s, rz in humo_scene.OBJECTS],
+            mesh_object("VFX_1_HumoRojo/Ciudad", "M_VFX_CiudadColor", (0, -4.6, 20), (40, 13, 1), p),
+            mesh_object("VFX_1_HumoRojo/Ceniza", "M_VFX_Ceniza", (0, 0, 10), (27, 15.5, 1), p)]
 station("VFX_1_HumoRojo", (-60, 0, 0), st_humo)
 
 # Estación 2 · Estigia: niebla verde en tres capas con paralaje, motas y rocas negras delante.

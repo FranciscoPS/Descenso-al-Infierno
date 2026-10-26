@@ -27,11 +27,13 @@ Material:
     m_Floats:
     - _CutDark: 0.4
     - _CutLight: 0.63
+    - _HorizonHeight: 0.45
     - _Speed: 0.01
     m_Colors:
-    - _ColorBase: {r: 0.6, g: 0.105, b: 0.278, a: 1}
-    - _ColorDark: {r: 0.565, g: 0.095, b: 0.265, a: 1}
-    - _ColorLight: {r: 0.63, g: 0.12, b: 0.292, a: 1}
+    - _ColorBase: {r: 0.613, g: 0.092, b: 0.266, a: 1}
+    - _ColorDark: {r: 0.585, g: 0.085, b: 0.255, a: 1}
+    - _ColorLight: {r: 0.65, g: 0.105, b: 0.28, a: 1}
+    - _HorizonColor: {r: 0.706, g: 0.117, b: 0.296, a: 1}
     - _StrataScale: {r: 1.2, g: 9, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
