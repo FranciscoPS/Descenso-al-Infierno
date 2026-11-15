@@ -370,9 +370,10 @@ namespace DescensoCartas3D.Combat
             if (healthText != null) healthText.text = $"{shown}/{maximumHealth}";
             if (healthFill == null) return;
             healthFill.rectTransform.anchorMax = new Vector2(ratio, 1f);
+            // Belmont's bars stay red: a full bar is deep crimson, a dying one burns orange.
             healthFill.color = Color.Lerp(
-                new Color(0.82f, 0.12f, 0.12f, 1f),
-                new Color(0.18f, 0.78f, 0.36f, 1f),
+                new Color(1f, 0.46f, 0.22f, 1f),
+                new Color(0.80f, 0.10f, 0.21f, 1f),
                 ratio);
         }
 
@@ -654,18 +655,14 @@ namespace DescensoCartas3D.Combat
             scaler.referencePixelsPerUnit = 100f;
 
             Image background = rootObject.AddComponent<Image>();
-            background.color = new Color(0.025f, 0.025f, 0.045f, 0.84f);
+            CombatUITheme.SkinPlate(background, PlateStyle.Dark, 0.92f);
             background.raycastTarget = false;
-
-            Outline outline = rootObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0.9f, 0.58f, 0.2f, 0.95f);
-            outline.effectDistance = new Vector2(2f, -2f);
 
             var barObject = new GameObject("HealthBar", typeof(RectTransform), typeof(Image));
             barObject.transform.SetParent(viewRoot, false);
             RectTransform barRect = (RectTransform)barObject.transform;
             Image barBackground = barObject.GetComponent<Image>();
-            barBackground.color = new Color(0.1f, 0.1f, 0.14f, 1f);
+            CombatUITheme.SkinPlate(barBackground, PlateStyle.Inset, 1f);
             barBackground.raycastTarget = false;
 
             var fillObject = new GameObject("Fill", typeof(RectTransform), typeof(Image));
@@ -855,15 +852,15 @@ namespace DescensoCartas3D.Combat
 
         private Text CreateText(string objectName, Transform parent, int fontSize, FontStyle fontStyle, TextAnchor alignment)
         {
-            if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (_font == null) _font = CombatUITheme.Title;
             var textObject = new GameObject(objectName, typeof(RectTransform), typeof(Text), typeof(Shadow));
             textObject.transform.SetParent(parent, false);
             Text text = textObject.GetComponent<Text>();
             text.font = _font;
             text.fontSize = fontSize;
-            text.fontStyle = fontStyle;
+            text.fontStyle = FontStyle.Normal;
             text.alignment = alignment;
-            text.color = Color.white;
+            text.color = CombatUITheme.Ivory;
             text.raycastTarget = false;
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.verticalOverflow = VerticalWrapMode.Truncate;

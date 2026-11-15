@@ -121,7 +121,7 @@ namespace DescensoCartas3D.Combat
             panelRect.sizeDelta = new Vector2(390f, 124f);
             Image image = panelRect.GetComponent<Image>();
             if (image == null) image = panelRect.gameObject.AddComponent<Image>();
-            image.color = new Color(0.025f, 0.025f, 0.04f, 0.82f);
+            CombatUITheme.SkinPlate(image, PlateStyle.Dark, 0.88f);
             image.raycastTarget = false;
 
             if (logText == null) logText = CombatUIFactory.CreateText("Log", panelRect, string.Empty);
@@ -129,11 +129,11 @@ namespace DescensoCartas3D.Combat
             RectTransform textRect = logText.rectTransform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(12f, 10f);
-            textRect.offsetMax = new Vector2(-12f, -10f);
-            logText.fontSize = 16;
+            textRect.offsetMin = new Vector2(16f, 12f);
+            textRect.offsetMax = new Vector2(-16f, -12f);
+            CombatUITheme.StyleText(logText, TextRole.Body, CombatUITheme.Ivory);
+            logText.fontSize = 17;
             logText.alignment = TextAnchor.UpperLeft;
-            logText.color = new Color(0.95f, 0.94f, 0.88f);
             logText.horizontalOverflow = HorizontalWrapMode.Wrap;
             logText.verticalOverflow = VerticalWrapMode.Truncate;
             logText.raycastTarget = false;

@@ -1,6 +1,6 @@
-// Wave train for heals, shields, phase changes and ability casts. Up to three
-// concentric rings leave the centre with a small delay between them, each one
-// trailed by a decaying ripple. Adapted from the manners.exe EMP pulse.
+// Ondas planas: hasta tres anillos de borde duro que se abren uno tras otro. El primero lleva un hilo
+// claro por dentro y un relleno tenue; los siguientes van a trazos, como un círculo dibujado deprisa.
+// Mismas propiedades que la onda anterior.
 Shader "Descenso/UI/Shockwave"
 {
     Properties
@@ -61,34 +61,44 @@ Shader "Descenso/UI/Shockwave"
             {
                 float2 p = (i.texcoord - 0.5) * 2.0;
                 float r = length(p);
-                float lead = saturate(_Progress);
-                float core = 0.0;
-                float glow = 0.0;
-                float ripple = 0.0;
+                float angle = atan2(p.y, p.x);
+                float aa = fwidth(r) * 1.5 + 0.003;
+                float ring = 0.0;
+                float thread = 0.0;
                 for (int w = 0; w < 3; w++)
                 {
                     float index = (float)w;
                     float active = step(index + 0.5, _WaveCount);
                     float progress = saturate(_Progress - index * _WaveDelay);
                     float started = step(0.001, progress);
-                    float weight = active * started * (1.0 - index * 0.25) * (1.0 - progress * 0.6);
-                    float dist = r - progress * 0.92;
-                    core += weight * (1.0 - smoothstep(0.0, _RingWidth, abs(dist)));
-                    glow += weight * exp(-abs(dist) / _GlowWidth);
-                    float trail = step(dist, 0.0) * exp(dist / 0.12);
-                    ripple += weight * (0.5 + 0.5 * cos(dist * 26.0)) * trail;
+                    float ease = 1.0 - pow(1.0 - progress, 2.0);
+                    float radius = ease * 0.92;
+                    float width = _RingWidth * (1.4 - 0.9 * progress) + 0.006;
+                    float band = 1.0 - smoothstep(width, width + aa, abs(r - radius));
+                    float dash = lerp(1.0, step(0.5, frac(angle / 6.2831853 * 14.0 + progress * 2.0 + index * 0.37)), step(0.5, index));
+                    float weight = active * started * (1.0 - progress * 0.75) * (1.0 - index * 0.2);
+                    ring += band * dash * weight;
+                    float inner = 1.0 - smoothstep(0.006, 0.006 + aa, abs(r - (radius - width - 0.035)));
+                    thread += inner * weight * step(index, 0.5);
                 }
-                float inside = smoothstep(0.0, _RingWidth * 2.0, lead * 0.92 - r);
-                float fill = inside * _FillStrength * (0.25 + 0.75 * saturate(r / max(lead, 0.001))) * (1.0 - lead * 0.7);
-                float flash = exp(-(r * r) / 0.05) * saturate(1.0 - _Progress * 3.0);
-                float mask = (1.0 - smoothstep(0.9, 1.0, r)) * _Fade * i.color.a;
-                float3 color = i.color.rgb * (glow * 0.9 + fill + ripple * 0.35) + _CoreColor.rgb * (core + flash * 1.2 + ripple * 0.2);
-                float alpha = saturate(inside * 0.25 + core * 0.6 + glow * 0.3 + ripple * 0.15 + flash * 0.6);
+                float lead = saturate(_Progress);
+                float leadEase = 1.0 - pow(1.0 - lead, 2.0);
+                float inside = 1.0 - smoothstep(leadEase * 0.92 - aa, leadEase * 0.92 + aa, r);
+                float fill = inside * _FillStrength * (1.0 - lead) * 0.6;
+                float flash = (1.0 - smoothstep(0.18, 0.18 + aa, r)) * saturate(1.0 - _Progress * 3.5);
+                float mask = (1.0 - smoothstep(0.96, 1.0, r)) * _Fade * i.color.a;
+
+                float3 color = 0.0;
+                float alpha = 0.0;
+                float m = saturate(fill);   color = lerp(color, i.color.rgb, m);    alpha = max(alpha, m);
+                m = saturate(ring);         color = lerp(color, i.color.rgb, m);    alpha = max(alpha, m);
+                m = saturate(thread);       color = lerp(color, _CoreColor.rgb, m); alpha = max(alpha, m);
+                m = flash;                  color = lerp(color, _CoreColor.rgb, m); alpha = max(alpha, m);
                 alpha *= mask;
                 #ifdef UNITY_UI_CLIP_RECT
                 alpha *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);
                 #endif
-                return fixed4(color * alpha, alpha * 0.3);
+                return fixed4(color * alpha, alpha * 0.85);
             }
             ENDCG
         }

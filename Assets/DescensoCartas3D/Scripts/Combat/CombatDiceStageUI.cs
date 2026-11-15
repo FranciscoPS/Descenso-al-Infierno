@@ -16,7 +16,7 @@ namespace DescensoCartas3D.Combat
         private static float ClosingDuration => CombatPacing.DiceClosing;
         private const float FrameWidth = 1360f;
         private const float FrameHeight = FrameWidth * 504f / 1056f;
-        private static readonly Color Gold = new Color(0.84f, 0.61f, 0.29f);
+        private static readonly Color Gold = CombatUITheme.Gold;
         private StagePhase _phase;
         private CanvasGroup _group;
         private Image _dim;
@@ -60,13 +60,14 @@ namespace DescensoCartas3D.Combat
             CombatDiceStageUI stage = screen.GetComponent<CombatDiceStageUI>();
             stage._group = screen.GetComponent<CanvasGroup>();
             stage._dim = screen.GetComponent<Image>();
-            stage._dim.color = new Color(0.008f, 0.006f, 0.015f, 0.76f);
+            stage._dim.color = new Color(0.025f, 0.008f, 0.018f, 0.78f);
             stage._dim.raycastTarget = true;
             stage._content = CreateRect("DiceTheatre", rect, new Vector2(1440f, 820f), Vector2.zero);
 
             stage._actor = CreateText("Actor", stage._content, 18, 378f, 28f);
-            stage._actor.color = Gold;
+            CombatUITheme.StyleText(stage._actor, TextRole.TitleGold);
             stage._purpose = CreateText("Purpose", stage._content, 28, 340f, 42f);
+            CombatUITheme.StyleText(stage._purpose, TextRole.Title);
             stage._purpose.resizeTextForBestFit = true;
             stage._purpose.resizeTextMinSize = 19;
             stage._purpose.resizeTextMaxSize = 28;
@@ -110,11 +111,12 @@ namespace DescensoCartas3D.Combat
             }
 
             stage._notation = CreateText("Notation", stage._content, 16, -361f, 28f);
-            stage._notation.color = Gold;
+            CombatUITheme.StyleText(stage._notation, TextRole.Caption, Gold);
             stage._notation.resizeTextForBestFit = true;
             stage._notation.resizeTextMinSize = 12;
             stage._notation.resizeTextMaxSize = 16;
             stage._status = CreateText("Status", stage._content, 22, -396f, 64f);
+            CombatUITheme.StyleText(stage._status, TextRole.Number);
             stage._status.horizontalOverflow = HorizontalWrapMode.Overflow;
             stage._status.verticalOverflow = VerticalWrapMode.Overflow;
             Outline statusOutline = stage._status.gameObject.AddComponent<Outline>();
@@ -123,12 +125,12 @@ namespace DescensoCartas3D.Combat
             RectTransform accent = CreatePanel("TurnAccent", stage._content, new Vector2(190f, 3f),
                 new Vector2(0f, 402f), Gold);
             stage._accent = accent.GetComponent<Image>();
+            CombatUITheme.AddDiamond(stage._content, new Vector2(-110f, 402f), 16f, Gold, "AccentGemLeft");
+            CombatUITheme.AddDiamond(stage._content, new Vector2(110f, 402f), 16f, Gold, "AccentGemRight");
 
             stage._retry = CombatUIFactory.CreateButton("Retry", stage._content, "VOLVER A LANZAR");
-            stage._retry.GetComponent<Image>().color = new Color(0.64f, 0.12f, 0.095f);
             Text retryLabel = stage._retry.GetComponentInChildren<Text>();
             retryLabel.fontSize = 16;
-            retryLabel.fontStyle = FontStyle.Bold;
             RectTransform retryRect = stage._retry.GetComponent<RectTransform>();
             Center(retryRect, new Vector2(300f, 48f), new Vector2(0f, -250f));
             stage._retry.onClick.AddListener(() => onRetry?.Invoke());
@@ -211,7 +213,7 @@ namespace DescensoCartas3D.Combat
                 _status.rectTransform.localScale = Vector3.one;
             }
             _status.fontSize = resolved ? 44 : 22;
-            _status.color = resolved ? Color.Lerp(_color, Color.white, 0.55f) : Color.white;
+            _status.color = resolved ? Color.Lerp(_color, CombatUITheme.GoldLight, 0.6f) : CombatUITheme.Ivory;
         }
 
         private void Update()
@@ -391,9 +393,9 @@ namespace DescensoCartas3D.Combat
         {
             Text text = CombatUIFactory.CreateText(name, parent, string.Empty);
             text.fontSize = fontSize;
-            text.fontStyle = FontStyle.Bold;
             text.alignment = TextAnchor.MiddleCenter;
             text.raycastTarget = false;
+            CombatUITheme.AddShadow(text, 2f, 0.85f);
             Center(text.rectTransform, new Vector2(1300f, height), new Vector2(0f, y));
             return text;
         }

@@ -122,6 +122,7 @@ namespace DescensoCartas3D.Combat
             cardRect.sizeDelta = size;
             bool large = size.y >= 300f;
             titleText.fontSize = large ? 26 : 19;
+            titleText.resizeTextMaxSize = titleText.fontSize;
             descriptionText.fontSize = large ? 19 : 14;
             footerText.fontSize = large ? 15 : 12;
         }
@@ -205,35 +206,49 @@ namespace DescensoCartas3D.Combat
                 accent = accentObject.GetComponent<Image>();
             }
 
+            // Gothic card: dark plate with gold lines; the item colour lives in a gem rule under the title.
+            CombatUITheme.SkinPlate(background, PlateStyle.Dark, 0.99f);
+            background.raycastTarget = true;
             RectTransform accentRect = accent.rectTransform;
             accentRect.anchorMin = new Vector2(0f, 1f);
             accentRect.anchorMax = Vector2.one;
             accentRect.pivot = new Vector2(0.5f, 1f);
-            accentRect.offsetMin = new Vector2(0f, -10f);
-            accentRect.offsetMax = Vector2.zero;
+            accentRect.offsetMin = new Vector2(16f, -68f);
+            accentRect.offsetMax = new Vector2(-16f, -58f);
+            accent.sprite = CombatUITheme.Divider;
+            accent.type = Image.Type.Sliced;
             accent.raycastTarget = false;
 
-            titleText = EnsureText(titleText, "Title", 16, FontStyle.Bold, TextAnchor.UpperCenter);
+            titleText = EnsureText(titleText, "Title", 16, FontStyle.Normal, TextAnchor.MiddleCenter);
+            CombatUITheme.StyleText(titleText, TextRole.Title);
+            CombatUITheme.AddShadow(titleText, 1.5f, 0.9f);
+            // Long names ("REBOBINADOR") shrink instead of breaking mid-word in the wide serif.
+            titleText.resizeTextForBestFit = true;
+            titleText.resizeTextMinSize = 10;
+            titleText.resizeTextMaxSize = 16;
+            titleText.verticalOverflow = VerticalWrapMode.Truncate;
             RectTransform titleRect = titleText.rectTransform;
             titleRect.anchorMin = new Vector2(0f, 1f);
             titleRect.anchorMax = Vector2.one;
-            titleRect.offsetMin = new Vector2(10f, -58f);
-            titleRect.offsetMax = new Vector2(-10f, -17f);
+            titleRect.offsetMin = new Vector2(12f, -58f);
+            titleRect.offsetMax = new Vector2(-12f, -14f);
 
             descriptionText = EnsureText(descriptionText, "Description", 12, FontStyle.Normal, TextAnchor.UpperLeft);
+            CombatUITheme.StyleText(descriptionText, TextRole.Body);
             RectTransform descriptionRect = descriptionText.rectTransform;
             descriptionRect.anchorMin = Vector2.zero;
             descriptionRect.anchorMax = Vector2.one;
-            descriptionRect.offsetMin = new Vector2(11f, 35f);
-            descriptionRect.offsetMax = new Vector2(-11f, -66f);
+            descriptionRect.offsetMin = new Vector2(14f, 36f);
+            descriptionRect.offsetMax = new Vector2(-14f, -74f);
 
-            footerText = EnsureText(footerText, "Footer", 10, FontStyle.Bold, TextAnchor.MiddleCenter);
+            footerText = EnsureText(footerText, "Footer", 10, FontStyle.Normal, TextAnchor.MiddleCenter);
+            CombatUITheme.StyleText(footerText, TextRole.Caption);
             RectTransform footerRect = footerText.rectTransform;
             footerRect.anchorMin = Vector2.zero;
             footerRect.anchorMax = new Vector2(1f, 0f);
             footerRect.pivot = new Vector2(0.5f, 0f);
-            footerRect.offsetMin = new Vector2(8f, 6f);
-            footerRect.offsetMax = new Vector2(-8f, 31f);
+            footerRect.offsetMin = new Vector2(10f, 9f);
+            footerRect.offsetMax = new Vector2(-10f, 34f);
             RefreshColors();
         }
 
@@ -247,7 +262,6 @@ namespace DescensoCartas3D.Combat
 
             if (current == null) current = CombatUIFactory.CreateText(objectName, transform, string.Empty);
             current.fontSize = fontSize;
-            current.fontStyle = style;
             current.alignment = alignment;
             current.horizontalOverflow = HorizontalWrapMode.Wrap;
             current.verticalOverflow = VerticalWrapMode.Truncate;
@@ -277,12 +291,12 @@ namespace DescensoCartas3D.Combat
         private void RefreshColors()
         {
             if (background == null || accent == null) return;
-            Color color = _definition != null ? _definition.AccentColor : new Color(0.45f, 0.45f, 0.5f);
-            Color baseColor = new Color(0.055f, 0.055f, 0.075f, 0.99f);
-            float blend = _selected ? 0.55f : _interactable ? 0.18f : 0.08f;
-            background.color = Color.Lerp(baseColor, color, blend);
-            accent.color = _selected ? Color.Lerp(color, Color.white, 0.28f) : color;
-            if (footerText != null) footerText.color = _selected ? Color.white : Color.Lerp(Color.white, color, 0.2f);
+            Color color = _definition != null ? _definition.AccentColor : CombatUITheme.Muted;
+            // The plate keeps its ink and gold; selection warms it, the item colour sits in the rule and the footer.
+            background.color = _selected ? new Color(1.25f, 1.15f, 1.05f, 1f) : _interactable ? Color.white : new Color(0.82f, 0.8f, 0.8f, 1f);
+            accent.color = _selected ? Color.Lerp(color, Color.white, 0.35f) : color;
+            if (titleText != null) titleText.color = _selected ? CombatUITheme.GoldLight : CombatUITheme.Ivory;
+            if (footerText != null) footerText.color = _selected ? CombatUITheme.GoldLight : Color.Lerp(CombatUITheme.Muted, color, 0.5f);
         }
     }
 

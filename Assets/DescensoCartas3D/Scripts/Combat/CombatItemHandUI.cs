@@ -330,7 +330,7 @@ namespace DescensoCartas3D.Combat
             contextPanel.anchoredPosition = new Vector2(-18f, 18f);
             Image background = contextPanel.GetComponent<Image>();
             if (background == null) background = contextPanel.gameObject.AddComponent<Image>();
-            background.color = new Color(0.025f, 0.025f, 0.04f, 0.96f);
+            CombatUITheme.SkinPlate(background, PlateStyle.Dark, 0.96f);
             background.raycastTarget = true;
 
             if (contextButton == null)
@@ -344,18 +344,14 @@ namespace DescensoCartas3D.Combat
             RectTransform buttonRect = contextButton.GetComponent<RectTransform>();
             buttonRect.anchorMin = Vector2.zero;
             buttonRect.anchorMax = Vector2.one;
-            buttonRect.offsetMin = new Vector2(5f, 5f);
-            buttonRect.offsetMax = new Vector2(-5f, -5f);
+            buttonRect.offsetMin = new Vector2(6f, 6f);
+            buttonRect.offsetMax = new Vector2(-6f, -6f);
+            CombatUITheme.StyleButton(contextButton, ButtonStyle.Primary);
             Image buttonImage = contextButton.GetComponent<Image>();
-            buttonImage.color = new Color(0.72f, 0.23f, 0.16f);
             _contextButtonImage = buttonImage;
             _contextButtonBaseColor = buttonImage.color;
             Text text = contextButton.GetComponentInChildren<Text>(true);
-            if (text != null)
-            {
-                text.fontSize = 14;
-                text.fontStyle = FontStyle.Bold;
-            }
+            if (text != null) text.fontSize = 15;
             contextButton.onClick.RemoveAllListeners();
             contextButton.onClick.AddListener(OnContextAction);
 
@@ -386,7 +382,8 @@ namespace DescensoCartas3D.Combat
 
         private IEnumerator PulseContextButton()
         {
-            Color highlight = new Color(1f, 0.64f, 0.18f, _contextButtonBaseColor.a);
+            // The plate is a sprite: a tint above white brightens the crimson towards gold.
+            Color highlight = new Color(1.45f, 1.3f, 0.9f, _contextButtonBaseColor.a);
             bool highlighted = true;
             while (_contextAttentionActive)
             {
@@ -426,7 +423,7 @@ namespace DescensoCartas3D.Combat
             targetPanel.anchoredPosition = new Vector2(0f, 302f);
             Image background = targetPanel.GetComponent<Image>();
             if (background == null) background = targetPanel.gameObject.AddComponent<Image>();
-            background.color = new Color(0.025f, 0.025f, 0.045f, 0.97f);
+            CombatUITheme.SkinPlate(background, PlateStyle.Dark, 0.97f);
             background.raycastTarget = true;
 
             if (targetTitle == null)
@@ -439,11 +436,11 @@ namespace DescensoCartas3D.Combat
             RectTransform titleRect = targetTitle.rectTransform;
             titleRect.anchorMin = new Vector2(0f, 1f);
             titleRect.anchorMax = Vector2.one;
-            titleRect.offsetMin = new Vector2(12f, -39f);
-            titleRect.offsetMax = new Vector2(-12f, -8f);
+            titleRect.offsetMin = new Vector2(12f, -41f);
+            titleRect.offsetMax = new Vector2(-12f, -10f);
+            CombatUITheme.StyleText(targetTitle, TextRole.TitleGold);
             targetTitle.alignment = TextAnchor.MiddleCenter;
-            targetTitle.fontSize = 15;
-            targetTitle.fontStyle = FontStyle.Bold;
+            targetTitle.fontSize = 16;
 
             if (cancelTargetButton == null)
             {
@@ -452,7 +449,7 @@ namespace DescensoCartas3D.Combat
             }
 
             if (cancelTargetButton == null) cancelTargetButton = CombatUIFactory.CreateButton("Cancel", targetPanel, "CANCELAR");
-            ConfigureTargetButton(cancelTargetButton, new Color(0.52f, 0.16f, 0.17f));
+            ConfigureTargetButton(cancelTargetButton, ButtonStyle.Secondary);
             cancelTargetButton.onClick.RemoveAllListeners();
             cancelTargetButton.onClick.AddListener(() => controller?.CancelItemTargeting());
             targetPanel.gameObject.SetActive(false);
@@ -466,25 +463,20 @@ namespace DescensoCartas3D.Combat
                 Transform existing = targetPanel.Find($"Target_{index}");
                 Button button = existing != null ? existing.GetComponent<Button>() : null;
                 if (button == null) button = CombatUIFactory.CreateButton($"Target_{index}", targetPanel, string.Empty);
-                ConfigureTargetButton(button, new Color(0.2f, 0.48f, 0.68f));
+                ConfigureTargetButton(button, ButtonStyle.Primary);
                 _targetButtons.Add(button);
             }
         }
 
-        private static void ConfigureTargetButton(Button button, Color color)
+        private static void ConfigureTargetButton(Button button, ButtonStyle style)
         {
             RectTransform rect = button.GetComponent<RectTransform>();
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.pivot = new Vector2(0.5f, 0.5f);
             rect.sizeDelta = new Vector2(154f, 62f);
-            Image image = button.GetComponent<Image>();
-            image.color = color;
+            CombatUITheme.StyleButton(button, style);
             Text label = button.GetComponentInChildren<Text>(true);
-            if (label != null)
-            {
-                label.fontSize = 12;
-                label.fontStyle = FontStyle.Bold;
-            }
+            if (label != null) label.fontSize = 13;
         }
 
         private void OnItemClicked(CombatItemCardUI card)

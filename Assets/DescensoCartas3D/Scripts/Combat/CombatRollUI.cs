@@ -19,15 +19,15 @@ namespace DescensoCartas3D.Combat
     [DisallowMultipleComponent]
     public sealed class CombatRollUI : MonoBehaviour
     {
-        private static readonly Color DiceColor = new Color(0.72f, 0.23f, 0.16f, 1f);
-        private static readonly Color HeroColor = new Color(1f, 0.80f, 0.38f, 1f);
-        private static readonly Color UtilityColor = new Color(0.80f, 0.55f, 1f, 1f);
-        private static readonly Color HealColor = new Color(0.38f, 1f, 0.62f, 1f);
-        private static readonly Color ShieldColor = new Color(0.42f, 0.78f, 1f, 1f);
-        private static readonly Color DamageColor = new Color(1f, 0.32f, 0.17f, 1f);
-        private static readonly Color NeutralColor = new Color(0.86f, 0.84f, 0.8f, 1f);
-        private static readonly Color MutedColor = new Color(0.72f, 0.7f, 0.74f, 1f);
-        private static readonly Color GoldColor = new Color(0.92f, 0.72f, 0.42f, 1f);
+        private static readonly Color DiceColor = CombatUITheme.Crimson;
+        private static readonly Color HeroColor = new Color(1f, 0.80f, 0.36f, 1f);
+        private static readonly Color UtilityColor = CombatUITheme.Violet;
+        private static readonly Color HealColor = CombatUITheme.Teal;
+        private static readonly Color ShieldColor = CombatUITheme.Ice;
+        private static readonly Color DamageColor = new Color(0.92f, 0.16f, 0.24f, 1f);
+        private static readonly Color NeutralColor = CombatUITheme.Ivory;
+        private static readonly Color MutedColor = CombatUITheme.Muted;
+        private static readonly Color GoldColor = CombatUITheme.GoldLight;
 
         [SerializeField] private CombatController controller;
         [SerializeField] private Canvas canvas;
@@ -271,13 +271,13 @@ namespace DescensoCartas3D.Combat
         {
             while (_faceTexts.Count < count)
             {
-                RectTransform faceRect = CreatePanel($"Face_{_faceTexts.Count}", facesRoot, DiceColor);
+                RectTransform faceRect = CreatePanel($"Face_{_faceTexts.Count}", facesRoot, Color.white);
                 faceRect.anchorMin = faceRect.anchorMax = new Vector2(0.5f, 0.5f);
-                faceRect.GetComponent<Image>().raycastTarget = false;
-                Outline edge = faceRect.gameObject.AddComponent<Outline>();
-                edge.effectColor = new Color(1f, 0.55f, 0.4f, 0.55f);
-                edge.effectDistance = new Vector2(1.5f, -1.5f);
+                Image faceImage = faceRect.GetComponent<Image>();
+                CombatUITheme.SkinPlate(faceImage, PlateStyle.Crimson, 1f);
+                faceImage.raycastTarget = false;
                 Text value = CreateText("Value", faceRect, string.Empty, 46, FontStyle.Bold, TextAnchor.MiddleCenter);
+                CombatUITheme.StyleText(value, TextRole.Number, CombatUITheme.GoldLight);
                 value.rectTransform.anchorMin = Vector2.zero;
                 value.rectTransform.anchorMax = Vector2.one;
                 value.rectTransform.offsetMin = value.rectTransform.offsetMax = Vector2.zero;
@@ -418,6 +418,7 @@ namespace DescensoCartas3D.Combat
                 iconRect.anchoredPosition = new Vector2(8f, -8f);
 
                 chip.Value = CreateText("Value", chip.Root, string.Empty, 42, FontStyle.Bold, TextAnchor.MiddleCenter);
+                CombatUITheme.StyleText(chip.Value, TextRole.Number);
                 SetRect(chip.Value.rectTransform, new Vector2(0f, 0.28f), Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, -6f));
                 chip.Value.horizontalOverflow = HorizontalWrapMode.Overflow;
                 AddShadow(chip.Value.gameObject);
@@ -625,12 +626,50 @@ namespace DescensoCartas3D.Combat
             CombatUIFactory.EnsureEventSystem();
             if (root != null && panel == null) AdoptView();
             if (root == null) CreateView();
+            ApplyTheme();
             if (confirmButton != null)
             {
                 confirmButton.onClick.RemoveListener(OnConfirm);
                 confirmButton.onClick.AddListener(OnConfirm);
             }
             root.gameObject.SetActive(false);
+        }
+
+        /// <summary>Dress the gate (authored in the scene or built here) in the gothic plates and serif of the theme.</summary>
+        private void ApplyTheme()
+        {
+            if (root == null || panel == null) return;
+            Image dim = root.GetComponent<Image>();
+            if (dim != null) dim.color = new Color(0.025f, 0.008f, 0.018f, 0.72f);
+            Image plate = panel.GetComponent<Image>();
+            if (plate != null) CombatUITheme.SkinPlate(plate, PlateStyle.Dark, 1f);
+            Transform accent = panel.Find("TopAccent");
+            if (accent != null) accent.gameObject.SetActive(false);
+            if (panel.Find("TitleRule") == null)
+            {
+                Image rule = CombatUITheme.AddDivider(panel, Vector2.zero, 640f, CombatUITheme.Gold, "TitleRule");
+                rule.rectTransform.anchorMin = rule.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+                rule.rectTransform.anchoredPosition = new Vector2(0f, -118f);
+                rule.transform.SetSiblingIndex(1);
+            }
+            CombatUITheme.StyleText(purposeText, TextRole.TitleGold);
+            CombatUITheme.AddShadow(purposeText, 2.5f, 0.9f);
+            CombatUITheme.StyleText(actorText, TextRole.Caption);
+            Transform effectRow = panel.Find("EffectRow");
+            Image effectPlate = effectRow != null ? effectRow.GetComponent<Image>() : null;
+            if (effectPlate != null) CombatUITheme.SkinPlate(effectPlate, PlateStyle.Inset, 1f);
+            CombatUITheme.StyleText(effectText, TextRole.BodyBold);
+            CombatUITheme.StyleText(effectNote, TextRole.Caption);
+            Text itemsTitle = Find<Text>(panel, "ItemsTitle");
+            if (itemsTitle != null) CombatUITheme.StyleText(itemsTitle, TextRole.TitleGold);
+            CombatUITheme.StyleText(itemsEmptyText, TextRole.Caption);
+            CombatUITheme.StyleText(hintText, TextRole.Caption);
+            if (confirmButton != null)
+            {
+                CombatUITheme.StyleButton(confirmButton, ButtonStyle.Primary);
+                Text confirmLabel = confirmButton.GetComponentInChildren<Text>(true);
+                if (confirmLabel != null) confirmLabel.fontSize = 24;
+            }
         }
 
         /// <summary>The frame was authored in the scene: pick its parts by name.</summary>
@@ -784,8 +823,8 @@ namespace DescensoCartas3D.Combat
         private static Text CreateText(string objectName, Transform parent, string value, int fontSize, FontStyle style, TextAnchor alignment)
         {
             Text text = CombatUIFactory.CreateText(objectName, parent, value);
+            if (style == FontStyle.Bold) CombatUITheme.StyleText(text, TextRole.BodyBold);
             text.fontSize = fontSize;
-            text.fontStyle = style;
             text.alignment = alignment;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Truncate;

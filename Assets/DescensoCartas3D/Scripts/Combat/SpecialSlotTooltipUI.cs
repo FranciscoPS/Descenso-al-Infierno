@@ -158,7 +158,7 @@ namespace DescensoCartas3D.Combat
             panel.sizeDelta = new Vector2(420f, 124f);
             Image background = panel.GetComponent<Image>();
             if (background == null) background = panel.gameObject.AddComponent<Image>();
-            background.color = new Color(0.025f, 0.025f, 0.04f, 0.92f);
+            CombatUITheme.SkinPlate(background, PlateStyle.Dark, 0.96f);
             background.raycastTarget = false;
 
             if (tooltipText == null) tooltipText = panel.GetComponentInChildren<Text>(true);
@@ -167,9 +167,10 @@ namespace DescensoCartas3D.Combat
             RectTransform textRect = tooltipText.rectTransform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(12f, 9f);
-            textRect.offsetMax = new Vector2(-12f, -9f);
-            tooltipText.fontSize = 17;
+            textRect.offsetMin = new Vector2(16f, 12f);
+            textRect.offsetMax = new Vector2(-16f, -12f);
+            CombatUITheme.StyleText(tooltipText, TextRole.Body, CombatUITheme.Ivory);
+            tooltipText.fontSize = 18;
             tooltipText.alignment = TextAnchor.UpperLeft;
             tooltipText.supportRichText = true;
             tooltipText.horizontalOverflow = HorizontalWrapMode.Wrap;

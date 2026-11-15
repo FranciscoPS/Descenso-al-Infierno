@@ -216,7 +216,7 @@ namespace DescensoCartas3D.Combat
             if (root.GetComponent<GraphicRaycaster>() == null) root.gameObject.AddComponent<GraphicRaycaster>();
             Image overlay = root.GetComponent<Image>();
             if (overlay == null) overlay = root.gameObject.AddComponent<Image>();
-            overlay.color = new Color(0.012f, 0.012f, 0.022f, 0.9f);
+            overlay.color = new Color(0.025f, 0.008f, 0.018f, 0.9f);
             overlay.raycastTarget = true;
 
             EnsureHeader();
@@ -240,8 +240,15 @@ namespace DescensoCartas3D.Combat
             titleRect.offsetMin = new Vector2(120f, -125f);
             titleRect.offsetMax = new Vector2(-120f, -54f);
             titleText.alignment = TextAnchor.MiddleCenter;
-            titleText.fontSize = 34;
-            titleText.fontStyle = FontStyle.Bold;
+            CombatUITheme.StyleText(titleText, TextRole.TitleGold);
+            CombatUITheme.AddShadow(titleText, 2.5f, 0.9f);
+            titleText.fontSize = 36;
+            if (root.Find("TitleRule") == null)
+            {
+                Image rule = CombatUITheme.AddDivider(root, Vector2.zero, 520f, CombatUITheme.Gold, "TitleRule");
+                rule.rectTransform.anchorMin = rule.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+                rule.rectTransform.anchoredPosition = new Vector2(0f, -132f);
+            }
 
             if (promptText == null)
             {
@@ -256,7 +263,8 @@ namespace DescensoCartas3D.Combat
             promptRect.offsetMin = new Vector2(160f, -177f);
             promptRect.offsetMax = new Vector2(-160f, -126f);
             promptText.alignment = TextAnchor.MiddleCenter;
-            promptText.fontSize = 19;
+            CombatUITheme.StyleText(promptText, TextRole.Body, CombatUITheme.Ivory);
+            promptText.fontSize = 21;
         }
 
         private void EnsureCardsRoot()
@@ -300,13 +308,9 @@ namespace DescensoCartas3D.Combat
             buttonRect.pivot = new Vector2(0.5f, 0f);
             buttonRect.sizeDelta = new Vector2(286f, 60f);
             buttonRect.anchoredPosition = new Vector2(0f, 54f);
-            confirmButton.GetComponent<Image>().color = new Color(0.72f, 0.22f, 0.16f);
+            CombatUITheme.StyleButton(confirmButton, ButtonStyle.Primary);
             Text label = confirmButton.GetComponentInChildren<Text>(true);
-            if (label != null)
-            {
-                label.fontSize = 19;
-                label.fontStyle = FontStyle.Bold;
-            }
+            if (label != null) label.fontSize = 20;
             confirmButton.onClick.RemoveAllListeners();
             confirmButton.onClick.AddListener(OnConfirm);
         }

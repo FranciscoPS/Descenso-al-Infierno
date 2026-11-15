@@ -1,17 +1,17 @@
-// Damage impact driven by _Progress (0..1): a hot core flash that shrinks, a
-// shock ring that expands and thins, radial sparks that fly outwards and an
-// ember glow that fades. Adapted from the manners.exe laser impact shader to a
-// progress-driven uGUI effect that needs no texture.
+// Golpe dibujado a mano (Belmont's Curse): estrella blanca de puntas irregulares que se encoge, un anillo
+// fino y duro que se abre, y astillas en forma de cometa que salen disparadas alternando el color del
+// golpe con tinta negra. Sin degradados: todo son formas planas con antialias de un píxel. Lo mueve
+// _Progress (0..1), como antes; _SparkCount es el número de astillas y _Seed gira el dibujo.
 Shader "Descenso/UI/ImpactBurst"
 {
     Properties
     {
         [PerRendererData] _MainTex ("Texture", 2D) = "white" {}
-        _Color ("Glow Color", Color) = (1,0.35,0.15,1)
-        _CoreColor ("Core Color", Color) = (1,0.92,0.75,1)
+        _Color ("Glow Color", Color) = (1,0.55,0.15,1)
+        _CoreColor ("Core Color", Color) = (1,0.96,0.85,1)
         _Progress ("Progress", Range(0, 1)) = 0
         _Seed ("Seed", Float) = 0
-        _SparkCount ("Spark Count", Float) = 26
+        _SparkCount ("Spark Count", Float) = 14
         _Strength ("Strength", Range(0, 3)) = 1
     }
     SubShader
@@ -58,43 +58,60 @@ Shader "Descenso/UI/ImpactBurst"
             {
                 float2 p = (i.texcoord - 0.5) * 2.0;
                 float r = length(p);
-                float angle = atan2(p.y, p.x) / 6.2831853 + 0.5;
+                float angle = atan2(p.y, p.x);
                 float t = saturate(_Progress);
                 float life = 1.0 - t;
+                float aa = fwidth(r) * 1.5 + 0.004;
+                float ease = 1.0 - pow(life, 2.2);
 
-                // Hot flash: large at t=0, collapses fast.
-                float flashSize = lerp(0.42, 0.06, saturate(t * 2.2));
-                float flash = exp(-(r * r) / (flashSize * flashSize)) * saturate(1.0 - t * 1.6);
+                // 1. Estrella blanca de ocho puntas desiguales: solo en el primer cuarto, encogiéndose.
+                float flashLife = saturate(1.0 - t / 0.25);
+                float spikes = pow(abs(cos(angle * 4.0 + _Seed)), 10.0);
+                float spikes2 = pow(abs(cos(angle * 4.0 + 0.785 + _Seed)), 14.0) * 0.55;
+                float starRadius = (0.14 + 0.46 * max(spikes, spikes2)) * (0.5 + 0.5 * flashLife) * step(0.001, flashLife);
+                float star = 1.0 - smoothstep(starRadius - aa, starRadius + aa, r);
 
-                // Shock ring: leaves the centre and thins while fading.
-                float ringRadius = 0.12 + t * 0.85;
-                float ringWidth = lerp(0.12, 0.025, t);
-                float ring = (1.0 - smoothstep(0.0, ringWidth, abs(r - ringRadius))) * pow(life, 1.4);
-                float ringGlow = exp(-abs(r - ringRadius) / 0.16) * life * 0.55;
+                // 2. Anillo fino del color del golpe que se abre, y un segundo anillo blanco más tarde.
+                float ringRadius = 0.10 + 0.82 * ease;
+                float ringWidth = 0.014 + 0.05 * life;
+                float ring = (1.0 - smoothstep(ringWidth, ringWidth + aa, abs(r - ringRadius))) * pow(life, 0.7);
+                float t2 = saturate((t - 0.12) / 0.88);
+                float ease2 = 1.0 - pow(1.0 - t2, 2.2);
+                float ring2 = (1.0 - smoothstep(0.008, 0.008 + aa, abs(r - (0.06 + 0.64 * ease2)))) * step(0.12, t) * pow(1.0 - t2, 0.8);
 
-                // Sparks: angular cells with random lengths shooting outwards.
-                float cell = floor(angle * _SparkCount);
-                float sparkSeed = Hash(cell * 7.13);
-                float sparkAngle = frac(angle * _SparkCount);
-                float sparkThin = 1.0 - smoothstep(0.0, 0.22 + 0.2 * life, abs(sparkAngle - 0.5) * 2.0);
-                float reach = 0.25 + sparkSeed * 0.75;
-                float head = t * (0.55 + reach * 0.9);
-                float tail = head - (0.22 + 0.25 * sparkSeed) * (0.35 + life);
-                float sparkBody = smoothstep(tail, tail + 0.12, r) * (1.0 - smoothstep(head - 0.02, head + 0.02, r));
-                float spark = sparkBody * sparkThin * step(0.18, sparkSeed) * pow(life, 0.8);
+                // 3. Astillas: cometas planos repartidos en celdas angulares, alternando color y tinta.
+                float count = max(4.0, _SparkCount);
+                float slot = (angle / 6.2831853 + 0.5) * count;
+                float cell = floor(slot);
+                float local = frac(slot) - 0.5;
+                float h1 = Hash(cell * 7.13);
+                float h2 = Hash(cell * 3.71 + 11.0);
+                float active = step(0.12, h1);
+                float head = 0.12 + (0.5 + 0.6 * h2) * ease * 0.95;
+                float len = (0.16 + 0.16 * h1) * (0.35 + 0.65 * life);
+                float tail = head - len;
+                float along = saturate((r - tail) / max(len, 0.001));
+                float halfWidth = (0.05 + 0.035 * h2) * life * (1.0 - abs(along * 2.0 - 1.0));
+                float angularHalf = halfWidth / max(r, 0.05) * count / 6.2831853;
+                float shard = step(tail, r) * step(r, head) * (1.0 - smoothstep(angularHalf - 0.03, angularHalf + 0.03, abs(local))) * active;
+                float ink = step(0.5, frac(cell * 0.5 + 0.25));
 
-                // Ember glow that lingers around the centre.
-                float ember = exp(-r / 0.32) * life * 0.7;
+                // 4. Composición plana (premultiplicada): tinta, color, anillos, estrella encima.
+                float3 inkColor = float3(0.05, 0.02, 0.04);
+                float3 color = 0.0;
+                float alpha = 0.0;
+                float m = shard * ink;            color = lerp(color, inkColor, m);       alpha = max(alpha, m);
+                m = shard * (1.0 - ink);          color = lerp(color, i.color.rgb, m);    alpha = max(alpha, m);
+                m = saturate(ring);               color = lerp(color, i.color.rgb, m);    alpha = max(alpha, m);
+                m = saturate(ring2);              color = lerp(color, _CoreColor.rgb, m); alpha = max(alpha, m);
+                m = star;                         color = lerp(color, _CoreColor.rgb, m); alpha = max(alpha, m);
 
-                float mask = 1.0 - smoothstep(0.86, 1.0, r);
-                float3 color = _CoreColor.rgb * (flash * 1.4 + ring * 0.8 + spark * 0.9)
-                    + i.color.rgb * (ringGlow + ember + spark * 0.7 + flash * 0.6);
-                float alpha = saturate(flash * 0.9 + ring * 0.7 + ringGlow * 0.35 + spark * 0.8 + ember * 0.5);
-                alpha *= mask * i.color.a * _Strength;
+                float mask = 1.0 - smoothstep(0.96, 1.0, r);
+                alpha *= mask * i.color.a * saturate(_Strength);
                 #ifdef UNITY_UI_CLIP_RECT
                 alpha *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);
                 #endif
-                return fixed4(color * alpha * _Strength, alpha * 0.35);
+                return fixed4(color * alpha, alpha);
             }
             ENDCG
         }

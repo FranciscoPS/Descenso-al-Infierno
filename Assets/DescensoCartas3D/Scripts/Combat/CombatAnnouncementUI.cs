@@ -57,6 +57,8 @@ namespace DescensoCartas3D.Combat
         private RawImage _icon;
         private Text _title;
         private Outline _titleOutline;
+        private Image _gemLeft;
+        private Image _gemRight;
         private VfxShaderImage _sunburst;
 
         private bool _active;
@@ -200,30 +202,34 @@ namespace DescensoCartas3D.Combat
             switch (style)
             {
                 case AnnouncementStyle.Major:
-                    return new Layout { Width = 1300f, Height = 124f, TitleMax = 56f, TitleMin = 30f, IconSize = 84f, OffsetY = BandOffsetY, SunburstSize = 900f, PlateAlpha = 0.9f, SunburstAlpha = 0.3f };
+                    return new Layout { Width = 1300f, Height = 124f, TitleMax = 54f, TitleMin = 30f, IconSize = 84f, OffsetY = BandOffsetY, SunburstSize = 900f, PlateAlpha = 0.94f, SunburstAlpha = 0.22f };
                 case AnnouncementStyle.Outcome:
-                    return new Layout { Width = 1800f, Height = 190f, TitleMax = 96f, TitleMin = 48f, IconSize = 132f, OffsetY = 0f, SunburstSize = 1500f, PlateAlpha = 0.92f, SunburstAlpha = 0.55f };
+                    return new Layout { Width = 1800f, Height = 190f, TitleMax = 92f, TitleMin = 48f, IconSize = 132f, OffsetY = 0f, SunburstSize = 1500f, PlateAlpha = 0.96f, SunburstAlpha = 0.4f };
                 default:
-                    return new Layout { Width = 1240f, Height = 100f, TitleMax = 44f, TitleMin = 26f, IconSize = 64f, OffsetY = BandOffsetY, SunburstSize = 0f, PlateAlpha = 0.86f, SunburstAlpha = 0f };
+                    return new Layout { Width = 1240f, Height = 100f, TitleMax = 42f, TitleMin = 26f, IconSize = 64f, OffsetY = BandOffsetY, SunburstSize = 0f, PlateAlpha = 0.92f, SunburstAlpha = 0f };
             }
         }
 
-        private void ApplyLayout(Layout layout, string title, Color color, VfxIcon icon)
+        private void ApplyLayout(Layout layout, string title, Color color, VfxIcon icon) => ApplyLayout(layout, title, color, icon, _style);
+
+        private void ApplyLayout(Layout layout, string title, Color color, VfxIcon icon, AnnouncementStyle style)
         {
             _bandRoot.sizeDelta = new Vector2(layout.Width, layout.Height);
             _bandRoot.anchoredPosition = new Vector2(0f, layout.OffsetY);
             _sunburstHost.anchoredPosition = new Vector2(0f, layout.OffsetY);
             _plate.sizeDelta = new Vector2(layout.Width, layout.Height);
-            _plateImage.color = new Color(0.03f, 0.015f, 0.03f, layout.PlateAlpha);
-            _accentTop.rectTransform.sizeDelta = new Vector2(layout.Width, 3f);
-            _accentTop.rectTransform.anchoredPosition = new Vector2(0f, layout.Height * 0.5f - 1.5f);
-            _accentBottom.rectTransform.sizeDelta = new Vector2(layout.Width, 3f);
-            _accentBottom.rectTransform.anchoredPosition = new Vector2(0f, -layout.Height * 0.5f + 1.5f);
+            _plateImage.color = new Color(1f, 1f, 1f, layout.PlateAlpha);
+            // Thin coloured stripes just inside the plate's gold line repeat the meaning of the words.
+            _accentTop.rectTransform.sizeDelta = new Vector2(layout.Width - 40f, 2f);
+            _accentTop.rectTransform.anchoredPosition = new Vector2(0f, layout.Height * 0.5f - 8f);
+            _accentBottom.rectTransform.sizeDelta = new Vector2(layout.Width - 40f, 2f);
+            _accentBottom.rectTransform.anchoredPosition = new Vector2(0f, -layout.Height * 0.5f + 8f);
             _accentTop.color = color;
             _accentBottom.color = color;
             _glow.rectTransform.sizeDelta = new Vector2(layout.Width * 1.25f, layout.Height * 2.2f);
-            _glow.color = new Color(color.r, color.g, color.b, 0.5f);
+            _glow.color = new Color(color.r, color.g, color.b, 0.28f);
             _timer.color = new Color(color.r, color.g, color.b, 0.9f);
+            _title.font = style == AnnouncementStyle.Event ? CombatUITheme.Title : CombatUITheme.TitleBlack;
 
             bool hasIcon = icon != VfxIcon.None;
             _icon.gameObject.SetActive(hasIcon);
@@ -251,6 +257,13 @@ namespace DescensoCartas3D.Combat
             _icon.rectTransform.anchoredPosition = new Vector2(-total * 0.5f + layout.IconSize * 0.5f, 0f);
             _title.rectTransform.sizeDelta = new Vector2(width + 16f, _title.fontSize + 20f);
             _title.rectTransform.anchoredPosition = new Vector2(-total * 0.5f + iconSpace + width * 0.5f, 0f);
+            // A gem at each end of the line, in the colour of the event.
+            float gemSize = Mathf.Clamp(layout.IconSize * 0.34f, 18f, 40f);
+            float gemOffset = total * 0.5f + gemSize * 1.3f;
+            _gemLeft.rectTransform.sizeDelta = _gemRight.rectTransform.sizeDelta = new Vector2(gemSize, gemSize);
+            _gemLeft.rectTransform.anchoredPosition = new Vector2(-gemOffset, 0f);
+            _gemRight.rectTransform.anchoredPosition = new Vector2(gemOffset, 0f);
+            _gemLeft.color = _gemRight.color = Color.Lerp(color, CombatUITheme.GoldLight, 0.4f);
         }
 
         private void EnsureSunburst(float size)
@@ -284,10 +297,11 @@ namespace DescensoCartas3D.Combat
             _glow.raycastTarget = false;
             Center(_glow.rectTransform, new Vector2(1550f, 220f), Vector2.zero);
 
-            _plate = CreatePanel("Plate", _bandRoot, new Vector2(1240f, 100f), Vector2.zero, new Color(0.03f, 0.015f, 0.03f, 0.86f));
+            _plate = CreatePanel("Plate", _bandRoot, new Vector2(1240f, 100f), Vector2.zero, Color.white);
             _plateImage = _plate.GetComponent<Image>();
-            _accentTop = CreatePanel("AccentTop", _bandRoot, new Vector2(1240f, 3f), new Vector2(0f, 48.5f), Color.white).GetComponent<Image>();
-            _accentBottom = CreatePanel("AccentBottom", _bandRoot, new Vector2(1240f, 3f), new Vector2(0f, -48.5f), Color.white).GetComponent<Image>();
+            CombatUITheme.SkinPlate(_plateImage, PlateStyle.Dark, 0.92f);
+            _accentTop = CreatePanel("AccentTop", _bandRoot, new Vector2(1200f, 2f), new Vector2(0f, 42f), Color.white).GetComponent<Image>();
+            _accentBottom = CreatePanel("AccentBottom", _bandRoot, new Vector2(1200f, 2f), new Vector2(0f, -42f), Color.white).GetComponent<Image>();
 
             _timer = CreatePanel("Timer", _plate, Vector2.zero, Vector2.zero, Color.white).GetComponent<Image>();
             RectTransform timer = _timer.rectTransform;
@@ -308,9 +322,12 @@ namespace DescensoCartas3D.Combat
             iconShadow.effectColor = new Color(0.02f, 0.01f, 0.02f, 0.9f);
             iconShadow.effectDistance = new Vector2(3f, -3f);
 
+            _gemLeft = CombatUITheme.AddDiamond(_content, Vector2.zero, 22f, CombatUITheme.GoldLight, "GemLeft");
+            _gemRight = CombatUITheme.AddDiamond(_content, Vector2.zero, 22f, CombatUITheme.GoldLight, "GemRight");
+
             _title = CombatUIFactory.CreateText("Title", _content, string.Empty);
-            _title.fontSize = 44;
-            _title.fontStyle = FontStyle.Bold;
+            CombatUITheme.StyleText(_title, TextRole.Title);
+            _title.fontSize = 42;
             _title.alignment = TextAnchor.MiddleCenter;
             _title.horizontalOverflow = HorizontalWrapMode.Overflow;
             _title.verticalOverflow = VerticalWrapMode.Overflow;

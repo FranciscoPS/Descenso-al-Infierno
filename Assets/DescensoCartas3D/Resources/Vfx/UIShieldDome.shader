@@ -1,5 +1,5 @@
-// Hexagonal barrier drawn over a card: a circular dome with a bright rim and a
-// hex lattice that lights up when the shield is granted or absorbs a hit.
+// Escudo plano, como una vidriera: disco tenue, borde grueso y duro, un hilo interior y una celosía
+// hexagonal fina. Al recibir un golpe (_Crack) se enciende entero y le salen grietas radiales.
 Shader "Descenso/UI/ShieldDome"
 {
     Properties
@@ -71,22 +71,33 @@ Shader "Descenso/UI/ShieldDome"
                 float s = sin(_Angle);
                 float c = cos(_Angle);
                 float2 rotated = float2(p.x * c - p.y * s, p.x * s + p.y * c);
+                float aa = fwidth(r) * 1.5 + 0.003;
+
                 float edge = HexEdge(rotated * _Scale * 0.5);
-                float lattice = smoothstep(0.5 - _LineWidth, 0.5, edge);
-                float dome = 1.0 - smoothstep(0.78, 0.86, r);
-                float rim = (1.0 - smoothstep(0.0, 0.07, abs(r - 0.8))) + exp(-abs(r - 0.8) / 0.1) * 0.6;
-                float shading = 0.35 + 0.65 * saturate(1.0 - r * 0.9);
-                float pulse = 0.7 + 0.3 * sin(_Time.y * 4.0 + r * 9.0);
-                float cellGlow = smoothstep(0.62, 0.9, HexEdge(rotated * _Scale * 0.5 + 0.03)) * 0.25;
-                float crackLines = smoothstep(0.42, 0.5, edge) * _Crack;
-                float3 color = i.color.rgb * (dome * (0.22 * shading + lattice * 0.55 * pulse + cellGlow) + rim * 0.9)
-                    + _CoreColor.rgb * (rim * 0.5 + crackLines * 1.6 + dome * _Crack * 0.6);
-                float alpha = saturate(dome * (0.22 + lattice * 0.5 + cellGlow + _Crack * 0.5) + rim * 0.7);
+                float lattice = smoothstep(0.5 - _LineWidth * 0.5, 0.5 - _LineWidth * 0.5 + 0.03, edge);
+                float dome = 1.0 - smoothstep(0.80 - aa, 0.80 + aa, r);
+                float rim = 1.0 - smoothstep(0.034, 0.034 + aa, abs(r - 0.80));
+                float thread = 1.0 - smoothstep(0.007, 0.007 + aa, abs(r - 0.70));
+
+                // Grietas: siete radios finos desde el centro, solo mientras el golpe dura.
+                float crackAngle = atan2(rotated.y, rotated.x);
+                float crackCell = frac(crackAngle / 6.2831853 * 7.0 + 0.3);
+                float crackDistance = abs(crackCell - 0.5) * max(r, 0.05) * 6.2831853 / 7.0;
+                float cracks = (1.0 - smoothstep(0.012, 0.012 + aa, crackDistance)) * step(0.1, r) * dome * _Crack;
+
+                float3 color = i.color.rgb;
+                float alpha = dome * 0.22;
+                alpha = max(alpha, dome * lattice * 0.40);
+                float bright = saturate(rim + thread * 0.7 + cracks);
+                color = lerp(color, _CoreColor.rgb, bright);
+                alpha = max(alpha, bright);
+                alpha = max(alpha, dome * _Crack * 0.45);
+                color = lerp(color, _CoreColor.rgb, dome * _Crack * 0.5);
                 alpha *= _Fade * i.color.a;
                 #ifdef UNITY_UI_CLIP_RECT
                 alpha *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);
                 #endif
-                return fixed4(color * alpha, alpha * 0.4);
+                return fixed4(color * alpha, alpha * 0.9);
             }
             ENDCG
         }

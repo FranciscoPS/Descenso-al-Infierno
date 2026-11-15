@@ -29,14 +29,18 @@ namespace DescensoCartas3D.Combat
     [DefaultExecutionOrder(200)] // project after camera shake and card reactions moved things
     public sealed class CombatFeedbackVfx : MonoBehaviour
     {
-        private static readonly Color AttackColor = new Color(1f, 0.32f, 0.17f);
-        private static readonly Color HeroColor = new Color(1f, 0.80f, 0.38f);
-        private static readonly Color HealColor = new Color(0.38f, 1f, 0.62f);
-        private static readonly Color ShieldColor = new Color(0.42f, 0.78f, 1f);
-        private static readonly Color UtilityColor = new Color(0.80f, 0.55f, 1f);
-        private static readonly Color DeathColor = new Color(0.90f, 0.14f, 0.18f);
-        private static readonly Color BlockColor = new Color(0.66f, 0.88f, 1f);
-        private static readonly Color NeutralColor = new Color(0.94f, 0.90f, 0.82f);
+        // Belmont's Curse palette: crimson for the Judge, gold for the sinners, teal soul fire for healing,
+        // ice for shields, violet for items and slots; ink and cream are the two tones every flat shape uses.
+        private static readonly Color AttackColor = new Color(0.92f, 0.16f, 0.24f);
+        private static readonly Color HeroColor = new Color(1f, 0.80f, 0.36f);
+        private static readonly Color HealColor = new Color(0.30f, 0.93f, 0.70f);
+        private static readonly Color ShieldColor = new Color(0.56f, 0.82f, 1f);
+        private static readonly Color UtilityColor = new Color(0.78f, 0.48f, 0.98f);
+        private static readonly Color DeathColor = new Color(0.86f, 0.10f, 0.20f);
+        private static readonly Color BlockColor = new Color(0.78f, 0.90f, 1f);
+        private static readonly Color NeutralColor = new Color(0.955f, 0.905f, 0.81f);
+        private static readonly Color InkColor = new Color(0.05f, 0.02f, 0.04f);
+        private static readonly Color CreamColor = new Color(1f, 0.97f, 0.85f);
 
         // ------------------------------------------------------------------ anchors
         private sealed class Anchor
@@ -147,27 +151,61 @@ namespace DescensoCartas3D.Combat
                     float rotation = particle.Align
                         ? Mathf.Atan2(particle.Velocity.y, particle.Velocity.x) * Mathf.Rad2Deg
                         : particle.Angle;
-                    if (particle.Texture == VfxTexture.Spark)
+                    switch (particle.Texture)
                     {
-                        float length = particle.Size * (1.6f + Mathf.Min(2.5f, particle.Velocity.magnitude / 220f));
-                        buffer.Sprite(VfxTexture.Spark, particle.Additive, particle.Position,
-                            new Vector2(length, particle.Size * 0.45f) * (0.4f + 0.6f * life), color, rotation);
-                    }
-                    else if (particle.Texture == VfxTexture.Link)
-                    {
-                        buffer.Sprite(VfxTexture.Link, particle.Additive, particle.Position,
-                            new Vector2(particle.Size * 1.7f, particle.Size * 0.95f) * (0.6f + 0.4f * life), color, rotation);
-                    }
-                    else
-                    {
-                        buffer.Sprite(particle.Texture, particle.Additive, particle.Position,
-                            particle.Size * (0.5f + 0.5f * life), color, rotation);
+                        case VfxTexture.Spark:
+                        {
+                            float length = particle.Size * (1.6f + Mathf.Min(2.5f, particle.Velocity.magnitude / 220f));
+                            buffer.Sprite(VfxTexture.Spark, particle.Additive, particle.Position,
+                                new Vector2(length, particle.Size * 0.45f) * (0.4f + 0.6f * life), color, rotation);
+                            break;
+                        }
+                        case VfxTexture.Shard:
+                        {
+                            // Flat splinter stretched along its flight, shrinking as it dies.
+                            float length = particle.Size * (1.5f + Mathf.Min(2f, particle.Velocity.magnitude / 260f));
+                            buffer.Sprite(VfxTexture.Shard, particle.Additive, particle.Position,
+                                new Vector2(length, particle.Size * 0.42f) * (0.35f + 0.65f * life), color, rotation);
+                            break;
+                        }
+                        case VfxTexture.Link:
+                            buffer.Sprite(VfxTexture.Link, particle.Additive, particle.Position,
+                                new Vector2(particle.Size * 1.7f, particle.Size * 0.95f) * (0.6f + 0.4f * life), color, rotation);
+                            break;
+                        case VfxTexture.Flame:
+                        {
+                            // Tongue that stays upright, leans with its drift and burns down to a point.
+                            float lean = Mathf.Clamp(-particle.Velocity.x * 0.12f, -25f, 25f);
+                            buffer.Sprite(VfxTexture.Flame, particle.Additive, particle.Position,
+                                new Vector2(particle.Size * 0.6f, particle.Size * 1.4f) * (0.45f + 0.55f * life), color, lean);
+                            break;
+                        }
+                        case VfxTexture.Puff:
+                        {
+                            // Dust swells as it drifts and fades evenly.
+                            Color puff = particle.Color;
+                            puff.a *= life;
+                            buffer.Sprite(VfxTexture.Puff, particle.Additive, particle.Position,
+                                particle.Size * (0.6f + 0.7f * (1f - life)), puff, rotation);
+                            break;
+                        }
+                        case VfxTexture.Star:
+                            buffer.Sprite(VfxTexture.Star, particle.Additive, particle.Position,
+                                particle.Size * (0.3f + 0.7f * life), color, rotation);
+                            break;
+                        default:
+                            buffer.Sprite(particle.Texture, particle.Additive, particle.Position,
+                                particle.Size * (0.5f + 0.5f * life), color, rotation);
+                            break;
                     }
                 }
             }
         }
 
-        /// <summary>Crosshair over a telegraphed target: spinning arcs, brackets and a pulsing ring.</summary>
+        /// <summary>
+        /// Gothic sight over a telegraphed target: a hard outer ring, a dashed inner ring that turns,
+        /// two long counter-rotating strokes inked underneath, and four diamond ticks sliding in.
+        /// </summary>
         private sealed class ReticleActor : Actor
         {
             public override void Draw(CombatFeedbackVfx fx, float now, float delta)
@@ -175,38 +213,40 @@ namespace DescensoCartas3D.Combat
                 if (!Anchor.Visible) return;
                 VfxQuadBuffer buffer = fx._buffer;
                 float elapsed = Elapsed(now);
-                float enter = BackOut(Mathf.Clamp01(elapsed / 0.5f));
+                float enter = BackOut(Mathf.Clamp01(elapsed / 0.45f));
                 float exit = Mathf.Clamp01((Duration - elapsed) / 0.3f);
                 Color color = Alpha(Color, exit);
+                Color ink = Alpha(InkColor, 0.9f * exit);
                 Vector2 center = Anchor.Screen;
-                float radius = Anchor.Radius * (1.6f + 1.8f * (1f - enter));
-                float spin = elapsed * 40f;
-                for (int arc = 0; arc < 3; arc++)
-                    buffer.Arc(center, radius * 1.7f, 4f, spin + arc * 120f, spin + arc * 120f + 68f, Alpha(color, 0.8f));
+                float radius = Anchor.Radius * (1.5f + 1.6f * (1f - enter));
+                float spin = elapsed * 35f;
+
+                buffer.Sprite(VfxTexture.Disc, false, center, radius * 2.8f, Alpha(color, 0.09f + 0.05f * Mathf.Sin(elapsed * 12f)));
+                buffer.Sprite(VfxTexture.Ring, false, center, radius * 2.95f, Alpha(ink, 0.8f));
+                buffer.Sprite(VfxTexture.Ring, false, center, radius * 2.85f, Alpha(color, 0.95f));
+                for (int dash = 0; dash < 12; dash++)
+                    buffer.Arc(center, radius * 1.55f, 3.5f, spin + dash * 30f, spin + dash * 30f + 14f, Alpha(color, 0.9f));
                 for (int arc = 0; arc < 2; arc++)
-                    buffer.Arc(center, radius * 2.05f, 3f, -spin * 0.6f + arc * 180f, -spin * 0.6f + arc * 180f + 40f, Alpha(color, 0.5f), true);
-                float pulse = 1f + 0.06f * Mathf.Sin(elapsed * 9f);
-                buffer.Sprite(VfxTexture.Ring, true, center, radius * 2.7f * pulse, Alpha(color, 0.95f));
-                buffer.Sprite(VfxTexture.Dot, true, center, radius * 2.2f, Alpha(color, 0.26f + 0.16f * Mathf.Sin(elapsed * 12f)));
-                float bracket = radius * 1.22f;
-                float length = radius * 0.6f;
+                {
+                    float start = -spin * 0.7f + arc * 180f;
+                    buffer.Arc(center, radius * 2.2f, 7f, start, start + 70f, ink);
+                    buffer.Arc(center, radius * 2.2f, 3.5f, start, start + 70f, color);
+                }
+                float tick = radius * (1.25f + 0.6f * (1f - enter));
                 for (int corner = 0; corner < 4; corner++)
                 {
-                    float sx = (corner & 1) == 0 ? -1f : 1f;
-                    float sy = (corner & 2) == 0 ? -1f : 1f;
-                    Vector2 point = center + new Vector2(sx * bracket, sy * bracket);
-                    buffer.Line(point, point + new Vector2(-sx * length, 0f), 5f, color);
-                    buffer.Line(point, point + new Vector2(0f, -sy * length), 5f, color);
+                    float angle = corner * 90f + 45f;
+                    Vector2 point = center + VfxQuadBuffer.Polar(angle) * tick;
+                    buffer.Sprite(VfxTexture.Shard, false, point, new Vector2(radius * 0.55f, radius * 0.22f), ink, angle + 180f);
+                    buffer.Sprite(VfxTexture.Shard, false, point, new Vector2(radius * 0.46f, radius * 0.15f), color, angle + 180f);
                 }
-                for (int tick = 0; tick < 4; tick++)
-                {
-                    Vector2 direction = VfxQuadBuffer.Polar(tick * 90f);
-                    buffer.Line(center + direction * (radius * 0.35f), center + direction * (radius * 0.78f), 3f, Alpha(color, 0.85f));
-                }
+                float pulse = 1f + 0.08f * Mathf.Sin(elapsed * 9f);
+                buffer.Sprite(VfxTexture.Ring, false, center, radius * 0.9f * pulse, Alpha(color, 0.85f));
+                buffer.Sprite(VfxTexture.Disc, false, center, radius * 0.26f * pulse, Alpha(color, 0.95f));
             }
         }
 
-        /// <summary>Chevrons flowing from attacker to victim while the target is telegraphed.</summary>
+        /// <summary>Dashed inked line with flat arrowheads flowing from attacker to victim while the target is telegraphed.</summary>
         private sealed class AimActor : Actor
         {
             public Anchor Target;
@@ -223,30 +263,38 @@ namespace DescensoCartas3D.Combat
                 float length = delta2.magnitude;
                 if (length < 40f) return;
                 Vector2 direction = delta2 / length;
-                Vector2 normal = new Vector2(-direction.y, direction.x);
+                float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
                 float margin = Mathf.Min(length * 0.35f, Anchor.Radius * 1.2f);
                 float endMargin = Mathf.Min(length * 0.35f, Target.Radius * 1.7f);
-                buffer.SoftLine(start + direction * margin, end - direction * endMargin, 18f, Alpha(Color, 0.32f * alpha));
-                const float spacing = 40f;
-                float offset = Mathf.Repeat(elapsed * 300f, spacing);
-                for (float d = margin + offset; d < length - endMargin; d += spacing)
+                const float dash = 18f, gap = 14f, period = dash + gap;
+                float offset = Mathf.Repeat(elapsed * 220f, period);
+                for (float d = margin + offset; d < length - endMargin; d += period)
+                {
+                    Vector2 a = start + direction * d;
+                    Vector2 b = start + direction * Mathf.Min(d + dash, length - endMargin);
+                    float fade = Mathf.Clamp01((d - margin) / 60f) * Mathf.Clamp01((length - endMargin - d) / 60f) * alpha;
+                    buffer.Line(a, b, 7f, Alpha(InkColor, 0.85f * fade));
+                    buffer.Line(a, b, 3.5f, Alpha(Color, 0.95f * fade));
+                }
+                const float arrowSpacing = 72f;
+                float arrowOffset = Mathf.Repeat(elapsed * 220f, arrowSpacing);
+                for (float d = margin + arrowOffset; d < length - endMargin; d += arrowSpacing)
                 {
                     Vector2 tip = start + direction * d;
-                    float fade = Mathf.Clamp01((d - margin) / 60f) * Mathf.Clamp01((length - endMargin - d) / 60f);
-                    Color color = Alpha(Color, 0.95f * alpha * fade);
-                    buffer.Line(tip - direction * 15f + normal * 12f, tip, 4.5f, color);
-                    buffer.Line(tip - direction * 15f - normal * 12f, tip, 4.5f, color);
+                    float fade = Mathf.Clamp01((d - margin) / 60f) * Mathf.Clamp01((length - endMargin - d) / 60f) * alpha;
+                    buffer.Sprite(VfxTexture.Shard, false, tip, new Vector2(30f, 16f), Alpha(InkColor, 0.9f * fade), angle);
+                    buffer.Sprite(VfxTexture.Shard, false, tip, new Vector2(26f, 11f), Alpha(Color, fade), angle);
                 }
             }
         }
 
-        /// <summary>Glowing comet with a spark trail along an arc between two anchors.</summary>
+        /// <summary>Flaming orb along an arc: flat disc with a cream core, a thin halo ring and a tail of flame tongues.</summary>
         private sealed class ProjectileActor : Actor
         {
             public Anchor Target;
             public float Travel;
             public bool Heavy;
-            /// <summary>The charged strike: a much larger comet with a shockwave halo and a chain-link trail.</summary>
+            /// <summary>The charged strike: a much larger comet with ink shards and a chain-link trail.</summary>
             public bool Charged;
             private float _spawnAccumulator;
 
@@ -261,44 +309,62 @@ namespace DescensoCartas3D.Combat
                     float t = Mathf.Clamp01(elapsed / Travel);
                     float head = Charged ? Mathf.Pow(t, 1.6f) : Mathf.Pow(t, 1.25f);
                     Vector2 headPosition = Arc(start, end, head);
+                    Vector2 ahead = Arc(start, end, Mathf.Min(1f, head + 0.01f));
+                    Vector2 travelDirection = (ahead - headPosition).sqrMagnitude > 0.01f ? (ahead - headPosition).normalized : (end - start).normalized;
+                    float travelAngle = Mathf.Atan2(travelDirection.y, travelDirection.x) * Mathf.Rad2Deg;
+                    Vector2 normal = new Vector2(-travelDirection.y, travelDirection.x);
                     float scale = Charged ? 2.4f : Heavy ? 1.5f : 1.15f;
-                    float launch = Mathf.Clamp01(1f - elapsed / 0.18f);
-                    if (launch > 0f) buffer.Sprite(VfxTexture.Dot, true, start, Anchor.Radius * 3.2f * scale, Alpha(Color, 0.6f * launch));
-                    int trail = Charged ? 24 : 16;
+                    Color core = Color.Lerp(Color, CreamColor, 0.8f);
+
+                    float launch = Mathf.Clamp01(1f - elapsed / 0.16f);
+                    if (launch > 0f)
+                        buffer.Sprite(VfxTexture.Star, false, start, Anchor.Radius * 3.4f * scale * (0.6f + 0.4f * launch), Alpha(CreamColor, launch), elapsed * 90f);
+
+                    int trail = Charged ? 14 : 9;
                     for (int i = 1; i <= trail; i++)
                     {
-                        float back = head - i * 0.03f;
+                        float back = head - i * 0.04f;
                         if (back <= 0f) break;
-                        float fraction = 1f - i / (float)trail;
-                        buffer.Sprite(VfxTexture.Dot, true, Arc(start, end, back), (20f + 44f * fraction) * scale, Alpha(Color, fraction * 0.85f));
+                        float fraction = 1f - i / (float)(trail + 1);
+                        Vector2 point = Arc(start, end, back) + normal * (Mathf.Sin(elapsed * 28f + i * 1.1f) * 8f * (1f - fraction));
+                        Vector2 size = new Vector2(34f + 30f * fraction, 70f + 80f * fraction) * scale;
+                        buffer.Sprite(VfxTexture.Flame, false, point, size, Alpha(Color, 0.95f * fraction), travelAngle + 90f);
+                        if ((i & 1) == 1)
+                            buffer.Sprite(VfxTexture.Flame, false, point, size * 0.55f, Alpha(core, 0.9f * fraction), travelAngle + 90f);
                     }
                     if (Charged)
                     {
                         float halo = 1f + 0.12f * Mathf.Sin(elapsed * 40f);
-                        buffer.Sprite(VfxTexture.Ring, true, headPosition, 240f * halo, Alpha(Color, 0.75f));
-                        buffer.Sprite(VfxTexture.Ring, true, headPosition, 150f / halo, Alpha(Color.white, 0.5f));
-                        Vector2 direction = (end - start).normalized;
-                        Vector2 normal = new Vector2(-direction.y, direction.x);
+                        buffer.Sprite(VfxTexture.Ring, false, headPosition, 250f * halo, Alpha(Color, 0.85f));
+                        buffer.Sprite(VfxTexture.Ring, false, headPosition, 170f / halo, Alpha(CreamColor, 0.6f));
                         for (int i = 0; i < 6; i++)
                         {
                             float back = head - 0.02f - i * 0.035f;
                             if (back <= 0f) break;
                             Vector2 point = Arc(start, end, back) + normal * (Mathf.Sin(elapsed * 30f + i * 1.3f) * 10f);
-                            float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
                             Vector2 size = (i & 1) == 0 ? new Vector2(46f, 26f) : new Vector2(40f, 12f);
-                            buffer.Sprite(VfxTexture.Link, false, point, size, new Color(0.16f, 0.06f, 0.05f, 0.95f), angle);
-                            buffer.Sprite(VfxTexture.Link, true, point, size * 1.15f, Alpha(Color, 0.7f), angle);
+                            buffer.Sprite(VfxTexture.Link, true, point, size * 1.15f, Alpha(Color, 0.5f), travelAngle);
+                            buffer.Sprite(VfxTexture.Link, false, point, size, new Color(0.09f, 0.045f, 0.05f, 0.96f), travelAngle);
+                        }
+                        for (int i = 0; i < 5; i++)
+                        {
+                            float orbit = elapsed * 9f + i * 72f;
+                            Vector2 point = headPosition + VfxQuadBuffer.Polar(orbit) * (110f + 20f * Mathf.Sin(elapsed * 13f + i));
+                            buffer.Sprite(VfxTexture.Shard, false, point, new Vector2(44f, 16f), Alpha(InkColor, 0.95f), orbit + 90f);
                         }
                     }
-                    buffer.Sprite(VfxTexture.Dot, true, headPosition, 96f * scale, Alpha(Color, 0.7f));
-                    buffer.Sprite(VfxTexture.Dot, true, headPosition, 40f * scale, Color.white);
-                    _spawnAccumulator += delta * (Charged ? 320f : 140f);
+                    buffer.Sprite(VfxTexture.Star, false, headPosition, 118f * scale, Alpha(CreamColor, 0.55f), elapsed * 90f);
+                    buffer.Sprite(VfxTexture.Ring, false, headPosition, 104f * scale, Alpha(Color, 0.9f));
+                    buffer.Sprite(VfxTexture.Disc, false, headPosition, 66f * scale, Color);
+                    buffer.Sprite(VfxTexture.Disc, false, headPosition, 36f * scale, core);
+                    _spawnAccumulator += delta * (Charged ? 220f : 110f);
                     while (_spawnAccumulator >= 1f)
                     {
                         _spawnAccumulator -= 1f;
-                        Vector2 velocity = Random.insideUnitCircle * (Charged ? 320f : 180f);
-                        Emit(headPosition + Random.insideUnitCircle * 8f, velocity, Random.Range(0.25f, 0.55f),
-                            Random.Range(12f, 22f) * scale, Color, VfxTexture.Spark, 520f, 1.2f, true);
+                        Vector2 velocity = Random.insideUnitCircle * (Charged ? 320f : 190f) - travelDirection * 120f;
+                        bool ink = Charged ? Random.value < 0.4f : Random.value < 0.2f;
+                        Emit(headPosition + Random.insideUnitCircle * 10f, velocity, Random.Range(0.25f, 0.55f),
+                            Random.Range(14f, 24f) * scale, ink ? InkColor : Color.Lerp(Color, CreamColor, Random.value * 0.6f), VfxTexture.Shard, 460f, 1.2f, true, false);
                     }
                 }
                 SimulateParticles(fx, delta);
@@ -311,7 +377,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        /// <summary>A chain of links shot from the boss along an arc to the sinner it is about to bind.</summary>
+        /// <summary>A chain of iron links shot from the boss along an arc to the sinner it is about to bind.</summary>
         private sealed class ChainFlightActor : Actor
         {
             public Anchor Target;
@@ -330,7 +396,7 @@ namespace DescensoCartas3D.Combat
                     float head = Mathf.Pow(t, 0.8f);
                     float fade = Mathf.Clamp01((Duration - elapsed) / 0.25f);
                     float length = Mathf.Max(1f, (end - start).magnitude);
-                    float linkStep = 30f / length; // one link every 30 px along the arc
+                    float linkStep = 30f / length;
                     int links = Mathf.Max(1, Mathf.CeilToInt(head / linkStep));
                     for (int i = 0; i < links; i++)
                     {
@@ -343,20 +409,21 @@ namespace DescensoCartas3D.Combat
                         Vector2 normal = VfxQuadBuffer.Polar(angle + 90f);
                         point += normal * wobble;
                         Vector2 size = (i & 1) == 0 ? new Vector2(34f, 19f) : new Vector2(30f, 9f);
-                        buffer.Sprite(VfxTexture.Link, true, point, size * 1.25f, Alpha(Color, 0.75f * fade), angle);
-                        buffer.Sprite(VfxTexture.Link, false, point, size, new Color(0.14f, 0.06f, 0.05f, 0.96f * fade), angle);
+                        buffer.Sprite(VfxTexture.Link, true, point, size * 1.2f, Alpha(Color, 0.55f * fade), angle);
+                        buffer.Sprite(VfxTexture.Link, false, point, size, new Color(0.09f, 0.045f, 0.05f, 0.96f * fade), angle);
                     }
                     Vector2 headPosition = Arc(start, end, head);
-                    buffer.Sprite(VfxTexture.Dot, true, headPosition, 70f, Alpha(Color, 0.8f * fade));
-                    buffer.Sprite(VfxTexture.Dot, true, headPosition, 26f, Alpha(Color.white, 0.9f * fade));
+                    buffer.Sprite(VfxTexture.Ring, false, headPosition, 76f, Alpha(Color, 0.85f * fade));
+                    buffer.Sprite(VfxTexture.Disc, false, headPosition, 34f, Alpha(Color, fade));
+                    buffer.Sprite(VfxTexture.Disc, false, headPosition, 16f, Alpha(CreamColor, fade));
                     if (t < 1f)
                     {
-                        _spawnAccumulator += delta * 90f;
+                        _spawnAccumulator += delta * 80f;
                         while (_spawnAccumulator >= 1f)
                         {
                             _spawnAccumulator -= 1f;
-                            Emit(headPosition + Random.insideUnitCircle * 6f, Random.insideUnitCircle * 160f, Random.Range(0.2f, 0.45f),
-                                Random.Range(10f, 18f), Color, VfxTexture.Spark, 420f, 1.4f, true);
+                            Emit(headPosition + Random.insideUnitCircle * 6f, Random.insideUnitCircle * 170f, Random.Range(0.2f, 0.45f),
+                                Random.Range(10f, 18f), Random.value < 0.4f ? InkColor : Color, VfxTexture.Shard, 420f, 1.4f, true, false);
                         }
                     }
                 }
@@ -379,6 +446,7 @@ namespace DescensoCartas3D.Combat
         private sealed class ChainLockActor : Actor
         {
             private const float Forever = 1e6f;
+            private static readonly Color Iron = new Color(0.09f, 0.045f, 0.05f, 0.97f);
             public float WrapDuration = 0.9f;
             public float Tension;
             public bool Snapped { get; private set; }
@@ -414,14 +482,14 @@ namespace DescensoCartas3D.Combat
                     Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
                     float speed = Random.Range(260f, 640f) * (violent ? 1.25f : 0.8f);
                     Emit(center + direction * (radius * Random.Range(0.2f, 0.8f)), direction * speed, Random.Range(0.6f, 1.1f),
-                        Random.Range(18f, 30f), new Color(0.2f, 0.08f, 0.06f, 1f), VfxTexture.Link, 900f, 0.6f, false, false, Random.Range(-720f, 720f));
+                        Random.Range(18f, 30f), Iron, VfxTexture.Link, 900f, 0.6f, false, false, Random.Range(-720f, 720f));
                 }
                 int sparks = violent ? 26 : 12;
                 for (int i = 0; i < sparks; i++)
                 {
                     Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
                     Emit(center, direction * Random.Range(240f, 620f), Random.Range(0.35f, 0.8f), Random.Range(12f, 26f),
-                        Color.Lerp(Color, Color.white, Random.value * 0.6f), VfxTexture.Spark, 700f, 1.5f, true);
+                        Color.Lerp(Color, CreamColor, Random.value * 0.6f), VfxTexture.Shard, 700f, 1.5f, true, false);
                 }
             }
 
@@ -446,15 +514,13 @@ namespace DescensoCartas3D.Combat
                     if (Broken)
                     {
                         float gone = Mathf.Clamp01((now - _brokenAt) / 0.35f);
-                        // Lock bursts: swells and fades; the loose links are already particles.
                         float burst = 1f - gone;
-                        buffer.Sprite(VfxTexture.Dot, true, center, radius * 3.6f * (1f + gone), Alpha(Color.white, 0.8f * burst));
-                        buffer.Sprite(VfxTexture.Lock, true, center, radius * 1.15f * (1f + 1.6f * gone), Alpha(Color, burst));
-                        buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(1.2f, 5f, EaseOut(gone)), Alpha(Color, burst * burst));
+                        buffer.Sprite(VfxTexture.Star, false, center, radius * 4.2f * (1f + gone), Alpha(CreamColor, 0.9f * burst), gone * 40f);
+                        buffer.Sprite(VfxTexture.Lock, false, center, radius * 1.15f * (1f + 1.6f * gone), Alpha(Color, burst));
+                        buffer.Sprite(VfxTexture.Ring, false, center, radius * Mathf.Lerp(1.2f, 5f, EaseOut(gone)), Alpha(Color, burst * burst));
                     }
                     else
                     {
-                        // Two diagonal chains across the card face, growing from the top corners.
                         float ax = radius * 0.8f;
                         float ay = radius * 0.64f;
                         DrawChain(buffer, center + new Vector2(-ax, ay), center + new Vector2(ax, -ay), wrap, elapsed, tension, radius, 0f);
@@ -468,15 +534,15 @@ namespace DescensoCartas3D.Combat
                             float size = radius * 1.05f * Mathf.Lerp(2.6f, 1f, snap);
                             float jitter = tension * 5f;
                             Vector2 lockCenter = center + new Vector2(Mathf.Sin(elapsed * 47f + _seed) * jitter, Mathf.Cos(elapsed * 39f) * jitter);
-                            buffer.Sprite(VfxTexture.Dot, true, lockCenter, size * 2.4f, Alpha(Color, 0.28f * glow * snap));
-                            buffer.Sprite(VfxTexture.Lock, true, lockCenter, size * 1.18f, Alpha(Color, glow * snap));
-                            buffer.Sprite(VfxTexture.Lock, false, lockCenter, size, new Color(0.12f, 0.05f, 0.05f, 0.97f * snap));
-                            buffer.Sprite(VfxTexture.Lock, true, lockCenter, size * 0.82f, Alpha(Color, 0.35f * glow * snap));
+                            buffer.Sprite(VfxTexture.Ring, false, lockCenter, size * 2.1f, Alpha(Color, 0.5f * glow * snap));
+                            buffer.Sprite(VfxTexture.Lock, false, lockCenter, size * 1.16f, Alpha(Color, 0.9f * glow * snap));
+                            buffer.Sprite(VfxTexture.Lock, false, lockCenter, size, Alpha(Iron, snap));
+                            buffer.Sprite(VfxTexture.Lock, true, lockCenter, size * 0.8f, Alpha(Color, 0.3f * glow * snap));
                             float flash = Mathf.Clamp01(1f - (elapsed - WrapDuration * snapAt) / 0.35f);
                             if (flash > 0f && WrapDuration > 0.05f)
                             {
-                                buffer.Sprite(VfxTexture.Dot, true, lockCenter, radius * 3.4f, Alpha(Color.white, 0.7f * flash));
-                                buffer.Sprite(VfxTexture.Ring, true, lockCenter, radius * Mathf.Lerp(1f, 3.4f, 1f - flash), Alpha(Color, flash));
+                                buffer.Sprite(VfxTexture.Star, false, lockCenter, radius * 3.6f, Alpha(CreamColor, 0.8f * flash), flash * 60f);
+                                buffer.Sprite(VfxTexture.Ring, false, lockCenter, radius * Mathf.Lerp(1f, 3.4f, 1f - flash), Alpha(Color, flash));
                             }
                         }
                     }
@@ -505,15 +571,15 @@ namespace DescensoCartas3D.Combat
                     Vector2 point = from + direction * Mathf.Min(at, length) + normal * sway;
                     bool flat = (i & 1) == 0;
                     Vector2 size = flat ? new Vector2(linkLength, linkLength * 0.56f) : new Vector2(linkLength * 0.9f, linkLength * 0.26f);
-                    buffer.Sprite(VfxTexture.Link, true, point, size * 1.28f, Alpha(Color, 0.55f + 0.45f * tension), angle);
-                    buffer.Sprite(VfxTexture.Link, false, point, size, new Color(0.15f, 0.06f, 0.05f, 0.96f), angle);
+                    buffer.Sprite(VfxTexture.Link, true, point, size * 1.26f, Alpha(Color, 0.4f + 0.5f * tension), angle);
+                    buffer.Sprite(VfxTexture.Link, false, point, size, Iron, angle);
                 }
             }
         }
 
         /// <summary>
-        /// The boss gathering power before its charged strike: motes and shrinking rings sucked into
-        /// its body, a swelling core and cracks of light, all ramping up with the beat. It also pulls
+        /// The boss gathering power before its charged strike: splinters and shrinking rings sucked into
+        /// its body, a swelling flat core and cracks of light, all ramping up with the beat. It also pulls
         /// the chains of its victims tight through their <see cref="ChainLockActor.Tension"/>.
         /// </summary>
         private sealed class ChargeActor : Actor
@@ -536,35 +602,33 @@ namespace DescensoCartas3D.Combat
                     Vector2 center = Anchor.Screen;
                     float radius = Anchor.Radius;
                     float exit = Mathf.Clamp01((Duration - elapsed) / 0.2f);
-                    // Motes pulled into the body, faster and denser as the charge builds. Stop spawning
-                    // once the charge is spent so the last sparks can die out and the actor can end:
-                    // without this gate the loop kept emitting forever and the effect never disappeared.
+                    // Stop spawning once the charge is spent so the last splinters can die out and the actor can end.
                     if (elapsed < Duration)
                     {
-                        _spawnAccumulator += delta * Mathf.Lerp(22f, 150f, ramp);
+                        _spawnAccumulator += delta * Mathf.Lerp(20f, 120f, ramp);
                         while (_spawnAccumulator >= 1f)
                         {
                             _spawnAccumulator -= 1f;
                             float distance = radius * Random.Range(4.5f, 7.5f);
                             Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
                             float life = Random.Range(0.4f, 0.65f);
-                            Emit(center + direction * distance, -direction * (distance / life), life, Random.Range(10f, 24f),
-                                Color.Lerp(Color, Color.white, Random.value * 0.5f), VfxTexture.Spark, 0f, 0f, true);
+                            bool ink = Random.value < 0.3f;
+                            Emit(center + direction * distance, -direction * (distance / life), life, Random.Range(12f, 26f),
+                                ink ? InkColor : Color.Lerp(Color, CreamColor, Random.value * 0.5f), VfxTexture.Shard, 0f, 0f, true, false);
                         }
                     }
-                    // Rings collapsing into the core.
                     _ringClock += delta * Mathf.Lerp(1.2f, 3.4f, ramp);
                     for (int i = 0; i < 3; i++)
                     {
                         float local = Mathf.Repeat(_ringClock + i / 3f, 1f);
                         float size = radius * Mathf.Lerp(8f, 1.2f, EaseOut(local));
-                        buffer.Sprite(VfxTexture.Ring, true, center, size, Alpha(Color, (0.25f + 0.55f * ramp) * local * exit));
+                        buffer.Sprite(VfxTexture.Ring, false, center, size, Alpha(Color, (0.3f + 0.6f * ramp) * local * exit));
                     }
-                    // Swelling, flickering core.
                     float flicker = 0.85f + 0.15f * Mathf.Sin(elapsed * (20f + 40f * ramp) + _seed);
-                    buffer.Sprite(VfxTexture.Dot, true, center, radius * (2.2f + 3.6f * ramp) * flicker, Alpha(Color, (0.25f + 0.55f * ramp) * exit));
-                    buffer.Sprite(VfxTexture.Dot, true, center, radius * (0.8f + 1.6f * ramp) * flicker, Alpha(Color.white, (0.2f + 0.6f * ramp) * exit));
-                    // Cracks of light around the body once the charge is high.
+                    buffer.Sprite(VfxTexture.Disc, false, center, radius * (2.0f + 3.2f * ramp) * flicker, Alpha(Color, (0.35f + 0.55f * ramp) * exit));
+                    buffer.Sprite(VfxTexture.Disc, false, center, radius * (0.8f + 1.5f * ramp) * flicker, Alpha(CreamColor, (0.3f + 0.6f * ramp) * exit));
+                    if (t > 0.3f)
+                        buffer.Sprite(VfxTexture.Star, false, center, radius * (3f + 5f * ramp) * flicker, Alpha(CreamColor, (0.2f + 0.6f * ramp) * exit * (0.5f + 0.5f * Mathf.Sin(elapsed * 17f))), elapsed * 70f);
                     if (t > 0.45f)
                     {
                         int cracks = 3 + Mathf.RoundToInt(6f * ramp);
@@ -573,7 +637,8 @@ namespace DescensoCartas3D.Combat
                             float angle = _seed * 13f + i * (360f / cracks) + Mathf.Sin(elapsed * 9f + i) * 20f;
                             Vector2 a = center + VfxQuadBuffer.Polar(angle) * (radius * Random.Range(0.6f, 1.4f));
                             Vector2 b = a + VfxQuadBuffer.Polar(angle + Random.Range(-35f, 35f)) * (radius * Random.Range(0.8f, 2.2f) * ramp);
-                            buffer.SoftLine(a, b, Random.Range(4f, 9f), Alpha(Color.Lerp(Color, Color.white, 0.5f), Random.Range(0.4f, 0.9f) * exit));
+                            buffer.Line(a, b, Random.Range(7f, 11f), Alpha(InkColor, 0.9f * exit));
+                            buffer.Line(a, b, Random.Range(3f, 5f), Alpha(CreamColor, Random.Range(0.5f, 1f) * exit));
                         }
                     }
                 }
@@ -581,7 +646,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        /// <summary>Motes travelling from a healer or protector to each ally.</summary>
+        /// <summary>Soul fire travelling from a healer or protector to each ally: small flame tongues along an arc.</summary>
         private sealed class TransferActor : Actor
         {
             public Anchor Target;
@@ -591,9 +656,11 @@ namespace DescensoCartas3D.Combat
                 if (!Anchor.Visible || !Target.Visible) return;
                 VfxQuadBuffer buffer = fx._buffer;
                 float t = Progress(now);
+                float elapsed = Elapsed(now);
                 Vector2 start = Anchor.Screen;
                 Vector2 end = Target.Screen;
                 float height = Mathf.Min(170f, (end - start).magnitude * 0.32f + 36f);
+                Color core = Color.Lerp(Color, CreamColor, 0.75f);
                 for (int i = 0; i < 9; i++)
                 {
                     float local = Mathf.Clamp01(t * 1.35f - i * 0.045f);
@@ -602,13 +669,15 @@ namespace DescensoCartas3D.Combat
                     Vector2 point = Vector2.Lerp(start, end, eased) + Vector2.up * (Mathf.Sin(eased * Mathf.PI) * height)
                                     + VfxQuadBuffer.Polar(i * 51f + t * 400f) * (8f + i * 2.5f);
                     float fade = local >= 1f ? Mathf.Clamp01((1.05f - t) * 8f) : 1f;
-                    buffer.Sprite(VfxTexture.Dot, true, point, 38f - i * 2.5f, Alpha(Color, 0.85f * fade));
-                    buffer.Sprite(VfxTexture.Dot, true, point, 13f, Alpha(Color.white, 0.9f * fade));
+                    float lean = Mathf.Sin(elapsed * 9f + i) * 14f;
+                    Vector2 size = new Vector2(30f - i * 1.8f, 62f - i * 3.5f);
+                    buffer.Sprite(VfxTexture.Flame, false, point, size, Alpha(Color, 0.92f * fade), lean);
+                    buffer.Sprite(VfxTexture.Flame, false, point, size * 0.5f, Alpha(core, 0.95f * fade), lean);
                 }
             }
         }
 
-        /// <summary>Hit: shader burst, slash, expanding rings, sparks and embers.</summary>
+        /// <summary>Hit: ink burst shader, white slash, star flash, hard rings, flame and ink splinters, dust puffs.</summary>
         private sealed class ImpactActor : Actor
         {
             public float Magnitude;
@@ -630,30 +699,40 @@ namespace DescensoCartas3D.Combat
                     if (_burst != null)
                     {
                         _burst.Material.SetColor("_Color", Color);
-                        _burst.Material.SetColor("_CoreColor", Color.Lerp(Color, Color.white, 0.7f));
+                        _burst.Material.SetColor("_CoreColor", CreamColor);
                         _burst.Material.SetFloat("_Seed", _seed);
-                        _burst.Material.SetFloat("_Strength", 1.3f + 0.8f * Magnitude);
-                        _burst.Rect.sizeDelta = Vector2.one * (radius * (6.2f + 2.2f * Magnitude));
+                        _burst.Material.SetFloat("_SparkCount", 12f + Mathf.Round(8f * Magnitude));
+                        _burst.Material.SetFloat("_Strength", 1f);
+                        _burst.Rect.sizeDelta = Vector2.one * (radius * (4.4f + 1.8f * Magnitude));
                     }
-                    int sparks = 30 + Mathf.RoundToInt(18f * Magnitude);
-                    for (int i = 0; i < sparks; i++)
+                    int splinters = 14 + Mathf.RoundToInt(12f * Magnitude);
+                    for (int i = 0; i < splinters; i++)
                     {
                         Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
-                        float speed = Random.Range(300f, 720f) * (0.85f + 0.6f * Magnitude);
-                        Emit(center + direction * (radius * 0.25f), direction * speed, Random.Range(0.45f, 0.95f),
-                            Random.Range(14f, 30f), Color.Lerp(Color, Color.white, Random.value * 0.5f), VfxTexture.Spark, 760f, 1.6f, true);
+                        float speed = Random.Range(320f, 760f) * (0.85f + 0.6f * Magnitude);
+                        bool ink = Random.value < 0.4f;
+                        Emit(center + direction * (radius * 0.25f), direction * speed, Random.Range(0.4f, 0.9f),
+                            Random.Range(16f, 32f), ink ? InkColor : Color.Lerp(Color, CreamColor, Random.value * 0.5f), VfxTexture.Shard, 820f, 1.6f, true, false);
                     }
-                    for (int i = 0; i < 14; i++)
+                    for (int i = 0; i < 10; i++)
                     {
                         Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
-                        Emit(center + direction * (radius * 0.3f), direction * Random.Range(80f, 220f), Random.Range(0.6f, 1.1f),
-                            Random.Range(22f, 44f), Alpha(Color, 0.55f), VfxTexture.Dot, 140f, 2.4f);
+                        Emit(center + direction * (radius * 0.3f), direction * Random.Range(90f, 240f), Random.Range(0.5f, 1f),
+                            Random.Range(8f, 14f), Color, VfxTexture.Disc, 260f, 2f, false, false);
+                    }
+                    int puffs = 5 + Mathf.RoundToInt(3f * Magnitude);
+                    for (int i = 0; i < puffs; i++)
+                    {
+                        float angle = i * (360f / puffs) + Random.Range(-20f, 20f);
+                        Vector2 direction = VfxQuadBuffer.Polar(angle);
+                        Emit(center + direction * (radius * 0.6f), direction * Random.Range(70f, 150f) + Vector2.up * 40f, Random.Range(0.7f, 1.1f),
+                            radius * Random.Range(0.8f, 1.3f), new Color(0.88f, 0.80f, 0.74f, 0.85f), VfxTexture.Puff, -30f, 2.6f, false, false, Random.Range(-60f, 60f));
                     }
                 }
 
                 if (_burst != null)
                 {
-                    float burstProgress = Mathf.Clamp01(elapsed / 1.05f);
+                    float burstProgress = Mathf.Clamp01(elapsed / 0.9f);
                     _burst.Rect.anchoredPosition = center;
                     _burst.Material.SetFloat("_Progress", burstProgress);
                     _burst.Image.color = new Color(1f, 1f, 1f, Anchor.Visible ? 1f : 0f);
@@ -666,24 +745,26 @@ namespace DescensoCartas3D.Combat
 
                 if (Anchor.Visible)
                 {
-                    float slash = Mathf.Clamp01(1f - elapsed / 0.28f);
+                    float slash = Mathf.Clamp01(1f - elapsed / 0.3f);
                     if (slash > 0f)
                     {
-                        float length = radius * (2.6f + 0.9f * Magnitude);
-                        Vector2 a = VfxQuadBuffer.Polar(52f + _seed) * length;
-                        Vector2 b = VfxQuadBuffer.Polar(-38f + _seed) * (length * 0.7f);
-                        buffer.SoftLine(center - a, center + a, 24f * slash, Alpha(Color.white, slash));
-                        buffer.SoftLine(center - b, center + b, 13f * slash, Alpha(Color, slash));
-                        buffer.Sprite(VfxTexture.Dot, true, center, radius * 4.2f * (1f + Magnitude * 0.5f), Alpha(Color.white, slash * 0.6f));
+                        float size = radius * (3.4f + 1.1f * Magnitude) * (0.8f + 0.2f * (1f - slash));
+                        buffer.Sprite(VfxTexture.Slash, false, center, size, Alpha(CreamColor, slash), 52f + _seed);
+                        buffer.Sprite(VfxTexture.Slash, false, center, size * 0.7f, Alpha(Color, slash), 52f + _seed + 150f);
                     }
-                    float ringProgress = Mathf.Clamp01(elapsed / 0.75f);
+                    float star = Mathf.Clamp01(1f - elapsed / 0.22f);
+                    if (star > 0f)
+                        buffer.Sprite(VfxTexture.Star, false, center, radius * (3.0f + 1.3f * Magnitude) * (0.55f + 0.45f * star), Alpha(CreamColor, star), _seed * 3f);
+                    float flash = Mathf.Clamp01(1f - elapsed / 0.09f);
+                    if (flash > 0f) buffer.Sprite(VfxTexture.Disc, false, center, radius * 2.2f, Alpha(CreamColor, flash));
+                    float ringProgress = Mathf.Clamp01(elapsed / 0.7f);
                     float ring = 1f - ringProgress;
-                    buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(1.3f, 9f, EaseOut(ringProgress)), Alpha(Color, ring * ring * 0.95f));
-                    float secondProgress = Mathf.Clamp01((elapsed - 0.12f) / 0.7f);
+                    buffer.Sprite(VfxTexture.Ring, false, center, radius * Mathf.Lerp(1.3f, 5.6f, EaseOut(ringProgress)), Alpha(Color, ring * ring));
+                    float secondProgress = Mathf.Clamp01((elapsed - 0.12f) / 0.65f);
                     if (secondProgress > 0f)
                     {
                         float second = 1f - secondProgress;
-                        buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(1f, 6f, EaseOut(secondProgress)), Alpha(Color.white, second * second * 0.6f));
+                        buffer.Sprite(VfxTexture.Ring, false, center, radius * Mathf.Lerp(1f, 3.8f, EaseOut(secondProgress)), Alpha(InkColor, second * second * 0.8f));
                     }
                 }
                 SimulateParticles(fx, delta);
@@ -696,7 +777,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        /// <summary>Hexagonal dome; cracked and shattering when it absorbs a hit.</summary>
+        /// <summary>Stained-glass dome; lit up and cracked when it absorbs a hit.</summary>
         private sealed class ShieldActor : Actor
         {
             public bool Hit;
@@ -715,17 +796,18 @@ namespace DescensoCartas3D.Combat
                     if (_dome != null)
                     {
                         _dome.Material.SetColor("_Color", Color);
-                        _dome.Material.SetColor("_CoreColor", Color.Lerp(Color, Color.white, 0.6f));
+                        _dome.Material.SetColor("_CoreColor", Color.Lerp(Color, CreamColor, 0.7f));
                         _dome.Material.SetFloat("_Scale", 7f);
                         _dome.Rect.sizeDelta = Vector2.one * (radius * 5.2f);
                     }
                     if (Hit)
                     {
-                        for (int i = 0; i < 20; i++)
+                        for (int i = 0; i < 18; i++)
                         {
                             Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
-                            Emit(center + direction * (radius * 1.2f), direction * Random.Range(160f, 420f), Random.Range(0.5f, 1f),
-                                Random.Range(10f, 20f), Alpha(Color, 0.95f), VfxTexture.Solid, 520f, 1.4f, false, false, Random.Range(-400f, 400f));
+                            bool ink = Random.value < 0.35f;
+                            Emit(center + direction * (radius * 1.2f), direction * Random.Range(180f, 440f), Random.Range(0.5f, 1f),
+                                Random.Range(12f, 24f), ink ? InkColor : Color.Lerp(Color, CreamColor, Random.value * 0.5f), VfxTexture.Shard, 520f, 1.4f, true, false);
                         }
                     }
                 }
@@ -744,9 +826,13 @@ namespace DescensoCartas3D.Combat
                 if (Anchor.Visible)
                 {
                     VfxQuadBuffer buffer = fx._buffer;
-                    buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(1f, 5.4f, EaseOut(Mathf.Clamp01(elapsed / 0.55f))),
-                        Alpha(Color, (1f - Mathf.Clamp01(elapsed / 0.55f)) * 0.85f));
-                    if (Hit) buffer.Sprite(VfxTexture.Dot, true, center, radius * 4.2f, Alpha(Color.white, Mathf.Clamp01(1f - elapsed / 0.22f) * 0.55f));
+                    float ringProgress = Mathf.Clamp01(elapsed / 0.55f);
+                    buffer.Sprite(VfxTexture.Ring, false, center, radius * Mathf.Lerp(1f, 5.4f, EaseOut(ringProgress)), Alpha(Color, (1f - ringProgress) * 0.9f));
+                    if (Hit)
+                    {
+                        float star = Mathf.Clamp01(1f - elapsed / 0.22f);
+                        if (star > 0f) buffer.Sprite(VfxTexture.Star, false, center, radius * 4.4f * (0.6f + 0.4f * star), Alpha(CreamColor, star), elapsed * 50f);
+                    }
                 }
                 SimulateParticles(fx, delta);
             }
@@ -758,7 +844,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        /// <summary>Green wave, rising motes and crosses.</summary>
+        /// <summary>Teal soul fire: a wave, tongues of flame rising from the card and small sparkles.</summary>
         private sealed class HealActor : Actor
         {
             private VfxShaderImage _wave;
@@ -769,6 +855,7 @@ namespace DescensoCartas3D.Combat
                 float elapsed = Elapsed(now);
                 float radius = Anchor.Radius;
                 Vector2 center = Anchor.Screen;
+                Color core = Color.Lerp(Color, CreamColor, 0.75f);
                 if (!_spawned)
                 {
                     _spawned = true;
@@ -776,16 +863,23 @@ namespace DescensoCartas3D.Combat
                     if (_wave != null)
                     {
                         _wave.Material.SetColor("_Color", Color);
-                        _wave.Material.SetColor("_CoreColor", Color.Lerp(Color, Color.white, 0.7f));
+                        _wave.Material.SetColor("_CoreColor", core);
                         _wave.Material.SetFloat("_WaveCount", 2f);
                         _wave.Material.SetFloat("_WaveDelay", 0.22f);
                         _wave.Rect.sizeDelta = Vector2.one * (radius * 6f);
                     }
-                    for (int i = 0; i < 30; i++)
+                    for (int i = 0; i < 16; i++)
                     {
-                        Vector2 position = center + new Vector2(Random.Range(-radius * 1.4f, radius * 1.4f), Random.Range(-radius * 0.9f, radius * 0.3f));
-                        Emit(position, new Vector2(Random.Range(-24f, 24f), Random.Range(90f, 190f)), Random.Range(1f, 1.7f),
-                            Random.Range(12f, 26f), Alpha(Color, 0.9f), VfxTexture.Dot, -20f, 0.6f);
+                        Vector2 position = center + new Vector2(Random.Range(-radius * 1.3f, radius * 1.3f), Random.Range(-radius * 0.9f, radius * 0.2f));
+                        bool bright = (i & 2) == 0;
+                        Emit(position, new Vector2(Random.Range(-18f, 18f), Random.Range(80f, 170f)), Random.Range(0.9f, 1.6f),
+                            Random.Range(18f, 34f) * (bright ? 0.6f : 1f), bright ? core : Color, VfxTexture.Flame, -30f, 0.7f, false, false);
+                    }
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector2 position = center + Random.insideUnitCircle * radius * 1.4f;
+                        Emit(position, new Vector2(Random.Range(-12f, 12f), Random.Range(30f, 70f)), Random.Range(0.6f, 1.2f),
+                            Random.Range(14f, 26f), core, VfxTexture.Star, 0f, 0.5f, false, false, Random.Range(-90f, 90f));
                     }
                 }
                 if (_wave != null)
@@ -804,18 +898,9 @@ namespace DescensoCartas3D.Combat
                 {
                     VfxQuadBuffer buffer = fx._buffer;
                     float t = Progress(now);
-                    buffer.Sprite(VfxTexture.Dot, true, center, radius * 4.2f, Alpha(Color, 0.3f * Mathf.Sin(t * Mathf.PI)));
-                    for (int i = 0; i < 7; i++)
-                    {
-                        float local = Mathf.Clamp01(t * 1.4f - i * 0.06f);
-                        if (local <= 0f) continue;
-                        float x = (i - 3f) * radius * 0.5f;
-                        float y = -radius * 0.4f + local * radius * 2.6f + Mathf.Sin(i * 3f + local * 6f) * 10f;
-                        Color plus = Alpha(Color.Lerp(Color, Color.white, 0.5f), (1f - local) * Mathf.Clamp01(local * 6f));
-                        float size = 9f + (i % 2) * 5f;
-                        buffer.Line(center + new Vector2(x, y - size), center + new Vector2(x, y + size), 4f, plus);
-                        buffer.Line(center + new Vector2(x - size, y), center + new Vector2(x + size, y), 4f, plus);
-                    }
+                    float envelope = Mathf.Sin(t * Mathf.PI);
+                    buffer.Sprite(VfxTexture.Disc, false, center, radius * 3.6f, Alpha(Color, 0.14f * envelope));
+                    buffer.Sprite(VfxTexture.Ring, false, center, radius * (3f + 0.2f * Mathf.Sin(elapsed * 5f)), Alpha(Color, 0.8f * envelope));
                 }
                 SimulateParticles(fx, delta);
             }
@@ -827,55 +912,62 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        /// <summary>Rotating sunburst under an acting combatant.</summary>
+        /// <summary>Crown of flat flames under an acting combatant, with a thin ring and an orbiting marker.</summary>
         private sealed class AuraActor : Actor
         {
             public float Strength = 1f;
-            private VfxShaderImage _sunburst;
+            private VfxShaderImage _flames;
             private float _angle;
+            private float _seed;
 
             public override void Draw(CombatFeedbackVfx fx, float now, float delta)
             {
                 float elapsed = Elapsed(now);
                 float radius = Anchor.Radius;
-                if (_sunburst == null)
+                if (_flames == null)
                 {
-                    _sunburst = CombatVfxLibrary.Acquire(VfxShader.Sunburst, fx._underLayer);
-                    if (_sunburst != null)
+                    _seed = Random.Range(0f, 10f);
+                    _flames = CombatVfxLibrary.Acquire(VfxShader.FlameRing, fx._underLayer);
+                    if (_flames != null)
                     {
-                        _sunburst.Material.SetFloat("_RaySegments", 14f);
-                        _sunburst.Material.SetFloat("_RaySharpness", 2.4f);
-                        _sunburst.Material.SetFloat("_CoreIntensity", 0.8f);
-                        _sunburst.Material.SetFloat("_HoleRadius", 0.16f);
-                        _sunburst.Material.SetFloat("_HoleSoftness", 0.12f);
+                        _flames.Material.SetColor("_Color", Color);
+                        _flames.Material.SetColor("_CoreColor", Color.Lerp(Color, CreamColor, 0.75f));
+                        _flames.Material.SetFloat("_Tongues", 14f);
+                        _flames.Material.SetFloat("_InnerRadius", 0.30f);
+                        _flames.Material.SetFloat("_Height", 0.16f + 0.08f * Mathf.Clamp01(Strength));
+                        _flames.Material.SetFloat("_Seed", _seed);
                     }
                 }
-                _angle += delta * 0.75f;
+                _angle += delta * 0.35f;
                 float envelope = Mathf.Min(Mathf.Clamp01(elapsed / 0.3f), Mathf.Clamp01((Duration - elapsed) / 0.45f));
-                if (_sunburst != null)
+                if (_flames != null)
                 {
-                    _sunburst.Rect.anchoredPosition = Anchor.Screen;
-                    _sunburst.Rect.sizeDelta = Vector2.one * (radius * 8.5f * (1f + 0.06f * Mathf.Sin(elapsed * 4f)));
-                    _sunburst.Material.SetFloat("_Angle", _angle);
-                    _sunburst.Material.SetFloat("_Fade", Anchor.Visible ? 1f : 0f);
-                    _sunburst.Material.SetColor("_RayColor", Alpha(Color, 0.8f * Strength * envelope));
+                    _flames.Rect.anchoredPosition = Anchor.Screen;
+                    _flames.Rect.sizeDelta = Vector2.one * (radius * 7.4f * (1f + 0.04f * Mathf.Sin(elapsed * 4f)));
+                    _flames.Material.SetFloat("_Angle", _angle);
+                    _flames.Material.SetFloat("_Fade", (Anchor.Visible ? 1f : 0f) * Mathf.Clamp01(Strength) * envelope);
                 }
                 if (Anchor.Visible)
                 {
                     VfxQuadBuffer buffer = fx._buffer;
-                    buffer.Sprite(VfxTexture.Ring, true, Anchor.Screen, radius * (3.2f + 0.2f * Mathf.Sin(elapsed * 5f)), Alpha(Color, 0.75f * envelope));
-                    buffer.Sprite(VfxTexture.Dot, true, Anchor.Screen, radius * 3.4f, Alpha(Color, 0.26f * envelope));
+                    Vector2 center = Anchor.Screen;
+                    float ring = radius * 3.3f;
+                    buffer.Sprite(VfxTexture.Ring, false, center, ring, Alpha(Color, 0.8f * envelope));
+                    Vector2 marker = center + VfxQuadBuffer.Polar(-elapsed * 120f + _seed * 36f) * (ring * 0.5f);
+                    buffer.Sprite(VfxTexture.Disc, false, marker, radius * 0.3f, Alpha(InkColor, 0.9f * envelope));
+                    buffer.Sprite(VfxTexture.Disc, false, marker, radius * 0.22f, Alpha(Color.Lerp(Color, CreamColor, 0.5f), envelope));
+                    buffer.Sprite(VfxTexture.Disc, false, center, radius * 3f, Alpha(Color, 0.10f * envelope));
                 }
             }
 
             public override void Dispose(CombatFeedbackVfx fx)
             {
-                if (_sunburst != null) CombatVfxLibrary.Release(_sunburst);
-                _sunburst = null;
+                if (_flames != null) CombatVfxLibrary.Release(_flames);
+                _flames = null;
             }
         }
 
-        /// <summary>Two counter-rotating arcs that single out a card (bonus, movement, item).</summary>
+        /// <summary>Two counter-rotating inked arcs with diamond ends that single out a card (bonus, movement, item).</summary>
         private sealed class FocusActor : Actor
         {
             public override void Draw(CombatFeedbackVfx fx, float now, float delta)
@@ -889,9 +981,15 @@ namespace DescensoCartas3D.Combat
                 for (int arc = 0; arc < 2; arc++)
                 {
                     float start = elapsed * 90f * (arc == 0 ? 1f : -1f) + arc * 180f;
-                    buffer.Arc(center, radius * 1.15f, 8f, start, start + 110f, Alpha(Color, 0.95f * envelope), true);
+                    buffer.Arc(center, radius * 1.15f, 9f, start, start + 110f, Alpha(InkColor, 0.85f * envelope));
+                    buffer.Arc(center, radius * 1.15f, 5f, start, start + 110f, Alpha(Color, 0.95f * envelope));
+                    for (int end = 0; end < 2; end++)
+                    {
+                        Vector2 point = center + VfxQuadBuffer.Polar(start + end * 110f) * (radius * 1.15f);
+                        buffer.Sprite(VfxTexture.Shard, false, point, new Vector2(radius * 0.32f, radius * 0.16f), Alpha(Color, envelope), start + end * 110f + 90f);
+                    }
                 }
-                buffer.Sprite(VfxTexture.Dot, true, center, radius * 2.6f, Alpha(Color, 0.24f * envelope));
+                buffer.Sprite(VfxTexture.Disc, false, center, radius * 2.4f, Alpha(Color, 0.10f * envelope));
             }
         }
 
@@ -909,7 +1007,7 @@ namespace DescensoCartas3D.Combat
                     if (_wave != null)
                     {
                         _wave.Material.SetColor("_Color", Color);
-                        _wave.Material.SetColor("_CoreColor", Color.Lerp(Color, Color.white, 0.6f));
+                        _wave.Material.SetColor("_CoreColor", Color.Lerp(Color, CreamColor, 0.7f));
                         _wave.Material.SetFloat("_WaveCount", Waves);
                         _wave.Material.SetFloat("_WaveDelay", 0.16f);
                         _wave.Rect.sizeDelta = Vector2.one * (Anchor.Radius * Size);
@@ -965,6 +1063,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
+        /// <summary>Flat full-screen flash frame, like the white frames of a hand-drawn hit.</summary>
         private sealed class ScreenFlashActor : Actor
         {
             public float Peak = 0.3f;
@@ -974,11 +1073,11 @@ namespace DescensoCartas3D.Combat
                 float t = Progress(now);
                 float alpha = Peak * (1f - t) * (1f - t);
                 Rect rect = fx._root.rect;
-                fx._buffer.Sprite(VfxTexture.Dot, true, rect.center, new Vector2(rect.width * 1.9f, rect.height * 1.9f), Alpha(Color, alpha), 0f);
+                fx._buffer.Sprite(VfxTexture.Solid, false, rect.center, new Vector2(rect.width * 1.1f, rect.height * 1.1f), Alpha(Color, alpha), 0f);
             }
         }
 
-        /// <summary>Collapse ring, dark shards and a cross over a fallen combatant.</summary>
+        /// <summary>Ink splash, crimson collapsing ring and a crossed-out mark over a fallen combatant.</summary>
         private sealed class DeathActor : Actor
         {
             private bool _spawned;
@@ -992,29 +1091,34 @@ namespace DescensoCartas3D.Combat
                 if (!_spawned)
                 {
                     _spawned = true;
-                    for (int i = 0; i < 26; i++)
+                    for (int i = 0; i < 22; i++)
                     {
                         Vector2 direction = VfxQuadBuffer.Polar(Random.Range(0f, 360f));
-                        Color shard = Color.Lerp(new Color(0.12f, 0.02f, 0.03f, 1f), Color, Random.value * 0.6f);
-                        Emit(center + direction * (radius * Random.Range(0.2f, 0.9f)), direction * Random.Range(100f, 320f) + Vector2.up * 110f,
-                            Random.Range(0.8f, 1.5f), Random.Range(9f, 19f), shard, VfxTexture.Solid, 620f, 0.6f, false, false, Random.Range(-500f, 500f));
+                        Color shard = Color.Lerp(InkColor, Color, Random.value * 0.5f);
+                        Emit(center + direction * (radius * Random.Range(0.2f, 0.9f)), direction * Random.Range(120f, 340f) + Vector2.up * 110f,
+                            Random.Range(0.8f, 1.5f), Random.Range(12f, 26f), shard, VfxTexture.Shard, 620f, 0.6f, true, false);
                     }
-                    for (int i = 0; i < 14; i++)
+                    for (int i = 0; i < 7; i++)
                     {
-                        Emit(center + Random.insideUnitCircle * radius * 0.8f, new Vector2(Random.Range(-24f, 24f), Random.Range(50f, 130f)),
-                            Random.Range(1f, 1.7f), Random.Range(24f, 48f), Alpha(Color, 0.6f), VfxTexture.Dot, -10f, 0.8f);
+                        float angle = i * (360f / 7f) + Random.Range(-20f, 20f);
+                        Vector2 direction = VfxQuadBuffer.Polar(angle);
+                        Emit(center + direction * (radius * 0.5f), direction * Random.Range(60f, 140f) + Vector2.up * 30f, Random.Range(0.9f, 1.5f),
+                            radius * Random.Range(0.9f, 1.5f), new Color(0.07f, 0.02f, 0.04f, 0.95f), VfxTexture.Puff, -20f, 2.4f, false, false, Random.Range(-50f, 50f));
                     }
                 }
                 if (Anchor.Visible)
                 {
                     float collapse = Mathf.Clamp01(elapsed / 0.8f);
-                    buffer.Sprite(VfxTexture.Ring, true, center, radius * Mathf.Lerp(5.5f, 1.1f, EaseOut(collapse)), Alpha(Color, 0.95f * (1f - collapse * 0.5f)));
-                    buffer.Sprite(VfxTexture.Dot, true, center, radius * 4f, Alpha(Color, 0.45f * Mathf.Clamp01(1f - elapsed / 1.4f)));
+                    buffer.Sprite(VfxTexture.Ring, false, center, radius * Mathf.Lerp(5.5f, 1.1f, EaseOut(collapse)), Alpha(Color, 0.95f * (1f - collapse * 0.5f)));
+                    float star = Mathf.Clamp01(1f - elapsed / 0.35f);
+                    if (star > 0f) buffer.Sprite(VfxTexture.Star, false, center, radius * 5f * (0.5f + 0.5f * star), Alpha(Color, star), 20f);
                     float cross = Mathf.Clamp01(elapsed / 0.4f);
                     float size = radius * 1f * BackOut(cross);
                     float fade = Mathf.Clamp01((Duration - elapsed) / 0.5f);
-                    buffer.Line(center + new Vector2(-size, -size), center + new Vector2(size, size), 8f, Alpha(Color, fade));
-                    buffer.Line(center + new Vector2(-size, size), center + new Vector2(size, -size), 8f, Alpha(Color, fade));
+                    buffer.Line(center + new Vector2(-size, -size), center + new Vector2(size, size), 13f, Alpha(InkColor, fade));
+                    buffer.Line(center + new Vector2(-size, size), center + new Vector2(size, -size), 13f, Alpha(InkColor, fade));
+                    buffer.Line(center + new Vector2(-size, -size), center + new Vector2(size, size), 7f, Alpha(Color, fade));
+                    buffer.Line(center + new Vector2(-size, size), center + new Vector2(size, -size), 7f, Alpha(Color, fade));
                 }
                 SimulateParticles(fx, delta);
             }
@@ -1055,7 +1159,7 @@ namespace DescensoCartas3D.Combat
                 }
                 Text.rectTransform.sizeDelta = new Vector2(textWidth + 8f, height);
                 Text.rectTransform.anchoredPosition = new Vector2(-total * 0.5f + iconSize + gap + textWidth * 0.5f, 0f);
-                Backing.rectTransform.sizeDelta = new Vector2(total + Size * 1.7f, height + Size * 1f);
+                Backing.rectTransform.sizeDelta = new Vector2(total + Size * 1.5f, height + Size * 0.6f);
                 Bounds = new Vector2(total + 18f, height + 6f);
             }
 
@@ -1076,6 +1180,7 @@ namespace DescensoCartas3D.Combat
                 Vector2 target = Placed ? Placement : preferred;
                 Root.anchoredPosition = target + new Vector2(0f, rise);
                 Root.localScale = Vector3.one * scale;
+                Root.localRotation = Quaternion.Euler(0f, 0f, -3f * (1f - pop));
                 Color color = Color;
                 color.a = alpha;
                 Text.color = color;
@@ -1085,7 +1190,7 @@ namespace DescensoCartas3D.Combat
                     iconColor.a = alpha;
                     Icon.color = iconColor;
                 }
-                Backing.color = new Color(0f, 0f, 0f, 0.62f * alpha);
+                Backing.color = new Color(InkColor.r, InkColor.g, InkColor.b, 0.72f * alpha);
                 if (Outline != null)
                 {
                     Color shadow = Outline.effectColor;
@@ -2561,10 +2666,11 @@ namespace DescensoCartas3D.Combat
             var backingObject = new GameObject("Backing", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
             backingObject.transform.SetParent(root, false);
             RawImage backing = backingObject.GetComponent<RawImage>();
-            backing.texture = CombatVfxLibrary.Dot;
-            backing.material = CombatVfxLibrary.MaterialFor(VfxTexture.Dot, false);
+            // A flat ink blot (hard ellipse) behind the number, like a brush mark.
+            backing.texture = CombatVfxLibrary.Disc;
+            backing.material = CombatVfxLibrary.MaterialFor(VfxTexture.Disc, false);
             backing.raycastTarget = false;
-            backing.color = new Color(0f, 0f, 0f, 0.62f);
+            backing.color = new Color(InkColor.r, InkColor.g, InkColor.b, 0.72f);
             backing.rectTransform.anchorMin = backing.rectTransform.anchorMax = backing.rectTransform.pivot = new Vector2(0.5f, 0.5f);
 
             RawImage iconImage = null;
@@ -2583,8 +2689,8 @@ namespace DescensoCartas3D.Combat
             }
 
             Text label = CombatUIFactory.CreateText("Text", root, text);
+            CombatUITheme.StyleText(label, TextRole.Number, color);
             label.fontSize = size;
-            label.fontStyle = FontStyle.Bold;
             label.alignment = TextAnchor.MiddleCenter;
             label.horizontalOverflow = HorizontalWrapMode.Overflow;
             label.verticalOverflow = VerticalWrapMode.Overflow;
@@ -2829,11 +2935,23 @@ namespace DescensoCartas3D.Combat
             _burstLayer = CreateLayer("Bursts");
             _labelLayer = CreateLayer("Labels");
 
+            // Flat, inked shapes first (dust under everything), glows after, chain links on top.
+            CreateGraphic(VfxTexture.Puff, false);
             CreateGraphic(VfxTexture.Solid, false);
+            CreateGraphic(VfxTexture.Shard, false);
+            CreateGraphic(VfxTexture.Flame, false);
+            CreateGraphic(VfxTexture.Disc, false);
+            CreateGraphic(VfxTexture.Ring, false);
+            CreateGraphic(VfxTexture.Slash, false);
+            CreateGraphic(VfxTexture.Star, false);
             CreateGraphic(VfxTexture.Dot, false);
-            CreateGraphic(VfxTexture.Ring, true);
             CreateGraphic(VfxTexture.Dot, true);
+            CreateGraphic(VfxTexture.Ring, true);
             CreateGraphic(VfxTexture.Spark, true);
+            CreateGraphic(VfxTexture.Shard, true);
+            CreateGraphic(VfxTexture.Flame, true);
+            CreateGraphic(VfxTexture.Disc, true);
+            CreateGraphic(VfxTexture.Star, true);
             // Chain links of the flying chain and the charged comet, above everything like the rest.
             CreateGraphic(VfxTexture.Link, true);
             CreateGraphic(VfxTexture.Link, false);
@@ -2852,7 +2970,10 @@ namespace DescensoCartas3D.Combat
             underGroup.interactable = false;
             underGroup.blocksRaycasts = false;
             CreateGraphic(VfxTexture.Dot, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Ring, false, _underRoot, _underBuffer);
             CreateGraphic(VfxTexture.Ring, true, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Star, false, _underRoot, _underBuffer);
+            CreateGraphic(VfxTexture.Shard, false, _underRoot, _underBuffer);
             CreateGraphic(VfxTexture.Spark, true, _underRoot, _underBuffer);
             // The glow goes under the dark iron so every link keeps a lit rim; the lock on top.
             CreateGraphic(VfxTexture.Link, true, _underRoot, _underBuffer);

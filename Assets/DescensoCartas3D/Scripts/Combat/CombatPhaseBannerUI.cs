@@ -140,22 +140,24 @@ namespace DescensoCartas3D.Combat
 
             _background = root.GetComponent<Image>();
             if (_background == null) _background = root.gameObject.AddComponent<Image>();
-            _background.color = new Color(0.025f, 0.025f, 0.04f, 0.94f);
+            // Gothic plate: near-black crimson with a double gold line and corner gems.
+            CombatUITheme.SkinPlate(_background, PlateStyle.Dark, 0.94f);
             _background.raycastTarget = false;
-
-            Outline outline = root.GetComponent<Outline>();
-            if (outline == null) outline = root.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0.9f, 0.58f, 0.2f, 0.9f);
-            outline.effectDistance = new Vector2(2f, -2f);
+            if (root.Find("GemLeft") == null)
+            {
+                CombatUITheme.AddDiamond(root, new Vector2(-root.sizeDelta.x * 0.5f, 0f), 22f, CombatUITheme.GoldLight, "GemLeft");
+                CombatUITheme.AddDiamond(root, new Vector2(root.sizeDelta.x * 0.5f, 0f), 22f, CombatUITheme.GoldLight, "GemRight");
+            }
 
             if (phaseText == null) phaseText = CombatUIFactory.CreateText("Phase", root, string.Empty);
             RectTransform textRect = phaseText.rectTransform;
             textRect.anchorMin = new Vector2(0f, 0.48f);
             textRect.anchorMax = Vector2.one;
             textRect.offsetMin = new Vector2(16f, 0f);
-            textRect.offsetMax = new Vector2(-16f, -4f);
-            phaseText.fontSize = 28;
-            phaseText.fontStyle = FontStyle.Bold;
+            textRect.offsetMax = new Vector2(-16f, -8f);
+            CombatUITheme.StyleText(phaseText, TextRole.Title);
+            CombatUITheme.AddShadow(phaseText, 2f, 0.9f);
+            phaseText.fontSize = 25;
             phaseText.alignment = TextAnchor.MiddleCenter;
             phaseText.horizontalOverflow = HorizontalWrapMode.Overflow;
             phaseText.verticalOverflow = VerticalWrapMode.Truncate;
@@ -165,12 +167,11 @@ namespace DescensoCartas3D.Combat
             RectTransform instructionRect = instructionText.rectTransform;
             instructionRect.anchorMin = Vector2.zero;
             instructionRect.anchorMax = new Vector2(1f, 0.5f);
-            instructionRect.offsetMin = new Vector2(16f, 4f);
+            instructionRect.offsetMin = new Vector2(16f, 8f);
             instructionRect.offsetMax = new Vector2(-16f, 0f);
-            instructionText.fontSize = 17;
-            instructionText.fontStyle = FontStyle.Normal;
+            CombatUITheme.StyleText(instructionText, TextRole.Body, CombatUITheme.Muted);
+            instructionText.fontSize = 18;
             instructionText.alignment = TextAnchor.MiddleCenter;
-            instructionText.color = new Color(0.8f, 0.82f, 0.9f, 1f);
             instructionText.horizontalOverflow = HorizontalWrapMode.Wrap;
             instructionText.verticalOverflow = VerticalWrapMode.Truncate;
             instructionText.raycastTarget = false;
@@ -268,18 +269,18 @@ namespace DescensoCartas3D.Combat
 
         private static Color ResolveTextColor(CombatSession session)
         {
-            if (session == null) return new Color(0.95f, 0.82f, 0.38f, 1f);
+            if (session == null) return CombatUITheme.GoldLight;
             switch (session.Phase)
             {
                 case CombatPhase.BossTurn:
                 case CombatPhase.Defeat:
-                    return new Color(1f, 0.4f, 0.34f, 1f);
+                    return CombatUITheme.Salmon;
                 case CombatPhase.Victory:
-                    return new Color(0.38f, 1f, 0.58f, 1f);
+                    return CombatUITheme.TealLight;
                 case CombatPhase.RollDecision:
-                    return new Color(0.66f, 0.76f, 1f, 1f);
+                    return CombatUITheme.Ice;
                 default:
-                    return new Color(0.96f, 0.92f, 0.78f, 1f);
+                    return CombatUITheme.Ivory;
             }
         }
     }

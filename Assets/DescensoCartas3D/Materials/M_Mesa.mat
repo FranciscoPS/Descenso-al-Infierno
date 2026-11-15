@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: M_Mesa
-  m_Shader: {fileID: 4800000, guid: d3bc295da8a342c7a0cbb04e620bdd89, type: 3}
+  m_Shader: {fileID: 4800000, guid: 9c80b11966b452c46901c0b59fa47b9b, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -68,17 +68,28 @@ Material:
     - _GlossMapScale: 1
     - _Glossiness: 0
     - _GlossyReflections: 0
+    - _HighlightLift: 0.14
     - _Metallic: 0
     - _Mode: 0
     - _OcclusionStrength: 1
+    - _OutlineWidth: 0.012
     - _Parallax: 0.02
+    - _RimCut: 0.5
+    - _RimPower: 2.6
+    - _RimStrength: 0.55
+    - _Saturation: 1.15
+    - _ShadowSoftness: 0.025
+    - _ShadowThreshold: 0.46
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 0
     - _SrcBlend: 1
     - _UVSec: 0
     - _ZWrite: 1
     m_Colors:
-    - _Color: {r: 0.1, g: 0.09, b: 0.13, a: 1}
+    - _Color: {r: 0.3, g: 0.16, b: 0.22, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _OutlineColor: {r: 0.035, g: 0.012, b: 0.03, a: 1}
+    - _RimColor: {r: 1, g: 0.56, b: 0.42, a: 1}
+    - _ShadowColor: {r: 0.4, g: 0.14, b: 0.3, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

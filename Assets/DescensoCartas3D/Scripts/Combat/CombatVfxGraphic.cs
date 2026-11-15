@@ -21,7 +21,7 @@ namespace DescensoCartas3D.Combat
     /// </summary>
     internal sealed class VfxQuadBuffer
     {
-        private readonly List<VfxQuad>[] _layers = new List<VfxQuad>[12];
+        private readonly List<VfxQuad>[] _layers = new List<VfxQuad>[CombatVfxLibrary.TextureCount * 2];
 
         public List<VfxQuad> GetLayer(VfxTexture texture, bool additive) => _layers[(int)texture * 2 + (additive ? 1 : 0)];
 

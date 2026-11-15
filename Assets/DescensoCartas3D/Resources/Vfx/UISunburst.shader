@@ -1,6 +1,6 @@
-// Rotating sunburst aura for the active hero, ability casts and announcements.
-// Ported from the manners.exe "UI/SunburstAura" idiom: angular ray mask times a
-// radial falloff plus a soft core, all driven by material properties.
+// Rayos planos, como un grabado: haces de borde duro en dos tonos alternados, los impares más cortos,
+// que giran con _Angle. Sin caída suave: la estampa gótica de Belmont's Curse detrás de un anuncio o
+// bajo la carta que actúa. Conserva las propiedades del sunburst anterior para no tocar los scripts.
 Shader "Descenso/UI/Sunburst"
 {
     Properties
@@ -62,19 +62,34 @@ Shader "Descenso/UI/Sunburst"
                 float2 uv = (i.texcoord - 0.5) * 2.0;
                 float radius = length(uv);
                 float angle = atan2(uv.y, uv.x) + _Angle;
-                float rays = pow(abs(sin(angle * _RaySegments * 0.5)), _RaySharpness);
-                float secondary = pow(abs(sin(angle * _RaySegments * 0.5 + 1.7 - _Angle * 1.6)), _RaySharpness * 2.0) * 0.5;
-                float outerFalloff = saturate(1.0 - radius);
-                outerFalloff *= outerFalloff;
-                float core = saturate(1.0 - radius * 2.4);
-                core *= core;
-                float intensity = saturate((rays + secondary) * outerFalloff + core * _CoreIntensity);
-                intensity *= smoothstep(_HoleRadius, _HoleRadius + max(_HoleSoftness, 0.001), radius);
+                float count = max(2.0, _RaySegments);
+                float slot = angle * count / 6.2831853;
+                float k = floor(slot);
+                float u = frac(slot);
+                float odd = step(0.5, frac(k * 0.5));
+
+                // Rayo: franja dura centrada en la celda; la nitidez antigua manda el ancho del haz.
+                float duty = saturate(0.28 + 0.06 * _RaySharpness);
+                float aaU = fwidth(u) * 1.5;
+                float ray = smoothstep(0.5 - duty * 0.5 - aaU, 0.5 - duty * 0.5 + aaU, u)
+                          * (1.0 - smoothstep(0.5 + duty * 0.5 - aaU, 0.5 + duty * 0.5 + aaU, u));
+                // Los rayos impares son más cortos y más tenues: dos tonos, como un grabado.
+                float reach = lerp(0.97, 0.70, odd);
+                float tone = lerp(1.0, 0.55, odd);
+                float aaR = fwidth(radius) * 1.5;
+                float radialMask = 1.0 - smoothstep(reach - aaR, reach + aaR, radius);
+                float hole = smoothstep(_HoleRadius, _HoleRadius + max(_HoleSoftness, 0.002), radius);
+
+                // Disco central duro cuando no hay hueco; anillo fino en el borde del hueco cuando lo hay.
+                float core = (1.0 - smoothstep(0.17 - aaR, 0.17 + aaR, radius)) * saturate(_CoreIntensity) * step(_HoleRadius, 0.001);
+                float baseRing = (1.0 - smoothstep(0.012, 0.012 + aaR, abs(radius - _HoleRadius))) * step(0.001, _HoleRadius);
+
+                float intensity = saturate(ray * tone * radialMask * hole + core + baseRing);
                 float alpha = intensity * _RayColor.a * i.color.a * _Fade;
                 #ifdef UNITY_UI_CLIP_RECT
                 alpha *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);
                 #endif
-                return fixed4(_RayColor.rgb * i.color.rgb * alpha, alpha * 0.2);
+                return fixed4(_RayColor.rgb * i.color.rgb * alpha, alpha * 0.8);
             }
             ENDCG
         }

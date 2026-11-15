@@ -56,11 +56,46 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
+            ApplyTheme();
             BindButtons();
             BindController();
             HideInspection();
             CloseDetail();
             SetInspectionEnabled(controller != null && controller.CanInspectHeroCards);
+        }
+
+        /// <summary>The detail and tooltip are authored in the scene; dress them in the gothic theme at runtime.</summary>
+        private void ApplyTheme()
+        {
+            Image tooltipImage = inspectionTooltip.GetComponent<Image>();
+            if (tooltipImage != null) CombatUITheme.SkinPlate(tooltipImage, PlateStyle.Dark, 0.97f);
+            CombatUITheme.StyleText(inspectionTooltipText, TextRole.Body);
+
+            Image backdrop = detailRoot.GetComponent<Image>();
+            if (backdrop != null && backdrop.sprite == null) backdrop.color = new Color(0.025f, 0.008f, 0.018f, 0.88f);
+            Transform content = detailRoot.Find("Content");
+            Image contentImage = content != null ? content.GetComponent<Image>() : null;
+            if (contentImage != null) CombatUITheme.SkinPlate(contentImage, PlateStyle.Dark, 1f);
+            Transform column = detailRoot.Find("Content/CardColumn");
+            Image columnImage = column != null ? column.GetComponent<Image>() : null;
+            if (columnImage != null) CombatUITheme.SkinPlate(columnImage, PlateStyle.Inset, 1f);
+            Transform actions = detailRoot.Find("Content/ActionsColumn");
+            Image actionsImage = actions != null ? actions.GetComponent<Image>() : null;
+            if (actionsImage != null) actionsImage.color = new Color(0f, 0f, 0f, 0f);
+
+            CombatUITheme.StyleText(detailNameText, TextRole.TitleGold);
+            CombatUITheme.AddShadow(detailNameText, 2.5f, 0.9f);
+            CombatUITheme.StyleText(detailRoleText, TextRole.Caption);
+            CombatUITheme.StyleText(detailVitalsText, TextRole.BodyBold);
+            CombatUITheme.StyleText(detailShieldText, TextRole.BodyBold, CombatUITheme.Ice);
+            CombatUITheme.StyleText(detailAttackText, TextRole.BodyBold);
+            CombatUITheme.StyleText(detailAbilityNameText, TextRole.Title);
+            CombatUITheme.StyleText(detailAbilityDescriptionText, TextRole.Body);
+            CombatUITheme.StyleText(detailCooldownText, TextRole.Caption);
+            CombatUITheme.StyleButton(attackButton, ButtonStyle.Primary);
+            CombatUITheme.StyleButton(abilityButton, ButtonStyle.Primary);
+            CombatUITheme.StyleButton(moveButton, ButtonStyle.Primary);
+            CombatUITheme.StyleButton(returnButton, ButtonStyle.Secondary);
         }
 
         private void OnValidate()
@@ -333,13 +368,13 @@ namespace DescensoCartas3D.Combat
                 return;
 
             string shieldLine = shield > 0
-                ? $"\n<color=#338CFF><b>Escudo:</b> {shield}</color>"
+                ? $"\n<color=#8FD0FF><b>Escudo:</b> {shield}</color>"
                 : string.Empty;
             string cooldownState = cooldown > 0 ? $"{FormatTurns(cooldown)} restantes" : "lista";
-            string interaction = active ? "<color=#E8A84A>Haz clic para elegir una acción.</color>" : "Espera su turno para actuar.";
+            string interaction = active ? "<color=#F2D27A>Haz clic para elegir una acción.</color>" : "<color=#B8A088>Espera su turno para actuar.</color>";
             inspectionTooltip.sizeDelta = new Vector2(440f, shield > 0 ? 232f : 210f);
             inspectionTooltipText.text =
-                $"<b>{definition.DisplayName}</b>\n<color=#33D16B><b>Vida:</b> {health} / {maximumHealth} PV</color>{shieldLine}\n\n<b>{ability.DisplayName}</b>\n{ability.Description}\n<b>Cooldown:</b> {cooldownState} · base {FormatTurns(ability.Cooldown)}\n{interaction}";
+                $"<color=#F2D27A><b>{definition.DisplayName}</b></color>\n<color=#5CE8B8><b>Vida:</b> {health} / {maximumHealth} PV</color>{shieldLine}\n\n<b>{ability.DisplayName}</b>\n{ability.Description}\n<b>Cooldown:</b> {cooldownState} · base {FormatTurns(ability.Cooldown)}\n{interaction}";
             _displayedHealth = health;
             _displayedMaximumHealth = maximumHealth;
             _displayedShield = shield;
@@ -401,8 +436,9 @@ namespace DescensoCartas3D.Combat
             attackButton.interactable = controller.CanAttack(_selectedCard, out _);
             abilityButton.interactable = controller.CanUseAbility(_selectedCard, out _);
             moveButton.interactable = controller.CanMove(_selectedCard, out _);
-            Image abilityImage = abilityButton.GetComponent<Image>();
-            if (abilityImage != null) abilityImage.color = ResolveAbilityColor(ability);
+            // The plate keeps its crimson; the label takes the colour of the ability's effect.
+            Text abilityLabel = abilityButton.GetComponentInChildren<Text>(true);
+            if (abilityLabel != null) abilityLabel.color = Color.Lerp(ResolveAbilityColor(ability), CombatUITheme.GoldLight, 0.45f);
         }
 
         private bool TryGetCardData(
@@ -538,6 +574,7 @@ namespace DescensoCartas3D.Combat
             new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
         }
 
+        /// <summary>A crimson gothic plate with a gold serif label (see <see cref="CombatUITheme"/>).</summary>
         public static Button CreateButton(string objectName, Transform parent, string label)
         {
             var buttonObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button));
@@ -549,21 +586,23 @@ namespace DescensoCartas3D.Combat
             RectTransform textRect = text.rectTransform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = Vector2.zero;
-            textRect.offsetMax = Vector2.zero;
+            textRect.offsetMin = new Vector2(6f, 2f);
+            textRect.offsetMax = new Vector2(-6f, -2f);
             text.alignment = TextAnchor.MiddleCenter;
+            CombatUITheme.StyleButton(button, ButtonStyle.Primary);
             return button;
         }
 
+        /// <summary>Ivory book serif by default; callers restyle titles and numbers through <see cref="CombatUITheme"/>.</summary>
         public static Text CreateText(string objectName, Transform parent, string value)
         {
-            if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (_font == null) _font = CombatUITheme.Body;
             var textObject = new GameObject(objectName, typeof(RectTransform), typeof(Text));
             textObject.transform.SetParent(parent, false);
             Text text = textObject.GetComponent<Text>();
             text.font = _font;
             text.text = value;
-            text.color = Color.white;
+            text.color = CombatUITheme.Ivory;
             text.raycastTarget = false;
             return text;
         }
