@@ -6,9 +6,12 @@ using UnityEngine.UI;
 namespace DescensoCartas3D.Combat
 {
     /// <summary>
-    /// Stamps painted at runtime for the board feedback. The soft ones (Dot, Spark) glow additively;
-    /// the hard ones (Disc, Shard, Flame, Slash, Puff, Star, Ring) are the flat, hand-drawn shapes of
-    /// Belmont's Curse: a crisp one-pixel edge and no gradient inside.
+    /// Stamps painted at runtime for the board feedback.
+    /// The hard ones (Disc, Shard, Flame, Slash, Puff, Star, Ring, Link, Lock) carry a crisp one-pixel edge and
+    /// no gradient; they draw lines, chains and marks. The soft ones (Dot, Spark) glow additively.
+    /// The field stamps (Blob, Tongue, Cloud, Spike, Crescent, Chunk, Drop, Streak, Splat) store a distance
+    /// field in their alpha: drawn with the <c>Descenso/UI/VfxCel</c> material they become the three flat tones
+    /// of Belmont's Curse (dark saturated edge, saturated body, near-white core) and erode instead of fading.
     /// </summary>
     internal enum VfxTexture
     {
@@ -23,7 +26,16 @@ namespace DescensoCartas3D.Combat
         Flame,
         Slash,
         Puff,
-        Star
+        Star,
+        Splat,
+        Blob,
+        Tongue,
+        Cloud,
+        Spike,
+        Crescent,
+        Chunk,
+        Drop,
+        Streak
     }
 
     internal enum VfxShader { Sunburst, Vignette, Impact, Shockwave, Shield, FlameRing }
@@ -63,6 +75,27 @@ namespace DescensoCartas3D.Combat
         public static Texture2D Slash => TextureFor(VfxTexture.Slash);
         public static Texture2D Puff => TextureFor(VfxTexture.Puff);
         public static Texture2D Star => TextureFor(VfxTexture.Star);
+        public static Texture2D Splat => TextureFor(VfxTexture.Splat);
+
+        /// <summary>True for the distance-field stamps that the cel material turns into three flat tones.</summary>
+        public static bool IsField(VfxTexture texture)
+        {
+            switch (texture)
+            {
+                case VfxTexture.Splat:
+                case VfxTexture.Blob:
+                case VfxTexture.Tongue:
+                case VfxTexture.Cloud:
+                case VfxTexture.Spike:
+                case VfxTexture.Crescent:
+                case VfxTexture.Chunk:
+                case VfxTexture.Drop:
+                case VfxTexture.Streak:
+                    return true;
+                default:
+                    return false;
+            }
+        }
 
         public static Texture2D TextureFor(VfxTexture texture)
         {
@@ -83,17 +116,31 @@ namespace DescensoCartas3D.Combat
                 case VfxTexture.Slash: cached = PaintSlash(); break;
                 case VfxTexture.Puff: cached = PaintPuff(); break;
                 case VfxTexture.Star: cached = PaintStar(); break;
+                case VfxTexture.Splat: cached = PaintSplat(); break;
+                case VfxTexture.Blob: cached = PaintBlob(); break;
+                case VfxTexture.Tongue: cached = PaintTongue(); break;
+                case VfxTexture.Cloud: cached = PaintCloud(); break;
+                case VfxTexture.Spike: cached = PaintSpike(); break;
+                case VfxTexture.Crescent: cached = PaintCrescent(); break;
+                case VfxTexture.Chunk: cached = PaintChunk(); break;
+                case VfxTexture.Drop: cached = PaintDrop(); break;
+                case VfxTexture.Streak: cached = PaintStreak(); break;
                 default: return Texture2D.whiteTexture;
             }
             Textures[index] = cached;
             return cached;
         }
 
+        /// <summary>
+        /// Field stamps drawn without additive blending use the cel material (three tones, erosion); every other
+        /// combination keeps the flat blend or additive glow materials.
+        /// </summary>
         public static Material MaterialFor(VfxTexture texture, bool additive)
         {
             int key = (int)texture * 2 + (additive ? 1 : 0);
             if (Materials.TryGetValue(key, out Material material) && material != null) return material;
-            material = NewMaterial(additive ? "Vfx/UIAdditive" : "Vfx/UIBlend", TextureFor(texture));
+            string resource = additive ? "Vfx/UIAdditive" : IsField(texture) ? "Vfx/UIVfxCel" : "Vfx/UIBlend";
+            material = NewMaterial(resource, TextureFor(texture));
             Materials[key] = material;
             return material;
         }
@@ -259,7 +306,7 @@ namespace DescensoCartas3D.Combat
             return texture;
         }
 
-        /// <summary>Thin hard ring: the outline circles of hits, targets and auras.</summary>
+        /// <summary>Thin hard ring for small marks; bigger circles are drawn with <see cref="VfxQuadBuffer.Circle"/> so their line stays thin.</summary>
         private static Texture2D PaintRing()
         {
             const int size = 128;
@@ -267,7 +314,7 @@ namespace DescensoCartas3D.Combat
             var pixels = new Color32[size * size];
             float half = size * 0.5f;
             const float radius = 0.86f;
-            const float halfWidth = 0.055f;
+            const float halfWidth = 0.035f;
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
@@ -294,7 +341,6 @@ namespace DescensoCartas3D.Combat
             {
                 float u = (x + 0.5f) / width * 2f - 1f;
                 float v = (y + 0.5f) / height * 2f - 1f;
-                // Belly a little behind the middle so the stamp reads as a comet when aligned with its velocity.
                 float along = Mathf.Clamp01(1f - Mathf.Abs(u + 0.15f) / (u > -0.15f ? 1.15f : 0.85f));
                 float halfWidth = Mathf.Pow(along, 0.8f);
                 float coverage = Mathf.Clamp01((halfWidth - Mathf.Abs(v)) * (height * 0.5f) + 0.5f);
@@ -305,7 +351,7 @@ namespace DescensoCartas3D.Combat
             return texture;
         }
 
-        /// <summary>One tongue of flame: wide belly, pointed tip, slight lean. Base at the bottom of the quad.</summary>
+        /// <summary>One tongue of flame with a hard edge: wide belly, pointed tip, slight lean. Base at the bottom of the quad.</summary>
         private static Texture2D PaintFlame()
         {
             const int width = 96;
@@ -341,7 +387,6 @@ namespace DescensoCartas3D.Combat
                 float dy = (y + 0.5f - half) / half;
                 float radius = Mathf.Sqrt(dx * dx + dy * dy);
                 float angle = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
-                // Arc from 15° to 165° (over the top), thickest at 90°.
                 float t = Mathf.InverseLerp(15f, 165f, angle);
                 float inside = angle >= 15f && angle <= 165f ? 1f : 0f;
                 float thickness = 0.17f * Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI);
@@ -354,7 +399,7 @@ namespace DescensoCartas3D.Combat
             return texture;
         }
 
-        /// <summary>Cloud blob made of a few circles: the dust and ink puffs of an impact.</summary>
+        /// <summary>Cloud blob made of a few circles with a hard edge: dust and ink puffs.</summary>
         private static Texture2D PaintPuff()
         {
             const int size = 128;
@@ -463,6 +508,170 @@ namespace DescensoCartas3D.Combat
             texture.SetPixels32(pixels);
             texture.Apply(false, true);
             return texture;
+        }
+
+        // ------------------------------------------------------------------ field stamps
+        // Each stores 1 at the heart of the shape falling to 0 at its silhouette, as 1 - d^2 of a normalised
+        // distance, so the cel cuts (0.10 / 0.36 / 0.64) land at 95 % / 80 % / 60 % of the shape: edge, body, core.
+
+        private static float Field(float normalizedDistance)
+        {
+            float d = Mathf.Clamp01(normalizedDistance);
+            return 1f - d * d;
+        }
+
+        private static Texture2D Bake(int width, int height, string name, Func<float, float, float> field)
+        {
+            var texture = NewTexture(width, height, name);
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                float value = Mathf.Clamp01(field((x + 0.5f) / width, (y + 0.5f) / height));
+                pixels[y * width + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(value * 255f));
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        /// <summary>Round blob: fireball heads, motes, embers, flashes.</summary>
+        private static Texture2D PaintBlob()
+        {
+            return Bake(96, 96, "VfxBlob", (u, v) => Field(new Vector2(u - 0.5f, v - 0.5f).magnitude / 0.48f));
+        }
+
+        /// <summary>Irregular blot with uneven lobes: a drop of blood or ink hitting a surface.</summary>
+        private static Texture2D PaintSplat()
+        {
+            return Bake(96, 96, "VfxSplat", (u, v) =>
+            {
+                Vector2 p = new Vector2(u - 0.5f, v - 0.5f) * 2f;
+                float angle = Mathf.Atan2(p.y, p.x);
+                float lobes = 0.40f
+                              + 0.22f * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(angle * 3f + 0.4f)), 3f)
+                              + 0.20f * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(angle * 5f + 2.1f)), 5f)
+                              + 0.14f * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(angle * 7f + 4.0f)), 7f);
+                return Field(p.magnitude / lobes);
+            });
+        }
+
+        /// <summary>
+        /// Flame tongue as a field: the heart sits low in the belly so the cel core is a short inner tongue,
+        /// the body the full tongue and the tip only edge colour, like the painted fire of the reference.
+        /// </summary>
+        private static Texture2D PaintTongue()
+        {
+            return Bake(96, 192, "VfxTongue", (u, v) =>
+            {
+                float center = 0.5f + 0.06f * Mathf.Sin(v * 6.5f) * v + 0.04f * v * v;
+                float halfWidth = 0.46f * Mathf.Pow(Mathf.Clamp01(1f - v), 0.7f) * (0.45f + 0.55f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(v / 0.25f)));
+                if (halfWidth < 0.001f) return 0f;
+                float lateral = Mathf.Abs(u - center) / halfWidth;
+                float heart = Field(lateral) * (1f - 0.5f * v) * Mathf.Clamp01(v / 0.05f);
+                return heart;
+            });
+        }
+
+        /// <summary>Cloud of lobes as a field: smoke and dust that keep a lit body and a shaded underside.</summary>
+        private static Texture2D PaintCloud()
+        {
+            Vector3[] circles =
+            {
+                new Vector3(0.50f, 0.47f, 0.31f), new Vector3(0.30f, 0.42f, 0.22f), new Vector3(0.70f, 0.44f, 0.24f),
+                new Vector3(0.39f, 0.63f, 0.21f), new Vector3(0.62f, 0.64f, 0.20f), new Vector3(0.50f, 0.29f, 0.20f)
+            };
+            return Bake(128, 128, "VfxCloud", (u, v) =>
+            {
+                float best = 0f;
+                for (int i = 0; i < circles.Length; i++)
+                    best = Mathf.Max(best, Field(new Vector2(u - circles[i].x, v - circles[i].y).magnitude / circles[i].z));
+                // The heart leans up so the core sits in the upper lobes and the underside stays edge-dark.
+                return best * (0.82f + 0.18f * v);
+            });
+        }
+
+        /// <summary>
+        /// Irregular hit star: two long opposite spikes, two medium ones and four short diagonals, none the same
+        /// length, around a small round heart. The white burst frame of every blow in the reference.
+        /// </summary>
+        private static Texture2D PaintSpike()
+        {
+            float[] angles = { 0f, 90f, 180f, 270f, 45f, 135f, 225f, 315f };
+            float[] lengths = { 1.0f, 0.78f, 0.86f, 0.64f, 0.42f, 0.36f, 0.48f, 0.32f };
+            float[] sharp = { 60f, 48f, 56f, 44f, 70f, 70f, 70f, 70f };
+            return Bake(160, 160, "VfxSpike", (u, v) =>
+            {
+                Vector2 p = new Vector2(u - 0.5f, v - 0.5f) * 2f;
+                float r = p.magnitude;
+                float theta = Mathf.Atan2(p.y, p.x);
+                float reach = 0.17f;
+                for (int i = 0; i < angles.Length; i++)
+                {
+                    float c = Mathf.Cos(theta - angles[i] * Mathf.Deg2Rad);
+                    if (c <= 0f) continue;
+                    reach = Mathf.Max(reach, lengths[i] * Mathf.Pow(c, sharp[i]) + 0.17f * c);
+                }
+                return Field(r / reach);
+            });
+        }
+
+        /// <summary>Crescent sweep as a field: fat in the middle, torn to nothing at both tips. Stroke over the top of the quad.</summary>
+        private static Texture2D PaintCrescent()
+        {
+            return Bake(192, 192, "VfxCrescent", (u, v) =>
+            {
+                Vector2 p = new Vector2(u - 0.5f, v - 0.5f) * 2f;
+                float radius = p.magnitude;
+                float angle = Mathf.Atan2(p.y, p.x) * Mathf.Rad2Deg;
+                if (angle < 12f || angle > 168f) return 0f;
+                float t = Mathf.InverseLerp(12f, 168f, angle);
+                float thickness = 0.22f * Mathf.Pow(Mathf.Sin(t * Mathf.PI), 0.75f);
+                if (thickness < 0.001f) return 0f;
+                // The heart runs along the leading (outer) edge: the inner side is the shaded one.
+                float lateral = Mathf.Abs(radius - 0.64f - thickness * 0.25f) / thickness;
+                return Field(lateral) * Mathf.Sin(t * Mathf.PI);
+            });
+        }
+
+        /// <summary>Broken piece of stone or glass: a lumpy polygon with one lit face and a dark edge.</summary>
+        private static Texture2D PaintChunk()
+        {
+            return Bake(64, 64, "VfxChunk", (u, v) =>
+            {
+                Vector2 p = new Vector2(u - 0.5f, v - 0.5f) * 2f;
+                float theta = Mathf.Atan2(p.y, p.x);
+                float reach = 0.78f + 0.14f * Mathf.Sin(3f * theta + 1f) + 0.07f * Mathf.Sin(5f * theta + 2.5f);
+                // Heart pushed up-left: the lit facet sits on one side, the other side keeps the edge tone.
+                Vector2 heart = new Vector2(-0.18f, 0.16f);
+                return Field((p - heart).magnitude / (reach * 0.9f)) * Mathf.Clamp01((reach - p.magnitude) * 8f + 0.5f);
+            });
+        }
+
+        /// <summary>Teardrop pointing up the quad: blood and water drops, aligned with their velocity.</summary>
+        private static Texture2D PaintDrop()
+        {
+            return Bake(48, 96, "VfxDrop", (u, v) =>
+            {
+                // Round belly at the bottom, tapering to a point at the top.
+                float belly = 0.34f;
+                float halfWidth = v < 0.35f
+                    ? Mathf.Sqrt(Mathf.Max(0f, belly * belly - (v - 0.35f) * (v - 0.35f))) * 1.3f
+                    : belly * 1.3f * Mathf.Pow(Mathf.Clamp01((1f - v) / 0.65f), 0.9f);
+                if (halfWidth < 0.001f) return 0f;
+                return Field(Mathf.Abs(u - 0.5f) / halfWidth) * Mathf.Clamp01((1f - v) * 6f) * Mathf.Clamp01(v * 8f);
+            });
+        }
+
+        /// <summary>Speed line: a long thin streak, sharp at both ends, used behind anything that moves fast.</summary>
+        private static Texture2D PaintStreak()
+        {
+            return Bake(160, 24, "VfxStreak", (u, v) =>
+            {
+                float along = 1f - Mathf.Pow(Mathf.Abs(u * 2f - 1f), 1.6f);
+                if (along <= 0f) return 0f;
+                return Field(Mathf.Abs(v * 2f - 1f) / along);
+            });
         }
 
         private static Texture2D NewTexture(int width, int height, string name)

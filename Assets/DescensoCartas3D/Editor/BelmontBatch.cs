@@ -197,11 +197,12 @@ namespace DescensoCartas3D.EditorTools
             yield return 0.7f;
             Capture("10_anuncio_turno");
             yield return WaitForCombat(controller);
-            yield return Attack(controller, "11", false);
+            // The other two sinners only get their flight and impact: each attack is made of something else (iron, light).
+            yield return Attack(controller, "11", true, true);
             yield return WaitForCombat(controller);
             controller.EndTurn();
             yield return WaitForCombat(controller);
-            yield return Attack(controller, "12", false);
+            yield return Attack(controller, "12", true, true);
             yield return WaitForCombat(controller);
             controller.EndTurn();
 
@@ -223,7 +224,9 @@ namespace DescensoCartas3D.EditorTools
                 {
                     yield return 0.12f;
                     Capture("14_jefe_impacto");
-                    yield return 0.9f;
+                    yield return 0.3f;
+                    Capture("14b_jefe_sangre");
+                    yield return 0.6f;
                     Capture("15_jefe_titulo");
                     break;
                 }
@@ -234,7 +237,7 @@ namespace DescensoCartas3D.EditorTools
             Capture("16_ronda_siguiente");
         }
 
-        private static IEnumerator Attack(CombatController controller, string prefix, bool captures = true)
+        private static IEnumerator Attack(CombatController controller, string prefix, bool captures = true, bool flightOnly = false)
         {
             controller.ChooseBasicAttack();
             PendingRoll pending = controller.Session.PendingRoll;
@@ -244,7 +247,7 @@ namespace DescensoCartas3D.EditorTools
             while (!pending.Roll.IsResolved || controller.IsPresentationBusy)
             {
                 if (Time.realtimeSinceStartup > deadline) throw new TimeoutException("Dados");
-                if (captures && !capturedDice && Time.realtimeSinceStartup > deadline - 58.4f)
+                if (captures && !flightOnly && !capturedDice && Time.realtimeSinceStartup > deadline - 58.4f)
                 {
                     Capture(prefix + "a_dados");
                     capturedDice = true;
@@ -253,17 +256,17 @@ namespace DescensoCartas3D.EditorTools
             }
             // Result window (the gate) opens once the dice theatre closes.
             yield return 0.6f;
-            if (captures) Capture(prefix + "b_ventana_tirada");
+            if (captures && !flightOnly) Capture(prefix + "b_ventana_tirada");
             controller.ConfirmRoll();
             if (!captures) yield break;
             yield return 0.35f;
-            Capture(prefix + "c_anticipacion");
+            if (!flightOnly) Capture(prefix + "c_anticipacion");
             yield return 1.3f;
             Capture(prefix + "d_proyectil");
             yield return 0.5f;
             Capture(prefix + "e_impacto");
             yield return 0.9f;
-            Capture(prefix + "f_titulo");
+            if (!flightOnly) Capture(prefix + "f_titulo");
         }
 
         private static IEnumerator WaitForCombat(CombatController controller)

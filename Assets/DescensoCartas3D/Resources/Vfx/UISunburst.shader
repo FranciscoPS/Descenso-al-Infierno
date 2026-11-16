@@ -69,7 +69,7 @@ Shader "Descenso/UI/Sunburst"
                 float odd = step(0.5, frac(k * 0.5));
 
                 // Rayo: franja dura centrada en la celda; la nitidez antigua manda el ancho del haz.
-                float duty = saturate(0.28 + 0.06 * _RaySharpness);
+                float duty = saturate(0.10 + 0.035 * _RaySharpness);
                 float aaU = fwidth(u) * 1.5;
                 float ray = smoothstep(0.5 - duty * 0.5 - aaU, 0.5 - duty * 0.5 + aaU, u)
                           * (1.0 - smoothstep(0.5 + duty * 0.5 - aaU, 0.5 + duty * 0.5 + aaU, u));

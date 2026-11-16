@@ -51,15 +51,15 @@ Material:
     - _BUILTIN_ZTest: 4
     - _BUILTIN_ZWrite: 0
     - _BUILTIN_ZWriteControl: 0
-    - _Density: 0.4
-    - _Drift: 0.03
+    - _Density: 0.35
+    - _Drift: 0.02
     - _Fall: 0
-    - _Intensity: 1.2
-    - _Size: 0.035
-    - _Speed: 0.09
+    - _Intensity: 1.1
+    - _Size: 0.03
+    - _Speed: 0.07
     - _Sway: 0.15
     m_Colors:
-    - _Cells: {r: 14, g: 5, b: 0, a: 0}
+    - _Cells: {r: 10, g: 6, b: 0, a: 0}
     - _Color: {r: 1, g: 0.62, b: 0.22, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

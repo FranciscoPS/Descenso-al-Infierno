@@ -91,6 +91,18 @@ namespace DescensoCartas3D.Combat
             }
         }
 
+        /// <summary>Hard thin circle of a fixed pixel width at any radius (the line weight never scales with the size).</summary>
+        public void Circle(Vector2 center, float radius, float width, Color color, bool additive = false)
+            => Arc(center, radius, width, 0f, 360f, color, additive);
+
+        /// <summary>Dashed circle: arcs of <paramref name="dashDegrees"/> separated by <paramref name="gapDegrees"/>, rotated by <paramref name="offsetDegrees"/>.</summary>
+        public void Dashes(Vector2 center, float radius, float width, float dashDegrees, float gapDegrees, float offsetDegrees, Color color)
+        {
+            float period = Mathf.Max(1f, dashDegrees + gapDegrees);
+            for (float start = offsetDegrees; start < offsetDegrees + 360f - 0.01f; start += period)
+                Arc(center, radius, width, start, start + dashDegrees, color);
+        }
+
         public static Vector2 Polar(float degrees)
         {
             float radians = degrees * Mathf.Deg2Rad;

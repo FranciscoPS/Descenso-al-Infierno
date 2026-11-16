@@ -202,9 +202,9 @@ namespace DescensoCartas3D.Combat
             switch (style)
             {
                 case AnnouncementStyle.Major:
-                    return new Layout { Width = 1300f, Height = 124f, TitleMax = 54f, TitleMin = 30f, IconSize = 84f, OffsetY = BandOffsetY, SunburstSize = 900f, PlateAlpha = 0.94f, SunburstAlpha = 0.22f };
+                    return new Layout { Width = 1300f, Height = 124f, TitleMax = 54f, TitleMin = 30f, IconSize = 84f, OffsetY = BandOffsetY, SunburstSize = 560f, PlateAlpha = 0.94f, SunburstAlpha = 0.14f };
                 case AnnouncementStyle.Outcome:
-                    return new Layout { Width = 1800f, Height = 190f, TitleMax = 92f, TitleMin = 48f, IconSize = 132f, OffsetY = 0f, SunburstSize = 1500f, PlateAlpha = 0.96f, SunburstAlpha = 0.4f };
+                    return new Layout { Width = 1800f, Height = 190f, TitleMax = 92f, TitleMin = 48f, IconSize = 132f, OffsetY = 0f, SunburstSize = 1100f, PlateAlpha = 0.96f, SunburstAlpha = 0.3f };
                 default:
                     return new Layout { Width = 1240f, Height = 100f, TitleMax = 42f, TitleMin = 26f, IconSize = 64f, OffsetY = BandOffsetY, SunburstSize = 0f, PlateAlpha = 0.92f, SunburstAlpha = 0f };
             }

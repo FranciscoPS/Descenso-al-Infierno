@@ -29,15 +29,15 @@ Material:
     - _CoreHeight: 0.6
     - _Distort: 0.5
     - _EdgeWidth: 0
-    - _Opacity: 0.92
+    - _Opacity: 0.9
     - _Scale: 3
     - _Seed: 0
     - _Speed: 0.85
     - _Sway: 0.05
     - _SwaySpeed: 1.3
-    - _Taper: 0.8
+    - _Taper: 1.1
     - _Tongues: 1
-    - _Width: 0.3
+    - _Width: 0.22
     m_Colors:
     - _ColorBase: {r: 0.55, g: 0.03, b: 0.1, a: 1}
     - _ColorBody: {r: 0.93, g: 0.2, b: 0.2, a: 1}

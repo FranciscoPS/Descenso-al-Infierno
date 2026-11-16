@@ -12,9 +12,9 @@ Shader "Descenso/UI/Shockwave"
         _Fade ("Fade", Range(0, 1)) = 1
         _WaveCount ("Wave Count", Float) = 3
         _WaveDelay ("Wave Delay", Float) = 0.18
-        _RingWidth ("Ring Width", Float) = 0.03
+        _RingWidth ("Ring Width", Float) = 0.012
         _GlowWidth ("Glow Width", Float) = 0.14
-        _FillStrength ("Fill", Float) = 0.35
+        _FillStrength ("Fill", Float) = 0.1
     }
     SubShader
     {

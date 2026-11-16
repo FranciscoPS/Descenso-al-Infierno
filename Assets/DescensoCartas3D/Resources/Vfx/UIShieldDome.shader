@@ -11,7 +11,7 @@ Shader "Descenso/UI/ShieldDome"
         _Crack ("Hit Flash", Range(0, 1)) = 0
         _Angle ("Angle (radians)", Float) = 0
         _Scale ("Hex Scale", Float) = 7
-        _LineWidth ("Line Width", Float) = 0.08
+        _LineWidth ("Line Width", Float) = 0.04
     }
     SubShader
     {
