@@ -38,16 +38,34 @@ namespace DescensoCartas3D.Combat
         private const int Size = 96;
         private static readonly Dictionary<VfxIcon, Texture2D> Cache = new Dictionary<VfxIcon, Texture2D>();
 
+        /// <summary>Carpeta de Resources donde vive cada pictograma como PNG editable (Icono_Sword, Icono_Dice...).</summary>
+        public const string ResourceFolder = "UI/Iconos/";
+
         public static Texture2D Get(VfxIcon icon)
         {
             if (icon == VfxIcon.None) return null;
             if (Cache.TryGetValue(icon, out Texture2D cached) && cached != null) return cached;
-            Texture2D texture = Paint(icon);
+            // El PNG del proyecto manda: se puede redibujar a mano. Sólo si falta se pinta por código.
+            Texture2D texture = Resources.Load<Texture2D>(ResourceFolder + "Icono_" + icon);
+            if (texture == null) texture = Paint(icon);
             Cache[icon] = texture;
             return texture;
         }
 
-        private static Texture2D Paint(VfxIcon icon)
+        /// <summary>Nombres de todos los pictogramas, para exportarlos desde el editor.</summary>
+        public static string[] Names()
+        {
+            var names = new List<string>();
+            foreach (VfxIcon icon in System.Enum.GetValues(typeof(VfxIcon)))
+                if (icon != VfxIcon.None) names.Add(icon.ToString());
+            return names.ToArray();
+        }
+
+        /// <summary>El pictograma tal como lo pinta el código (ignora el PNG del proyecto).</summary>
+        public static Texture2D Painted(string name)
+            => System.Enum.TryParse(name, out VfxIcon icon) && icon != VfxIcon.None ? Paint(icon, true) : null;
+
+        private static Texture2D Paint(VfxIcon icon, bool readable = false)
         {
             var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
             {
@@ -67,7 +85,7 @@ namespace DescensoCartas3D.Combat
                 pixels[y * Size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(coverage * 255f));
             }
             texture.SetPixels32(pixels);
-            texture.Apply(false, true);
+            texture.Apply(false, !readable);
             return texture;
         }
 

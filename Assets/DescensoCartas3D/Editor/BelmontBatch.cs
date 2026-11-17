@@ -69,6 +69,237 @@ namespace DescensoCartas3D.EditorTools
 
         public static void Capture() => BeginCapture(true);
 
+        /// <summary>UI prefabs (created only if missing) and their instances in MesaAuto, then the guided capture.</summary>
+        public static void BakeUiAndCapture()
+        {
+            try
+            {
+                UIPrefabBuilder.BuildForMesaAuto();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                EditorApplication.Exit(1);
+                return;
+            }
+            BeginCapture(true);
+        }
+
+        /// <summary>
+        /// Rebuilds the environment (and the VFX prefabs it nests) from code, installs it in MesaAuto and renders the
+        /// table in edit mode: the fast loop for art direction, no play mode involved.
+        /// </summary>
+        public static void QuickLook() => QuickLook(true);
+
+        /// <summary>Same capture without rebuilding anything: what the project currently holds.</summary>
+        public static void QuickLookKeep() => QuickLook(false);
+
+        /// <summary>Everything in one launch: rebuild, stills of the table, VFX sheets and then the guided match in play mode.</summary>
+        public static void FullLook()
+        {
+            _thenPlay = true;
+            QuickLook(true);
+        }
+
+        /// <summary>The same without rebuilding: stills, sheets and guided match of what the project holds.</summary>
+        public static void FullLookKeep()
+        {
+            _thenPlay = true;
+            QuickLook(false);
+        }
+
+        private static bool _thenPlay;
+
+        private static void QuickLook(bool rebuild)
+        {
+            try
+            {
+                UIPrefabBuilder.BuildForMesaAuto();
+                if (rebuild)
+                {
+                    VfxBuilder.Construir(true);
+                    EntornoBuilder.Construir(true);
+                }
+                else
+                {
+                    VfxBuilder.Construir(false);
+                    EntornoBuilder.Construir(false);
+                }
+                EntornoBuilder.InstalarEnMesaAuto();
+                EditorSceneManager.OpenScene(BelmontStyleBuilder.MesaScenePath, OpenSceneMode.Single);
+                SimulateParticles(7f);
+                Capture("q_mesa");
+                Camera main = Camera.main;
+                if (main != null)
+                {
+                    Vector3 position = main.transform.position;
+                    Quaternion rotation = main.transform.rotation;
+                    float fov = main.fieldOfView;
+                    main.transform.SetPositionAndRotation(new Vector3(0f, 21f, -27f), Quaternion.Euler(40f, 0f, 0f));
+                    main.fieldOfView = 50f;
+                    Capture("q_lejos", false);
+                    main.transform.SetPositionAndRotation(new Vector3(-14f, 4f, -9f), Quaternion.Euler(18f, 52f, 0f));
+                    Capture("q_lateral", false);
+                    main.transform.SetPositionAndRotation(position, rotation);
+                    main.fieldOfView = fov;
+                }
+                try
+                {
+                    RenderVfxSheets();
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                }
+                if (_thenPlay)
+                {
+                    _thenPlay = false;
+                    BeginCapture(true);
+                    return;
+                }
+                File.WriteAllText(Path.Combine(OutputDir, "done.txt"), "OK quick");
+                EditorApplication.Exit(0);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                EditorApplication.Exit(1);
+            }
+        }
+
+        /// <summary>Only the contact sheets of the VFX prefabs the project currently holds.</summary>
+        public static void VfxSheets()
+        {
+            try
+            {
+                VfxBuilder.Construir(false);
+                RenderVfxSheets();
+                EditorApplication.Exit(0);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                EditorApplication.Exit(1);
+            }
+        }
+
+        /// <summary>
+        /// Test bench: every combat VFX prefab simulated frame by frame at 12 drawings per second, laid out as contact
+        /// sheets (one row per effect, one column per drawing) in Logs/BelmontCaptures/vfx_sheet_N.png. This is how
+        /// shape, layering and timing are reviewed without playing a match.
+        /// </summary>
+        private static void RenderVfxSheets()
+        {
+            const int tile = 256, columns = 10, rowsPerSheet = 5;
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var cameraObject = new GameObject("BenchCamera") { tag = "MainCamera" };
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.orthographic = true;
+            camera.orthographicSize = 2.1f;
+            camera.transform.position = new Vector3(0f, 0f, -10f);
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.13f, 0.30f, 0.31f);
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 60f;
+            var rt = new RenderTexture(tile, tile, 24);
+            camera.targetTexture = rt;
+            string[] names = VfxBuilder.EfectosDeCombate;
+            Directory.CreateDirectory(OutputDir);
+            for (int sheet = 0; sheet * rowsPerSheet < names.Length; sheet++)
+            {
+                var texture = new Texture2D(tile * columns, tile * rowsPerSheet, TextureFormat.RGB24, false);
+                for (int row = 0; row < rowsPerSheet; row++)
+                {
+                    int index = sheet * rowsPerSheet + row;
+                    if (index >= names.Length) break;
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(VfxBuilder.CarpetaDePrefabs + "/" + names[index] + ".prefab");
+                    if (prefab == null) continue;
+                    GameObject instance = Object.Instantiate(prefab);
+                    instance.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    bool projectile = instance.GetComponent<DescensoCartas3D.Vfx.VfxProyectil>() != null;
+                    ParticleSystem[] systems = instance.GetComponentsInChildren<ParticleSystem>(true);
+                    for (int frame = 0; frame < columns; frame++)
+                    {
+                        if (projectile)
+                        {
+                            float t = frame / (columns - 1f);
+                            instance.transform.position = new Vector3(Mathf.Lerp(-1.5f, 1.5f, t), Mathf.Sin(t * Mathf.PI) * 0.5f - 0.2f, 0f);
+                        }
+                        foreach (ParticleSystem system in systems) system.Simulate(frame == 0 ? 0.002f : 1f / 12f, false, frame == 0, false);
+                        camera.Render();
+                        RenderTexture.active = rt;
+                        texture.ReadPixels(new Rect(0, 0, tile, tile), frame * tile, (rowsPerSheet - 1 - row) * tile);
+                    }
+                    Object.DestroyImmediate(instance);
+                }
+                texture.Apply();
+                File.WriteAllBytes(Path.Combine(OutputDir, $"vfx_sheet_{sheet}.png"), texture.EncodeToPNG());
+                Object.DestroyImmediate(texture);
+                Debug.Log("[BelmontBatch] hoja de efectos " + sheet);
+            }
+            RenderTexture.active = null;
+            camera.targetTexture = null;
+            Object.DestroyImmediate(rt);
+        }
+
+        /// <summary>Edit mode never ticks particle systems: advance every root system so a still shows them alive.</summary>
+        private static void SimulateParticles(float seconds)
+        {
+            foreach (ParticleSystem system in Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
+            {
+                Transform parent = system.transform.parent;
+                if (parent != null && parent.GetComponentInParent<ParticleSystem>() != null) continue;
+                system.Simulate(seconds, true, true);
+            }
+        }
+
+        /// <summary>Writes Logs/BelmontCaptures/layout.txt: camera, lights, every renderer and every slot of MesaAuto.</summary>
+        public static void DumpLayout()
+        {
+            try
+            {
+                var scene = EditorSceneManager.OpenScene(BelmontStyleBuilder.MesaScenePath, OpenSceneMode.Single);
+                var text = new System.Text.StringBuilder();
+                string F(Vector3 v) => $"({v.x:0.###}, {v.y:0.###}, {v.z:0.###})";
+                string PathOf(Transform t)
+                {
+                    string path = t.name;
+                    while (t.parent != null) { t = t.parent; path = t.name + "/" + path; }
+                    return path;
+                }
+                foreach (Camera camera in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    text.AppendLine($"CAMERA {PathOf(camera.transform)} active={camera.isActiveAndEnabled} pos={F(camera.transform.position)} euler={F(camera.transform.eulerAngles)} fov={camera.fieldOfView} near={camera.nearClipPlane} far={camera.farClipPlane} clear={camera.clearFlags} bg={camera.backgroundColor} depth={camera.depth} mask={camera.cullingMask} hdr={camera.allowHDR} path={camera.actualRenderingPath}");
+                foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    text.AppendLine($"LIGHT {PathOf(light.transform)} type={light.type} euler={F(light.transform.eulerAngles)} color={light.color} intensity={light.intensity} shadows={light.shadows}");
+                text.AppendLine($"AMBIENT mode={RenderSettings.ambientMode} color={RenderSettings.ambientLight} fog={RenderSettings.fog} fogColor={RenderSettings.fogColor} colorSpace={PlayerSettings.colorSpace}");
+                foreach (BoardSlot slot in Object.FindObjectsByType<BoardSlot>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    text.AppendLine($"SLOT {PathOf(slot.transform)} pos={F(slot.transform.position)} euler={F(slot.transform.eulerAngles)} lossy={F(slot.transform.lossyScale)} place={F(slot.PlacePoint)}");
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    text.AppendLine($"ROOT {root.name} active={root.activeSelf} layer={LayerMask.LayerToName(root.layer)} pos={F(root.transform.position)}");
+                    foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+                    {
+                        string mesh = renderer.GetComponent<MeshFilter>() != null && renderer.GetComponent<MeshFilter>().sharedMesh != null ? renderer.GetComponent<MeshFilter>().sharedMesh.name : "-";
+                        string materials = string.Join(",", renderer.sharedMaterials.Select(m => m != null ? m.name + "[" + m.shader.name + "]" : "null"));
+                        text.AppendLine($"  R {PathOf(renderer.transform)} type={renderer.GetType().Name} active={renderer.gameObject.activeInHierarchy} center={F(renderer.bounds.center)} size={F(renderer.bounds.size)} pos={F(renderer.transform.position)} euler={F(renderer.transform.eulerAngles)} lossy={F(renderer.transform.lossyScale)} mesh={mesh} mats={materials} layer={LayerMask.LayerToName(renderer.gameObject.layer)}");
+                    }
+                    foreach (MonoBehaviour behaviour in root.GetComponentsInChildren<MonoBehaviour>(true))
+                    {
+                        if (behaviour == null || behaviour is UnityEngine.EventSystems.UIBehaviour) continue;
+                        text.AppendLine($"  C {PathOf(behaviour.transform)} : {behaviour.GetType().Name}");
+                    }
+                }
+                Directory.CreateDirectory(OutputDir);
+                File.WriteAllText(Path.Combine(OutputDir, "layout.txt"), text.ToString());
+                EditorApplication.Exit(0);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                EditorApplication.Exit(1);
+            }
+        }
+
         [MenuItem("Tools/Descenso al Infierno/Estilo Belmont/Capturar partida guiada (Play)")]
         public static void CaptureFromMenu() => BeginCapture(false);
 
@@ -104,6 +335,8 @@ namespace DescensoCartas3D.EditorTools
             Application.logMessageReceived -= OnLog;
             Application.logMessageReceived += OnLog;
             Routines.Clear();
+            SeenAt.Clear();
+            Probed.Clear();
             Routines.Push(Run());
         }
 
@@ -116,6 +349,7 @@ namespace DescensoCartas3D.EditorTools
         {
             if (Routines.Count == 0) return;
             if (!EditorApplication.isPlaying) { Routines.Clear(); return; }
+            Probe();
             if (EditorApplication.timeSinceStartup < _waitUntil) return;
             try
             {
@@ -213,6 +447,7 @@ namespace DescensoCartas3D.EditorTools
             float bossStarted = -1f;
             while (Time.realtimeSinceStartup < deadline)
             {
+                Probe();
                 if (controller.Session.Phase == CombatPhase.BossTurn && bossStarted < 0f) bossStarted = Time.realtimeSinceStartup;
                 if (bossStarted > 0f && !capturedTelegraph && Time.realtimeSinceStartup - bossStarted > 1.6f)
                 {
@@ -274,6 +509,7 @@ namespace DescensoCartas3D.EditorTools
             float deadline = Time.realtimeSinceStartup + 120f;
             while (controller.IsPresentationBusy || controller.Session.Phase == CombatPhase.ItemReward)
             {
+                Probe();
                 if (!controller.IsPresentationBusy && controller.Session.Phase == CombatPhase.ItemReward) controller.AcceptItemReward(0);
                 if (Time.realtimeSinceStartup > deadline) throw new TimeoutException("Presentación");
                 yield return null;
@@ -281,20 +517,61 @@ namespace DescensoCartas3D.EditorTools
             yield return 0.3f;
         }
 
+        // Looping effects (auras, target marks, the padlock, the Judge's charge) live for as long as a beat lasts: each
+        // gets one capture the first time an instance has been alive for a moment.
+        private static readonly (string instance, string capture, float age)[] Probes =
+        {
+            ("Vfx_Aura_Heroe(Clone)", "20_aura_heroe", 0.6f), ("Vfx_Aura_Juez(Clone)", "21_aura_juez", 0.7f),
+            ("Vfx_Marca_Objetivo(Clone)", "22_marca_objetivo", 0.9f), ("Vfx_Linea_Apuntado(Clone)", "23_linea_apuntado", 0.5f),
+            ("Vfx_Cadena(Clone)", "24_cadena", 0.5f), ("Vfx_Candado(Clone)", "25_candado", 0.6f), ("Vfx_Carga_Juez(Clone)", "26_carga_juez", 1.2f),
+            ("Vfx_Casilla_Nace(Clone)", "27_casilla_nace", 0.25f), ("Vfx_Curacion(Clone)", "28_curacion", 0.25f), ("Vfx_Escudo(Clone)", "29_escudo", 0.3f),
+            ("Vfx_Muerte(Clone)", "30_muerte", 0.4f), ("Vfx_Estallido_Carga(Clone)", "31_estallido_carga", 0.12f)
+        };
+        private static readonly Dictionary<string, float> SeenAt = new Dictionary<string, float>();
+        private static readonly HashSet<string> Probed = new HashSet<string>();
+
+        private static void Probe()
+        {
+            foreach ((string instance, string capture, float age) in Probes)
+            {
+                if (Probed.Contains(capture)) continue;
+                if (GameObject.Find(instance) == null) { SeenAt.Remove(capture); continue; }
+                if (!SeenAt.TryGetValue(capture, out float seen)) { SeenAt[capture] = Time.realtimeSinceStartup; continue; }
+                if (Time.realtimeSinceStartup - seen < age) continue;
+                Probed.Add(capture);
+                Capture(capture);
+            }
+        }
+
         // ------------------------------------------------------------- capturing
         /// <summary>
         /// Render every camera in depth order into one 1920×1080 texture, with the overlay canvases temporarily
         /// switched to camera space so the UI lands in the same image (the pattern of PerformanceProbe).
         /// </summary>
-        public static void Capture(string name)
+        public static void Capture(string name) => Capture(name, true);
+
+        public static void Capture(string name, bool withUi)
         {
             Camera main = Camera.main;
             if (main == null) return;
             Camera[] cameras = Object.FindObjectsByType<Camera>(FindObjectsSortMode.None)
                 .Where(c => c.isActiveAndEnabled && c.targetTexture == null && c.targetDisplay == 0)
                 .OrderBy(c => c.depth).ToArray();
-            Canvas[] canvases = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)
-                .Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).ToArray();
+            Canvas[] canvases = withUi
+                ? Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).ToArray()
+                : new Canvas[0];
+            // The UI is drawn by its own camera, after the main one: on screen the overlay canvases never go through
+            // the image effects of the table camera (ink outline, bloom, grade), and neither do they here.
+            int mainMask = main.cullingMask;
+            var uiCameraObject = new GameObject("BelmontBatch_UICamera") { hideFlags = HideFlags.HideAndDontSave };
+            Camera uiCamera = uiCameraObject.AddComponent<Camera>();
+            uiCamera.CopyFrom(main);
+            uiCamera.clearFlags = CameraClearFlags.Depth;
+            // The canvases sit one unit in front of this camera and its far plane ends just behind them, so it draws
+            // the UI and nothing of the world (canvas objects are not reliably on the UI layer).
+            uiCamera.nearClipPlane = 0.3f;
+            uiCamera.farClipPlane = 2f;
+            uiCamera.enabled = false;
             Camera[] oldCameras = canvases.Select(c => c.worldCamera).ToArray();
             float[] oldDistances = canvases.Select(c => c.planeDistance).ToArray();
             const int width = 1920, height = 1080;
@@ -303,21 +580,34 @@ namespace DescensoCartas3D.EditorTools
             var texture = new Texture2D(width, height, TextureFormat.RGB24, false);
             try
             {
+                // The canvases take their size from the camera's target: give it the capture texture first, or they
+                // are laid out for the size of the editor window and full-screen panels fall short at the sides.
+                uiCamera.targetTexture = rt;
+                uiCamera.ResetAspect();
                 foreach (Canvas canvas in canvases)
                 {
                     canvas.renderMode = RenderMode.ScreenSpaceCamera;
-                    canvas.worldCamera = main;
+                    canvas.worldCamera = uiCamera;
                     canvas.planeDistance = 1f;
                 }
                 Canvas.ForceUpdateCanvases();
-                CombatFeedbackVfx feedback = Object.FindAnyObjectByType<CombatFeedbackVfx>();
-                if (feedback != null) feedback.SendMessage("LateUpdate", SendMessageOptions.DontRequireReceiver);
-                Canvas.ForceUpdateCanvases();
+                if (Application.isPlaying)
+                {
+                    CombatFeedbackVfx feedback = Object.FindAnyObjectByType<CombatFeedbackVfx>();
+                    if (feedback != null) feedback.SendMessage("LateUpdate", SendMessageOptions.DontRequireReceiver);
+                    Canvas.ForceUpdateCanvases();
+                }
                 foreach (Camera camera in cameras)
                 {
                     camera.targetTexture = rt;
                     camera.Render();
                     camera.targetTexture = null;
+                }
+                if (canvases.Length > 0)
+                {
+                    uiCamera.targetTexture = rt;
+                    uiCamera.Render();
+                    uiCamera.targetTexture = null;
                 }
                 RenderTexture.active = rt;
                 texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
@@ -334,6 +624,9 @@ namespace DescensoCartas3D.EditorTools
                     canvases[i].worldCamera = oldCameras[i];
                     canvases[i].planeDistance = oldDistances[i];
                 }
+                main.cullingMask = mainMask;
+                uiCamera.targetTexture = null;
+                if (Application.isPlaying) Object.Destroy(uiCameraObject); else Object.DestroyImmediate(uiCameraObject);
                 RenderTexture.active = previous;
                 rt.Release();
                 if (Application.isPlaying)

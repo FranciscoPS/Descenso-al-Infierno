@@ -4,19 +4,27 @@ using UnityEngine.UI;
 
 namespace DescensoCartas3D.Combat
 {
+    /// <summary>
+    /// Tooltip of a special board slot. The panel is the prefab Resources/UI/TooltipCasilla
+    /// (<see cref="SpecialSlotTooltipView"/>): size, font, header colour and pointer offset are edited there.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class SpecialSlotTooltipUI : MonoBehaviour
     {
+        public const string PrefabName = "TooltipCasilla";
+
         [SerializeField] private CombatController controller;
         [SerializeField] private Camera interactionCamera;
         [SerializeField] private Canvas canvas;
-        [SerializeField] private RectTransform panel;
-        [SerializeField] private Text tooltipText;
+        [Tooltip("Vista del tooltip. Vacío = se usa la instancia del canvas CombatUI o se instancia Resources/UI/TooltipCasilla.")]
+        [SerializeField] private SpecialSlotTooltipView view;
         [SerializeField, Min(1f)] private float maxPickDistance = 2000f;
 
+        private RectTransform panel;
+        private Text tooltipText;
+        private string _headerHex = "C98CFF";
         private CombatController _boundController;
         private SlotEffectDefinition _visibleEffect;
-        private bool _ownsPanel;
         private Vector2 _lastPointerPosition;
         private bool _pointerInitialized;
         private bool _refreshRequested = true;
@@ -39,6 +47,7 @@ namespace DescensoCartas3D.Combat
         private void Update()
         {
             RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.SlotTooltip);
+            if (panel == null || tooltipText == null) return;
             if (controller == null || !controller.HasActiveSlotEffect)
             {
                 RefreshAvailability();
@@ -64,7 +73,7 @@ namespace DescensoCartas3D.Combat
             if (_visibleEffect != effect)
             {
                 _visibleEffect = effect;
-                tooltipText.text = $"<color=#C98CFF><b>Casilla Especial</b></color>\n<b>{effect.DisplayName}</b>\n{effect.Description}";
+                tooltipText.text = $"<color=#{_headerHex}><b>Casilla Especial</b></color>\n<b>{effect.DisplayName}</b>\n{effect.Description}";
             }
 
             PositionPanel(pointerPosition);
@@ -74,7 +83,6 @@ namespace DescensoCartas3D.Combat
         private void OnDestroy()
         {
             Unbind();
-            if (_ownsPanel && panel != null) Destroy(panel.gameObject);
         }
 
         public void Configure(CombatController combatController)
@@ -133,61 +141,30 @@ namespace DescensoCartas3D.Combat
             return slot;
         }
 
+        /// <summary>Find the authored tooltip (scene instance or Resources prefab). Nothing is built here.</summary>
         private void EnsureView()
         {
-            if (canvas == null && panel != null) canvas = panel.GetComponentInParent<Canvas>();
-            if (canvas == null) canvas = CombatUIFactory.FindOrCreateCanvas();
             if (panel != null && tooltipText != null) return;
-
-            if (panel == null)
-            {
-                Transform existing = canvas.transform.Find("SpecialSlotTooltip");
-                if (existing != null) panel = existing as RectTransform;
-            }
-
-            if (panel == null)
-            {
-                var panelObject = new GameObject("SpecialSlotTooltip", typeof(RectTransform), typeof(Image));
-                panelObject.transform.SetParent(canvas.transform, false);
-                panel = (RectTransform)panelObject.transform;
-                _ownsPanel = true;
-            }
-
-            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
-            panel.pivot = new Vector2(0f, 1f);
-            panel.sizeDelta = new Vector2(420f, 124f);
-            Image background = panel.GetComponent<Image>();
-            if (background == null) background = panel.gameObject.AddComponent<Image>();
-            CombatUITheme.SkinPlate(background, PlateStyle.Dark, 0.96f);
-            background.raycastTarget = false;
-
-            if (tooltipText == null) tooltipText = panel.GetComponentInChildren<Text>(true);
-            if (tooltipText == null) tooltipText = CombatUIFactory.CreateText("Description", panel, string.Empty);
-
-            RectTransform textRect = tooltipText.rectTransform;
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(16f, 12f);
-            textRect.offsetMax = new Vector2(-16f, -12f);
-            CombatUITheme.StyleText(tooltipText, TextRole.Body, CombatUITheme.Ivory);
-            tooltipText.fontSize = 18;
-            tooltipText.alignment = TextAnchor.UpperLeft;
-            tooltipText.supportRichText = true;
-            tooltipText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            tooltipText.verticalOverflow = VerticalWrapMode.Truncate;
-            tooltipText.raycastTarget = false;
+            if (canvas == null) canvas = CombatUIFactory.FindOrCreateCanvas();
+            if (view == null) view = CombatUIViews.Resolve<SpecialSlotTooltipView>(canvas.transform, PrefabName);
+            if (view == null) return;
+            panel = (RectTransform)view.transform;
+            tooltipText = view.tooltipText;
+            _headerHex = ColorUtility.ToHtmlStringRGB(view.headerColor);
+            Canvas own = panel.GetComponentInParent<Canvas>();
+            if (own != null) canvas = own.rootCanvas;
         }
 
         private void PositionPanel(Vector2 pointerPosition)
         {
             RectTransform canvasRect = (RectTransform)canvas.transform;
             Camera canvasCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-            Vector2 screenPoint = pointerPosition + new Vector2(18f, -18f);
+            Vector2 screenPoint = pointerPosition + (view != null ? view.pointerOffset : new Vector2(18f, -18f));
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPoint, canvasCamera, out Vector2 localPoint))
                 return;
 
-            float width = panel.sizeDelta.x;
-            float height = panel.sizeDelta.y;
+            float width = panel.rect.width;
+            float height = panel.rect.height;
             localPoint.x = Mathf.Clamp(localPoint.x, canvasRect.rect.xMin + 4f, canvasRect.rect.xMax - width - 4f);
             localPoint.y = Mathf.Clamp(localPoint.y, canvasRect.rect.yMin + height + 4f, canvasRect.rect.yMax - 4f);
             panel.anchoredPosition = localPoint;

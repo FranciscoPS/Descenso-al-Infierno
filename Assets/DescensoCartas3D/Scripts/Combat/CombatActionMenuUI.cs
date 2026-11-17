@@ -26,6 +26,16 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Button moveButton;
         [SerializeField] private Button returnButton;
         [SerializeField, Min(1f)] private float maxPickDistance = 2000f;
+        [Header("Tooltip de inspección")]
+        [Tooltip("Desplazamiento del tooltip respecto al puntero.")]
+        [SerializeField] private Vector2 tooltipPointerOffset = new Vector2(18f, 18f);
+        [Tooltip("Colores del texto del tooltip (se escriben como texto enriquecido).")]
+        [SerializeField] private Color tooltipNameColor = new Color(0.949f, 0.824f, 0.478f, 1f);
+        [SerializeField] private Color tooltipHealthColor = new Color(0.361f, 0.910f, 0.722f, 1f);
+        [SerializeField] private Color tooltipShieldColor = new Color(0.561f, 0.816f, 1f, 1f);
+        [SerializeField] private Color tooltipHintColor = new Color(0.722f, 0.627f, 0.533f, 1f);
+        [Tooltip("Mezcla del color del efecto de la habilidad con el dorado en la etiqueta del botón de habilidad.")]
+        [SerializeField] private Color abilityLabelBlend = new Color(0.965f, 0.850f, 0.540f, 1f);
 
         private CombatController _boundController;
         private Card3D _hoveredCard;
@@ -42,6 +52,7 @@ namespace DescensoCartas3D.Combat
         private int _displayedShield = -1;
         private int _displayedCooldown = -1;
         private bool _displayedActive;
+        private float _tooltipPadding;
 
         private void Awake()
         {
@@ -56,46 +67,13 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
-            ApplyTheme();
+            // The tooltip grows with its text: remember the margin the scene gave it around the text.
+            _tooltipPadding = Mathf.Max(0f, inspectionTooltip.rect.height - inspectionTooltipText.rectTransform.rect.height);
             BindButtons();
             BindController();
             HideInspection();
             CloseDetail();
             SetInspectionEnabled(controller != null && controller.CanInspectHeroCards);
-        }
-
-        /// <summary>The detail and tooltip are authored in the scene; dress them in the gothic theme at runtime.</summary>
-        private void ApplyTheme()
-        {
-            Image tooltipImage = inspectionTooltip.GetComponent<Image>();
-            if (tooltipImage != null) CombatUITheme.SkinPlate(tooltipImage, PlateStyle.Dark, 0.97f);
-            CombatUITheme.StyleText(inspectionTooltipText, TextRole.Body);
-
-            Image backdrop = detailRoot.GetComponent<Image>();
-            if (backdrop != null && backdrop.sprite == null) backdrop.color = new Color(0.025f, 0.008f, 0.018f, 0.88f);
-            Transform content = detailRoot.Find("Content");
-            Image contentImage = content != null ? content.GetComponent<Image>() : null;
-            if (contentImage != null) CombatUITheme.SkinPlate(contentImage, PlateStyle.Dark, 1f);
-            Transform column = detailRoot.Find("Content/CardColumn");
-            Image columnImage = column != null ? column.GetComponent<Image>() : null;
-            if (columnImage != null) CombatUITheme.SkinPlate(columnImage, PlateStyle.Inset, 1f);
-            Transform actions = detailRoot.Find("Content/ActionsColumn");
-            Image actionsImage = actions != null ? actions.GetComponent<Image>() : null;
-            if (actionsImage != null) actionsImage.color = new Color(0f, 0f, 0f, 0f);
-
-            CombatUITheme.StyleText(detailNameText, TextRole.TitleGold);
-            CombatUITheme.AddShadow(detailNameText, 2.5f, 0.9f);
-            CombatUITheme.StyleText(detailRoleText, TextRole.Caption);
-            CombatUITheme.StyleText(detailVitalsText, TextRole.BodyBold);
-            CombatUITheme.StyleText(detailShieldText, TextRole.BodyBold, CombatUITheme.Ice);
-            CombatUITheme.StyleText(detailAttackText, TextRole.BodyBold);
-            CombatUITheme.StyleText(detailAbilityNameText, TextRole.Title);
-            CombatUITheme.StyleText(detailAbilityDescriptionText, TextRole.Body);
-            CombatUITheme.StyleText(detailCooldownText, TextRole.Caption);
-            CombatUITheme.StyleButton(attackButton, ButtonStyle.Primary);
-            CombatUITheme.StyleButton(abilityButton, ButtonStyle.Primary);
-            CombatUITheme.StyleButton(moveButton, ButtonStyle.Primary);
-            CombatUITheme.StyleButton(returnButton, ButtonStyle.Secondary);
         }
 
         private void OnValidate()
@@ -367,14 +345,18 @@ namespace DescensoCartas3D.Combat
                 && _displayedActive == active)
                 return;
 
+            string nameHex = ColorUtility.ToHtmlStringRGB(tooltipNameColor);
             string shieldLine = shield > 0
-                ? $"\n<color=#8FD0FF><b>Escudo:</b> {shield}</color>"
+                ? $"\n<color=#{ColorUtility.ToHtmlStringRGB(tooltipShieldColor)}><b>Escudo:</b> {shield}</color>"
                 : string.Empty;
             string cooldownState = cooldown > 0 ? $"{FormatTurns(cooldown)} restantes" : "lista";
-            string interaction = active ? "<color=#F2D27A>Haz clic para elegir una acción.</color>" : "<color=#B8A088>Espera su turno para actuar.</color>";
-            inspectionTooltip.sizeDelta = new Vector2(440f, shield > 0 ? 232f : 210f);
+            string interaction = active
+                ? $"<color=#{nameHex}>Haz clic para elegir una acción.</color>"
+                : $"<color=#{ColorUtility.ToHtmlStringRGB(tooltipHintColor)}>Espera su turno para actuar.</color>";
             inspectionTooltipText.text =
-                $"<color=#F2D27A><b>{definition.DisplayName}</b></color>\n<color=#5CE8B8><b>Vida:</b> {health} / {maximumHealth} PV</color>{shieldLine}\n\n<b>{ability.DisplayName}</b>\n{ability.Description}\n<b>Cooldown:</b> {cooldownState} · base {FormatTurns(ability.Cooldown)}\n{interaction}";
+                $"<color=#{nameHex}><b>{definition.DisplayName}</b></color>\n<color=#{ColorUtility.ToHtmlStringRGB(tooltipHealthColor)}><b>Vida:</b> {health} / {maximumHealth} PV</color>{shieldLine}\n\n<b>{ability.DisplayName}</b>\n{ability.Description}\n<b>Cooldown:</b> {cooldownState} · base {FormatTurns(ability.Cooldown)}\n{interaction}";
+            // The width is the one drawn in the scene; the height follows the text.
+            inspectionTooltip.sizeDelta = new Vector2(inspectionTooltip.sizeDelta.x, inspectionTooltipText.preferredHeight + _tooltipPadding);
             _displayedHealth = health;
             _displayedMaximumHealth = maximumHealth;
             _displayedShield = shield;
@@ -385,7 +367,7 @@ namespace DescensoCartas3D.Combat
         private void PositionInspection(Vector2 pointerPosition)
         {
             RectTransform canvasRect = (RectTransform)canvas.transform;
-            Vector2 screenPoint = pointerPosition + new Vector2(18f, 18f);
+            Vector2 screenPoint = pointerPosition + tooltipPointerOffset;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPoint, null, out Vector2 localPoint))
                 return;
 
@@ -438,7 +420,7 @@ namespace DescensoCartas3D.Combat
             moveButton.interactable = controller.CanMove(_selectedCard, out _);
             // The plate keeps its crimson; the label takes the colour of the ability's effect.
             Text abilityLabel = abilityButton.GetComponentInChildren<Text>(true);
-            if (abilityLabel != null) abilityLabel.color = Color.Lerp(ResolveAbilityColor(ability), CombatUITheme.GoldLight, 0.45f);
+            if (abilityLabel != null) abilityLabel.color = Color.Lerp(ResolveAbilityColor(ability), abilityLabelBlend, 0.45f);
         }
 
         private bool TryGetCardData(

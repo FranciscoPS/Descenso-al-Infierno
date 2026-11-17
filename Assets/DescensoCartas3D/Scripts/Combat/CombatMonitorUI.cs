@@ -6,12 +6,21 @@ using UnityEngine.UI;
 
 namespace DescensoCartas3D.Combat
 {
+    /// <summary>
+    /// The combat log in the corner. The panel is the prefab Resources/UI/RegistroCombate
+    /// (<see cref="CombatMonitorView"/>): size, font and the number of lines are edited there.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatMonitorUI : MonoBehaviour
     {
+        public const string PrefabName = "RegistroCombate";
+
         [SerializeField] private CombatController controller;
-        [SerializeField] private Text logText;
-        [SerializeField, Min(2)] private int maxLines = 4;
+        [Tooltip("Vista del registro. Vacío = se usa la instancia del canvas CombatUI o se instancia Resources/UI/RegistroCombate.")]
+        [SerializeField] private CombatMonitorView view;
+
+        private Text logText;
+        private int maxLines = 4;
 
         private readonly Queue<string> _lines = new Queue<string>();
         private readonly StringBuilder _builder = new StringBuilder(512);
@@ -39,11 +48,6 @@ namespace DescensoCartas3D.Combat
         private void OnDisable()
         {
             Unbind();
-        }
-
-        private void OnValidate()
-        {
-            maxLines = Mathf.Max(2, maxLines);
         }
 
         public void Configure(CombatController combatController)
@@ -95,48 +99,15 @@ namespace DescensoCartas3D.Combat
             logText.text = _builder.ToString();
         }
 
+        /// <summary>Find the authored log panel (scene instance or Resources prefab). Nothing is built here.</summary>
         private void EnsureView()
         {
             if (logText != null) return;
-
-            Canvas canvas = CombatUIFactory.FindOrCreateCanvas();
-            Transform existing = canvas.transform.Find("CombatMonitor");
-            RectTransform panelRect;
-
-            if (existing != null)
-            {
-                panelRect = existing as RectTransform;
-                logText = existing.GetComponentInChildren<Text>(true);
-            }
-            else
-            {
-                var panelObject = new GameObject("CombatMonitor", typeof(RectTransform), typeof(Image));
-                panelObject.transform.SetParent(canvas.transform, false);
-                panelRect = (RectTransform)panelObject.transform;
-            }
-
-            panelRect.anchorMin = panelRect.anchorMax = new Vector2(0f, 1f);
-            panelRect.pivot = new Vector2(0f, 1f);
-            panelRect.anchoredPosition = new Vector2(16f, -16f);
-            panelRect.sizeDelta = new Vector2(390f, 124f);
-            Image image = panelRect.GetComponent<Image>();
-            if (image == null) image = panelRect.gameObject.AddComponent<Image>();
-            CombatUITheme.SkinPlate(image, PlateStyle.Dark, 0.88f);
-            image.raycastTarget = false;
-
-            if (logText == null) logText = CombatUIFactory.CreateText("Log", panelRect, string.Empty);
-
-            RectTransform textRect = logText.rectTransform;
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(16f, 12f);
-            textRect.offsetMax = new Vector2(-16f, -12f);
-            CombatUITheme.StyleText(logText, TextRole.Body, CombatUITheme.Ivory);
-            logText.fontSize = 17;
-            logText.alignment = TextAnchor.UpperLeft;
-            logText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            logText.verticalOverflow = VerticalWrapMode.Truncate;
-            logText.raycastTarget = false;
+            if (view == null)
+                view = CombatUIViews.Resolve<CombatMonitorView>(CombatUIFactory.FindOrCreateCanvas().transform, PrefabName);
+            if (view == null) return;
+            logText = view.logText;
+            maxLines = Mathf.Max(2, view.maxLines);
         }
     }
 

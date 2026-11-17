@@ -4,22 +4,22 @@ using UnityEngine.UI;
 
 namespace DescensoCartas3D.Combat
 {
+    /// <summary>
+    /// The "use this item?" gate. The panel is the prefab Resources/UI/ConfirmacionObjeto
+    /// (<see cref="CombatItemConfirmationView"/>); this component only fills it and reads the answer.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatItemConfirmationUI : MonoBehaviour
     {
+        public const string PrefabName = "ConfirmacionObjeto";
+
         [SerializeField] private CombatController controller;
         [SerializeField] private Canvas canvas;
-        [SerializeField] private RectTransform root;
-        [SerializeField] private RectTransform panel;
-        [SerializeField] private CombatItemCardUI itemCard;
-        [SerializeField] private Text actorText;
-        [SerializeField] private Text itemNameText;
-        [SerializeField] private Text descriptionText;
-        [SerializeField] private Text impactText;
-        [SerializeField] private Button confirmButton;
-        [SerializeField] private Button cancelButton;
+        [Tooltip("Vista de la confirmación. Vacío = se usa la instancia del canvas CombatUI o se instancia Resources/UI/ConfirmacionObjeto.")]
+        [SerializeField] private CombatItemConfirmationView view;
 
         private CombatController _boundController;
+        private RectTransform _root;
 
         private void Awake()
         {
@@ -42,7 +42,7 @@ namespace DescensoCartas3D.Combat
 
         public void Hide()
         {
-            if (root != null) root.gameObject.SetActive(false);
+            if (_root != null) _root.gameObject.SetActive(false);
         }
 
         private void OnDestroy()
@@ -78,142 +78,80 @@ namespace DescensoCartas3D.Combat
 
         private void Refresh()
         {
+            if (view == null) return;
             CombatSession session = controller != null ? controller.Session : null;
             CombatItemKind? pending = session?.PendingItemConfirmation;
             bool visible = pending.HasValue && !session.IsTerminal;
-            if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
+            if (_root.gameObject.activeSelf != visible) _root.gameObject.SetActive(visible);
             if (!visible) return;
 
             CombatItemKind kind = pending.Value;
             CombatItemDefinition definition = ResolveDefinition(kind);
             HeroCombatantState actor = session.CurrentHero;
-            root.SetAsLastSibling();
-            actorText.text = actor != null
-                ? $"{actor.DisplayName} · {actor.Health}/{actor.MaxHealth} PV"
-                : "HÉROE ACTIVO";
-            itemNameText.text = definition.DisplayName.ToUpperInvariant();
-            descriptionText.text = definition.Description;
-            impactText.text = BuildImpactText(session, kind);
-            itemCard.Bind(definition);
-            itemCard.SetCardSize(new Vector2(190f, 264f));
-            itemCard.SetHoverPresentation(0f, 1f);
-            itemCard.SetInteraction(true, $"{session.GetItemUses(kind)} DISPONIBLE(S)");
-            itemCard.SetSelected(true);
-            itemCard.SetClickHandler(null);
-            itemCard.SetHoverHandler(null);
-            itemCard.SetRestSiblingIndex(0);
-            itemCard.SetRestPose(Vector2.zero, 0f, 1f, true);
-            confirmButton.interactable = true;
-            cancelButton.interactable = true;
+            _root.SetAsLastSibling();
+            if (view.actorText != null)
+                view.actorText.text = actor != null
+                    ? $"{actor.DisplayName} · {actor.Health}/{actor.MaxHealth} PV"
+                    : "HÉROE ACTIVO";
+            if (view.itemNameText != null) view.itemNameText.text = definition.DisplayName.ToUpperInvariant();
+            if (view.descriptionText != null) view.descriptionText.text = definition.Description;
+            if (view.impactText != null) view.impactText.text = BuildImpactText(session, kind);
+            CombatItemCardUI itemCard = view.itemCard;
+            if (itemCard != null)
+            {
+                itemCard.Bind(definition);
+                itemCard.SetCardSize(view.cardSize);
+                itemCard.SetHoverPresentation(0f, 1f);
+                itemCard.SetInteraction(true, $"{session.GetItemUses(kind)} DISPONIBLE(S)");
+                itemCard.SetSelected(true);
+                itemCard.SetClickHandler(null);
+                itemCard.SetHoverHandler(null);
+                itemCard.SetRestSiblingIndex(0);
+                itemCard.SetRestPose(Vector2.zero, 0f, 1f, true);
+            }
+            if (view.confirmButton != null) view.confirmButton.interactable = true;
+            if (view.cancelButton != null) view.cancelButton.interactable = true;
         }
 
+        /// <summary>Find the authored panel (scene instance or Resources prefab) and hook its buttons. Nothing is built here.</summary>
         private void EnsureView()
         {
-            if (root != null && panel != null && itemCard != null && confirmButton != null && cancelButton != null)
-                return;
-
+            if (_root != null) return;
             canvas = canvas != null ? canvas : CombatUIFactory.FindOrCreateCanvas();
             CombatUIFactory.EnsureEventSystem();
-            Transform existing = canvas.transform.Find("CombatItemConfirmation");
-            if (existing != null) root = existing as RectTransform;
-            if (root == null) CreateView();
-            root.gameObject.SetActive(false);
-        }
-
-        private void CreateView()
-        {
-            var rootObject = new GameObject(
-                "CombatItemConfirmation",
-                typeof(RectTransform),
-                typeof(Canvas),
-                typeof(GraphicRaycaster),
-                typeof(Image));
-            rootObject.transform.SetParent(canvas.transform, false);
-            root = (RectTransform)rootObject.transform;
-            root.anchorMin = Vector2.zero;
-            root.anchorMax = Vector2.one;
-            root.offsetMin = Vector2.zero;
-            root.offsetMax = Vector2.zero;
-
-            Canvas overlay = rootObject.GetComponent<Canvas>();
-            overlay.overrideSorting = true;
-            overlay.sortingOrder = 180;
-            Image dim = rootObject.GetComponent<Image>();
-            dim.color = new Color(0.025f, 0.008f, 0.018f, 0.74f);
-            dim.raycastTarget = true;
-
-            panel = CreatePanel("Gate", root, Color.white);
-            CombatUITheme.SkinPlate(panel.GetComponent<Image>(), PlateStyle.Dark, 1f);
-            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
-            panel.pivot = new Vector2(0.5f, 0.5f);
-            panel.sizeDelta = new Vector2(820f, 470f);
-            panel.anchoredPosition = Vector2.zero;
-
-            Image rule = CombatUITheme.AddDivider(panel, Vector2.zero, 420f, CombatUITheme.Gold, "TitleRule");
-            rule.rectTransform.anchorMin = rule.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            rule.rectTransform.anchoredPosition = new Vector2(0f, -60f);
-
-            Text title = CreateText("Title", panel, "¿USAR ESTE OBJETO?", 25, FontStyle.Normal, TextAnchor.UpperCenter);
-            SetTopRect(title.rectTransform, 18f, 54f, 24f);
-            CombatUITheme.StyleText(title, TextRole.TitleGold);
-            CombatUITheme.AddShadow(title, 2f, 0.9f);
-
-            actorText = CreateText("Actor", panel, string.Empty, 15, FontStyle.Normal, TextAnchor.UpperCenter);
-            SetTopRect(actorText.rectTransform, 66f, 92f, 24f);
-            CombatUITheme.StyleText(actorText, TextRole.Caption);
-
-            var cardSlotObject = new GameObject("Card", typeof(RectTransform));
-            cardSlotObject.transform.SetParent(panel, false);
-            RectTransform cardSlot = (RectTransform)cardSlotObject.transform;
-            cardSlot.anchorMin = cardSlot.anchorMax = new Vector2(0f, 0.5f);
-            cardSlot.pivot = new Vector2(0f, 0.5f);
-            cardSlot.sizeDelta = new Vector2(210f, 292f);
-            cardSlot.anchoredPosition = new Vector2(36f, -18f);
-            itemCard = CombatItemCardUI.Create(cardSlot, "SelectedItem");
-
-            RectTransform details = CreatePanel("Details", panel, Color.white);
-            CombatUITheme.SkinPlate(details.GetComponent<Image>(), PlateStyle.Inset, 1f);
-            details.anchorMin = Vector2.zero;
-            details.anchorMax = Vector2.one;
-            details.offsetMin = new Vector2(270f, 100f);
-            details.offsetMax = new Vector2(-28f, -104f);
-
-            itemNameText = CreateText("ItemName", details, string.Empty, 23, FontStyle.Normal, TextAnchor.UpperLeft);
-            SetTopRect(itemNameText.rectTransform, 16f, 52f, 20f);
-            CombatUITheme.StyleText(itemNameText, TextRole.TitleGold);
-
-            descriptionText = CreateText("Description", details, string.Empty, 17, FontStyle.Normal, TextAnchor.UpperLeft);
-            SetTopRect(descriptionText.rectTransform, 58f, 136f, 20f);
-            CombatUITheme.StyleText(descriptionText, TextRole.Body);
-
-            impactText = CreateText("Impact", details, string.Empty, 16, FontStyle.Normal, TextAnchor.UpperLeft);
-            SetTopRect(impactText.rectTransform, 146f, 252f, 20f);
-            CombatUITheme.StyleText(impactText, TextRole.BodyBold, CombatUITheme.Ice);
-
-            confirmButton = CombatUIFactory.CreateButton("Confirm", panel, "USAR OBJETO");
-            ConfigureButton(confirmButton, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(220f, 56f), new Vector2(-28f, 24f));
-            confirmButton.onClick.RemoveAllListeners();
-            confirmButton.onClick.AddListener(OnConfirm);
-
-            cancelButton = CombatUIFactory.CreateButton("Cancel", panel, "CANCELAR");
-            ConfigureButton(cancelButton, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(180f, 56f), new Vector2(-264f, 24f));
-            CombatUITheme.StyleButton(cancelButton, ButtonStyle.Secondary);
-            cancelButton.onClick.RemoveAllListeners();
-            cancelButton.onClick.AddListener(OnCancel);
+            if (view == null) view = CombatUIViews.Resolve<CombatItemConfirmationView>(canvas.transform, PrefabName);
+            if (view == null) return;
+            _root = (RectTransform)view.transform;
+            if (view.confirmButton != null)
+            {
+                view.confirmButton.onClick.RemoveListener(OnConfirm);
+                view.confirmButton.onClick.AddListener(OnConfirm);
+            }
+            if (view.cancelButton != null)
+            {
+                view.cancelButton.onClick.RemoveListener(OnCancel);
+                view.cancelButton.onClick.AddListener(OnCancel);
+            }
+            _root.gameObject.SetActive(false);
         }
 
         private void OnConfirm()
         {
-            confirmButton.interactable = false;
-            cancelButton.interactable = false;
+            SetButtonsInteractable(false);
             controller?.ConfirmItemUse();
         }
 
         private void OnCancel()
         {
-            confirmButton.interactable = false;
-            cancelButton.interactable = false;
+            SetButtonsInteractable(false);
             controller?.CancelItemUse();
+        }
+
+        private void SetButtonsInteractable(bool interactable)
+        {
+            if (view == null) return;
+            if (view.confirmButton != null) view.confirmButton.interactable = interactable;
+            if (view.cancelButton != null) view.cancelButton.interactable = interactable;
         }
 
         private CombatItemDefinition ResolveDefinition(CombatItemKind kind)
@@ -268,56 +206,6 @@ namespace DescensoCartas3D.Combat
             PendingRoll pending = session.PendingRoll;
             return $"Tirada pendiente: {pending.Purpose}\nEl resultado cambiará de {pending.Roll.Total} a {projectedTotal}.\n"
                 + pending.BuildPreview(session, projectedTotal);
-        }
-
-        private static RectTransform CreatePanel(string objectName, Transform parent, Color color)
-        {
-            var panelObject = new GameObject(objectName, typeof(RectTransform), typeof(Image));
-            panelObject.transform.SetParent(parent, false);
-            Image image = panelObject.GetComponent<Image>();
-            image.color = color;
-            image.raycastTarget = true;
-            return (RectTransform)panelObject.transform;
-        }
-
-        private static Text CreateText(
-            string objectName,
-            Transform parent,
-            string value,
-            int fontSize,
-            FontStyle style,
-            TextAnchor alignment)
-        {
-            Text text = CombatUIFactory.CreateText(objectName, parent, value);
-            text.fontSize = fontSize;
-            text.alignment = alignment;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
-            return text;
-        }
-
-        private static void ConfigureButton(
-            Button button,
-            Vector2 anchor,
-            Vector2 pivot,
-            Vector2 size,
-            Vector2 position)
-        {
-            RectTransform rect = button.GetComponent<RectTransform>();
-            rect.anchorMin = rect.anchorMax = anchor;
-            rect.pivot = pivot;
-            rect.sizeDelta = size;
-            rect.anchoredPosition = position;
-            Text label = button.GetComponentInChildren<Text>(true);
-            if (label != null) label.fontSize = 17;
-        }
-
-        private static void SetTopRect(RectTransform rect, float top, float bottom, float horizontal)
-        {
-            rect.anchorMin = new Vector2(0f, 1f);
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(horizontal, -bottom);
-            rect.offsetMax = new Vector2(-horizontal, -top);
         }
     }
 }

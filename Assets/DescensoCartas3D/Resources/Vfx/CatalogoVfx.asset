@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1027923d332024384a25c7d3e80643e9, type: 3}
+  m_Name: CatalogoVfx
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Vfx.VfxCatalogo
+  escalaGolpes: 0.72
+  escalaProyectiles: 0.7
+  umbralGolpeFuerte: 0.55
+  colorAtaque: {r: 0.92, g: 0.16, b: 0.24, a: 1}
+  colorHeroe: {r: 1, g: 0.8, b: 0.36, a: 1}
+  colorCuracion: {r: 0.3, g: 0.93, b: 0.7, a: 1}
+  colorEscudo: {r: 0.56, g: 0.82, b: 1, a: 1}
+  colorUtilidad: {r: 0.78, g: 0.48, b: 0.98, a: 1}
+  colorMuerte: {r: 0.86, g: 0.1, b: 0.2, a: 1}
+  colorBloqueo: {r: 0.78, g: 0.9, b: 1, a: 1}
+  colorNeutro: {r: 0.955, g: 0.905, b: 0.81, a: 1}
+  fuego:
+    anticipacion: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
+    proyectil: {fileID: 322816328513580326, guid: 7850d3a188cb89940a46091c0fb1c2c8, type: 3}
+    impacto: {fileID: 4782642653608983015, guid: 2e9b67e2d7d38b04e97e40c0b0c41dd9, type: 3}
+    escalaCargado: 1.35
+  hierro:
+    anticipacion: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
+    proyectil: {fileID: 2652021924652133962, guid: dfb08d7484e5fb94fa510daf90b7f30b, type: 3}
+    impacto: {fileID: 3980219985429509827, guid: 2ac5dd213d145684f95486ebb56d2771, type: 3}
+    escalaCargado: 1.35
+  luz:
+    anticipacion: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
+    proyectil: {fileID: 964266365084672629, guid: 181152b76b7d4374d81a604b72f8270e, type: 3}
+    impacto: {fileID: 5417575860911617599, guid: ab2695720513f9340b90b6cb1f70281b, type: 3}
+    escalaCargado: 1.35
+  sangre:
+    anticipacion: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
+    proyectil: {fileID: 1857751347337604879, guid: 0d0fc88e04559504fb4d3fb5ee4a9e44, type: 3}
+    impacto: {fileID: 7300951965457162446, guid: d6f7dac569b0ac94481114a5de6be5a5, type: 3}
+    escalaCargado: 1.35
+  sangreHeroe: {fileID: 7056695846528224472, guid: 87d558eaa1b961c469e53a18c80725b2, type: 3}
+  icorJuez: {fileID: 2204835157202412876, guid: d9d36b79967c0ba45ad0808260367568, type: 3}
+  bloqueo: {fileID: 5177693595600785776, guid: 26cc321d353db8849a1528b667a34a7f, type: 3}
+  curacion: {fileID: 7731145867556541074, guid: 901074d18c45b0f42820cdec4a2fbf6d, type: 3}
+  escudo: {fileID: 3676399975742683189, guid: e21b4b84a7697674ebfea23403e535a3, type: 3}
+  muerte: {fileID: 6689754141902917278, guid: 972a6c439bbcfec49a253efae9e1f50c, type: 3}
+  auraHeroe: {fileID: 335533096160151673, guid: 2a5b42df8efdcca489a884023021ee92, type: 3}
+  auraJuez: {fileID: 444648516843977149, guid: 0b176204803aecd45acd505114432bd3, type: 3}
+  marcaObjetivo: {fileID: 5727994009646410430, guid: bc956a909dc53644488791e0a4752f5e, type: 3}
+  lineaApuntado: {fileID: 5702357790591771443, guid: 23a2a4a48d1f34f4db991f92de5a4129, type: 3}
+  arranque: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
+  cadena: {fileID: 659449252210064519, guid: 8e846b61fcc3ede469752080991e74ff, type: 3}
+  candado: {fileID: 5617456327947849473, guid: 9b1a92fc207250a46879987afb214c40, type: 3}
+  carga: {fileID: 704781390977480166, guid: 79f3c2c5c8a908446ab10616a61db906, type: 3}
+  estallidoCarga: {fileID: 6498948413566452310, guid: 158ba8c405ad2de4c9dae28463b3b6b9, type: 3}
+  casillaNace: {fileID: 6350759714968456611, guid: 00973d61fe4dc2b4498e40cc15170ef3, type: 3}
+  casillaActiva: {fileID: 3058702607325852603, guid: 2c5c9940204419d48af29212b771a5ae, type: 3}
+  objeto: {fileID: 54081888091862625, guid: 30bcb2b925a657a4eb6bfe5c717b1909, type: 3}
+  paso: {fileID: 159938694950628396, guid: 2591589e5a16f6143a55f23b7c520a96, type: 3}
+  ondaPolvo: {fileID: 2331108828996234739, guid: e0216e73fb5accb498dcd5818ff09158, type: 3}
+  grieta: {fileID: 3761910223722389947, guid: 1cd881abba847ae47b5c03b30ce16f3b, type: 3}

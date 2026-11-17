@@ -101,20 +101,45 @@ namespace DescensoCartas3D.Combat
         private static Sprite _divider;
         private static Sprite _round;
 
+        /// <summary>Folder (under Resources) of the exported plate sprites that prefabs and scenes reference.</summary>
+        public const string SpriteResources = "UI/Belmont/";
+
+        // Pictogramas de cifras y títulos: PNG editables en Resources/UI/Iconos; el código sólo los pinta si faltan.
+        public static string[] IconNames() => CombatVfxIcons.Names();
+        public static Texture2D PaintedIcon(string name) => CombatVfxIcons.Painted(name);
+
+        /// <summary>
+        /// The plate sprite of a style. The exported asset (Resources/UI/Belmont/Plate_*.png) comes first, so a
+        /// prefab keeps a real reference and the PNG can be repainted by hand; it is only painted in code when the
+        /// asset is missing.
+        /// </summary>
         public static Sprite PlateSprite(PlateStyle style)
         {
             if (Plates.TryGetValue(style, out Sprite sprite) && sprite != null) return sprite;
-            sprite = PaintPlate(style);
+            sprite = Resources.Load<Sprite>(SpriteResources + "Plate_" + style);
+            if (sprite == null) sprite = PaintPlate(style);
             Plates[style] = sprite;
             return sprite;
         }
 
+        /// <summary>The plate painted from scratch, ignoring any exported asset (used to export it the first time).</summary>
+        public static Sprite PaintedPlate(PlateStyle style) => PaintPlate(style);
+        public static Sprite PaintedDiamond() => PaintDiamond();
+        public static Sprite PaintedDivider() => PaintDivider();
+        public static Sprite PaintedRound() => PaintRound();
+
         /// <summary>Small gold gem (rotated square with a dark heart) used as an ornament.</summary>
-        public static Sprite Diamond => _diamond != null ? _diamond : _diamond = PaintDiamond();
+        public static Sprite Diamond => _diamond != null ? _diamond : _diamond = LoadOrPaint("Diamond", PaintDiamond);
         /// <summary>Thin gold rule with a diamond in the middle.</summary>
-        public static Sprite Divider => _divider != null ? _divider : _divider = PaintDivider();
+        public static Sprite Divider => _divider != null ? _divider : _divider = LoadOrPaint("Divider", PaintDivider);
         /// <summary>Hard-edged disc for chips and dots.</summary>
-        public static Sprite Round => _round != null ? _round : _round = PaintRound();
+        public static Sprite Round => _round != null ? _round : _round = LoadOrPaint("Round", PaintRound);
+
+        private static Sprite LoadOrPaint(string name, System.Func<Sprite> paint)
+        {
+            Sprite sprite = Resources.Load<Sprite>(SpriteResources + name);
+            return sprite != null ? sprite : paint();
+        }
 
         // ----------------------------------------------------------------- helpers
         /// <summary>Dress an Image as a plate. The alpha scales the whole plate.</summary>

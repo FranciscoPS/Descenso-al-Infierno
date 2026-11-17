@@ -4,19 +4,23 @@ using UnityEngine.UI;
 
 namespace DescensoCartas3D.Combat
 {
+    /// <summary>
+    /// The item offer after a round. The panel is the prefab Resources/UI/OfertaObjetos
+    /// (<see cref="CombatItemOfferView"/>); this component only fills it and reads the choice.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatItemOfferUI : MonoBehaviour
     {
+        public const string PrefabName = "OfertaObjetos";
+
         [SerializeField] private CombatController controller;
         [SerializeField] private Canvas canvas;
-        [SerializeField] private RectTransform root;
-        [SerializeField] private Text titleText;
-        [SerializeField] private Text promptText;
-        [SerializeField] private RectTransform cardsRoot;
-        [SerializeField] private Button confirmButton;
+        [Tooltip("Vista de la oferta. Vacío = se usa la instancia del canvas CombatUI o se instancia Resources/UI/OfertaObjetos.")]
+        [SerializeField] private CombatItemOfferView view;
 
         private readonly List<CombatItemCardUI> _cards = new List<CombatItemCardUI>(3);
         private CombatController _boundController;
+        private RectTransform _root;
         private ItemRewardOffer _currentOffer;
         private int _selectedIndex = -1;
 
@@ -41,7 +45,7 @@ namespace DescensoCartas3D.Combat
 
         public void Hide()
         {
-            if (root != null) root.gameObject.SetActive(false);
+            if (_root != null) _root.gameObject.SetActive(false);
             _currentOffer = null;
             _selectedIndex = -1;
         }
@@ -80,12 +84,13 @@ namespace DescensoCartas3D.Combat
 
         private void Refresh()
         {
+            if (view == null) return;
             CombatSession session = controller != null ? controller.Session : null;
             ItemRewardOffer offer = session != null && session.Phase == CombatPhase.ItemReward
                 ? session.ActiveRewardOffer
                 : null;
             bool visible = offer != null && !controller.IsPresentationBusy;
-            if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
+            if (_root.gameObject.activeSelf != visible) _root.gameObject.SetActive(visible);
             if (!visible)
             {
                 Hide();
@@ -99,9 +104,9 @@ namespace DescensoCartas3D.Combat
                 _selectedIndex = -1;
             }
 
-            root.SetAsLastSibling();
-            titleText.text = offer.Title;
-            promptText.text = offer.Prompt;
+            _root.SetAsLastSibling();
+            if (view.titleText != null) view.titleText.text = offer.Title;
+            if (view.promptText != null) view.promptText.text = offer.Prompt;
             RefreshCards(offer, changed);
             RefreshConfirmButton(offer);
         }
@@ -109,12 +114,14 @@ namespace DescensoCartas3D.Combat
         private void RefreshCards(ItemRewardOffer offer, bool offerChanged)
         {
             IReadOnlyList<CombatItemDefinition> options = offer.Options;
+            float half = (options.Count - 1) * 0.5f;
             for (int i = 0; i < options.Count; i++)
             {
                 CombatItemCardUI card = AcquireCard(i, out bool newlyVisible);
+                if (card == null) break;
                 card.Bind(options[i]);
-                card.SetCardSize(new Vector2(244f, 338f));
-                card.SetHoverPresentation(28f, 1.07f);
+                card.SetCardSize(view.cardSize);
+                card.SetHoverPresentation(view.hoverLift, view.hoverScale);
                 card.SetRestSiblingIndex(i);
                 card.SetSelected(offer.Rule == ItemRewardSelectionRule.ChooseOne && i == _selectedIndex);
                 if (offer.Rule == ItemRewardSelectionRule.ChooseOne)
@@ -129,8 +136,7 @@ namespace DescensoCartas3D.Combat
                 }
 
                 card.SetHoverHandler(null);
-                float half = (options.Count - 1) * 0.5f;
-                card.SetRestPose(new Vector2((i - half) * 278f, 0f), 0f, 1f, newlyVisible || offerChanged);
+                card.SetRestPose(new Vector2((i - half) * view.cardSpacing, 0f), 0f, 1f, newlyVisible || offerChanged);
             }
 
             for (int i = options.Count; i < _cards.Count; i++)
@@ -143,9 +149,11 @@ namespace DescensoCartas3D.Combat
 
         private CombatItemCardUI AcquireCard(int index, out bool newlyVisible)
         {
+            newlyVisible = false;
             while (_cards.Count <= index)
             {
-                CombatItemCardUI created = CombatItemCardUI.Create(cardsRoot, $"OfferCard_{_cards.Count}");
+                CombatItemCardUI created = CombatItemCardUI.Create(view.cardsRoot, $"Carta_{_cards.Count}");
+                if (created == null) return null;
                 created.gameObject.SetActive(false);
                 _cards.Add(created);
             }
@@ -158,10 +166,10 @@ namespace DescensoCartas3D.Combat
 
         private void RefreshConfirmButton(ItemRewardOffer offer)
         {
+            if (view.confirmButton == null) return;
             bool grantAll = offer.Rule == ItemRewardSelectionRule.GrantAll;
-            confirmButton.interactable = grantAll || _selectedIndex >= 0;
-            Text label = confirmButton.GetComponentInChildren<Text>(true);
-            if (label != null) label.text = grantAll ? "ACEPTAR" : "AGREGAR A LA MANO";
+            view.confirmButton.interactable = grantAll || _selectedIndex >= 0;
+            if (view.confirmLabel != null) view.confirmLabel.text = grantAll ? "ACEPTAR" : "AGREGAR A LA MANO";
         }
 
         private void OnCardClicked(CombatItemCardUI card)
@@ -182,137 +190,29 @@ namespace DescensoCartas3D.Combat
             controller.AcceptItemReward(selection);
         }
 
+        /// <summary>Find the authored panel (scene instance or Resources prefab) and hook its button. Nothing is built here.</summary>
         private void EnsureView()
         {
+            if (_root != null) return;
             canvas = canvas != null ? canvas : CombatUIFactory.FindOrCreateCanvas();
             CombatUIFactory.EnsureEventSystem();
+            if (view == null) view = CombatUIViews.Resolve<CombatItemOfferView>(canvas.transform, PrefabName);
+            if (view == null) return;
+            _root = (RectTransform)view.transform;
 
-            if (root == null)
+            if (view.cardsRoot != null)
             {
-                Transform existing = canvas.transform.Find("CombatItemOffer");
-                if (existing != null) root = existing as RectTransform;
-            }
-
-            if (root == null)
-            {
-                var rootObject = new GameObject(
-                    "CombatItemOffer",
-                    typeof(RectTransform),
-                    typeof(Canvas),
-                    typeof(GraphicRaycaster),
-                    typeof(Image));
-                rootObject.transform.SetParent(canvas.transform, false);
-                root = (RectTransform)rootObject.transform;
-            }
-
-            root.anchorMin = Vector2.zero;
-            root.anchorMax = Vector2.one;
-            root.offsetMin = Vector2.zero;
-            root.offsetMax = Vector2.zero;
-            Canvas offerCanvas = root.GetComponent<Canvas>();
-            if (offerCanvas == null) offerCanvas = root.gameObject.AddComponent<Canvas>();
-            offerCanvas.overrideSorting = true;
-            offerCanvas.sortingOrder = 200;
-            if (root.GetComponent<GraphicRaycaster>() == null) root.gameObject.AddComponent<GraphicRaycaster>();
-            Image overlay = root.GetComponent<Image>();
-            if (overlay == null) overlay = root.gameObject.AddComponent<Image>();
-            overlay.color = new Color(0.025f, 0.008f, 0.018f, 0.9f);
-            overlay.raycastTarget = true;
-
-            EnsureHeader();
-            EnsureCardsRoot();
-            EnsureConfirmButton();
-            root.gameObject.SetActive(false);
-        }
-
-        private void EnsureHeader()
-        {
-            if (titleText == null)
-            {
-                Transform existing = root.Find("Title");
-                if (existing != null) titleText = existing.GetComponent<Text>();
-            }
-
-            if (titleText == null) titleText = CombatUIFactory.CreateText("Title", root, string.Empty);
-            RectTransform titleRect = titleText.rectTransform;
-            titleRect.anchorMin = new Vector2(0f, 1f);
-            titleRect.anchorMax = Vector2.one;
-            titleRect.offsetMin = new Vector2(120f, -125f);
-            titleRect.offsetMax = new Vector2(-120f, -54f);
-            titleText.alignment = TextAnchor.MiddleCenter;
-            CombatUITheme.StyleText(titleText, TextRole.TitleGold);
-            CombatUITheme.AddShadow(titleText, 2.5f, 0.9f);
-            titleText.fontSize = 36;
-            if (root.Find("TitleRule") == null)
-            {
-                Image rule = CombatUITheme.AddDivider(root, Vector2.zero, 520f, CombatUITheme.Gold, "TitleRule");
-                rule.rectTransform.anchorMin = rule.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-                rule.rectTransform.anchoredPosition = new Vector2(0f, -132f);
-            }
-
-            if (promptText == null)
-            {
-                Transform existing = root.Find("Prompt");
-                if (existing != null) promptText = existing.GetComponent<Text>();
-            }
-
-            if (promptText == null) promptText = CombatUIFactory.CreateText("Prompt", root, string.Empty);
-            RectTransform promptRect = promptText.rectTransform;
-            promptRect.anchorMin = new Vector2(0f, 1f);
-            promptRect.anchorMax = Vector2.one;
-            promptRect.offsetMin = new Vector2(160f, -177f);
-            promptRect.offsetMax = new Vector2(-160f, -126f);
-            promptText.alignment = TextAnchor.MiddleCenter;
-            CombatUITheme.StyleText(promptText, TextRole.Body, CombatUITheme.Ivory);
-            promptText.fontSize = 21;
-        }
-
-        private void EnsureCardsRoot()
-        {
-            if (cardsRoot == null)
-            {
-                Transform existing = root.Find("Cards");
-                if (existing != null) cardsRoot = existing as RectTransform;
-            }
-
-            if (cardsRoot == null)
-            {
-                var cardsObject = new GameObject("Cards", typeof(RectTransform));
-                cardsObject.transform.SetParent(root, false);
-                cardsRoot = (RectTransform)cardsObject.transform;
-            }
-
-            cardsRoot.anchorMin = cardsRoot.anchorMax = new Vector2(0.5f, 0.5f);
-            cardsRoot.pivot = new Vector2(0.5f, 0.5f);
-            cardsRoot.sizeDelta = new Vector2(920f, 380f);
-            cardsRoot.anchoredPosition = new Vector2(0f, -12f);
-
-            if (_cards.Count == 0)
-            {
-                CombatItemCardUI[] existingCards = cardsRoot.GetComponentsInChildren<CombatItemCardUI>(true);
+                CombatItemCardUI[] existingCards = view.cardsRoot.GetComponentsInChildren<CombatItemCardUI>(true);
                 for (int i = 0; i < existingCards.Length; i++) _cards.Add(existingCards[i]);
             }
-        }
 
-        private void EnsureConfirmButton()
-        {
-            if (confirmButton == null)
+            if (view.confirmButton != null)
             {
-                Transform existing = root.Find("Confirm");
-                if (existing != null) confirmButton = existing.GetComponent<Button>();
+                if (view.confirmLabel == null) view.confirmLabel = view.confirmButton.GetComponentInChildren<Text>(true);
+                view.confirmButton.onClick.RemoveListener(OnConfirm);
+                view.confirmButton.onClick.AddListener(OnConfirm);
             }
-
-            if (confirmButton == null) confirmButton = CombatUIFactory.CreateButton("Confirm", root, "ACEPTAR");
-            RectTransform buttonRect = confirmButton.GetComponent<RectTransform>();
-            buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(0.5f, 0f);
-            buttonRect.pivot = new Vector2(0.5f, 0f);
-            buttonRect.sizeDelta = new Vector2(286f, 60f);
-            buttonRect.anchoredPosition = new Vector2(0f, 54f);
-            CombatUITheme.StyleButton(confirmButton, ButtonStyle.Primary);
-            Text label = confirmButton.GetComponentInChildren<Text>(true);
-            if (label != null) label.fontSize = 20;
-            confirmButton.onClick.RemoveAllListeners();
-            confirmButton.onClick.AddListener(OnConfirm);
+            _root.gameObject.SetActive(false);
         }
     }
 }

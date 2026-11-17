@@ -1,6 +1,6 @@
 # Estudio del lenguaje visual y de VFX de *Castlevania: Belmont's Curse*
 
-Documento de trabajo de *Descenso al Infierno*. Resume qué hace que los efectos y las escenas del juego de referencia se vean como se ven, con medidas y reglas concretas, y cómo se tradujo cada regla a nuestro sistema (`CombatFeedbackVfx`, `CombatVfxLibrary`, `Resources/Vfx/UIVfxCel.shader`, `BelmontStyleBuilder`).
+Documento de trabajo de *Descenso al Infierno*. Resume qué hace que los efectos y las escenas del juego de referencia se vean como se ven, con medidas y reglas concretas, y cómo se tradujo cada regla a nuestro juego (atlas de formas `Editor/Arte/Vfx.cs`, shader `Descenso/VFX/CelParticula`, prefabs de `Prefabs/Vfx`, catálogo `VfxCatalogo` y entorno `Entorno_Abismo`).
 
 ## 1. Fuentes y método
 
@@ -42,7 +42,7 @@ Medidas tomadas en las columnas de fuego de la ciudad en llamas: crema ≈ 50 % 
 
 Los bordes tienen antialias de un píxel y nada más. Las puntas de las llamas y de las estelas terminan en **dos o tres lenguas rotas**, no en una punta limpia.
 
-**Traducción a Descenso:** los sellos de campo (`Blob`, `Tongue`, `Cloud`, `Spike`, `Crescent`, `Chunk`, `Drop`, `Streak`, `Splat`) guardan una distancia normalizada en el alfa y el shader `Descenso/UI/VfxCel` la corta en tres bandas (0.10 / 0.36 / 0.64, que caen al 95 / 80 / 60 % de la forma). El color del vértice es el **cuerpo**; el núcleo se deriva hacia blanco (82 %) y el borde es el cuerpo al cuadrado y oscurecido (72 %), de modo que una sola llamada dibuja la forma completa en tres tonos coherentes.
+**Traducción a Descenso:** cada celda del atlas `T_Vfx_Atlas` guarda un campo (R tono, G orden de erosión, B hebras, A distancia a la silueta) y el shader `Descenso/VFX/CelParticula` lo corta en tinta + sombra, cuerpo y núcleo con los cuatro colores del material de paleta (`M_Cel_Fuego`, `Arcano`, `Hierro`, `Luz`, `Sangre`, `Icor`, `Humo`...). Las puntas rotas, las lenguas laterales y las hebras claras están pintadas en la propia forma.
 
 ## 4. Las capas de un efecto
 
@@ -57,7 +57,7 @@ Un golpe en Belmont nunca es una forma: son entre cinco y ocho capas de distinta
 7. **Chispas rápidas**: guiones cortos alineados con su velocidad, amarillo-blanco, que mueren en 0.2 s.
 8. **Número de daño** en serif fina crema, sin fondo, que sube y se desvanece.
 
-**Traducción:** `DrawBurst` dibuja las capas 4 y 5 (destello, estrella doble crema/color, anillo, rayos) con paso de 12 cuadros por segundo; `ImpactActor` añade el humo (`Cloud`), la materia según el **sabor** del ataque (`Tongue` + brasas para fuego, `Chunk` + chispas + `Streak` para hierro, motas `Blob` + `Spike` para luz, `Drop` para sangre) y la sangre del que recibe (`Splat` + `Drop`, icor oscuro si es el Juez). El orden de capas está fijado en `EnsureView`: humo y sangre debajo, sellos cel encima, destellos blancos encima de todo, resplandores aditivos al final.
+**Traducción:** cada efecto es un prefab con un hijo `ParticleSystem` por capa, en este orden de dibujo: `Resplandor` (aditivo), `Humo` (celdas `Nube`, crecen y se rompen por lóbulos), la forma principal (`Tajo`, `Garra`, `Espada`, `Lenguas`, `Escudo`...), `Estrella` de color y `Estrella_Blanca`/`Fogonazo` encima, `Trozos` (esquirlas, cascotes, rombos con gravedad y giro), `Chispas` estiradas en la dirección de su vuelo y `Pavesas`. Quien recibe el golpe añade su propio prefab (`Vfx_Sangre_Heroe` o `Vfx_Icor_Juez`: rociado, gotas y manchas en la dirección del golpe) y los golpes fuertes levantan polvo y rajan la mesa (`Vfx_Onda_Polvo`, `Vfx_Grieta`). El número de daño es el prefab de UI `ValorFlotante`.
 
 ## 5. El timing: anticipación, golpe, sostén, erosión
 
@@ -69,7 +69,7 @@ Las capturas delatan animación por cuadros, no interpolación continua:
 - **Erosión (6–15 cuadros)**: las formas no se desvanecen con alfa: **se comen desde fuera**. El borde desaparece primero, luego el cuerpo, al final el núcleo; el humo se rompe en lóbulos. Por eso los efectos se ven "dibujados" hasta su último cuadro.
 - **Cadencia**: los estallidos se leen a 12 dibujos por segundo; las estelas largas (látigo, tajo) sí son continuas.
 
-**Traducción:** `Step(t)` cuantiza el tiempo del estallido a 12 fps; el *smear* y el destello de lanzamiento viven 0.16 s; el alfa del vértice en el shader cel **no** es opacidad sino vida: al bajar sube el corte y la forma se erosiona (`_ErodeRange`). Las partículas de campo reservan la primera parte de su vida enteras (`Erode(particle, life, reserva)`) y se erosionan al final.
+**Traducción:** el alfa del color de la partícula no es opacidad sino vida: cada capa lleva una curva (*Color over Lifetime*) que la mantiene entera y luego la erosiona en el orden pintado en el canal G; el contorno hierve a 12 dibujos por segundo en el shader (`_Hervor`, `_FpsHervor`). Las estrellas nacen pasadas de tamaño y encogen (*Size over Lifetime*), el fogonazo blanco dura dos cuadros, los trazos se dibujan de un extremo a otro (`_Entrada`) y `VfxCel.Congelar` sostiene el cuadro del golpe un instante.
 
 ## 6. El movimiento: flujo y arrastre
 
@@ -83,16 +83,16 @@ Las capturas delatan animación por cuadros, no interpolación continua:
 
 | Efecto | Qué se ve en Belmont | Cómo está hecho en Descenso |
 | --- | --- | --- |
-| Golpe físico | Estrella crema de puntas desiguales + anillo fino + 6–8 rayos rectos + guiones de chispa; el enemigo parpadea blanco | `DrawBurst` + flash de la carta a media fuerza en el Juez |
-| Tajo | Media luna gruesa en el centro y rota en las puntas; núcleo blanco, cuerpo salmón, borde violeta; tres hebras rojas largas detrás | `Crescent` (sello de campo) y `Streak`; se usa en el hierro |
-| Bola de fuego | Cabeza naranja con corazón amarillo-crema, cola de 3–5 lenguas, brasas detrás | `ProjectileActor` sabor fuego: `Blob` + 7 `Tongue` de la estela + brasas `Blob` + resplandor |
-| Columna de fuego | 3 tonos planos, lenguas laterales, hebras claras, chispas que suben, ceniza negra | `FuegoPlano` (3D) para el entorno; `Tongue` en UI |
-| Humo | Nubes blancas de 4–6 lóbulos, cara inferior gris, crecen y se rompen | `Cloud` con erosión y crecimiento |
-| Sangre | Surtidores y salpicaduras rojas planas con borde granate; gotas en lágrima; charco | `Splat` + `Drop` + charco `Splat` creciente en la muerte |
-| Magia violeta | Rombo luminoso con halo; estelas violetas con borde púrpura | Sabor fuego arcano (violeta) con núcleo casi blanco |
-| Látigo | Línea dorada con núcleo blanco y halo; anillo en el punto de anclaje | Anillos finos `Circle`, `Streak` dorado |
-| Halo de vela | Disco translúcido dorado + anillo fino + llamas de 3 tonos | `AuraActor` |
-| Orbe de fuego | Anillos concéntricos crema/rojo con núcleo oscuro | `ChargeActor` (anillos que colapsan + núcleo) |
+| Golpe físico | Estrella crema de puntas desiguales + rayos rectos + guiones de chispa; el enemigo parpadea blanco | `Vfx_Impacto_Hierro`: fogonazo y estrella blanca, tajo, esquirlas, chispas y polvo; la carta parpadea (`CombatantVisualFx`) |
+| Tajo | Media luna gruesa en el centro y rota en las puntas; núcleo blanco, cuerpo salmón, borde violeta; hebras largas detrás | Celdas `Tajo` y `Garra` con un material de trazo (`M_Cel_Trazo_*`): se dibuja de la cola a la cabeza y se borra por detrás |
+| Bola de fuego | Cabeza con corazón amarillo-crema, cola de 3–5 lenguas, brasas detrás | `Vfx_Proyectil_Fuego`: cometa a 12 dibujos por segundo, volutas y humo que se quedan en el mundo, y pavesas |
+| Columna de fuego | 3 tonos planos, lenguas laterales, hebras claras, chispas que suben | Celdas `Lengua` (4 variantes) que suben y se erosionan dejando cuernos; braseros `Vfx_Llama_Cian` y `Vfx_Llama_Carmesi` |
+| Humo | Nubes de 4–6 lóbulos, cara inferior en sombra, crecen y se rompen | Celdas `Nube`: lóbulos con luz arriba a la izquierda que mueren uno a uno |
+| Sangre | Surtidores y salpicaduras rojas planas con borde granate; gotas en lágrima; charco | `Vfx_Sangre_Heroe` / `Vfx_Icor_Juez`: `Rociado`, `Gota` y `Mancha` en la dirección del golpe; charco en `Vfx_Muerte` |
+| Magia | Rombo luminoso con halo; estelas con borde oscuro | Paleta `Arcano` (violeta, núcleo casi blanco) en impacto y proyectil del mago |
+| Luz | Destellos de cuatro puntas, rayos, plumas | `Vfx_Impacto_Luz`, `Vfx_Curacion`: `Destello`, `Rayo`, `Pluma`, `Hoja`, `Cruz` |
+| Veredicto del Juez | (propio) | `Vfx_Impacto_Sangre`: una espada carmesí cae y se clava, zarpazo, llamas rojas; `Vfx_Grieta` raja la mesa |
+| Muerte | Siluetas quemadas, ceniza | `Vfx_Muerte`: dos brochazos de tinta tachan la carta sobre el charco, humo oscuro y ceniza |
 
 ## 8. El entorno del primer nivel: el abismo teal
 
@@ -102,7 +102,7 @@ Composición medida en la *Spatula Arena*:
 - **Capas de profundidad**: plataforma (nítida, iluminada) → rocas negras que la enmarcan (abajo y a los lados) → ruinas y rocas flotantes a media distancia (más pálidas) → siluetas de ciudad al fondo casi del color de la niebla → niebla luminosa arriba.
 - **Elementos**: cadenas de hierro que salen de la plataforma, trozos de roca flotando debajo y alrededor, luz cian que se filtra bajo los bordes rotos, pozo de niebla debajo, puntos de luz pequeños.
 
-**Traducción (`BuildAbyss`)**: suelo oscuro con grietas cian que se ahoga en la niebla (`Abismo.shader`), mar de niebla en tres sábanas planas del estudio de niebla verde, anillos de siluetas (rocas cerca, ruinas lejos) con tinte por anillo para la perspectiva atmosférica, doce rocas flotantes generadas (icosfera deformada, sombreado plano, canto cian), tres cadenas de eslabones toroidales, resplandores cian bajo la plataforma y bruma lejana, fuegos fatuos cian en el borde cercano, motas y cuatro pares de ojos rojos. Mesa en piedra verde oliva con sombras teal; el Juez sigue siendo lo único rojo de la mesa, como los ojos de la referencia.
+**Traducción (`Entorno_Abismo`)**: la plataforma es una isla propia (losa pintada con el sello, canto de sillería, raíz de roca con estalactitas, braseros de fuego de almas); alrededor, piezas 3D de caras planas con sillería y roca pintadas, sombreadas en tres bandas y con contorno de tinta en pantalla: torre rota, puente, columnata y rocas con cristales a la izquierda, puerta apuntada, muro y torre a la derecha, y más hondo la ciudad hundida ya del color de la bruma. El cielo es el pozo (`M_Cielo_Abismo`: degradado por dirección, bancos de niebla en tonos planos, rayos de borde duro); la niebla viva, las motas y los ojos rojos son partículas con el mismo atlas. El Juez (alfombra carmesí con la espada-balanza y dos braseros rojos) sigue siendo el único rojo de la mesa.
 
 ## 9. Reglas para cualquier efecto nuevo
 
@@ -111,4 +111,4 @@ Composición medida en la *Spatula Arena*:
 3. Nace grande o con *smear*, nunca creciendo desde cero; muere por erosión, nunca por fundido.
 4. Cadencia de 12 dibujos por segundo en estallidos; estelas continuas muestreadas con retraso.
 5. Cada forma significa algo del mundo: fuego quema, hierro astilla y chispea, luz destella, sangre salpica y gotea.
-6. Colores y fuentes siempre desde `CombatUITheme` y las paletas de `VfxFlavor`; el matiz de la escena manda, los efectos son lo más claro.
+6. La paleta vive en el material (`M_Cel_*`) y la elección de prefab en el catálogo; el matiz de la escena manda y los efectos son lo más claro de la pantalla. Nada de anillos ni círculos como efecto principal.

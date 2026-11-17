@@ -27,6 +27,12 @@ namespace DescensoCartas3D
         [Tooltip("Velocidad del latido del halo.")]
         [SerializeField, Min(0.05f)] private float auraPulseSpeed = 1.1f;
 
+        [Header("Piezas del prefab")]
+        [Tooltip("Renderer de la casilla (el que recibe el color de estado). Vacío = el primero que se encuentre.")]
+        [SerializeField] private Renderer cuerpo;
+        [Tooltip("Halo de las casillas especiales: un hijo del prefab con su propio material. Vacío = se crea uno al jugar.")]
+        [SerializeField] private Renderer halo;
+
         [Header("Colocación")]
         [SerializeField, Min(0f)] private float restHeight = 0.06f;
 
@@ -69,15 +75,17 @@ namespace DescensoCartas3D
 
         private void Awake()
         {
-            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            _renderer = cuerpo;
+            Renderer[] renderers = _renderer == null ? GetComponentsInChildren<Renderer>(true) : System.Array.Empty<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (renderers[i] != null && renderers[i].gameObject.name != "SpecialEffectBorder")
+                if (renderers[i] != null && renderers[i] != halo && renderers[i].gameObject.name != "SpecialEffectBorder")
                 {
                     _renderer = renderers[i];
                     break;
                 }
             }
+            if (halo != null) halo.gameObject.SetActive(false);
             _propertyBlock = new MaterialPropertyBlock();
             if (_renderer != null)
             {
@@ -257,6 +265,17 @@ namespace DescensoCartas3D
         {
             if (_aura != null)
             {
+                _aura.gameObject.SetActive(true);
+                return;
+            }
+
+            // El halo del prefab manda: su tamaño, su material y su forma se editan en el Inspector.
+            if (halo != null)
+            {
+                _aura = halo.transform;
+                _auraRenderer = halo;
+                _auraUsesTint = halo.sharedMaterial != null && halo.sharedMaterial.HasProperty(TintColorId);
+                _auraBlock = new MaterialPropertyBlock();
                 _aura.gameObject.SetActive(true);
                 return;
             }

@@ -5,27 +5,31 @@ using UnityEngine.UI;
 
 namespace DescensoCartas3D.Combat
 {
+    /// <summary>
+    /// The player's hand of items, the context button (end turn) and the target chooser. The panel is the prefab
+    /// Resources/UI/ManoObjetos (<see cref="CombatItemHandView"/>): sizes, positions, fonts and the fan of cards
+    /// are edited there. This component only decides what is visible and writes the texts.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatItemHandUI : MonoBehaviour
     {
+        public const string PrefabName = "ManoObjetos";
+
         [SerializeField] private CombatController controller;
         [SerializeField] private Canvas canvas;
-        [SerializeField] private RectTransform root;
-        [SerializeField] private RectTransform cardsRoot;
-        [SerializeField] private RectTransform contextPanel;
-        [SerializeField] private Button contextButton;
-        [SerializeField] private RectTransform targetPanel;
-        [SerializeField] private Text targetTitle;
-        [SerializeField] private Button cancelTargetButton;
+        [Tooltip("Vista de la mano. Vacío = se usa la instancia del canvas CombatUI o se instancia Resources/UI/ManoObjetos.")]
+        [SerializeField] private CombatItemHandView view;
 
         private readonly List<CombatItemCardUI> _cards = new List<CombatItemCardUI>();
         private readonly List<Button> _targetButtons = new List<Button>();
+        private readonly List<Text> _targetLabels = new List<Text>();
         private CombatController _boundController;
+        private RectTransform _root;
         private int _visibleCardCount;
         private Coroutine _contextAttentionRoutine;
         private Image _contextButtonImage;
         private Color _contextButtonBaseColor;
-        private readonly WaitForSecondsRealtime _contextAttentionDelay = new WaitForSecondsRealtime(0.34f);
+        private WaitForSecondsRealtime _contextAttentionDelay;
         private bool _contextAttentionActive;
 
         private void Awake()
@@ -50,7 +54,7 @@ namespace DescensoCartas3D.Combat
         public void Hide()
         {
             SetContextAttention(false);
-            if (root != null) root.gameObject.SetActive(false);
+            if (_root != null) _root.gameObject.SetActive(false);
         }
 
         private void OnDestroy()
@@ -88,6 +92,7 @@ namespace DescensoCartas3D.Combat
 
         private void Refresh()
         {
+            if (view == null) return;
             CombatSession session = controller != null ? controller.Session : null;
             bool visible = session != null
                            && !controller.IsPresentationBusy
@@ -96,7 +101,7 @@ namespace DescensoCartas3D.Combat
                            && session.Phase != CombatPhase.ItemReward
                            && session.Phase != CombatPhase.Victory
                            && session.Phase != CombatPhase.Defeat;
-            if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
+            if (_root.gameObject.activeSelf != visible) _root.gameObject.SetActive(visible);
             if (!visible)
             {
                 Hide();
@@ -118,13 +123,14 @@ namespace DescensoCartas3D.Combat
                 bool canUse = session.CanUseItem(kind, out string reason);
                 string footer = canUse ? "CLIC PARA USAR" : FormatUnavailable(reason);
                 CombatItemCardUI card = AcquireCard(cardIndex, out bool newlyVisible);
+                if (card == null) break;
                 card.Bind(ResolveDefinition(kind));
                 card.SetInteraction(canUse, footer);
                 card.SetSelected(false);
                 card.SetClickHandler(OnItemClicked);
                 card.SetHoverHandler(null);
-                card.SetCardSize(new Vector2(178f, 246f));
-                card.SetHoverPresentation(112f, 1.18f);
+                card.SetCardSize(view.cardSize);
+                card.SetHoverPresentation(view.hoverLift, view.hoverScale);
                 card.SetRestSiblingIndex(cardIndex);
                 card.SetRestPose(Vector2.zero, 0f, 1f, newlyVisible);
                 cardIndex++;
@@ -143,9 +149,11 @@ namespace DescensoCartas3D.Combat
 
         private CombatItemCardUI AcquireCard(int index, out bool newlyVisible)
         {
+            newlyVisible = false;
             while (_cards.Count <= index)
             {
-                CombatItemCardUI created = CombatItemCardUI.Create(cardsRoot, $"ItemCard_{_cards.Count}");
+                CombatItemCardUI created = CombatItemCardUI.Create(view.cardsRoot, $"Carta_{_cards.Count}");
+                if (created == null) return null;
                 created.gameObject.SetActive(false);
                 _cards.Add(created);
             }
@@ -162,16 +170,15 @@ namespace DescensoCartas3D.Combat
             float half = (_visibleCardCount - 1) * 0.5f;
             float spacing = _visibleCardCount <= 1
                 ? 0f
-                : Mathf.Min(132f, 960f / (_visibleCardCount - 1));
+                : Mathf.Min(view.maxSpacing, view.maxSpan / (_visibleCardCount - 1));
             float maximumOffset = Mathf.Max(1f, half);
             for (int i = 0; i < _visibleCardCount; i++)
             {
                 float offset = i - half;
                 float normalized = Mathf.Abs(offset) / maximumOffset;
-                // Cards rest low, peeking from the bottom edge, and lift on hover (Hearthstone hand):
-                // this keeps the strip the camera rig reserves for the hand at ~220 px.
-                Vector2 position = new Vector2(offset * spacing, -70f - normalized * normalized * 6f);
-                float rotation = -offset * Mathf.Min(5f, 28f / Mathf.Max(1f, half));
+                // Cards rest low, peeking from the bottom edge, and lift on hover (Hearthstone hand).
+                Vector2 position = new Vector2(offset * spacing, view.restY - normalized * normalized * view.edgeDrop);
+                float rotation = -offset * Mathf.Min(view.maxRotationPerCard, view.fanAngle / Mathf.Max(1f, half));
                 _cards[i].SetRestSiblingIndex(i);
                 _cards[i].SetRestPose(position, rotation, 1f, false);
             }
@@ -179,38 +186,34 @@ namespace DescensoCartas3D.Combat
 
         private void RefreshContext(CombatSession session)
         {
+            if (view.contextPanel == null) return;
             string label = null;
             if (session.Phase == CombatPhase.RollDecision) label = "CONFIRMAR TIRADA";
             else if (session.Phase == CombatPhase.PostAction) label = "TERMINAR TURNO";
 
             bool visible = label != null;
-            if (contextPanel.gameObject.activeSelf != visible) contextPanel.gameObject.SetActive(visible);
+            if (view.contextPanel.gameObject.activeSelf != visible) view.contextPanel.gameObject.SetActive(visible);
             if (!visible)
             {
                 SetContextAttention(false);
                 return;
             }
-            contextPanel.sizeDelta = new Vector2(244f, 58f);
-            RectTransform actionRect = contextButton.GetComponent<RectTransform>();
-            actionRect.anchorMin = actionRect.anchorMax = new Vector2(1f, 0.5f);
-            actionRect.pivot = new Vector2(1f, 0.5f);
-            actionRect.sizeDelta = new Vector2(234f, 48f);
-            actionRect.anchoredPosition = new Vector2(-5f, 0f);
-            Text buttonText = contextButton.GetComponentInChildren<Text>(true);
-            if (buttonText != null) buttonText.text = label;
+            if (view.contextLabel != null) view.contextLabel.text = label;
             SetContextAttention(session.ShouldSuggestEndTurn);
         }
 
         private void RefreshTargets(CombatSession session)
         {
+            if (view.targetPanel == null) return;
             bool visible = session.Phase == CombatPhase.ItemTargeting;
-            if (targetPanel.gameObject.activeSelf != visible) targetPanel.gameObject.SetActive(visible);
+            if (view.targetPanel.gameObject.activeSelf != visible) view.targetPanel.gameObject.SetActive(visible);
             if (!visible) return;
 
             CombatItemKind? pending = session.PendingTargetItem;
-            targetTitle.text = pending.HasValue
-                ? $"ELIGE OBJETIVO · {ResolveDefinition(pending.Value).DisplayName}"
-                : "ELIGE OBJETIVO";
+            if (view.targetTitle != null)
+                view.targetTitle.text = pending.HasValue
+                    ? $"ELIGE OBJETIVO · {ResolveDefinition(pending.Value).DisplayName}"
+                    : "ELIGE OBJETIVO";
 
             int livingCount = 0;
             IReadOnlyList<HeroCombatantState> heroes = session.Heroes;
@@ -227,14 +230,13 @@ namespace DescensoCartas3D.Combat
             for (int i = 0; i < heroes.Count; i++)
             {
                 HeroCombatantState hero = heroes[i];
-                if (hero == null || !hero.IsAlive) continue;
+                if (hero == null || !hero.IsAlive || visibleIndex >= _targetButtons.Count) continue;
                 Button button = _targetButtons[visibleIndex];
                 button.gameObject.SetActive(true);
                 bool canSelect = session.CanSelectItemTarget(hero.PartyIndex, out string reason);
                 button.interactable = canSelect;
-                RectTransform rect = button.GetComponent<RectTransform>();
-                rect.anchoredPosition = new Vector2((visibleIndex - half) * 166f, -22f);
-                Text label = button.GetComponentInChildren<Text>(true);
+                ((RectTransform)button.transform).anchoredPosition = new Vector2((visibleIndex - half) * view.targetSpacing, view.targetRowY);
+                Text label = _targetLabels[visibleIndex];
                 if (label != null)
                     label.text = canSelect
                         ? $"{hero.DisplayName}\n{hero.Health}/{hero.MaxHealth} PV"
@@ -248,116 +250,44 @@ namespace DescensoCartas3D.Combat
             for (int i = visibleIndex; i < _targetButtons.Count; i++)
                 _targetButtons[i].gameObject.SetActive(false);
 
-            RectTransform cancelRect = cancelTargetButton.GetComponent<RectTransform>();
-            cancelRect.anchoredPosition = new Vector2((visibleIndex - half) * 166f, -22f);
+            if (view.cancelTargetButton != null)
+                ((RectTransform)view.cancelTargetButton.transform).anchoredPosition = new Vector2((visibleIndex - half) * view.targetSpacing, view.targetRowY);
         }
 
+        /// <summary>Find the authored panel (scene instance or Resources prefab) and hook its buttons. Nothing is built here.</summary>
         private void EnsureView()
         {
+            if (_root != null) return;
             canvas = canvas != null ? canvas : CombatUIFactory.FindOrCreateCanvas();
             CombatUIFactory.EnsureEventSystem();
+            if (view == null) view = CombatUIViews.Resolve<CombatItemHandView>(canvas.transform, PrefabName);
+            if (view == null) return;
+            _root = (RectTransform)view.transform;
 
-            if (root == null)
+            if (view.cardsRoot != null)
             {
-                Transform existing = canvas.transform.Find("CombatItemHand");
-                if (existing != null) root = existing as RectTransform;
-            }
-
-            if (root == null)
-            {
-                var rootObject = new GameObject("CombatItemHand", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
-                rootObject.transform.SetParent(canvas.transform, false);
-                root = (RectTransform)rootObject.transform;
-            }
-
-            root.anchorMin = root.anchorMax = new Vector2(0.5f, 0f);
-            root.pivot = new Vector2(0.5f, 0f);
-            root.sizeDelta = new Vector2(1360f, 340f);
-            root.anchoredPosition = Vector2.zero;
-            Canvas handCanvas = root.GetComponent<Canvas>();
-            if (handCanvas == null) handCanvas = root.gameObject.AddComponent<Canvas>();
-            handCanvas.overrideSorting = true;
-            handCanvas.sortingOrder = 15;
-            if (root.GetComponent<GraphicRaycaster>() == null) root.gameObject.AddComponent<GraphicRaycaster>();
-
-            if (cardsRoot == null)
-            {
-                Transform existing = root.Find("Cards");
-                if (existing != null) cardsRoot = existing as RectTransform;
-            }
-
-            if (cardsRoot == null)
-            {
-                var cardsObject = new GameObject("Cards", typeof(RectTransform));
-                cardsObject.transform.SetParent(root, false);
-                cardsRoot = (RectTransform)cardsObject.transform;
-            }
-
-            cardsRoot.anchorMin = Vector2.zero;
-            cardsRoot.anchorMax = Vector2.one;
-            cardsRoot.offsetMin = Vector2.zero;
-            cardsRoot.offsetMax = Vector2.zero;
-
-            if (_cards.Count == 0)
-            {
-                CombatItemCardUI[] existingCards = cardsRoot.GetComponentsInChildren<CombatItemCardUI>(true);
+                CombatItemCardUI[] existingCards = view.cardsRoot.GetComponentsInChildren<CombatItemCardUI>(true);
                 for (int i = 0; i < existingCards.Length; i++) _cards.Add(existingCards[i]);
             }
 
-            EnsureContextPanel();
-            EnsureTargetPanel();
-            root.gameObject.SetActive(false);
-        }
-
-        private void EnsureContextPanel()
-        {
-            if (contextPanel == null)
+            if (view.contextButton != null)
             {
-                Transform existing = root.Find("ContextAction");
-                if (existing != null) contextPanel = existing as RectTransform;
+                _contextButtonImage = view.contextButton.GetComponent<Image>();
+                if (_contextButtonImage != null) _contextButtonBaseColor = _contextButtonImage.color;
+                if (view.contextLabel == null) view.contextLabel = view.contextButton.GetComponentInChildren<Text>(true);
+                view.contextButton.onClick.RemoveListener(OnContextAction);
+                view.contextButton.onClick.AddListener(OnContextAction);
             }
+            if (view.contextPanel != null) view.contextPanel.gameObject.SetActive(false);
 
-            if (contextPanel == null)
+            if (view.cancelTargetButton != null)
             {
-                var panelObject = new GameObject("ContextAction", typeof(RectTransform), typeof(Image));
-                panelObject.transform.SetParent(root, false);
-                contextPanel = (RectTransform)panelObject.transform;
+                view.cancelTargetButton.onClick.RemoveListener(OnCancelTargeting);
+                view.cancelTargetButton.onClick.AddListener(OnCancelTargeting);
             }
-
-            contextPanel.anchorMin = contextPanel.anchorMax = new Vector2(1f, 0f);
-            contextPanel.pivot = new Vector2(1f, 0f);
-            contextPanel.sizeDelta = new Vector2(244f, 58f);
-            contextPanel.anchoredPosition = new Vector2(-18f, 18f);
-            Image background = contextPanel.GetComponent<Image>();
-            if (background == null) background = contextPanel.gameObject.AddComponent<Image>();
-            CombatUITheme.SkinPlate(background, PlateStyle.Dark, 0.96f);
-            background.raycastTarget = true;
-
-            if (contextButton == null)
-            {
-                Transform existing = contextPanel.Find("Action");
-                if (existing != null) contextButton = existing.GetComponent<Button>();
-            }
-
-            if (contextButton == null) contextButton = CombatUIFactory.CreateButton("Action", contextPanel, string.Empty);
-            SetContextAttention(false);
-            RectTransform buttonRect = contextButton.GetComponent<RectTransform>();
-            buttonRect.anchorMin = Vector2.zero;
-            buttonRect.anchorMax = Vector2.one;
-            buttonRect.offsetMin = new Vector2(6f, 6f);
-            buttonRect.offsetMax = new Vector2(-6f, -6f);
-            CombatUITheme.StyleButton(contextButton, ButtonStyle.Primary);
-            Image buttonImage = contextButton.GetComponent<Image>();
-            _contextButtonImage = buttonImage;
-            _contextButtonBaseColor = buttonImage.color;
-            Text text = contextButton.GetComponentInChildren<Text>(true);
-            if (text != null) text.fontSize = 15;
-            contextButton.onClick.RemoveAllListeners();
-            contextButton.onClick.AddListener(OnContextAction);
-
-            Transform legacyMove = contextPanel.Find("Move");
-            if (legacyMove != null) legacyMove.gameObject.SetActive(false);
-            contextPanel.gameObject.SetActive(false);
+            if (view.targetButtonTemplate != null) view.targetButtonTemplate.gameObject.SetActive(false);
+            if (view.targetPanel != null) view.targetPanel.gameObject.SetActive(false);
+            _root.gameObject.SetActive(false);
         }
 
         private void SetContextAttention(bool active)
@@ -376,20 +306,22 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
-            if (_contextButtonImage == null) return;
+            if (_contextButtonImage == null || !isActiveAndEnabled) return;
             _contextAttentionRoutine = StartCoroutine(PulseContextButton());
         }
 
         private IEnumerator PulseContextButton()
         {
             // The plate is a sprite: a tint above white brightens the crimson towards gold.
-            Color highlight = new Color(1.45f, 1.3f, 0.9f, _contextButtonBaseColor.a);
+            Color highlight = view.attentionTint;
+            highlight.a = _contextButtonBaseColor.a;
+            if (_contextAttentionDelay == null) _contextAttentionDelay = new WaitForSecondsRealtime(view.attentionInterval);
             bool highlighted = true;
             while (_contextAttentionActive)
             {
                 _contextButtonImage.color = highlighted ? highlight : _contextButtonBaseColor;
                 highlighted = !highlighted;
-                _contextAttentionDelay.waitTime = 0.34f;
+                _contextAttentionDelay.waitTime = view.attentionInterval;
                 yield return _contextAttentionDelay;
             }
 
@@ -402,87 +334,26 @@ namespace DescensoCartas3D.Combat
             if (_contextButtonImage != null) _contextButtonImage.color = _contextButtonBaseColor;
         }
 
-        private void EnsureTargetPanel()
-        {
-            if (targetPanel == null)
-            {
-                Transform existing = root.Find("ItemTargeting");
-                if (existing != null) targetPanel = existing as RectTransform;
-            }
-
-            if (targetPanel == null)
-            {
-                var panelObject = new GameObject("ItemTargeting", typeof(RectTransform), typeof(Image));
-                panelObject.transform.SetParent(root, false);
-                targetPanel = (RectTransform)panelObject.transform;
-            }
-
-            targetPanel.anchorMin = targetPanel.anchorMax = new Vector2(0.5f, 0f);
-            targetPanel.pivot = new Vector2(0.5f, 0f);
-            targetPanel.sizeDelta = new Vector2(780f, 128f);
-            targetPanel.anchoredPosition = new Vector2(0f, 302f);
-            Image background = targetPanel.GetComponent<Image>();
-            if (background == null) background = targetPanel.gameObject.AddComponent<Image>();
-            CombatUITheme.SkinPlate(background, PlateStyle.Dark, 0.97f);
-            background.raycastTarget = true;
-
-            if (targetTitle == null)
-            {
-                Transform existing = targetPanel.Find("Title");
-                if (existing != null) targetTitle = existing.GetComponent<Text>();
-            }
-
-            if (targetTitle == null) targetTitle = CombatUIFactory.CreateText("Title", targetPanel, "ELIGE OBJETIVO");
-            RectTransform titleRect = targetTitle.rectTransform;
-            titleRect.anchorMin = new Vector2(0f, 1f);
-            titleRect.anchorMax = Vector2.one;
-            titleRect.offsetMin = new Vector2(12f, -41f);
-            titleRect.offsetMax = new Vector2(-12f, -10f);
-            CombatUITheme.StyleText(targetTitle, TextRole.TitleGold);
-            targetTitle.alignment = TextAnchor.MiddleCenter;
-            targetTitle.fontSize = 16;
-
-            if (cancelTargetButton == null)
-            {
-                Transform existing = targetPanel.Find("Cancel");
-                if (existing != null) cancelTargetButton = existing.GetComponent<Button>();
-            }
-
-            if (cancelTargetButton == null) cancelTargetButton = CombatUIFactory.CreateButton("Cancel", targetPanel, "CANCELAR");
-            ConfigureTargetButton(cancelTargetButton, ButtonStyle.Secondary);
-            cancelTargetButton.onClick.RemoveAllListeners();
-            cancelTargetButton.onClick.AddListener(() => controller?.CancelItemTargeting());
-            targetPanel.gameObject.SetActive(false);
-        }
-
         private void EnsureTargetButtons(int count)
         {
+            if (view.targetButtonTemplate == null) return;
             while (_targetButtons.Count < count)
             {
-                int index = _targetButtons.Count;
-                Transform existing = targetPanel.Find($"Target_{index}");
-                Button button = existing != null ? existing.GetComponent<Button>() : null;
-                if (button == null) button = CombatUIFactory.CreateButton($"Target_{index}", targetPanel, string.Empty);
-                ConfigureTargetButton(button, ButtonStyle.Primary);
+                Button button = CombatUIViews.Clone(view.targetButtonTemplate, $"Objetivo_{_targetButtons.Count}");
                 _targetButtons.Add(button);
+                _targetLabels.Add(button.GetComponentInChildren<Text>(true));
             }
-        }
-
-        private static void ConfigureTargetButton(Button button, ButtonStyle style)
-        {
-            RectTransform rect = button.GetComponent<RectTransform>();
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(154f, 62f);
-            CombatUITheme.StyleButton(button, style);
-            Text label = button.GetComponentInChildren<Text>(true);
-            if (label != null) label.fontSize = 13;
         }
 
         private void OnItemClicked(CombatItemCardUI card)
         {
             if (card == null) return;
             controller?.UseItem(card.Kind);
+        }
+
+        private void OnCancelTargeting()
+        {
+            controller?.CancelItemTargeting();
         }
 
         private void OnContextAction()
