@@ -98,3 +98,23 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+
+# === Claude Code Game Studios (framework) ===
+# Personal settings and per-developer overrides
+.claude/settings.local.json
+CLAUDE.local.md
+project.local.yaml
+# Session logs and the per-session checkpoint; never committed
+production/session-logs/
+production/session-state/
+.scratch/
+# Per-agent working memory written at runtime
+.claude/agent-memory/
+# Worktrees from isolated subagents and `claude --worktree`
+.claude/worktrees/
+# Created on first use by /consistency-check and /architecture-review
+/[Dd]ocs/consistency-failures.md
+# Unity's -testResults output (commands.test in project.yaml)
+/test-results/
+__pycache__/
+*.pyc
