@@ -23,6 +23,8 @@ namespace DescensoCartas3D
         public Vector3 HomePos { get; private set; }
         public Quaternion HomeRot { get; private set; }
         public bool IsResting => !_isMoving;
+        /// <summary>La ilustración de esta carta (la misma que lleva pintada), para mostrarla en grande en la interfaz.</summary>
+        public Sprite CardImage => cardImage;
         public string CardKey
         {
             get

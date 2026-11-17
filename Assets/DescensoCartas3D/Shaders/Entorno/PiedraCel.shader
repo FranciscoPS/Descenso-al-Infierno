@@ -26,7 +26,7 @@ Shader "Descenso/Entorno/PiedraCel"
 
     SubShader
     {
-        Tags { "Queue" = "Geometry" "RenderType" = "Opaque" }
+        Tags { "Queue" = "Geometry" "RenderType" = "Opaque" "DisableBatching" = "True" }
 
         Pass
         {
@@ -52,6 +52,8 @@ Shader "Descenso/Entorno/PiedraCel"
                 float4 pos : SV_POSITION;
                 float3 wpos : TEXCOORD0;
                 float3 normal : TEXCOORD1;
+                float3 opos : TEXCOORD2;
+                float3 onormal : TEXCOORD3;
                 fixed4 color : COLOR;
             };
 
@@ -62,14 +64,19 @@ Shader "Descenso/Entorno/PiedraCel"
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.color = v.color;
+                // La textura va pegada a la pieza: se proyecta en su espacio propio (con su escala, para que el mosaico
+                // mida lo mismo en todas), no en el del mundo. Asi una roca que flota o gira se lleva su dibujo consigo.
+                float3 escala = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21), length(unity_ObjectToWorld._m02_m12_m22));
+                o.opos = v.vertex.xyz * escala;
+                o.onormal = v.normal;
                 return o;
             }
 
             fixed4 frag(v2f i) : SV_Target
             {
                 float3 n = normalize(i.normal);
-                float3 a = abs(n);
-                float2 uv = a.y >= a.x && a.y >= a.z ? i.wpos.xz : (a.x >= a.z ? i.wpos.zy : i.wpos.xy);
+                float3 a = abs(normalize(i.onormal));
+                float2 uv = a.y >= a.x && a.y >= a.z ? i.opos.xz : (a.x >= a.z ? i.opos.zy : i.opos.xy);
                 fixed4 t = tex2D(_MainTex, uv / max(0.01, _Escala));
 
                 float3 lightDir = dot(_AbLuzDir.xyz, _AbLuzDir.xyz) > 0.01 ? normalize(_AbLuzDir.xyz) : normalize(float3(-0.4, 0.8, -0.45));

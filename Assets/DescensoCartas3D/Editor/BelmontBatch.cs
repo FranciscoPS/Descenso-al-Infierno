@@ -108,6 +108,59 @@ namespace DescensoCartas3D.EditorTools
             QuickLook(false);
         }
 
+        /// <summary>
+        /// Rehace sólo los efectos de fuego y la señal de turno (lo pedido en la quinta ronda), cambia la llama de los
+        /// braseros por la de la escena de pruebas y captura todo. El resto de prefabs no se toca.
+        /// </summary>
+        public static void Ronda5()
+        {
+            try
+            {
+                VfxBuilder.Rehacer("Vfx_Impacto_Fuego", "Vfx_Impacto_Sangre", "Vfx_Aura_Heroe", "Vfx_Aura_Juez", "Vfx_Carga_Juez", "Vfx_Estallido_Carga", "Vfx_Llama_Cian", "Vfx_Llama_Carmesi");
+                EntornoBuilder.Construir(false);
+                EntornoBuilder.CambiarLlamasDeLosBraseros();
+                DetalleCartaIlustracion.Aplicar();
+                PonerIndicadorDeTurno();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                EditorApplication.Exit(1);
+                return;
+            }
+            _thenPlay = true;
+            QuickLook(false);
+        }
+
+        /// <summary>El pulso de la carta en turno pasa a ser un componente del prefab de la carta, con sus valores a la vista.</summary>
+        private static void PonerIndicadorDeTurno()
+        {
+            const string path = "Assets/DescensoCartas3D/Prefabs/Carta.prefab";
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                if (root.GetComponent<CardTurnIndicator>() != null) return;
+                root.AddComponent<CardTurnIndicator>();
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        /// <summary>Still of the enlarged card panel with a sample illustration, without playing.</summary>
+        private static void CaptureCardDetail()
+        {
+            var view = Object.FindFirstObjectByType<DescensoCartas3D.Combat.CombatCardDetailView>(FindObjectsInactive.Include);
+            if (view == null) { Debug.LogWarning("[BelmontBatch] la carta en grande no tiene CombatCardDetailView"); return; }
+            view.Mostrar(AssetDatabase.LoadAssetAtPath<Sprite>("Assets/UI/Images/Mago_Art.png"));
+            view.gameObject.SetActive(true);
+            Canvas.ForceUpdateCanvases();
+            Capture("q_detalle");
+            view.gameObject.SetActive(false);
+        }
+
         private static bool _thenPlay;
 
         private static void QuickLook(bool rebuild)
@@ -129,6 +182,7 @@ namespace DescensoCartas3D.EditorTools
                 EditorSceneManager.OpenScene(BelmontStyleBuilder.MesaScenePath, OpenSceneMode.Single);
                 SimulateParticles(7f);
                 Capture("q_mesa");
+                CaptureCardDetail();
                 Camera main = Camera.main;
                 if (main != null)
                 {

@@ -149,7 +149,7 @@ namespace DescensoCartas3D.EditorTools
                 Image backdrop = detail.GetComponent<Image>();
                 if (backdrop != null && backdrop.sprite == null) backdrop.color = new Color(Veil.r, Veil.g, Veil.b, 0.88f);
                 SkinChildPlate(detail, "Content", PlateStyle.Dark);
-                SkinChildPlate(detail, "Content/CardColumn", PlateStyle.Inset);
+                // La columna de la carta conserva su arte (el marco de la carta): no se le pone placa.
                 Transform actions = detail.Find("Content/ActionsColumn");
                 Image actionsImage = actions != null ? actions.GetComponent<Image>() : null;
                 if (actionsImage != null) actionsImage.color = new Color(0f, 0f, 0f, 0f);

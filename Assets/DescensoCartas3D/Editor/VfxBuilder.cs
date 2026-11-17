@@ -35,6 +35,17 @@ namespace DescensoCartas3D.EditorTools
             Construir(true);
         }
 
+        /// <summary>Rehace sólo los efectos nombrados (y crea lo que falte). El resto no se toca.</summary>
+        public static void Rehacer(params string[] nombres)
+        {
+            Forzados.Clear();
+            foreach (string nombre in nombres) Forzados.Add(nombre);
+            try { Construir(false); }
+            finally { Forzados.Clear(); }
+        }
+
+        private static readonly HashSet<string> Forzados = new HashSet<string>();
+
         public static void Construir(bool forzar)
         {
             _force = forzar;
@@ -104,6 +115,20 @@ namespace DescensoCartas3D.EditorTools
             });
         }
 
+        /// <summary>Paleta de una llama grande (shader LlamaCel): núcleo, claro, cuerpo, borde y tinta.</summary>
+        private static void LlamaMat(string name, string core, string light, string body, string shade, string ink, bool world = false)
+        {
+            Asset("Llama_" + name, "Descenso/VFX/LlamaCel", m =>
+            {
+                m.SetColor("_ColorNucleo", Hex(core));
+                m.SetColor("_ColorClaro", Hex(light));
+                m.SetColor("_ColorCuerpo", Hex(body));
+                m.SetColor("_ColorSombra", Hex(shade));
+                m.SetColor("_ColorTinta", Hex(ink, 0.9f));
+                m.SetFloat("_ZTest", (float)(world ? CompareFunction.LessEqual : CompareFunction.Always));
+            });
+        }
+
         private static void Estela(string name, string core, string body, string shade, string ink)
         {
             Asset("Estela_" + name, "Descenso/VFX/CelEstela", m =>
@@ -153,6 +178,13 @@ namespace DescensoCartas3D.EditorTools
             Cel("Niebla", "74D2C6", "2F8F8C", "1B5C5E", "0E3A3D", 0.45f, true, 0f, 0.006f);
             Cel("Motas_Mundo", "FFFFFF", "FFFFFF", "E4E4E4", "000000", 0f, true, 0f, 0f);
             Cel("Ojos", "FFE0D0", "FF2A3C", "A00E20", "30040A", 1f, true, 0f, 0f);
+
+            // Llamas grandes: una sola silueta que arde, con sus tonos por dentro.
+            LlamaMat("Fuego", "FFF9DC", "FFE46A", "FFA928", "F0621A", "7A1410");
+            LlamaMat("Arcano", "FFF4FF", "E3B0FF", "B45CFF", "7430D0", "2A0E5C");
+            LlamaMat("Sangre", "FFE0C8", "FF8A5C", "F0283A", "A80C22", "3A0410");
+            LlamaMat("Cian_Mundo", "F4FFFC", "A6FFF0", "5BE8DA", "1FA39C", "0B4A4C", true);
+            LlamaMat("Sangre_Mundo", "FFE0C8", "FF8A5C", "F0283A", "A80C22", "3A0410", true);
 
             Asset("Resplandor", "Descenso/VFX/Resplandor", m =>
             {
@@ -265,6 +297,34 @@ namespace DescensoCartas3D.EditorTools
             public Capa Mundo() { ParticleSystem.MainModule main = Ps.main; main.simulationSpace = ParticleSystemSimulationSpace.World; return this; }
             public Capa Precalentar() { ParticleSystem.MainModule main = Ps.main; main.prewarm = true; return this; }
             public Capa DeCara() { Render.alignment = ParticleSystemRenderSpace.View; return this; }
+            /// <summary>Punto de la partícula que queda en su posición, en tamaños de partícula (0, 0.5 = apoyada en su base).</summary>
+            public Capa Pivote(float x, float y) { Render.pivot = new Vector3(x, y, 0f); return this; }
+
+            /// <summary>Nace en el perímetro de un rectángulo (el marco de una carta).</summary>
+            public Capa Marco(float width, float height)
+            {
+                ParticleSystem.ShapeModule shape = Ps.shape;
+                shape.enabled = true;
+                shape.shapeType = ParticleSystemShapeType.BoxEdge;
+                shape.scale = new Vector3(width, height, 0.001f);
+                return this;
+            }
+
+            /// <summary>Se aleja en una dirección y vuelve al punto de partida a lo largo de su vida (un latido).</summary>
+            public Capa Latido(float x, float y, float distance)
+            {
+                var curve = new AnimationCurve(new Keyframe(0f, 1f, -2f, -2f), new Keyframe(1f, -1f, -2f, -2f));
+                float life = Ps.main.startLifetime.constantMax;
+                float speed = distance / Mathf.Max(0.01f, life * 0.25f);
+                ParticleSystem.VelocityOverLifetimeModule velocity = Ps.velocityOverLifetime;
+                velocity.enabled = true;
+                velocity.space = ParticleSystemSimulationSpace.Local;
+                velocity.x = new ParticleSystem.MinMaxCurve(x * speed, curve);
+                velocity.y = new ParticleSystem.MinMaxCurve(y * speed, curve);
+                velocity.z = new ParticleSystem.MinMaxCurve(0f, curve);
+                return this;
+            }
+
             public Capa En(float x, float y, float z = 0f) { Go.transform.localPosition = new Vector3(x, y, z); return this; }
 
             /// <summary>Tamaño distinto en ancho y alto (formas que no son cuadradas).</summary>
@@ -520,6 +580,17 @@ namespace DescensoCartas3D.EditorTools
             => new Capa(root, name, material, order).Tiempo(0.4f, false, delay).Rafaga(count).Vida(lifeMin, lifeMax).Tam2(width, height, 0.25f).Rapidez(speedMin, speedMax).Celdas(Celda.Lengua, 4)
                 .Borde(halfLength).Giro(-14f, 14f).Freno(1.2f).Erosion(0.18f).Crece(0f, 0.75f, 0.2f, 1f, 1f, 0.9f);
 
+        /// <summary>
+        /// Una llama grande, entera: nace apoyada en su base, crece de golpe, arde un momento y se deshace en jirones.
+        /// </summary>
+        private static Capa LlamaGrande(Transform root, string name, Material material, float width, float height, float life, float delay = 0f, int order = 20, float hold = 0.45f)
+            => new Capa(root, name, material, order).Tiempo(0.3f, false, delay).Rafaga(1).Vida(life, life).Tam2(width, height).Pivote(0f, 0.34f).DeCara()
+                .Erosion(hold).Crece(0f, 0.35f, 0.14f, 1.08f, 0.3f, 1f, 1f, 1.06f);
+
+        /// <summary>Una llama grande que arde sin fin (una sola partícula que se releva sin corte).</summary>
+        private static Capa LlamaPerpetua(Transform root, string name, Material material, float width, float height, int order = 20)
+            => new Capa(root, name, material, order).Tiempo(600f, true).Rafaga(1).Vida(600f, 600f).Tam2(width, height).Pivote(0f, 0.34f).DeCara().Erosion(0.999f, 0f, 1f);
+
         /// <summary>Trozos de materia con gravedad y giro (esquirlas, cascotes).</summary>
         private static Capa Trozos(Transform root, Material material, int cell, int cells, int count, float sizeMin, float sizeMax, float speedMin, float speedMax, float gravity, float lifeMin, float lifeMax, float arc = 360f, float direction = 90f, int order = 38)
             => new Capa(root, "Trozos", material, order).Tiempo(0.3f, false, 0.02f).Rafaga(count).Vida(lifeMin, lifeMax).Tam(sizeMin, sizeMax).Rapidez(speedMin, speedMax).Celdas(cell, cells)
@@ -534,7 +605,7 @@ namespace DescensoCartas3D.EditorTools
         {
             string path = $"{PrefabFolder}/{name}.prefab";
             var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (existing != null && !_force) return existing;
+            if (existing != null && !_force && !Forzados.Contains(name)) return existing;
             var root = new GameObject(name);
             try
             {
@@ -570,19 +641,16 @@ namespace DescensoCartas3D.EditorTools
         // ---------------------------------------------------------------- ambiente
         private static void Llama(Transform root, Material material, Color ember)
         {
-            // Fuego de brasero: lenguas que suben a saltos de dibujo, de cara a la cámara, y motas que se escapan.
-            new Capa(root, "Lenguas", material, 2).Tiempo(1f, true).Flujo(8f).Vida(0.5f, 0.8f).Tam2(0.42f, 0.74f, 0.25f).Rapidez(0.45f, 0.9f).Celdas(Celda.Lengua, 4)
-                .Borde(0.13f).Giro(-12f, 12f).Erosion(0.15f).Crece(0f, 0.7f, 0.25f, 1f, 1f, 0.85f).DeCara().Precalentar().Max(24);
-            new Capa(root, "Volutas", material, 1).Tiempo(1f, true).Flujo(2.2f).Vida(0.6f, 0.9f).Tam(0.2f, 0.34f).Rapidez(0.7f, 1.1f).Celdas(Celda.Voluta, 2)
-                .Borde(0.1f).Giro(-40f, 40f).Rota(-60f, 60f).Erosion(0.2f).DeCara().Precalentar().Max(12).En(0f, 0.25f);
+            // Fuego de brasero: una llama grande de cara a la cámara y motas que se le escapan.
+            LlamaPerpetua(root, "Llama", material, 1.35f, 2.0f, 2).Pivote(0f, 0.5f);
             new Capa(root, "Motas", M("Motas_Mundo"), 3).Tiempo(1f, true).Flujo(5f).Vida(0.9f, 1.6f).Tam(0.04f, 0.085f).Rapidez(0.5f, 1.0f).Celdas(Celda.Punto)
-                .Borde(0.16f).Tinte(ember, Color.white).Ruido(0.35f, 1.1f, 0.5f).Erosion(0.5f).DeCara().Precalentar().Max(20).En(0f, 0.2f);
+                .Borde(0.16f).Tinte(ember, Color.white).Ruido(0.35f, 1.1f, 0.5f).Erosion(0.5f).DeCara().Precalentar().Max(20).En(0f, 0.3f);
         }
 
         private static void CrearAmbiente()
         {
-            Prefab("Vfx_Llama_Cian", root => Llama(root, M("Cian_Mundo"), Hex("5BE8DA")), OrientacionVfx.Libre, false, -1f, 0f);
-            Prefab("Vfx_Llama_Carmesi", root => Llama(root, M("Sangre_Mundo"), Hex("FF5A4A")), OrientacionVfx.Libre, false, -1f, 0f);
+            Prefab("Vfx_Llama_Cian", root => Llama(root, M("Llama_Cian_Mundo"), Hex("5BE8DA")), OrientacionVfx.Libre, false, -1f, 0f);
+            Prefab("Vfx_Llama_Carmesi", root => Llama(root, M("Llama_Sangre_Mundo"), Hex("FF5A4A")), OrientacionVfx.Libre, false, -1f, 0f);
 
             Prefab("Vfx_Niebla_Abismo", root =>
             {
@@ -618,11 +686,13 @@ namespace DescensoCartas3D.EditorTools
             // ---- Impactos (el +X del prefab es la dirección del golpe)
             Prefab("Vfx_Impacto_Fuego", root =>
             {
-                // Fuego arcano del mago: estallido que prende, lenguas que suben, volutas, humo lila y pavesas.
-                Resplandor(root, violeta, 3.4f, 0.4f);
+                // Fuego arcano del mago: el objetivo prende en UNA llamarada grande (otra detrás le da fondo), con el
+                // estallido del golpe, volutas que saltan, humo lila y pavesas.
+                Resplandor(root, violeta, 3.8f, 0.5f);
                 Humo(root, M("HumoOscuro"), 5, 0.7f, 1.2f, 1.6f, 0.8f, 1.25f, 0.3f);
-                Estrella(root, "Estrella", M("Arcano"), 2.7f, 0.34f);
-                Lenguas(root, "Lenguas", M("Arcano"), 8, 0.62f, 1.15f, 0.7f, 2.0f, 0.45f, 0.8f, 0.5f).En(0f, -0.25f);
+                LlamaGrande(root, "Llama_Fondo", M("Llama_Arcano"), 2.5f, 2.5f, 0.62f, 0.05f, 18, 0.35f).Tinte(new Color(0.6f, 0.5f, 0.85f, 1f));
+                Estrella(root, "Estrella", M("Arcano"), 2.5f, 0.3f);
+                LlamaGrande(root, "Llama", M("Llama_Arcano"), 1.9f, 3.1f, 0.78f, 0.03f, 23);
                 new Capa(root, "Volutas", M("Arcano"), 22).Tiempo(0.3f, false, 0.04f).Rafaga(6).Vida(0.4f, 0.65f).Tam(0.4f, 0.7f).Rapidez(2f, 4.5f).Celdas(Celda.Voluta, 2)
                     .Abanico(360f, 90f, 0.2f).Giro(0f, 360f).Rota(-220f, 220f).Freno(3f).Erosion(0.2f);
                 Estrella(root, "Estrella_Blanca", M("Chispas"), 1.9f, 0.2f, 0f, 31);
@@ -669,7 +739,7 @@ namespace DescensoCartas3D.EditorTools
                 Humo(root, M("HumoOscuro"), 4, 0.6f, 1.0f, 1.4f, 0.7f, 1.1f, 0.3f, 0.12f);
                 new Capa(root, "Garra", M("Trazo_Sangre"), 24).Tiempo(0.3f, false, 0.1f).Rafaga(1).Vida(0.3f, 0.3f).Tam2(2.7f, 2.7f).Celdas(Celda.Garra).Giro(-25f, -5f).Erosion(0.45f).Crece(0f, 0.9f, 1f, 1.1f);
                 Estrella(root, "Estrella", M("Sangre"), 2.6f, 0.32f, 0.1f);
-                Lenguas(root, "Lenguas", M("Sangre"), 6, 0.5f, 0.95f, 0.8f, 2.0f, 0.4f, 0.65f, 0.45f, 0.12f).En(0f, -0.3f);
+                LlamaGrande(root, "Llama", M("Llama_Sangre"), 1.7f, 2.4f, 0.6f, 0.12f, 21);
                 Fogonazo(root, 1.5f, 0.1f);
                 Chispas(root, rojoClaro, crema, 14, 5f, 10f, 0.2f, 0.2f, 0.4f, 6f, 360f, 90f, 0.11f);
             }, OrientacionVfx.Pantalla, true);
@@ -740,19 +810,25 @@ namespace DescensoCartas3D.EditorTools
             });
 
             // ---- Señales
-            Action<Transform, Material, Color, float> aura = (root, material, tint, half) =>
+            Action<Transform, Material, Color, Color, float, float> turno = (root, material, tint, pale, halfX, halfY) =>
             {
-                // Quien actúa arde: una fila de llamas a los pies de la carta y volutas que se escapan por los lados.
-                new Capa(root, "Resplandor", M("Resplandor"), 0).Tiempo(1f, true).Flujo(2.5f).Vida(0.8f, 0.8f).Tam(half * 5f, half * 5f).Tinte(new Color(tint.r, tint.g, tint.b, 0.7f)).Fundido(0.4f).Precalentar();
-                new Capa(root, "Lenguas", material, 18).Tiempo(1f, true).Flujo(22f).Vida(0.45f, 0.7f).Tam2(0.36f, 0.72f, 0.25f).Rapidez(0.9f, 1.8f).Celdas(Celda.Lengua, 4)
-                    .Borde(half * 1.15f).Giro(-14f, 14f).Erosion(0.15f).Crece(0f, 0.7f, 0.25f, 1f, 1f, 0.85f).Precalentar().En(0f, -half * 1.15f);
-                new Capa(root, "Volutas", material, 17).Tiempo(1f, true).Flujo(5f).Vida(0.5f, 0.8f).Tam(0.3f, 0.5f).Rapidez(1.2f, 2.2f).Celdas(Celda.Voluta, 2)
-                    .Borde(half * 1.3f).Giro(0f, 360f).Rota(-120f, 120f).Erosion(0.2f).Precalentar().En(0f, -half * 0.8f);
-                new Capa(root, "Pavesas", M("Chispas"), 30).Tiempo(1f, true).Flujo(12f).Vida(0.6f, 1.1f).Tam(0.07f, 0.14f).Rapidez(0.8f, 1.8f).Celdas(Celda.Brasa)
-                    .Borde(half * 1.2f).Giro(0f, 360f).Tinte(tint, Color.white).Ruido(0.4f, 1f, 0.5f).Erosion(0.5f).Precalentar().En(0f, -half * 0.9f);
+                // De quién es el turno: un marco de luz tumbado en la mesa alrededor de la carta. Cuatro cantoneras
+                // que laten hacia fuera y vuelven, un resplandor que respira debajo y destellos que recorren el borde.
+                const float beat = 1.6f;
+                float[] angles = { 0f, -90f, 180f, 90f };
+                Vector2[] corners = { new Vector2(-1f, 1f), new Vector2(1f, 1f), new Vector2(1f, -1f), new Vector2(-1f, -1f) };
+                float size = Mathf.Lerp(0.44f, 0.7f, Mathf.InverseLerp(0.33f, 0.9f, halfX));
+                new Capa(root, "Resplandor", M("Resplandor"), 0).Tiempo(beat, true).Rafaga(1).Vida(beat, beat).Tam(halfY * 4.4f, halfY * 4.4f).Tinte(new Color(tint.r, tint.g, tint.b, 0.55f)).Fundido(0.5f);
+                for (int i = 0; i < 4; i++)
+                    new Capa(root, "Cantonera_" + i, material, 20).Tiempo(beat, true).Rafaga(1).Vida(beat, beat).Tam(size, size).Celdas(Celda.Esquina).Giro(angles[i], angles[i])
+                        .Latido(corners[i].x, corners[i].y, 0.05f).Erosion(0.999f, 0f, 1f).En(corners[i].x * (halfX + 0.03f), corners[i].y * (halfY + 0.03f));
+                new Capa(root, "Destellos", material, 24).Tiempo(1f, true).Flujo(3.2f).Vida(0.45f, 0.7f).Tam(0.16f, 0.3f).Celdas(Celda.Destello)
+                    .Marco(halfX * 2f + 0.06f, halfY * 2f + 0.06f).Erosion(0.3f).Crece(0f, 0.3f, 0.25f, 1.15f, 1f, 0.4f).Precalentar();
+                new Capa(root, "Motas", M("Chispas"), 26).Tiempo(1f, true).Flujo(4f).Vida(0.7f, 1.1f).Tam(0.05f, 0.1f).Celdas(Celda.Punto)
+                    .Marco(halfX * 2f, halfY * 2f).Tinte(tint, pale).Velocidad(new Vector3(0f, 0f, -0.5f), new Vector3(0f, 0f, -0.25f)).Erosion(0.5f).Precalentar();
             };
-            Prefab("Vfx_Aura_Heroe", root => aura(root, M("Luz"), oro, 0.38f), OrientacionVfx.Pantalla, false, -1f, 0.05f);
-            Prefab("Vfx_Aura_Juez", root => aura(root, M("Sangre"), rojo, 0.85f), OrientacionVfx.Pantalla, false, -1f, 0.05f);
+            Prefab("Vfx_Aura_Heroe", root => turno(root, M("Luz"), oro, crema, 0.33f, 0.37f), OrientacionVfx.Mesa, false, -1f, 0f);
+            Prefab("Vfx_Aura_Juez", root => turno(root, M("Sangre"), rojo, rojoClaro, 0.8f, 1.1f), OrientacionVfx.Mesa, false, -1f, 0f);
 
             Prefab("Vfx_Marca_Objetivo", root =>
             {
@@ -794,8 +870,8 @@ namespace DescensoCartas3D.EditorTools
             {
                 // El Juez carga: fuego carmesí que crece, motas y líneas que se le clavan desde fuera.
                 new Capa(root, "Resplandor", M("Resplandor"), 0).Tiempo(1f, true).Flujo(3f).Vida(0.7f, 0.7f).Tam(4.2f, 5.2f).Tinte(new Color(1f, 0.12f, 0.18f, 0.6f)).Fundido(0.4f);
-                new Capa(root, "Lenguas", M("Sangre"), 18).Tiempo(1f, true).Flujo(16f).Vida(0.45f, 0.75f).Tam2(0.46f, 0.95f, 0.3f).Rapidez(0.9f, 2.2f).Celdas(Celda.Lengua, 4)
-                    .Borde(0.9f).Giro(-14f, 14f).Erosion(0.15f).Crece(0f, 0.7f, 0.25f, 1f, 1f, 0.9f).En(0f, -0.9f);
+                LlamaPerpetua(root, "Llama_Fondo", M("Llama_Sangre"), 3.4f, 3.0f, 17).Tinte(new Color(0.7f, 0.45f, 0.5f, 1f)).En(0.2f, -0.4f);
+                LlamaPerpetua(root, "Llama", M("Llama_Sangre"), 2.6f, 3.8f, 18).En(0f, -0.45f);
                 new Capa(root, "Motas", M("Chispas"), 30).Tiempo(1f, true).Flujo(22f).Vida(0.45f, 0.7f).Tam(0.07f, 0.14f).Celdas(Celda.Brasa)
                     .Abanico(360f, 0f, 2.6f, 0.1f).Giro(0f, 360f).Tinte(rojoClaro, crema).Radial(-5.5f, -3.5f).Erosion(0.6f, 0.2f);
                 new Capa(root, "Lineas", M("Chispas"), 28).Tiempo(1f, true).Flujo(9f).Vida(0.3f, 0.4f).Tam(0.5f, 0.9f).Celdas(Celda.Linea)
@@ -807,7 +883,8 @@ namespace DescensoCartas3D.EditorTools
                 Resplandor(root, rojo, 6f, 0.55f);
                 Humo(root, M("HumoOscuro"), 8, 0.9f, 1.6f, 2.4f, 0.9f, 1.5f, 0.5f);
                 Estrella(root, "Estrella", M("Sangre"), 4.4f, 0.4f);
-                Lenguas(root, "Lenguas", M("Sangre"), 12, 0.7f, 1.4f, 1f, 3f, 0.5f, 0.9f, 0.9f).En(0f, -0.5f);
+                LlamaGrande(root, "Llama_Fondo", M("Llama_Sangre"), 4.4f, 3.6f, 0.75f, 0.04f, 19, 0.35f).Tinte(new Color(0.7f, 0.45f, 0.5f, 1f)).En(0.2f, -0.3f);
+                LlamaGrande(root, "Llama", M("Llama_Sangre"), 3.2f, 4.6f, 0.95f, 0.02f, 21).En(0f, -0.35f);
                 Estrella(root, "Estrella_Blanca", M("Chispas"), 3f, 0.22f, 0f, 31);
                 Fogonazo(root, 2.4f);
                 Chispas(root, rojoClaro, crema, 26, 6f, 14f, 0.24f, 0.25f, 0.5f, 5f);

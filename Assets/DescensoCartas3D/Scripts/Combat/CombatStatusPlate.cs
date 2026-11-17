@@ -29,6 +29,27 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private RawImage cooldownIcon;
         [SerializeField] private Text cooldownText;
 
+        [Header("Colores que cambian con el estado")]
+        [Tooltip("Barra de vida llena.")]
+        [SerializeField] private Color barraLlena = new Color(0.80f, 0.10f, 0.21f, 1f);
+        [Tooltip("Barra de vida casi vacía (se mezcla con la anterior según la vida que queda).")]
+        [SerializeField] private Color barraVacia = new Color(1f, 0.46f, 0.22f, 1f);
+        [Tooltip("Nombre y vida cuando el personaje ha caído. En vida usan el color que tengan sus textos en este prefab.")]
+        [SerializeField] private Color textoCaido = new Color(0.68f, 0.68f, 0.68f, 1f);
+        [SerializeField] private Color chipEscudoCaido = new Color(0.4f, 0.42f, 0.5f, 0.95f);
+        [Tooltip("Destello de la placa al perder vida, al curarse y al cambiar el escudo.")]
+        [SerializeField] private Color destelloDano = new Color(1f, 0.25f, 0.2f);
+        [SerializeField] private Color destelloCura = new Color(0.35f, 1f, 0.6f);
+        [SerializeField] private Color destelloEscudo = new Color(0.45f, 0.78f, 1f);
+
+        public Color BarraLlena => barraLlena;
+        public Color BarraVacia => barraVacia;
+        public Color TextoCaido => textoCaido;
+        public Color ChipEscudoCaido => chipEscudoCaido;
+        public Color DestelloDano => destelloDano;
+        public Color DestelloCura => destelloCura;
+        public Color DestelloEscudo => destelloEscudo;
+
         public float Lift => lift;
         public bool FaceCamera => faceCamera;
         public RectTransform Rect => (RectTransform)transform;

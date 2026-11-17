@@ -134,8 +134,10 @@ namespace DescensoCartas3D.EditorTools
             GameObject pRocaA = Prefab("Roca_A", () => PiezaFlotante("Roca_A", rocaA, roca, 0.22f, 9f));
             GameObject pRocaB = Prefab("Roca_B", () => PiezaFlotante("Roca_B", rocaB, roca, 0.3f, 7f));
             GameObject pRocaC = Prefab("Roca_C", () => PiezaFlotante("Roca_C", rocaC, roca, 0.4f, 5.5f));
-            GameObject pBrasero = Prefab("Brasero", () => Brasero("Brasero", braseroCuerpo, braseroAro, hierro, oro, plano, halo, "Vfx_Llama_Cian"));
-            GameObject pBraseroJuez = Prefab("Brasero_Juez", () => Brasero("Brasero_Juez", braseroCuerpo, braseroAro, hierro, oro, plano, haloRojo, "Vfx_Llama_Carmesi"));
+            Material llamaCian = LlamaGrande("Cian_Mundo");
+            Material llamaCarmesi = LlamaGrande("Sangre_Mundo");
+            GameObject pBrasero = Prefab("Brasero", () => Brasero("Brasero", braseroCuerpo, braseroAro, hierro, oro, plano, halo, llamaCian));
+            GameObject pBraseroJuez = Prefab("Brasero_Juez", () => Brasero("Brasero_Juez", braseroCuerpo, braseroAro, hierro, oro, plano, haloRojo, llamaCarmesi));
             GameObject pCadena = Prefab("Cadena", () =>
             {
                 var go = new GameObject("Cadena");
@@ -334,7 +336,58 @@ namespace DescensoCartas3D.EditorTools
             return go;
         }
 
-        private static GameObject Brasero(string name, Mesh body, Mesh ring, Material iron, Material gold, Mesh plane, Material halo, string flamePrefab)
+        /// <summary>Material de llama grande (lo crea el constructor de VFX): Materials/EfectosCel/M_Cel_Llama_*.</summary>
+        private static Material LlamaGrande(string name)
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>($"Assets/DescensoCartas3D/Materials/EfectosCel/M_Cel_Llama_{name}.mat");
+            if (material == null) throw new InvalidOperationException($"Falta el material de llama '{name}' (ejecuta antes el constructor de VFX).");
+            return material;
+        }
+
+        private static GameObject LlamaDeBrasero(Transform brazier, Material flame)
+        {
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshFolder}/Plano_Halo.asset");
+            if (mesh == null) throw new InvalidOperationException("Falta la malla Plano_Halo");
+            // Un plano que mira siempre a la cámara con UNA llama grande dibujada por el shader LlamaCel. El plano
+            // está centrado, así que sube media altura para apoyar la base de la llama en el cuenco.
+            const float width = 1.35f, height = 2.0f;
+            GameObject go = Pieza("Llama", mesh, flame, brazier);
+            go.transform.localPosition = new Vector3(0f, 1.0f + height * 0.5f, 0f);
+            go.transform.localScale = new Vector3(width, height, 1f);
+            go.AddComponent<MirarCamara>();
+            return go;
+        }
+
+        /// <summary>
+        /// Cambia, en los prefabs de brasero que ya existen, la llama antigua de partículas por la llama de la escena
+        /// de pruebas. Sólo toca el hijo "Llama" cuando todavía es la de partículas; lo demás del prefab se respeta.
+        /// </summary>
+        public static void CambiarLlamasDeLosBraseros()
+        {
+            Material cian = LlamaGrande("Cian_Mundo");
+            Material carmesi = LlamaGrande("Sangre_Mundo");
+            foreach ((string prefab, Material flame) in new[] { ("Brasero", cian), ("Brasero_Juez", carmesi) })
+            {
+                string path = $"{PrefabFolder}/{prefab}.prefab";
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) continue;
+                GameObject root = PrefabUtility.LoadPrefabContents(path);
+                try
+                {
+                    Transform old = root.transform.Find("Llama");
+                    if (old != null && old.GetComponentInChildren<ParticleSystem>(true) == null) continue;   // ya no es la de partículas
+                    if (old != null) Object.DestroyImmediate(old.gameObject);
+                    LlamaDeBrasero(root.transform, flame);
+                    PrefabUtility.SaveAsPrefabAsset(root, path);
+                }
+                finally
+                {
+                    PrefabUtility.UnloadPrefabContents(root);
+                }
+            }
+            AssetDatabase.SaveAssets();
+        }
+
+        private static GameObject Brasero(string name, Mesh body, Mesh ring, Material iron, Material gold, Mesh plane, Material halo, Material flame)
         {
             GameObject go = Pieza(name, body, iron);
             Pieza("Aro", ring, gold, go.transform);
@@ -342,8 +395,7 @@ namespace DescensoCartas3D.EditorTools
             glow.transform.localPosition = new Vector3(0f, 1.25f, 0f);
             glow.transform.localScale = Vector3.one * 2.6f;
             glow.AddComponent<MirarCamara>();
-            GameObject flame = AnidarVfx(flamePrefab, go.transform, "Llama", new Vector3(0f, 1.08f, 0f));
-            if (flame == null) Debug.LogWarning($"[Entorno] Falta el prefab {flamePrefab}: el brasero '{name}' queda sin llama (ejecuta antes el constructor de VFX).");
+            LlamaDeBrasero(go.transform, flame);
             return go;
         }
 

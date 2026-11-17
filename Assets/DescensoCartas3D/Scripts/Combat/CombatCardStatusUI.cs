@@ -29,6 +29,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private RectTransform viewRoot;
         [SerializeField] private Text nameText;
         [SerializeField] private Text healthText;
+        private Color _nameColor = Color.white;
+        private Color _healthColor = Color.white;
         [SerializeField] private Text shieldText;
         [SerializeField] private Text cooldownText;
         [SerializeField] private Image healthFill;
@@ -279,7 +281,7 @@ namespace DescensoCartas3D.Combat
                 {
                     BeginHealthAnimation(previousHealth, currentHealth);
                     bool lost = currentHealth < previousHealth;
-                    Flash(lost ? new Color(1f, 0.25f, 0.2f) : new Color(0.35f, 1f, 0.6f));
+                    Flash(lost ? (_plate != null ? _plate.DestelloDano : new Color(1f, 0.25f, 0.2f)) : (_plate != null ? _plate.DestelloCura : new Color(0.35f, 1f, 0.6f)));
                     Punch(lost ? 0.2f : 0.14f);
                 }
             }
@@ -294,7 +296,7 @@ namespace DescensoCartas3D.Combat
                 ConfigureVitalsLayout(showShield, _displayedCooldown > 0);
                 if (previousShield != int.MinValue && _combatant != null)
                 {
-                    Flash(new Color(0.45f, 0.78f, 1f));
+                    Flash(_plate != null ? _plate.DestelloEscudo : new Color(0.45f, 0.78f, 1f));
                     Punch(0.12f);
                 }
             }
@@ -314,10 +316,11 @@ namespace DescensoCartas3D.Combat
             {
                 _hasDisplayedAlive = true;
                 _displayedAlive = alive;
-                Color textColor = alive ? Color.white : new Color(0.68f, 0.68f, 0.68f, 1f);
-                if (nameText != null) nameText.color = textColor;
-                if (healthText != null) healthText.color = textColor;
-                if (_shieldChip != null && !alive) _shieldChip.color = new Color(0.4f, 0.42f, 0.5f, 0.95f);
+                // En vida, los textos llevan el color que tengan en el prefab de la placa; al caer, el que diga la placa.
+                Color fallen = _plate != null ? _plate.TextoCaido : new Color(0.68f, 0.68f, 0.68f, 1f);
+                if (nameText != null) nameText.color = alive ? _nameColor : fallen;
+                if (healthText != null) healthText.color = alive ? _healthColor : fallen;
+                if (_shieldChip != null && !alive) _shieldChip.color = _plate != null ? _plate.ChipEscudoCaido : new Color(0.4f, 0.42f, 0.5f, 0.95f);
                 if (_cooldownChip != null && !alive) _cooldownChip.gameObject.SetActive(false);
             }
         }
@@ -372,8 +375,8 @@ namespace DescensoCartas3D.Combat
             healthFill.rectTransform.anchorMax = new Vector2(ratio, 1f);
             // Belmont's bars stay red: a full bar is deep crimson, a dying one burns orange.
             healthFill.color = Color.Lerp(
-                new Color(1f, 0.46f, 0.22f, 1f),
-                new Color(0.80f, 0.10f, 0.21f, 1f),
+                _plate != null ? _plate.BarraVacia : new Color(1f, 0.46f, 0.22f, 1f),
+                _plate != null ? _plate.BarraLlena : new Color(0.80f, 0.10f, 0.21f, 1f),
                 ratio);
         }
 
@@ -522,6 +525,8 @@ namespace DescensoCartas3D.Combat
             _baseScale = viewRoot.localScale;
             _lift = plate.Lift;
             _healthAnchorMaxX = healthText != null ? healthText.rectTransform.anchorMax.x : 1f;
+            _nameColor = nameText != null ? nameText.color : Color.white;
+            _healthColor = healthText != null ? healthText.color : Color.white;
             _healthAnchorMinX = healthText != null ? healthText.rectTransform.anchorMin.x : 0f;
             _fromPrefab = true;
             _plateIsBoss = _isBoss;

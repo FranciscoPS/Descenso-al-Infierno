@@ -103,6 +103,7 @@ GameObject:
   - component: {fileID: 1425091104004965824}
   - component: {fileID: 924271342670667851}
   - component: {fileID: 8100000000000001}
+  - component: {fileID: 2366580478042146359}
   m_Layer: 0
   m_Name: Carta
   m_TagString: Untagged
@@ -189,6 +190,23 @@ MonoBehaviour:
   shieldText: {fileID: 0}
   cooldownText: {fileID: 0}
   healthFill: {fileID: 0}
+--- !u!114 &2366580478042146359
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7745119466016146231}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a45dc8252024cb49dbb828064818c9b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.CardTurnIndicator
+  pulseSpeed: 1.2
+  brightness: 0.65
+  pulseUpdatesPerSecond: 20
+  glowColor: {r: 1, g: 0.85, b: 0.35, a: 1}
+  glowIntensity: 1.5
 --- !u!1001 &8100000000000020
 PrefabInstance:
   m_ObjectHideFlags: 0

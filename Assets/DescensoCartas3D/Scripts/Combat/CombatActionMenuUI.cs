@@ -53,6 +53,7 @@ namespace DescensoCartas3D.Combat
         private int _displayedCooldown = -1;
         private bool _displayedActive;
         private float _tooltipPadding;
+        private CombatCardDetailView _detailView;
 
         private void Awake()
         {
@@ -403,6 +404,8 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
+            if (_detailView == null) _detailView = detailRoot.GetComponentInChildren<CombatCardDetailView>(true);
+            if (_detailView != null) _detailView.Mostrar(_selectedCard != null ? _selectedCard.CardImage : null);
             detailNameText.text = definition.DisplayName;
             detailRoleText.text = definition.Role;
             detailVitalsText.text = $"VIDA\n{health} / {maximumHealth} PV";
