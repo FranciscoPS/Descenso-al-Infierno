@@ -155,10 +155,27 @@ namespace DescensoCartas3D.EditorTools
             var view = Object.FindFirstObjectByType<DescensoCartas3D.Combat.CombatCardDetailView>(FindObjectsInactive.Include);
             if (view == null) { Debug.LogWarning("[BelmontBatch] la carta en grande no tiene CombatCardDetailView"); return; }
             view.Mostrar(AssetDatabase.LoadAssetAtPath<Sprite>("Assets/UI/Images/Mago_Art.png"));
+            // Sample values, and every other panel hidden: in edit mode the panels the game keeps closed are all visible.
+            var samples = new Dictionary<string, string>
+            {
+                { "Name", "EL MAGO" }, { "Role", "DAÑO" }, { "Vitals", "22 / 22" }, { "Shield", "4" }, { "Attack", "ATAQUE BÁSICO · 1d8" },
+                { "AbilityName", "POTENCIA" }, { "AbilityDescription", "Al entrar durante tu turno o comenzarlo aquí, obtiene +2 en su próxima tirada." },
+                { "Cooldown", "COOLDOWN · LISTA · BASE 2 TURNOS" },
+            };
+            foreach (UnityEngine.UI.Text text in view.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+                if (text.transform.parent != null && samples.TryGetValue(text.name, out string sample) && text.GetComponentInParent<UnityEngine.UI.Button>() == null) text.text = sample;
+            var hidden = new List<GameObject>();
+            Transform parent = view.transform.parent;
+            if (parent != null)
+                foreach (Transform sibling in parent)
+                    if (sibling != view.transform && sibling.gameObject.activeSelf) { sibling.gameObject.SetActive(false); hidden.Add(sibling.gameObject); }
+            foreach (Canvas canvas in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+                if (canvas.isRootCanvas && canvas.renderMode != RenderMode.WorldSpace && !view.transform.IsChildOf(canvas.transform) && canvas.gameObject.activeSelf) { canvas.gameObject.SetActive(false); hidden.Add(canvas.gameObject); }
             view.gameObject.SetActive(true);
             Canvas.ForceUpdateCanvases();
             Capture("q_detalle");
             view.gameObject.SetActive(false);
+            foreach (GameObject go in hidden) go.SetActive(true);
         }
 
         private static bool _thenPlay;
