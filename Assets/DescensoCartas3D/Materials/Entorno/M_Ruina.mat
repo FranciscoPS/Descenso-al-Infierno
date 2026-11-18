@@ -36,6 +36,7 @@ Material:
     - _Filetes: 0.4
     - _FuerzaCanto: 0.35
     - _Niebla: 1
+    - _ProyeccionPorCara: 1
     - _TintaTextura: 0.6
     - _UsarVertice: 1
     - _Variacion: 0.32

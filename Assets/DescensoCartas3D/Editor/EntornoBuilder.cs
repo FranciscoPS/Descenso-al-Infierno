@@ -51,13 +51,15 @@ namespace DescensoCartas3D.EditorTools
             foreach (string folder in new[] { MeshFolder, MaterialFolder, PrefabFolder }) Directory.CreateDirectory(folder);
             AssetDatabase.Refresh();
 
-            Material ruina = Piedra("M_Ruina", "T_Sillares", 1.7f, "4E9087", "235C5A", "0D3033", "06191B", "8FD6C6", 0.35f, 1f);
-            Material roca = Piedra("M_Roca", "T_Roca", 3.2f, "3F8580", "1E5354", "0B2A2D", "041416", "74CFC0", 0.5f, 1f);
-            Material islaMuro = Piedra("M_Isla_Muro", "T_Sillares", 1.5f, "86AC80", "55795B", "2A4B3D", "0B1F1E", "B4DDB6", 0.3f, 0.55f);
-            Material islaRoca = Piedra("M_Isla_Roca", "T_Roca", 2.6f, "426C58", "2A4B3D", "12302B", "06191B", "7FC0A8", 0.6f, 0.8f);
-            Material hierro = Piedra("M_Hierro", null, 1f, "5E8A88", "2B4A4C", "10272A", "06191B", "A8D8D0", 0.2f, 0.5f);
-            Material oro = Piedra("M_Oro", null, 1f, "F6D98A", "D9A441", "7A5A1E", "3A2A0C", "FFF2C0", 0f, 0.3f);
-            Material cristal = Piedra("M_Cristal", null, 1f, "E8FFFA", "5BE8DA", "1E9C97", "0B4A4C", "FFFFFF", 0f, 0.35f);
+            Material ruina = Piedra("M_Ruina", "T_Sillares", 1.7f, "4E9087", "235C5A", "0D3033", "06191B", "8FD6C6", 0.35f, 1f, ProyeccionPiedra.PorCara);
+            // Las rocas (flotantes y la raíz de la isla) van sin textura, en dos tonos planos: la luz cenital en las
+            // caras que miran arriba y un solo color de sombra en las demás (medio = sombra), sin tinta ni canto.
+            Material roca = Piedra("M_Roca", null, 3.2f, "3F8580", "1E5354", "1E5354", "041416", "74CFC0", 0f, 1f, ProyeccionPiedra.PorEje, sinAristasDeTinta: true);
+            Material islaMuro = Piedra("M_Isla_Muro", "T_Sillares", 1.5f, "86AC80", "55795B", "2A4B3D", "0B1F1E", "B4DDB6", 0.3f, 0.55f, ProyeccionPiedra.PorEje);
+            Material islaRoca = Piedra("M_Isla_Roca", null, 2.6f, "426C58", "2A4B3D", "2A4B3D", "06191B", "7FC0A8", 0f, 0.8f, ProyeccionPiedra.PorEje, sinAristasDeTinta: true);
+            Material hierro = Piedra("M_Hierro", null, 1f, "5E8A88", "2B4A4C", "10272A", "06191B", "A8D8D0", 0.2f, 0.5f, ProyeccionPiedra.PorEje);
+            Material oro = Piedra("M_Oro", null, 1f, "F6D98A", "D9A441", "7A5A1E", "3A2A0C", "FFF2C0", 0f, 0.3f, ProyeccionPiedra.PorEje);
+            Material cristal = Piedra("M_Cristal", null, 1f, "E8FFFA", "5BE8DA", "1E9C97", "0B4A4C", "FFFFFF", 0f, 0.35f, ProyeccionPiedra.PorEje);
 
             Material losa = Mat("M_Losa", "Descenso/Entorno/Losa", m =>
             {
@@ -617,13 +619,33 @@ namespace DescensoCartas3D.EditorTools
             return color;
         }
 
-        private static Material Piedra(string name, string texture, float scale, string light, string mid, string shadow, string ink, string fillet, float rim, float fog)
+        /// <summary>Cómo proyecta PiedraCel su textura sobre una pieza sin UVs (ver la cabecera del shader).</summary>
+        private enum ProyeccionPiedra
+        {
+            /// <summary>Plano del eje dominante de cada cara: piezas curvas de muchos tramos (el muro de la isla).</summary>
+            PorEje,
+            /// <summary>Plano de cada cara, cortado en sus aristas: mallas de caras grandes y planas (las ruinas).</summary>
+            PorCara,
+            /// <summary>Las tres proyecciones mezcladas por la normal: el dibujo fluye sin cortes (rocas, raíz de la isla).</summary>
+            Triplanar
+        }
+
+        private const string TriplanarKeyword = "_TRIPLANAR";
+
+        /// <summary>Material de PiedraCel: textura de canales, mosaico, cuatro tonos de la luz cel, canto, niebla y proyección.</summary>
+        /// <param name="sinAristasDeTinta">true: ContornoTinta solo le pinta la silueta, no las aristas entre caras (rocas lisas).</param>
+        private static Material Piedra(string name, string texture, float scale, string light, string mid, string shadow, string ink, string fillet, float rim, float fog, ProyeccionPiedra proyeccion, bool sinAristasDeTinta = false)
         {
             return Mat(name, "Descenso/Entorno/PiedraCel", m =>
             {
                 bool textured = texture != null;
                 m.SetTexture("_MainTex", textured ? ArteGenerado.Textura(texture) : null);
                 m.SetFloat("_Escala", scale);
+                m.SetFloat(DescensoCartas3D.Entorno.ContornoTinta.PropiedadSinAristas, sinAristasDeTinta ? 1f : 0f);
+                m.SetFloat("_ProyeccionPorCara", proyeccion == ProyeccionPiedra.PorCara ? 1f : 0f);
+                m.SetFloat("_Triplanar", proyeccion == ProyeccionPiedra.Triplanar ? 1f : 0f);
+                if (proyeccion == ProyeccionPiedra.Triplanar) m.EnableKeyword(TriplanarKeyword);
+                else m.DisableKeyword(TriplanarKeyword);
                 m.SetColor("_ColorLuz", Hex(light));
                 m.SetColor("_ColorMedio", Hex(mid));
                 m.SetColor("_ColorSombra", Hex(shadow));

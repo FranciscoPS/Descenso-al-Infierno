@@ -1,0 +1,90 @@
+# CCGS project configuration — single source of truth for project settings.
+# Schema: grep the `## <key>` section of .claude/docs/effects-map.md —
+# it is ~31k tokens whole, ~900 per section. Do not open it entire.
+
+schema_version: 1
+
+framework:
+  version: 1.3.0
+  last_upgraded: 2026-11-17
+
+# NOTE: `modes.rigor` and `modes.automation` live in the `modes:` block at the
+# end of this file (written by /start on 2026-11-17).
+#
+# What must stay absent is the six knobs `modes.rigor` FRONTS:
+# `modes.review_mode`, `modes.workflow`, `docs.density`, `qa.level`,
+# `modes.story_granularity` and `team.size`. Seeding any of them in this file
+# pins that value and shadows the rigor expansion.
+#
+# Per-developer preferences belong in `project.local.yaml` (gitignored), not
+# here. `/project-settings --local <key>=<value>` writes there; `/project-settings <key>=<value>`
+# edits this file. See `.claude/docs/config-resolution.md` for the full
+# precedence order.
+
+project:
+  stage: Concept
+  name: "Descenso al Infierno"
+  goal: learn
+
+# Facts taken from the existing project (README.md, Packages/manifest.json,
+# ProjectSettings/), not from the framework's Unity defaults.
+platform:
+  targets: [PC]
+  primary_input: "Keyboard/Mouse"
+  gamepad_support: "None"
+  touch_support: "None"
+
+engine:
+  name: "Unity"
+  version: "6000.3.5f2"
+  language: "C#"
+  # Built-in Render Pipeline with Shader Graph's Built-In target. The framework
+  # default for Unity is URP; this project has no URP/HDRP package installed.
+  rendering: "Built-in Render Pipeline"
+  physics: "PhysX"
+  # The Windows Hub install (the current dev machine). On the Mac the editor is
+  # /Applications/Unity/Hub/Editor/6000.3.5f2/Unity.app/Contents/MacOS/Unity.
+  # `commands.*` below do not read this value: they go through
+  # Tools/unity-editor.sh, which picks the editor for the machine it runs on.
+  path: "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe"
+
+specialists:
+  code: "unity-specialist"
+  shader: "unity-shader-specialist"
+  ui: "unity-ui-specialist"
+  # DOTS and Addressables are not used in this project (see CLAUDE.md), so
+  # their specialists are not listed: nothing should propose them.
+  additional: []
+
+# Read from the project's own C# (Assets/DescensoCartas3D/Scripts), not the
+# framework's Unity column: constants are PascalCase (`ActiveFps`), events are
+# past tense with no `On` prefix (`PhaseChanged`, `PlacementCommitted`).
+# Private fields are mixed (`controller` and `_boundController` both appear).
+naming:
+  classes: PascalCase
+  variables: camelCase
+  constants: PascalCase
+  signals: past_tense
+  files: PascalCase
+  scenes: PascalCase
+
+commands:
+  # `test` and `smoke` open the project in batch mode through
+  # Tools/unity-editor.sh, which runs the Hub editor for the version in
+  # ProjectSettings/ProjectVersion.txt on Windows or macOS (UNITY_EDITOR
+  # overrides the path). One string for both machines on purpose: the
+  # framework's test-run.sh reads `commands.test` as a single scalar, so the
+  # per-OS map form would leave it without a command. Unity cannot open one
+  # project in two instances: close the Unity editor before running them.
+  #
+  # `build` and `run` are not set: builds are made by hand from
+  # File > Build Profiles (see Docs/Builds/MacDesdeWindows.md) and there is no
+  # agreed player build path yet. Set them with /project-settings once there is.
+  build: "[TO BE CONFIGURED]"
+  test: "bash Tools/unity-editor.sh -batchmode -runTests -projectPath . -testPlatform EditMode -testResults test-results/editmode.xml"
+  run: "[TO BE CONFIGURED]"
+  smoke: "bash Tools/unity-editor.sh -batchmode -quit -projectPath . -logFile -"
+
+modes:
+  rigor: minimal
+  automation: guided

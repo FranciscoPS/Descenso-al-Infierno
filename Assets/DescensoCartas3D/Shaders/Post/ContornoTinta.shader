@@ -1,6 +1,8 @@
 // Contorno de tinta en espacio de pantalla: dibuja una línea donde la profundidad o la normal dan un salto, es
 // decir, en la silueta y en las aristas de todo lo sólido. Lo usa el componente ContornoTinta de la cámara, antes
-// de los transparentes (cartas y efectos no reciben línea encima).
+// de los transparentes (cartas y efectos no reciben línea encima). Donde la máscara _MascaraSinAristas (que el
+// componente dibuja con las piezas marcadas "sin aristas de tinta") vale 1, solo cuenta el salto de profundidad:
+// esas piezas llevan línea en su silueta y no entre sus caras.
 Shader "Hidden/Descenso/ContornoTinta"
 {
     Properties { _MainTex ("", 2D) = "white" {} }
@@ -21,6 +23,7 @@ Shader "Hidden/Descenso/ContornoTinta"
 
             sampler2D _MainTex;
             sampler2D _CameraDepthNormalsTexture;
+            sampler2D _MascaraSinAristas;   // 1 donde una pieza pide línea solo en su silueta
             float4 _MainTex_TexelSize;
             fixed4 _ColorTinta;
             float _Grosor, _UmbralProf, _UmbralNormal, _Fuerza, _FuerzaLejos, _Lejos;
@@ -52,6 +55,9 @@ Shader "Hidden/Descenso/ContornoTinta"
                 float ed = smoothstep(_UmbralProf * grazing, _UmbralProf * grazing * 1.5, depthEdge);
                 float normalEdge = (1.0 - dot(n0, n1)) + (1.0 - dot(n2, n3));
                 float en = smoothstep(_UmbralNormal, _UmbralNormal * 1.5, normalEdge);
+                // Las piezas sin aristas de tinta no reciben línea por cambio de normal; su silueta sigue saliendo
+                // por el salto de profundidad.
+                en *= 1.0 - tex2D(_MascaraSinAristas, uv).r;
                 // El fondo (sin geometría) no tiene normales fiables: allí sólo cuenta la profundidad.
                 float sky = step(0.9999, min(min(d0, d1), min(d2, d3)));
                 float edge = saturate(max(ed, en * (1.0 - step(0.9999, max(max(d0, d1), max(d2, d3)))))) * (1.0 - sky);

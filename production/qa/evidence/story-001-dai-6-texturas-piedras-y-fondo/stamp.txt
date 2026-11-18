@@ -1,0 +1,8 @@
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/Entorno/PiedraCel.shader 0b882598f56ac0dea337db82c0dea0e44b3f34af
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/Post/ContornoTinta.shader f609732b47ad5529d3e6be4374530ffa09b44b40
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Entorno/ContornoTinta.cs 5084a3bd4cbe0f6ed5ece4b4e1111a660f43d2bd
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/Entorno/M_Roca.mat 8bfe6fe5b3077ae4ed6086d12ef6be338e0a3e66
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/Entorno/M_Isla_Roca.mat a69975837d57c3f8797e268e8a964ab6285d9ff6
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/Entorno/M_Ruina.mat 0ff282f24ac6676b73080a53d3deb2b9b4a28932
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/EntornoBuilder.cs 0030b9a16281d96d17eae64c967f4112b1d5bfa0
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/EvidenceCapture.cs 5a68d2555da0eb28e90a922afb9bd0d2f9494e4a

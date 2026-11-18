@@ -1,0 +1,33 @@
+# Epic: Cámara y animación de cartas
+
+> **Layer**: Presentation
+> **GDD**: design/game-brief.md
+> **Architecture Module**: Cámara y vistas de carta (`CombatCameraShake`, `CameraFramingTool`, `Card3D`, `CombatCardDetailView`, `CombatItemCardMotionUI`, `CombatPacingProfile`)
+> **Status**: Ready
+> **Jira**: DAI-21 — https://blackdoorstudios.atlassian.net/browse/DAI-21
+> **Stories**: Not yet created — run `/create-stories camara-y-cartas`
+
+## Overview
+
+Movimiento de cámara y animaciones de las cartas: zoom out al posicionar una carta,
+zoom y focus a la carta con turno activo, y la animación de la carta desde el tablero
+hasta la vista de acciones. La pose de la cámara está horneada en `MesaAuto` y nada la
+mueve en tiempo de ejecución salvo la sacudida de impactos (README, "Cámara"): cualquier
+movimiento nuevo debe volver a esa pose y respetar los *beats* secuenciales del
+combate (`readHold` 4 s).
+
+## Scope
+
+Del brief, paso 0 del Build order, en el orden del backlog de Jira:
+
+- DAI-10 — Zoom out de cámara al posicionar una carta
+- DAI-16 — Animación de la carta desde el tablero hasta la vista de acciones
+- DAI-17 — Animación de zoom y focus más cercano a la carta con turno activo
+
+## Definition of Done
+
+- Cada historia implementada, revisada y cerrada con `/story-done`
+- Cada historia Visual/Feel tiene su captura retenida en `production/qa/evidence/` y
+  la aprobación de Francisco
+- Los tiempos nuevos viven en `CombatPacingProfile`, editables en el Inspector
+- Los tickets de Jira quedan en *Listo* con el enlace al commit

@@ -364,7 +364,8 @@ El primer nivel copia la composición y la paleta de la arena teal de referencia
 | Niebla y luz de las piedras | Componente `AmbienteAbismo` en la raíz de `Entorno_Abismo`. |
 | Colores de piedra, roca, hierro, oro, cristal | Materiales `Materials/Entorno/M_*` (shader `Descenso/Entorno/PiedraCel`). |
 | El cielo del pozo (degradado, bancos de niebla, rayos) | `Materials/Entorno/M_Cielo_Abismo`, asignado al componente `Skybox` de la Main Camera. |
-| Contorno de tinta, resplandor, saturación, viñeta | Componentes `ContornoTinta` y `PostBelmont` de la Main Camera. |
+| Contorno de tinta, resplandor, saturación, viñeta | Componentes `ContornoTinta` y `PostBelmont` de la Main Camera. Un material de `PiedraCel` con **Sin aristas de tinta** activo (las rocas flotantes y la raíz de la isla, `M_Roca` y `M_Isla_Roca`) recibe línea solo en su silueta, no entre sus caras. |
+| Piedra de las rocas y las ruinas | `Shaders/Entorno/PiedraCel.shader`. Las rocas van en **dos tonos planos sin textura** (sombra = medio, canto 0); las ruinas (`M_Ruina`) proyectan su sillería sobre el plano de cada cara (`_ProyeccionPorCara`); el modo triplanar (`_TRIPLANAR`) queda disponible sin uso. `_SuavizadoBandas` funde el corte entre bandas de luz (0,03 en `M_Roca`, para las rocas que se mecen). |
 | Las casillas (colores de estado, halo, brillo) | `Prefabs/Casilla.prefab` (`BoardSlot`: colores, `cuerpo`, `halo`) y `Materials/Entorno/M_Casilla_Pintada`. |
 | Los colores de lectura del combate (daño, héroe, curación, escudo, objetos, muerte) | `Resources/Vfx/CatalogoVfx.asset`, sección "Colores de lectura". |
 | Los pictogramas de cifras y títulos (espada, corazón, dado, calavera…) | Los PNG de `Resources/UI/Iconos/`. |
@@ -441,7 +442,7 @@ La investigación, fuentes, evidencia, límites de validación y pasos para la M
 - Las definiciones duplicadas entre asset y fallback pueden divergir. El catálogo también almacena descripciones de habilidad en caché; al desarrollar edición en vivo deberá considerarse su invalidación.
 - La interfaz mezcla jerarquías guardadas en escena con paneles construidos desde código, tamaños fijos y búsquedas por nombre. No hay una capa general de localización o adaptación a móviles.
 - Las habilidades espaciales no atraviesan secciones, mientras el movimiento sí puede hacerlo. Es la regla actual, no una restricción de alcance basada en velocidad.
-- No hay ensamblados `.asmdef`, CI ni Unity Test Framework configurado. La validación de dados utiliza un menú de editor sin instalar dependencias adicionales.
+- No hay ensamblados `.asmdef` ni CI. Desde noviembre de 2026 hay tests EditMode (NUnit) en `Assets/Tests/EditMode/Editor/` (la subcarpeta `Editor` es necesaria porque, sin `.asmdef`, solo `Assembly-CSharp-Editor` puede referenciar el código del juego; `Scripts/AssemblyInfo.cs` expone los `internal` a ese ensamblado) con `com.unity.test-framework` 1.4.6 explícito en el manifiesto. Se corren con Unity cerrado mediante `bash Tools/unity-editor.sh -batchmode -runTests -projectPath . -testPlatform EditMode -testResults test-results/editmode.xml`, o desde Window > General > Test Runner. La validación de dados sigue siendo un menú de editor.
 - Los modelos, arte, audio y progresión siguen siendo de prototipo. `Pecador 1` y `Pecador 2` continúan como nombres provisionales.
 
 ## Validación de dados y presentación del combate
