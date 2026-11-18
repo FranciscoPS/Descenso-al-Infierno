@@ -441,7 +441,7 @@ La investigación, fuentes, evidencia, límites de validación y pasos para la M
 - Las definiciones duplicadas entre asset y fallback pueden divergir. El catálogo también almacena descripciones de habilidad en caché; al desarrollar edición en vivo deberá considerarse su invalidación.
 - La interfaz mezcla jerarquías guardadas en escena con paneles construidos desde código, tamaños fijos y búsquedas por nombre. No hay una capa general de localización o adaptación a móviles.
 - Las habilidades espaciales no atraviesan secciones, mientras el movimiento sí puede hacerlo. Es la regla actual, no una restricción de alcance basada en velocidad.
-- No hay ensamblados `.asmdef`, CI ni Unity Test Framework configurado. La validación de dados utiliza un menú de editor sin instalar dependencias adicionales.
+- No hay ensamblados `.asmdef` ni CI. Desde noviembre de 2026 hay tests EditMode (NUnit) en `Assets/Tests/EditMode/Editor/` (la subcarpeta `Editor` es necesaria porque, sin `.asmdef`, solo `Assembly-CSharp-Editor` puede referenciar el código del juego; `Scripts/AssemblyInfo.cs` expone los `internal` a ese ensamblado) con `com.unity.test-framework` 1.4.6 explícito en el manifiesto. Se corren con Unity cerrado mediante `bash Tools/unity-editor.sh -batchmode -runTests -projectPath . -testPlatform EditMode -testResults test-results/editmode.xml`, o desde Window > General > Test Runner. La validación de dados sigue siendo un menú de editor.
 - Los modelos, arte, audio y progresión siguen siendo de prototipo. `Pecador 1` y `Pecador 2` continúan como nombres provisionales.
 
 ## Validación de dados y presentación del combate

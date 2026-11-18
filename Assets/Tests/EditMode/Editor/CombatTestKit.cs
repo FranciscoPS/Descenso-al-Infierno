@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using DescensoCartas3D.Combat;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace DescensoCartas3D.Tests.EditMode
+{
+    /// <summary>
+    /// Utilidades compartidas por los tests de combate. Construyen una <see cref="CombatSession"/>
+    /// sin escena: un tablero vacío, fuentes de azar fijas (siempre el mínimo o siempre el máximo)
+    /// y héroes de prueba. Los tests viven en una carpeta <c>Editor</c> porque el juego no usa
+    /// .asmdef: solo el ensamblado Assembly-CSharp-Editor puede referenciar Assembly-CSharp.
+    /// </summary>
+    internal static class CombatTestKit
+    {
+        public const int DefaultHeroHealth = 100;
+
+        /// <summary>Un héroe de prueba sin habilidad: 1d6 de ataque salvo que se indique otro dado.</summary>
+        public static HeroDefinition Hero(string id, int speed, int health = DefaultHeroHealth, DiceSpec? attack = null, AbilityDefinition ability = null)
+            => new HeroDefinition(id, id, id, "prueba", health, speed, attack ?? new DiceSpec(1, 6), ability, Color.white);
+
+        /// <summary>El índice de grupo de cada héroe es su posición en la lista.</summary>
+        public static List<HeroCombatantState> Party(params HeroDefinition[] definitions)
+        {
+            var heroes = new List<HeroCombatantState>(definitions.Length);
+            for (int i = 0; i < definitions.Length; i++)
+                heroes.Add(new HeroCombatantState(definitions[i], i));
+            return heroes;
+        }
+
+        /// <summary>Tres héroes de prueba con velocidades 3, 2 y 1 (actúan en el orden de la lista).</summary>
+        public static List<HeroCombatantState> DefaultParty(int health = DefaultHeroHealth)
+            => Party(Hero("h0", 3, health), Hero("h1", 2, health), Hero("h2", 1, health));
+
+        /// <summary>Un jefe sin fases cuyo golpe cargado queda fuera del alcance del test (intervalo 1000).</summary>
+        public static BossDefinition PassiveBoss(int health = 10000, int chargedStrikeInterval = 1000, int chainTargets = 1, params BossPhaseDefinition[] phases)
+            => new BossDefinition("jefe_prueba", "Jefe de prueba", health, new DiceSpec(2, 8), "Golpe", chargedStrikeInterval, chainTargets, phases);
+
+        /// <summary>
+        /// Inicia la sesión y acepta las tres ofertas iniciales (opción 0), de modo que la sesión
+        /// devuelta está en <see cref="CombatPhase.PlayerAction"/> con el héroe más veloz activo.
+        /// </summary>
+        public static CombatSession Start(
+            CombatCatalog catalog,
+            IReadOnlyList<HeroCombatantState> heroes,
+            BossDefinition boss,
+            IRandomSource random = null,
+            ICombatSpatialService spatial = null,
+            IRandomSource rewardRandom = null)
+        {
+            var session = new CombatSession(
+                catalog,
+                spatial ?? new EmptyBoard(),
+                random ?? new MinRandom(),
+                rewardRandom: rewardRandom ?? new MinRandom());
+            CombatCommandResult started = session.Start(heroes, new BossCombatantState(boss));
+            Assert.That(started.Succeeded, Is.True, "La sesión no inició: " + started.Error);
+            AcceptRewards(session);
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
+            return session;
+        }
+
+        public static void AcceptRewards(CombatSession session)
+        {
+            int guard = 0;
+            while (session.Phase == CombatPhase.ItemReward)
+            {
+                Assert.That(session.AcceptItemReward(0).Succeeded, Is.True, "No se pudo aceptar una oferta de objeto.");
+                Assert.That(++guard, Is.LessThan(20), "Ofertas de objeto sin fin.");
+            }
+        }
+
+        public static void Succeeds(CombatCommandResult result, string context)
+            => Assert.That(result.Succeeded, Is.True, context + ": " + result.Error);
+
+        /// <summary>Ataque básico, aceptar la tirada, aceptar las recompensas que abra y terminar el turno.</summary>
+        public static void AttackAndEndTurn(CombatSession session)
+        {
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction), "No es el turno de un héroe.");
+            Succeeds(session.Execute(new BasicAttackCommand()), "Ataque básico");
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada");
+            if (session.IsTerminal) return;
+            AcceptRewards(session);
+            Succeeds(session.Execute(new EndTurnCommand()), "Terminar turno");
+        }
+
+        /// <summary>Juega los turnos de todos los héroes vivos hasta llegar al turno del jefe (o a un final).</summary>
+        public static void PlayHeroTurns(CombatSession session)
+        {
+            int guard = 0;
+            while (session.Phase == CombatPhase.PlayerAction)
+            {
+                AttackAndEndTurn(session);
+                Assert.That(++guard, Is.LessThan(10), "Los turnos de los héroes no terminan.");
+            }
+        }
+
+        /// <summary>Ejecuta el turno completo del jefe con tiradas automáticas (sin dados físicos).</summary>
+        public static void RunBossTurn(CombatSession session)
+        {
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.BossTurn), "No es el turno del jefe.");
+            int guard = 0;
+            while (session.Phase == CombatPhase.BossTurn)
+            {
+                Succeeds(session.ExecuteNextBossAction(), "Acción del jefe");
+                Assert.That(++guard, Is.LessThan(20), "El turno del jefe no termina.");
+            }
+        }
+
+        public static void PlayRound(CombatSession session)
+        {
+            PlayHeroTurns(session);
+            if (session.IsTerminal) return;
+            RunBossTurn(session);
+        }
+
+        public static int CountChained(CombatSession session)
+        {
+            int count = 0;
+            for (int i = 0; i < session.Heroes.Count; i++)
+                if (session.Heroes[i].IsChained) count++;
+            return count;
+        }
+
+        /// <summary>Siempre el valor mínimo: todos los dados caen en 1 y toda elección al azar es la primera.</summary>
+        public sealed class MinRandom : IRandomSource
+        {
+            public int NextInclusive(int minimum, int maximum) => minimum;
+        }
+
+        /// <summary>Siempre el valor máximo: todos los dados caen en su cara más alta.</summary>
+        public sealed class MaxRandom : IRandomSource
+        {
+            public int NextInclusive(int minimum, int maximum) => maximum;
+        }
+
+        /// <summary>Devuelve una secuencia fija de caras y, agotada, el mínimo.</summary>
+        public sealed class SequenceRandom : IRandomSource
+        {
+            private readonly int[] _values;
+            private int _index;
+
+            public SequenceRandom(params int[] values) => _values = values;
+
+            public int NextInclusive(int minimum, int maximum)
+                => _index < _values.Length ? Mathf.Clamp(_values[_index++], minimum, maximum) : minimum;
+        }
+
+        /// <summary>Un tablero sin casillas especiales ni vecinos.</summary>
+        public class EmptyBoard : ICombatSpatialService
+        {
+            public virtual bool HasActiveSlotEffect => false;
+            public void FillAdjacentAllies(HeroCombatantState hero, ICollection<HeroCombatantState> results) => results.Clear();
+            public HeroCombatantState GetBehind(HeroCombatantState hero) => null;
+            public virtual IReadOnlyList<SlotEffectSpawn> SpawnRoundEffects(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random)
+                => Array.Empty<SlotEffectSpawn>();
+            public virtual SlotEffectDefinition ConsumeEffect(HeroCombatantState hero) => null;
+            public string GetLocation(HeroCombatantState hero) => "prueba";
+            public virtual void ClearEffects() { }
+        }
+
+        /// <summary>
+        /// Un tablero que guarda un efecto por héroe y cuenta cuántas veces la sesión pidió repartir
+        /// casillas especiales. Basta para probar consumo y no regeneración sin objetos de escena.
+        /// </summary>
+        public sealed class SlotBoard : EmptyBoard
+        {
+            private readonly Dictionary<HeroCombatantState, SlotEffectDefinition> _active = new Dictionary<HeroCombatantState, SlotEffectDefinition>();
+
+            public int SpawnCallCount { get; private set; }
+            public override bool HasActiveSlotEffect => _active.Count > 0;
+
+            public override IReadOnlyList<SlotEffectSpawn> SpawnRoundEffects(IReadOnlyList<SlotEffectDefinition> effects, IRandomSource random)
+            {
+                SpawnCallCount++;
+                return Array.Empty<SlotEffectSpawn>();
+            }
+
+            public override SlotEffectDefinition ConsumeEffect(HeroCombatantState hero)
+            {
+                if (hero != null && _active.TryGetValue(hero, out SlotEffectDefinition effect))
+                {
+                    _active.Remove(hero);
+                    return effect;
+                }
+
+                return null;
+            }
+
+            public override void ClearEffects() => _active.Clear();
+
+            public void Place(HeroCombatantState hero, SlotEffectDefinition effect) => _active[hero] = effect;
+        }
+    }
+}
