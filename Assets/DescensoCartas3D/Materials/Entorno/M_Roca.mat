@@ -25,7 +25,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: c3211af112cf7a341b849e73b9750787, type: 3}
+        m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
@@ -33,18 +33,22 @@ Material:
     - _CorteLuz: 0.62
     - _CorteSombra: 0.02
     - _Escala: 3.2
-    - _Filetes: 0.4
-    - _FuerzaCanto: 0.5
+    - _Filetes: 0
+    - _FuerzaCanto: 0
     - _Niebla: 1
-    - _TintaTextura: 0.6
+    - _ProyeccionPorCara: 0
+    - _SinAristasDeTinta: 1
+    - _SuavizadoBandas: 0.03
+    - _TintaTextura: 0
+    - _Triplanar: 0
     - _UsarVertice: 1
-    - _Variacion: 0.32
+    - _Variacion: 0
     m_Colors:
     - _ColorCanto: {r: 0.36, g: 0.91, b: 0.85, a: 1}
     - _ColorFilete: {r: 0.45490196, g: 0.8117647, b: 0.7529412, a: 1}
     - _ColorLuz: {r: 0.24705882, g: 0.52156866, b: 0.5019608, a: 1}
     - _ColorMedio: {r: 0.11764706, g: 0.3254902, b: 0.32941177, a: 1}
-    - _ColorSombra: {r: 0.043137256, g: 0.16470589, b: 0.1764706, a: 1}
+    - _ColorSombra: {r: 0.11764706, g: 0.3254902, b: 0.32941177, a: 1}
     - _ColorTinta: {r: 0.015686275, g: 0.078431375, b: 0.08627451, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

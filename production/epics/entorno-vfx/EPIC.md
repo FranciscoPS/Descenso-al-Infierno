@@ -5,7 +5,7 @@
 > **Architecture Module**: Entorno (`Prefabs/Entorno/Entorno_Abismo`, materiales y VFX de `Prefabs/Vfx`)
 > **Status**: Ready
 > **Jira**: DAI-19 — https://blackdoorstudios.atlassian.net/browse/DAI-19
-> **Stories**: story-001 (DAI-6); DAI-4 y DAI-5 pendientes de convertir en historia
+> **Stories**: story-001 (DAI-6) — Complete; DAI-4 y DAI-5 pendientes de convertir en historia
 
 ## Overview
 

@@ -118,3 +118,8 @@ production/session-state/
 /test-results/
 __pycache__/
 *.pyc
+
+# Capturas de evidencia: viven en el ticket de Jira (comentario), nunca en el repositorio
+production/qa/evidence/**/*.png
+production/qa/evidence/**/*.jpg
+production/qa/evidence/**/*.gif

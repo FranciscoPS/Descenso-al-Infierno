@@ -364,7 +364,8 @@ El primer nivel copia la composición y la paleta de la arena teal de referencia
 | Niebla y luz de las piedras | Componente `AmbienteAbismo` en la raíz de `Entorno_Abismo`. |
 | Colores de piedra, roca, hierro, oro, cristal | Materiales `Materials/Entorno/M_*` (shader `Descenso/Entorno/PiedraCel`). |
 | El cielo del pozo (degradado, bancos de niebla, rayos) | `Materials/Entorno/M_Cielo_Abismo`, asignado al componente `Skybox` de la Main Camera. |
-| Contorno de tinta, resplandor, saturación, viñeta | Componentes `ContornoTinta` y `PostBelmont` de la Main Camera. |
+| Contorno de tinta, resplandor, saturación, viñeta | Componentes `ContornoTinta` y `PostBelmont` de la Main Camera. Un material de `PiedraCel` con **Sin aristas de tinta** activo (las rocas flotantes y la raíz de la isla, `M_Roca` y `M_Isla_Roca`) recibe línea solo en su silueta, no entre sus caras. |
+| Piedra de las rocas y las ruinas | `Shaders/Entorno/PiedraCel.shader`. Las rocas van en **dos tonos planos sin textura** (sombra = medio, canto 0); las ruinas (`M_Ruina`) proyectan su sillería sobre el plano de cada cara (`_ProyeccionPorCara`); el modo triplanar (`_TRIPLANAR`) queda disponible sin uso. `_SuavizadoBandas` funde el corte entre bandas de luz (0,03 en `M_Roca`, para las rocas que se mecen). |
 | Las casillas (colores de estado, halo, brillo) | `Prefabs/Casilla.prefab` (`BoardSlot`: colores, `cuerpo`, `halo`) y `Materials/Entorno/M_Casilla_Pintada`. |
 | Los colores de lectura del combate (daño, héroe, curación, escudo, objetos, muerte) | `Resources/Vfx/CatalogoVfx.asset`, sección "Colores de lectura". |
 | Los pictogramas de cifras y títulos (espada, corazón, dado, calavera…) | Los PNG de `Resources/UI/Iconos/`. |
