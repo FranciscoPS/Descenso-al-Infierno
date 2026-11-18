@@ -1,0 +1,15 @@
+# Epics Index
+
+Last Updated: 2026-11-18
+Engine: Unity 6000.3.5f2
+
+Los épicos reflejan el backlog de Jira del proyecto `DAI` (tablero 68); cada uno
+existe también como épico en Jira y cada historia lleva la clave de su ticket.
+
+| Epic | Layer | System | GDD | Stories | Status |
+|------|-------|--------|-----|---------|--------|
+| Entorno y VFX de la mesa (DAI-19) | Presentation | Entorno y VFX | design/game-brief.md | 1 — story-001 (DAI-6); DAI-4 y DAI-5 pendientes | Ready |
+| Legibilidad de la UI de combate (DAI-20) | Presentation | UI de combate | design/game-brief.md | Not yet created | Ready |
+| Cámara y animación de cartas (DAI-21) | Presentation | Cámara y vistas de carta | design/game-brief.md | Not yet created | Ready |
+| Gameplay: carta del Juez (DAI-22) | Feature | Combate | design/game-brief.md | Not yet created | Ready |
+| Playtest (DAI-23) | Presentation | Registro de combate | design/game-brief.md | Not yet created | Ready |
