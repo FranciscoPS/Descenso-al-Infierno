@@ -48,6 +48,10 @@ valores por defecto que el framework asume para Unity.
   editor abierto fallan: avisar y pedir que se cierre antes de lanzarlos.
 - **Idioma**: la documentación del juego y la conversación con el equipo son en
   español.
+- **Diseño y backlog fuera del repo**: el GDD vive en Confluence y los tickets
+  en Jira (proyecto `DAI`); los enlaces están en `Docs/referencias-externas.md`
+  y el servidor MCP `atlassian` (`.mcp.json`) los hace legibles desde la sesión.
+  Cada historia en `production/epics/` lleva la clave de su ticket (`DAI-NNN`).
 
 ## Project Structure
 

@@ -8,9 +8,8 @@ framework:
   version: 1.3.0
   last_upgraded: 2026-11-17
 
-# NOTE: there is no `modes:` block yet, so every skill runs at the default
-# rigor (`minimal`). `/start` adds `modes.rigor` and `modes.automation` here,
-# and `project.stage` / `project.goal` below — that is its job.
+# NOTE: `modes.rigor` and `modes.automation` live in the `modes:` block at the
+# end of this file (written by /start on 2026-11-17).
 #
 # What must stay absent is the six knobs `modes.rigor` FRONTS:
 # `modes.review_mode`, `modes.workflow`, `docs.density`, `qa.level`,
@@ -43,15 +42,19 @@ engine:
   # default for Unity is URP; this project has no URP/HDRP package installed.
   rendering: "Built-in Render Pipeline"
   physics: "PhysX"
-  # This Mac's Unity Hub install. On another machine the editor lives elsewhere
-  # (Windows: C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe).
-  path: "/Applications/Unity/Hub/Editor/6000.3.5f2/Unity.app/Contents/MacOS/Unity"
+  # The Windows Hub install (the current dev machine). On the Mac the editor is
+  # /Applications/Unity/Hub/Editor/6000.3.5f2/Unity.app/Contents/MacOS/Unity.
+  # `commands.*` below do not read this value: they go through
+  # Tools/unity-editor.sh, which picks the editor for the machine it runs on.
+  path: "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe"
 
 specialists:
   code: "unity-specialist"
   shader: "unity-shader-specialist"
   ui: "unity-ui-specialist"
-  additional: ["unity-dots-specialist", "unity-addressables-specialist"]
+  # DOTS and Addressables are not used in this project (see CLAUDE.md), so
+  # their specialists are not listed: nothing should propose them.
+  additional: []
 
 # Read from the project's own C# (Assets/DescensoCartas3D/Scripts), not the
 # framework's Unity column: constants are PascalCase (`ActiveFps`), events are
@@ -66,17 +69,21 @@ naming:
   scenes: PascalCase
 
 commands:
-  # `test` and `smoke` open the project in batch mode with this Mac's editor.
-  # Unity cannot open one project in two instances: close the Unity editor
-  # before running them. On another machine, replace the editor path.
+  # `test` and `smoke` open the project in batch mode through
+  # Tools/unity-editor.sh, which runs the Hub editor for the version in
+  # ProjectSettings/ProjectVersion.txt on Windows or macOS (UNITY_EDITOR
+  # overrides the path). One string for both machines on purpose: the
+  # framework's test-run.sh reads `commands.test` as a single scalar, so the
+  # per-OS map form would leave it without a command. Unity cannot open one
+  # project in two instances: close the Unity editor before running them.
   #
   # `build` and `run` are not set: builds are made by hand from
   # File > Build Profiles (see Docs/Builds/MacDesdeWindows.md) and there is no
   # agreed player build path yet. Set them with /project-settings once there is.
   build: "[TO BE CONFIGURED]"
-  test: '"/Applications/Unity/Hub/Editor/6000.3.5f2/Unity.app/Contents/MacOS/Unity" -batchmode -runTests -projectPath . -testPlatform EditMode -testResults test-results/editmode.xml'
+  test: "bash Tools/unity-editor.sh -batchmode -runTests -projectPath . -testPlatform EditMode -testResults test-results/editmode.xml"
   run: "[TO BE CONFIGURED]"
-  smoke: '"/Applications/Unity/Hub/Editor/6000.3.5f2/Unity.app/Contents/MacOS/Unity" -batchmode -quit -projectPath . -logFile -'
+  smoke: "bash Tools/unity-editor.sh -batchmode -quit -projectPath . -logFile -"
 
 modes:
   rigor: minimal
