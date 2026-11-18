@@ -34,10 +34,14 @@ valores por defecto que el framework asume para Unity.
   URP/HDRP (es Built-in Render Pipeline, con Shader Graph en target Built-In),
   UI Toolkit (es uGUI), el Input System nuevo (es Input Manager clásico),
   Addressables y DOTS.
-- **Pruebas**: todavía no hay. En Unity van en `Assets/Tests/EditMode/` y
-  `Assets/Tests/PlayMode/`; `com.unity.test-framework` no está en el manifiesto
-  (`/test-setup` lo prepara). Las validaciones actuales son scripts de editor
-  (`CombatRulesValidation`, `DiceValidation`, `PerformanceValidation`...).
+- **Pruebas**: tests EditMode (NUnit) en `Assets/Tests/EditMode/Editor/`. La
+  subcarpeta `Editor` es obligatoria: el juego no usa `.asmdef`, así que solo el
+  ensamblado predefinido `Assembly-CSharp-Editor` puede referenciar el código del
+  juego; `Scripts/AssemblyInfo.cs` le abre los `internal`. `com.unity.test-framework`
+  es dependencia explícita del manifiesto. Se corren con `commands.test` (Unity
+  cerrado) o desde Window > General > Test Runner. Las validaciones de editor
+  (`CombatRulesValidation`, `DiceValidation`, `PerformanceValidation`...) siguen
+  siendo menús, no tests. `Assets/Tests/PlayMode/` no existe todavía.
 - **`Docs/` es `docs/`**: las rutas `docs/...` del framework (ADRs, referencia
   del motor, registros) viven dentro de la carpeta `Docs/` que ya existía, junto
   a `Docs/Devlog`, `Docs/VFX`, `Docs/Performance` y `Docs/Builds`. macOS y
