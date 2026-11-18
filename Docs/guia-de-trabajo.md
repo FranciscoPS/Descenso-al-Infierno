@@ -166,6 +166,12 @@ memoria" (para una convención nueva).
   modelo distinto al de la sesión (puede costar más); ver `.claude/docs/model-tiers.md`.
 - **Contexto**: en sesiones largas el contexto se compacta solo; el checkpoint y la
   memoria cubren el hueco, pero conviene cerrar una historia por sesión.
+- **Fuentes TMP "modificadas" sin tocarlas**: `Almendra-Regular SDF.asset` y
+  `CinzelDecorative-Bold SDF.asset` tienen el atlas dinámico; cada letra nueva que el
+  editor dibuja se guarda en el `.asset` (es un caché, el build lo limpia). Para que
+  git no lo vea, `bash Tools/ignorar-cache-fuentes-tmp.sh` una vez por máquina
+  (`skip-worktree`). Si regeneras una fuente a propósito: `--quitar`, commit, y volver
+  a ponerlo.
 
 ## 9. Evidencia visual y Jira
 
