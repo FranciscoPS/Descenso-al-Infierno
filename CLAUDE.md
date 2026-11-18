@@ -56,6 +56,15 @@ valores por defecto que el framework asume para Unity.
   en Jira (proyecto `DAI`); los enlaces están en `Docs/referencias-externas.md`
   y el servidor MCP `atlassian` (`.mcp.json`) los hace legibles desde la sesión.
   Cada historia en `production/epics/` lleva la clave de su ticket (`DAI-NNN`).
+- **Evidencia visual: en Jira, nunca en git.** `production/qa/evidence/` solo guarda
+  texto (`stamp.txt` y el `<historia>-evidence.md`); `.gitignore` excluye sus imágenes.
+  Las capturas se toman con `Editor/EvidenceCapture.cs`, se quedan en disco hasta que
+  `/story-done` cierra la historia, y al cerrar se suben **como máximo 2 "antes" y 2
+  "después"** a un comentario del ticket (`uploadAttachmentToJiraIssue` fase 1 +
+  `addOrEditJiraIssueComment` en HTML con `inlineFileId`); después se sacan del repo
+  todas las imágenes y el ticket pasa a *Listo* (`transitionJiraIssue`). Al marcar una
+  historia In Progress, el ticket pasa a *En curso*. Procedimiento completo en
+  `Docs/guia-de-trabajo.md`, sección "Evidencia visual y Jira".
 
 ## Project Structure
 

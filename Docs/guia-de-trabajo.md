@@ -65,15 +65,21 @@ Se cambian con `/project-settings`.
    escribe el checkpoint. Durante el proceso pregunta por decisiones mayores y pide
    permiso para escribir.
 4. **Evidencia**: una historia Visual/Feel o UI necesita una captura **retenida** en
-   `production/qa/evidence/` (y un `-evidence.md` con el visto bueno). Se toma en la
-   Game View 16:9 (1600 × 900), o la sesión la captura en batch con Unity cerrado.
-   Sin captura, `/story-done` no cierra.
+   `production/qa/evidence/<historia>/` mientras se cierra, y un `-evidence.md` con el
+   visto bueno. La sesión la captura en batch con Unity cerrado
+   (`Editor/EvidenceCapture.cs`: cámara de juego real y primeros planos por nombre,
+   "antes" y "después" con el mismo encuadre). Sin captura, `/story-done` no cierra.
+   Las imágenes **no se commitean nunca**: ver la sección "Evidencia visual y Jira".
 5. **Lanzar `/story-done <ruta>`**: comprueba que la evidencia existe, que lo tocado
-   coincide con `## Files`, y marca la historia como Done.
-6. **Commit**: "haz el commit". Mensaje convencional (`feat:`, `fix:`, `chore:`,
-   `docs:`, `test:`) con la clave `DAI-N` en el cuerpo. Si tocó `Scripts/Combat`,
-   antes se corren los tests (Unity cerrado, un minuto).
-7. **Jira**: "mueve DAI-N a Listo y comenta el commit".
+   coincide con `## Files`, pregunta por las decisiones propias de la sesión y marca
+   la historia como Complete.
+6. **Jira y limpieza** (la sesión lo hace al cerrar, sin pedirlo aparte): sube 2
+   capturas "antes" y 2 "después" a un comentario del ticket, saca todas las imágenes
+   del repo y pasa el ticket a *Listo*.
+7. **Commit**: `/story-done` lo ofrece al final; también vale "haz el commit".
+   Mensaje convencional (`feat:`, `fix:`, `chore:`, `docs:`, `test:`) con la clave
+   `DAI-N` en el cuerpo y rutas explícitas (nunca `git add -A`). Si tocó
+   `Scripts/Combat`, antes se corren los tests (Unity cerrado, un minuto).
 8. **Docs**: si cambiaron reglas, balance o escena de entrada, se actualiza el README
    (regla 9 del README); si cambió el diseño, se refleja en Confluence.
 
@@ -161,7 +167,45 @@ memoria" (para una convención nueva).
 - **Contexto**: en sesiones largas el contexto se compacta solo; el checkpoint y la
   memoria cubren el hueco, pero conviene cerrar una historia por sesión.
 
-## 9. Tests
+## 9. Evidencia visual y Jira
+
+Regla (decidida el 2026-11-18 al cerrar DAI-6): **el repositorio no guarda imágenes de
+evidencia**; viven en el ticket de Jira. `.gitignore` excluye `png`, `jpg` y `gif` de
+`production/qa/evidence/`, así que en git solo quedan `stamp.txt` (hash de los archivos
+revisados) y `<historia>-evidence.md` (el sign-off, que dice dónde están las imágenes).
+
+El orden importa, porque `/story-done` exige la captura **en disco** para cerrar:
+
+1. **Capturar** (Unity cerrado), con el mismo encuadre antes y después:
+   ```
+   bash Tools/unity-editor.sh -batchmode -quit -projectPath . -executeMethod DescensoCartas3D.EditorTools.EvidenceCapture.CapturarEntorno -evidenceOut production/qa/evidence/<historia> -evidencePrefix antes -evidenceTargets "Objeto_A,Objeto_B"
+   ```
+   Lo mismo con `-evidencePrefix despues` tras implementar. `-evidenceTargets` son
+   nombres de objetos de `MesaAuto` para primeros planos; sin él usa la lista por
+   defecto (rocas y raíz); `-evidenceTilt x,y,z` inclina la pieza para ver qué cambia
+   al mecerse. Las hojas comparativas lado a lado se montan con Python (`pillow`) en
+   la carpeta temporal de la sesión.
+2. **Francisco revisa y aprueba** (en Play, Game View 16:9, o las hojas comparativas).
+3. **`/story-done`** con las imágenes aún en disco: comprueba el sello
+   (`review-receipts.sh check`), el sign-off y el alcance.
+4. **Subir a Jira, al cerrar** (lo hace la sesión): como máximo **2 "antes" y 2
+   "después"** (la cámara de juego completa y el primer plano más representativo).
+   Herramientas MCP: `uploadAttachmentToJiraIssue` fase 1 (devuelve un `curl` que se
+   ejecuta desde la shell y da un `fileId`), luego `addOrEditJiraIssueComment` con
+   `contentFormat: html` e `inlineFileId` (no ejecutar la fase 2: incrustar ya adjunta).
+   El comentario resume qué se hizo y etiqueta cada imagen.
+5. **Sacar las imágenes del repo**: todas las de `production/qa/evidence/<historia>/`
+   (también las de iteraciones descartadas) a la carpeta temporal de la sesión, y
+   `git add -A -- production/qa/evidence/<historia>` para que el índice quede limpio.
+6. **Estado del ticket**: *En curso* al marcar la historia In Progress (`/dev-story`),
+   *Listo* al cerrarla (`transitionJiraIssue`, transición "Listo", id 31 en este sitio).
+7. **Commit** con rutas explícitas: código, materiales, historia, épico, índice,
+   `stamp.txt` y el `-evidence.md`.
+
+Si una historia no es visual (Logic, Config), no hay imágenes: el ticket se cierra con
+el comentario del commit.
+
+## 10. Tests
 
 43 tests EditMode (NUnit) en `Assets/Tests/EditMode/Editor/`, deterministas y sin
 escena. Se corren con Unity cerrado:

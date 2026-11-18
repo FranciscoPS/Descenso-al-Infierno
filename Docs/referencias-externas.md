@@ -19,3 +19,7 @@ Documentación y seguimiento del proyecto que viven fuera del repositorio.
 - La fuente de verdad del diseño es Confluence; `design/game-brief.md` es el
   resumen de una página que el framework exige a `rigor: minimal`, y debe
   enlazar a la página de Confluence de la que se derivó.
+- La evidencia visual de cada historia (2 capturas "antes" y 2 "después", máximo)
+  vive en un comentario de su ticket de Jira, nunca en el repositorio; el ticket pasa
+  a *En curso* al empezar la historia y a *Listo* al cerrarla. Procedimiento en
+  `Docs/guia-de-trabajo.md`, sección "Evidencia visual y Jira".
