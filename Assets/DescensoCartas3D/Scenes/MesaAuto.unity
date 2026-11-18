@@ -5881,6 +5881,30 @@ PrefabInstance:
       propertyPath: m_LocalRotation.z
       value: -0
       objectReference: {fileID: 0}
+    - target: {fileID: 1181699664991597689, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.4238882
+      objectReference: {fileID: 0}
+    - target: {fileID: 1181699664991597689, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.4238882
+      objectReference: {fileID: 0}
+    - target: {fileID: 1181699664991597689, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.4238882
+      objectReference: {fileID: 0}
+    - target: {fileID: 1181699664991597689, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 7.4036
+      objectReference: {fileID: 0}
+    - target: {fileID: 1181699664991597689, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -3.8759
+      objectReference: {fileID: 0}
+    - target: {fileID: 1181699664991597689, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.41329
+      objectReference: {fileID: 0}
     - target: {fileID: 1973458350829659499, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: InitialModule.startSizeY.minMaxState
       value: 3
@@ -6099,7 +6123,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7235370202056303429, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.w
-      value: -0.85475063
+      value: -0.8547507
       objectReference: {fileID: 0}
     - target: {fileID: 7235370202056303429, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.x
@@ -6107,7 +6131,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7235370202056303429, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0.23704338
+      value: -0.2370434
       objectReference: {fileID: 0}
     - target: {fileID: 7235370202056303429, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.z
@@ -6115,7 +6139,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7258560746650897520, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.w
-      value: -0.5250277
+      value: -0.52502763
       objectReference: {fileID: 0}
     - target: {fileID: 7258560746650897520, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.x
@@ -6123,7 +6147,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7258560746650897520, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0.7209864
+      value: -0.72098637
       objectReference: {fileID: 0}
     - target: {fileID: 7258560746650897520, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.z
@@ -6148,6 +6172,14 @@ PrefabInstance:
     - target: {fileID: 8378178762483162038, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_Name
       value: Entorno_Abismo
+      objectReference: {fileID: 0}
+    - target: {fileID: 8851763189254349823, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 5.18
+      objectReference: {fileID: 0}
+    - target: {fileID: 8851763189254349823, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -4.66
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
