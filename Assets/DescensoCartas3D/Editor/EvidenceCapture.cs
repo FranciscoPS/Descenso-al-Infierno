@@ -48,6 +48,10 @@ namespace DescensoCartas3D.EditorTools
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             Camera main = Camera.main;
             if (main == null) throw new InvalidOperationException("[EvidenceCapture] MesaAuto no tiene una cámara con la etiqueta MainCamera.");
+            // En batch no corre el bucle del editor, así que MirarCamara no orienta sus planos (halos, llamas): se
+            // orientan aquí como en Play. Los primeros planos solo trasladan la cámara, así que siguen valiendo.
+            foreach (var plano in Object.FindObjectsByType<DescensoCartas3D.Entorno.MirarCamara>(FindObjectsSortMode.None))
+                plano.transform.rotation = main.transform.rotation;
 
             Transform pose = main.transform;
             Vector3 position = pose.position;

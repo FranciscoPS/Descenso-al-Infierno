@@ -1,0 +1,9 @@
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/VFX/LlamaTubo.shader 092e4a066a41096425d8179178b249b8d8192fb7
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/MallaCel.cs 4c681a6538fadd85ad40ffee53d00d061ca0ba3e
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/VfxBuilder.cs 8b611e2a2daa7364d748d09db25f97b0bc7daedc
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/EntornoBuilder.cs 64ad7248776666e04b49dbe701c1747060edc8cb
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Models/Generated/Entorno/Llama_Trenza.asset cb88a2aaae414a405e6bf00a5f6223271f870c6e
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/EfectosCel/M_Cel_LlamaTubo_Cian_Mundo.mat a315b8ced1e5ce8e3ffa4be1b5c86896dc919eba
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/EfectosCel/M_Cel_LlamaTubo_Sangre_Mundo.mat 7d50c4dd58c4838b21f92add14f6e968138de1cf
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Prefabs/Entorno/Brasero.prefab e6596f676b16aac9370d889fedfad54f11adf9cb
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Prefabs/Entorno/Brasero_Juez.prefab 4ddaba890dd5da8d0ed35194e2679524dbf6ce27

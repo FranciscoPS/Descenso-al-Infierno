@@ -136,8 +136,8 @@ namespace DescensoCartas3D.EditorTools
             GameObject pRocaA = Prefab("Roca_A", () => PiezaFlotante("Roca_A", rocaA, roca, 0.22f, 9f));
             GameObject pRocaB = Prefab("Roca_B", () => PiezaFlotante("Roca_B", rocaB, roca, 0.3f, 7f));
             GameObject pRocaC = Prefab("Roca_C", () => PiezaFlotante("Roca_C", rocaC, roca, 0.4f, 5.5f));
-            Material llamaCian = LlamaGrande("Cian_Mundo");
-            Material llamaCarmesi = LlamaGrande("Sangre_Mundo");
+            Material llamaCian = LlamaPlana("Cian_Mundo");
+            Material llamaCarmesi = LlamaPlana("Sangre_Mundo");
             GameObject pBrasero = Prefab("Brasero", () => Brasero("Brasero", braseroCuerpo, braseroAro, hierro, oro, plano, halo, llamaCian));
             GameObject pBraseroJuez = Prefab("Brasero_Juez", () => Brasero("Brasero_Juez", braseroCuerpo, braseroAro, hierro, oro, plano, haloRojo, llamaCarmesi));
             GameObject pCadena = Prefab("Cadena", () =>
@@ -338,48 +338,76 @@ namespace DescensoCartas3D.EditorTools
             return go;
         }
 
-        /// <summary>Material de llama grande (lo crea el constructor de VFX): Materials/EfectosCel/M_Cel_Llama_*.</summary>
-        private static Material LlamaGrande(string name)
+        /// <summary>Material de la llama de los braseros (lo crea el constructor de VFX; si falta, lo crea aquí): Materials/EfectosCel/M_Cel_LlamaPlana_*.</summary>
+        private static Material LlamaPlana(string name)
         {
-            var material = AssetDatabase.LoadAssetAtPath<Material>($"Assets/DescensoCartas3D/Materials/EfectosCel/M_Cel_Llama_{name}.mat");
-            if (material == null) throw new InvalidOperationException($"Falta el material de llama '{name}' (ejecuta antes el constructor de VFX).");
+            string path = $"Assets/DescensoCartas3D/Materials/EfectosCel/M_Cel_LlamaPlana_{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                VfxBuilder.CrearMaterialesLlamaPlana();
+                material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            }
+            if (material == null) throw new InvalidOperationException($"Falta el material de la llama de los braseros '{name}' y no se pudo crear.");
             return material;
         }
 
+        // La llama del brasero es un quad unitario con el pivote en el centro de su base (Plano_Llama), que mira a la
+        // cámara (MirarCamara), con el shader LlamaPlana: la escala es el ancho y el alto del dibujo. Al girar hacia la
+        // cámara gira alrededor de la base, así la base se queda en el cuenco en vez de adelantarse y tapar su frente,
+        // como pasaba con el quad centrado. La base se apoya justo encima del disco oscuro del hueco (MallaBrasero, a
+        // y = 1.085) y dentro del aro (que llega a 1.1): si quedara debajo, el disco taparía la parte baja del plano,
+        // que se inclina hacia atrás, y la llama parecería salir de detrás del cuenco. 1.35 de alto (Francisco pidió un
+        // cuarto menos que los 1.8 de antes; la llama ocupa el 80 % y el resto es para las lenguas que se desprenden)
+        // y 2.25 de ancho (la proporción 5:3 del prototipo: la llama se inclina y se mece en altos del quad).
+        private const float LlamaBaseY = 1.09f, LlamaAlto = 1.35f, LlamaAncho = 2.25f;
+
+        private static Mesh MallaLlamaPlana()
+            => Malla("Plano_Llama", m => m.QuadUv(new Vector3(-0.5f, 0f, 0f), new Vector3(0.5f, 0f, 0f), new Vector3(0.5f, 1f, 0f), new Vector3(-0.5f, 1f, 0f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), Vector3.back));
+
         private static GameObject LlamaDeBrasero(Transform brazier, Material flame)
         {
-            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MeshFolder}/Plano_Halo.asset");
-            if (mesh == null) throw new InvalidOperationException("Falta la malla Plano_Halo");
-            // Un plano que mira siempre a la cámara con UNA llama grande dibujada por el shader LlamaCel. El plano
-            // está centrado, así que sube media altura para apoyar la base de la llama en el cuenco.
-            const float width = 1.35f, height = 2.0f;
-            GameObject go = Pieza("Llama", mesh, flame, brazier);
-            go.transform.localPosition = new Vector3(0f, 1.0f + height * 0.5f, 0f);
-            go.transform.localScale = new Vector3(width, height, 1f);
+            // UNA llama dibujada entera por el shader LlamaPlana, en un plano que mira siempre a la cámara.
+            GameObject go = Pieza("Llama", MallaLlamaPlana(), flame, brazier);
+            go.transform.localPosition = new Vector3(0f, LlamaBaseY, 0f);
+            go.transform.localScale = new Vector3(LlamaAncho, LlamaAlto, 1f);
             go.AddComponent<MirarCamara>();
             return go;
         }
 
+        /// <summary>Menú de <see cref="CambiarLlamasDeLosBraseros"/>, con confirmación: rehace el hijo "Llama" de los braseros.</summary>
+        [MenuItem("Tools/Descenso al Infierno/Entorno/Rehacer la llama de los braseros (sobrescribe)")]
+        public static void CambiarLlamasDeLosBraserosMenu()
+        {
+            if (!EditorUtility.DisplayDialog("Cambiar las llamas", "Se rehace el hijo \"Llama\" de los prefabs Brasero y Brasero_Juez con la llama plana. Los cambios hechos a mano en ese hijo se pierden.", "Cambiar", "Cancelar")) return;
+            CambiarLlamasDeLosBraseros();
+        }
+
         /// <summary>
-        /// Cambia, en los prefabs de brasero que ya existen, la llama antigua de partículas por la llama de la escena
-        /// de pruebas. Sólo toca el hijo "Llama" cuando todavía es la de partículas; lo demás del prefab se respeta.
+        /// Pone la llama plana (shader LlamaPlana) en los prefabs de brasero que ya existen: quita el hijo "Llama" que
+        /// tengan (la llama de partículas, el plano con LlamaCel o una llama de tubo anterior) y crea uno nuevo con el
+        /// material y las medidas actuales. Sólo toca ese hijo, así que se puede repetir tras ajustar las medidas. Crea
+        /// los materiales y el quad Plano_Llama si faltan. Sin diálogo, para batch:
+        /// <c>-executeMethod DescensoCartas3D.EditorTools.EntornoBuilder.CambiarLlamasDeLosBraseros</c>.
         /// </summary>
         public static void CambiarLlamasDeLosBraseros()
         {
-            Material cian = LlamaGrande("Cian_Mundo");
-            Material carmesi = LlamaGrande("Sangre_Mundo");
+            Material cian = LlamaPlana("Cian_Mundo");
+            Material carmesi = LlamaPlana("Sangre_Mundo");
+            int cambiados = 0;
             foreach ((string prefab, Material flame) in new[] { ("Brasero", cian), ("Brasero_Juez", carmesi) })
             {
                 string path = $"{PrefabFolder}/{prefab}.prefab";
-                if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) continue;
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) throw new InvalidOperationException("Falta el prefab " + path);
                 GameObject root = PrefabUtility.LoadPrefabContents(path);
                 try
                 {
                     Transform old = root.transform.Find("Llama");
-                    if (old != null && old.GetComponentInChildren<ParticleSystem>(true) == null) continue;   // ya no es la de partículas
                     if (old != null) Object.DestroyImmediate(old.gameObject);
                     LlamaDeBrasero(root.transform, flame);
                     PrefabUtility.SaveAsPrefabAsset(root, path);
+                    cambiados++;
                 }
                 finally
                 {
@@ -387,6 +415,7 @@ namespace DescensoCartas3D.EditorTools
                 }
             }
             AssetDatabase.SaveAssets();
+            Debug.Log($"[EntornoBuilder] Llama plana puesta en {cambiados} prefab(s) de brasero.");
         }
 
         private static GameObject Brasero(string name, Mesh body, Mesh ring, Material iron, Material gold, Mesh plane, Material halo, Material flame)
