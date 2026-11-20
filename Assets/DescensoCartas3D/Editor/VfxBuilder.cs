@@ -117,20 +117,22 @@ namespace DescensoCartas3D.EditorTools
 
         private const string LlamaPlanaShader = "Descenso/VFX/LlamaPlana";
 
-        /// <summary>Paletas de las llamas de los braseros (shader LlamaPlana, siempre en el mundo): núcleo, claro, cuerpo, sombra y tinta.</summary>
-        private static readonly (string name, string core, string light, string body, string shade, string ink)[] PaletasLlamaBrasero =
+        /// <summary>
+        /// Paletas de las llamas de los braseros (shader LlamaPlana, siempre en el mundo): núcleo (casi blanco), claro (la
+        /// llama de delante), cuerpo (la capa de atrás) y sombra (los jirones lejanos).
+        /// </summary>
+        private static readonly (string name, string core, string light, string body, string shade)[] PaletasLlamaBrasero =
         {
-            ("Cian_Mundo", "F4FFFC", "A6FFF0", "5BE8DA", "1FA39C", "0B4A4C"),
-            ("Sangre_Mundo", "FFE0C8", "FF8A5C", "F0283A", "A80C22", "3A0410"),
+            ("Cian_Mundo", "F2FFFD", "86F5E8", "32CFC3", "137F7A"),
+            ("Sangre_Mundo", "FFE0C8", "FF8A5C", "F0283A", "A80C22"),
         };
 
-        private static void PaletaLlamaBrasero(Material m, (string name, string core, string light, string body, string shade, string ink) p)
+        private static void PaletaLlamaBrasero(Material m, (string name, string core, string light, string body, string shade) p)
         {
             m.SetColor("_ColorNucleo", Hex(p.core));
             m.SetColor("_ColorClaro", Hex(p.light));
             m.SetColor("_ColorCuerpo", Hex(p.body));
             m.SetColor("_ColorSombra", Hex(p.shade));
-            m.SetColor("_ColorTinta", Hex(p.ink, 0.9f));
             m.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
         }
 
@@ -156,10 +158,11 @@ namespace DescensoCartas3D.EditorTools
         }
 
         /// <summary>
-        /// Vuelve a poner en los materiales de la llama de los braseros que ya existen los valores por defecto del
-        /// shader (forma, movimiento y cortes) y su paleta, sin recrear el asset: los prefabs siguen apuntando al mismo
-        /// material. Es el paso explícito para que un ajuste hecho en el shader llegue a los materiales; a diferencia
-        /// de la regeneración forzada no toca ningún otro efecto. Sin diálogo, para batch:
+        /// Rehace en limpio los materiales de la llama de los braseros que ya existen: todos los valores por defecto del
+        /// shader y su paleta, sin propiedades de shaders anteriores. Se copian sobre el asset existente, así conserva su
+        /// .meta y los prefabs siguen apuntando al mismo material. Es el paso explícito para que un ajuste hecho en el
+        /// shader llegue a los materiales; a diferencia de la regeneración forzada no toca ningún otro efecto. Sin diálogo,
+        /// para batch:
         /// <c>-executeMethod DescensoCartas3D.EditorTools.VfxBuilder.RestablecerMaterialesLlamaPlana</c>.
         /// </summary>
         public static void RestablecerMaterialesLlamaPlana()
@@ -171,14 +174,18 @@ namespace DescensoCartas3D.EditorTools
             {
                 var material = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/M_Cel_LlamaPlana_{paleta.name}.mat");
                 if (material == null) continue;
-                material.shader = shader;
-                for (int i = 0; i < shader.GetPropertyCount(); i++)
+                var limpio = new Material(shader);
+                try
                 {
-                    ShaderPropertyType type = shader.GetPropertyType(i);
-                    if (type == ShaderPropertyType.Float || type == ShaderPropertyType.Range)
-                        material.SetFloat(shader.GetPropertyNameId(i), shader.GetPropertyDefaultFloatValue(i));
+                    PaletaLlamaBrasero(limpio, paleta);
+                    string nombre = material.name;
+                    EditorUtility.CopySerialized(limpio, material);
+                    material.name = nombre;
                 }
-                PaletaLlamaBrasero(material, paleta);
+                finally
+                {
+                    Object.DestroyImmediate(limpio);
+                }
                 EditorUtility.SetDirty(material);
                 restablecidos++;
             }

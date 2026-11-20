@@ -25,57 +25,63 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _A1: 0.09
-    - _A2: 0.03
-    - _Afinado: 0.75
-    - _Alto: 0.8
-    - _Ancho: 0.27
-    - _AnchoEspina: 0.04
-    - _Borde: 0.045
+    - _Afinado: 0.85
+    - _Alto: 0.9
+    - _Ancho: 0.19
+    - _AnchoVeta: 0.045
+    - _AtrasAlto: 1.12
+    - _AtrasAncho: 1.5
+    - _AtrasEro: 0.8
     - _Brillo: 1
-    - _Bultos: 0.35
-    - _Crece: 1
+    - _CaidaNucleo: 1.6
+    - _Calor: 0.75
+    - _CalorX: 0.09
+    - _CalorY: 0.3
+    - _CorteNucleo: 0.55
     - _Cuadros: 0
+    - _Ero0: 0.18
+    - _Ero1: 1.5
+    - _EroPot: 1.5
+    - _EroX: 6
+    - _EroY: 1.35
     - _Espejo: 0
-    - _Espinas: 2
-    - _Extra: 0.08
-    - _Filo: 0.012
-    - _Fondo: 0.1
-    - _Gancho: 0.2
-    - _Garra: 0.13
-    - _Hunde: 0.45
-    - _Inclina: 0.3
-    - _InclinaEspina: 0.5
-    - _K1: 3.5
-    - _K2: 9
-    - _KBultos: 3
-    - _KNucleo: 6
-    - _LargoEspina: 0.26
-    - _Lenguas: 2
-    - _Mordiscos: 4
-    - _Parpadeo: 0.015
-    - _RadioLengua: 0.07
-    - _RadioMordisco: 0.15
-    - _Respira: 0.04
+    - _FlujoX: 2.2
+    - _FlujoY: 1.5
+    - _Fondo: 0.08
+    - _Gancho: 0.1
+    - _JironesDesde: 0.12
+    - _JironesHasta: 0.45
+    - _KOnda: 4.5
+    - _LejosAlfa: 0.85
+    - _LejosAlto: 1.02
+    - _LejosAncho: 1.9
+    - _LejosEro: 1.2
+    - _Mece: 0.1
+    - _Onda: 0.05
+    - _Pavesas: 7
+    - _RadioPavesa: 0.018
+    - _RadioResplandor: 0.3
+    - _Rendijas: 0.6
+    - _RendijasX: 7.5
+    - _RendijasY: 1.4
+    - _Resplandor: 0.4
     - _Semilla: 0
-    - _SubeLengua: 0.4
-    - _TintaPx: 0
-    - _V1: 2.6
-    - _V2: 3.5
-    - _VBultos: 1.6
-    - _VNucleo: 2.6
-    - _VelEspinas: 0.5
-    - _VelGancho: 0.5
-    - _VelInclina: 0.35
-    - _VelLenguas: 0.7
-    - _VelMordiscos: 0.5
-    - _VelRespira: 1.1
+    - _VelEro: 2
+    - _VelFlujo: 1.7
+    - _VelMece: 0.32
+    - _VelOnda: 2.6
+    - _VelPavesas: 0.5
+    - _VelRendijas: 1.6
+    - _VelVeta: 1.5
+    - _VetaX: 6
+    - _VetaY: 0.9
+    - _Vientre: 0.22
+    - _Warp: 0.11
     - _ZTest: 4
     m_Colors:
-    - _ColorClaro: {r: 0.6509804, g: 1, b: 0.9411765, a: 1}
-    - _ColorCuerpo: {r: 0.35686275, g: 0.9098039, b: 0.85490197, a: 1}
-    - _ColorNucleo: {r: 0.95686275, g: 1, b: 0.9882353, a: 1}
-    - _ColorSombra: {r: 0.12156863, g: 0.6392157, b: 0.6117647, a: 1}
-    - _ColorTinta: {r: 0.043137256, g: 0.2901961, b: 0.29803923, a: 0.9}
+    - _ColorClaro: {r: 0.5254902, g: 0.9607843, b: 0.9098039, a: 1}
+    - _ColorCuerpo: {r: 0.19607843, g: 0.8117647, b: 0.7647059, a: 1}
+    - _ColorNucleo: {r: 0.9490196, g: 1, b: 0.99215686, a: 1}
+    - _ColorSombra: {r: 0.07450981, g: 0.49803922, b: 0.47843137, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
