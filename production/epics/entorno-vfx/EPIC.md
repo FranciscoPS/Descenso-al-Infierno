@@ -5,7 +5,7 @@
 > **Architecture Module**: Entorno (`Prefabs/Entorno/Entorno_Abismo`, materiales y VFX de `Prefabs/Vfx`)
 > **Status**: Ready
 > **Jira**: DAI-19 — https://blackdoorstudios.atlassian.net/browse/DAI-19
-> **Stories**: story-001 (DAI-6) — Complete; story-002 (DAI-5, cierra también DAI-4) — Complete; story-003 (DAI-24) — Ready
+> **Stories**: story-001 (DAI-6) — Complete; story-002 (DAI-5, cierra también DAI-4) — Complete; story-003 (DAI-24) — Complete
 
 ## Overview
 
@@ -21,7 +21,7 @@ backlog de Jira:
 
 - DAI-5 + DAI-4 — Llama de las antorchas: una sola llama viva, plana, al modo de Belmont's Curse → `story-002-dai-5-llama-3d-de-las-antorchas.md` (Complete)
 - DAI-6 — Arreglar texturas de las piedras volando y del fondo del escenario → `story-001-dai-6-texturas-piedras-y-fondo.md` (Complete)
-- DAI-24 — El escenario en tonos sólidos, sin texturas, como las rocas → `story-003-dai-24-tonos-solidos-sin-texturas.md`
+- DAI-24 — El escenario en tonos sólidos, sin texturas, como las rocas → `story-003-dai-24-tonos-solidos-sin-texturas.md` (Complete)
 
 ## Definition of Done
 

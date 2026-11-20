@@ -2,7 +2,7 @@
 
 > **Epic**: Entorno y VFX de la mesa (DAI-19)
 > **Jira**: DAI-24 — https://blackdoorstudios.atlassian.net/browse/DAI-24 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Presentation
 > **Type**: Visual/Feel
 > **Estimate**: L
@@ -72,7 +72,7 @@ Propuesta de partida (la decide `/dev-story` con el especialista de shaders):
 
 1. **Ruinas y muro de la isla**: `M_Ruina` y `M_Isla_Muro` pasan a `PiedraCel` sin textura y con `_SinAristasDeTinta`, como `M_Roca`, cada uno con su par de tonos. Sin cambio de malla.
 2. **Variedad por pieza**: una propiedad nueva en `PiedraCel` (p. ej. `_VariacionPieza`) que desplaza el tono de cada objeto con una semilla sacada de su posición (`unity_ObjectToWorld`), como ya hace `LlamaPlana`. A 0, sin variedad. Mismo material para todas las piezas de un tipo.
-3. **Suelo**: un solo color sólido. `M_Losa` usa `PiedraCel` con los mismos tonos que el muro de la isla, así la plataforma se lee como una pieza. La malla `Losa_Plano` es el polígono de 16 lados, para que el contorno de tinta vea el suelo. La primera versión (anillos y losas de color plano dibujados por `Losa.shader` en coordenadas polares) la descartó Francisco al verla; `Losa.shader` queda sin uso.
+3. **Suelo**: un solo color sólido. `M_Losa` usa `PiedraCel` con los mismos tonos que el muro de la isla, así la plataforma se lee como una pieza. La malla `Losa_Plano` es el polígono de 16 lados, para que el contorno de tinta vea el suelo. La primera versión (anillos y losas de color plano dibujados por `Losa.shader` en coordenadas polares) la descartó Francisco al verla; `Losa.shader` se borró al cerrar la historia (sigue en el historial de git).
 4. **Casillas**: `Casilla` dibuja el marco y el hueco como zonas sólidas por UV (`_Hueco` ya existe) en lugar del alfa de `T_Casilla`; el color de estado de `BoardSlot` enciende el marco.
 5. **Carta del Juez**: `Pintado` sin textura, con zonas sólidas (fondo y marco); el tinte ×2 de `_Color` se conserva para los destellos.
 6. **Cielo**: `CieloAbismo` sin `T_Ruido`: el degradado y, si quedan, bancos y rayos en tonos planos sin ruido.
@@ -113,6 +113,7 @@ Propuesta de partida (la decide `/dev-story` con el especialista de shaders):
 - Assets/DescensoCartas3D/Materials/Entorno/M_Hierro.mat
 - Assets/DescensoCartas3D/Materials/Entorno/M_Oro.mat
 - Assets/DescensoCartas3D/Materials/Entorno/M_Cristal.mat
+- README.md
 
 ---
 
@@ -142,7 +143,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 **Required evidence**:
 - 2 capturas "antes" y 2 "después" con la misma cámara (cámara de juego y un primer plano de ruinas y suelo), subidas al comentario de cierre de DAI-24; sign-off en `production/qa/evidence/story-003-dai-24-tonos-solidos-sin-texturas-evidence.md`; sello `production/qa/evidence/story-003-dai-24-tonos-solidos-sin-texturas/stamp.txt`. Las imágenes no se commitean (ver `Docs/guia-de-trabajo.md`, sección 9).
 
-**Status**: [ ] Not yet created
+**Status**: [x] Retained and signed off 2026-11-19 (imágenes en Jira DAI-24)
 
 ---
 
@@ -150,3 +151,19 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: None (story-001 y story-002 están Complete)
 - Unlocks: None
+
+## Completion Notes
+**Completed**: 2026-11-19
+**Criteria**: 6/6 passing (Francisco confirmó AC-4, AC-5 y la fluidez de AC-6)
+**Deviations**: ADVISORY: la historia pasó por una versión del suelo en zonas de color (anillos y losas) que Francisco descartó por un solo color sólido; la revisión de motor obligó a que la malla `Losa_Plano` sea el polígono del suelo (el contorno de tinta no veía el recorte por shader), cambio de malla que la historia dejaba fuera y que aprobó Francisco. Quedan seis texturas sin uso (`T_Losa`, `T_Losa_Emision`, `T_Sillares`, `T_Casilla`, `T_Altar`, `T_Ruido`): no se borraron porque el generador de arte (`Editor/Arte/`, menú Arte > Repintar todas) las vuelve a pintar y quitarlas pide tocar el catálogo de arte (historia aparte). `T_Cadena` sigue en uso por `M_Cel_Cadena` (VFX). `Losa.shader` se borró al cerrar (sigue en el historial de git). Cuatro constantes de ajuste fijas en los shaders (`BRILLO_MAS` y `BRILLO_MENOS` en `PiedraCel`, `BRILLO_CASILLA` y `GANANCIA_ENERGIA` en `Casilla`) no son propiedades del material. `BoardSlot` activa `_EMISSION` en el material compartido y ensucia `M_Casilla_Pintada.mat` en cada Play (anterior a esta historia). El README (seis filas del escenario) se actualizó al cerrar. OUT OF SCOPE: ninguno.
+**Test Evidence**: capturas en el comentario de cierre de DAI-24 (https://blackdoorstudios.atlassian.net/browse/DAI-24?focusedCommentId=10079), no en el repo; sign-off en `production/qa/evidence/story-003-dai-24-tonos-solidos-sin-texturas-evidence.md`; sello `production/qa/evidence/story-003-dai-24-tonos-solidos-sin-texturas/stamp.txt` (21 archivos, todos UNCHANGED)
+**Reviewed by**: self, no independent review (la revisión de motor de `unity-shader-specialist` encontró un fallo serio en el suelo y varios menores, todos corregidos; no midió coste)
+
+## Calls beyond the design
+- Suelo en el verde del muro de la isla (luz `6E9F7C`, sombra `3F6B57`, niebla 0.55, variedad 0.4; `EntornoBuilder.MaterialesSolidos`); se pierden el latido del sello cian y el borde dorado de la losa · kept 2026-11-19
+- Variedad por pieza con semilla de la posición x,z: brillo de -35 % a +25 % y empuje hacia musgo, límites fijos en `PiedraCel.shader` y fuerza en `_VariacionPieza` (ruinas 0.6, muro 0.4, rocas 0.5, casillas 0.5) · kept 2026-11-19
+- Ruinas en luz `4A8F86` y sombra `22595A` (`EntornoBuilder`) y «sin aristas de tinta» activo por defecto en `PiedraCel` · kept 2026-11-19
+- Casillas con marco teal, hueco oscuro e incrustación fina que se enciende (`Casilla.shader`); carta del Juez con fondo carmesí, filete dorado y marco teal (`Pintado.shader`) · kept 2026-11-19
+- Cielo en tres zonas planas (cortes 0.28 y 0.72) y rayos de borde duro, sin bancos de niebla ni deriva (`CieloAbismo.shader`) · kept 2026-11-19
+- Cadenas con el shader nuevo `CadenaSolida` (tono plano con una franja de sombra del 40 %), para no tocar `LineaPintada`; salen finas y poco visibles · kept 2026-11-19
+- Menú y método batch «Restablecer el escenario a tonos sólidos» (sobrescribe, con confirmación) en `EntornoBuilder.cs` · kept 2026-11-19

@@ -1,5 +1,4 @@
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/Entorno/PiedraCel.shader 231961642daf48ae2cdef74dacd3b9676c66e467
-Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/Entorno/Losa.shader 6a509e3f9e78530ac937d983cd9cfd584958d895
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/Entorno/Casilla.shader 0d4b86fcb051ec26d293ad4a034c344aa3ee65b5
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/Entorno/Pintado.shader a43101aa2ef98227ec3a17e119c93441ff2ee54f
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/Entorno/CieloAbismo.shader ec6d1beff13e5bab67650e489d0c70f97188412e
@@ -19,3 +18,4 @@ Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/Entorno/M_Cielo_Abismo.
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/Entorno/M_Hierro.mat 37f4c6f93b261a148e53643b38bedc80ed7f837a
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/Entorno/M_Oro.mat 80e5661e7826bcf3651927b7908decc77c6f086c
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/Entorno/M_Cristal.mat 2758c7c761d6d0b2740211e7ae9df8780b86d903
+Reviewed-Content-Hash: README.md b32e5696482c6770f8034885ccc76f9ee5e7712f
