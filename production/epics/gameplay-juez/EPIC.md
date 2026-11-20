@@ -5,7 +5,7 @@
 > **Architecture Module**: Combate (`CombatController`, el `Jefe` de la escena con `PlacaEstadoJefe`, `Carta.prefab`)
 > **Status**: Ready
 > **Jira**: DAI-22 — https://blackdoorstudios.atlassian.net/browse/DAI-22
-> **Stories**: story-001 (DAI-9) — Ready
+> **Stories**: story-001 (DAI-9) — Complete
 
 ## Overview
 
@@ -19,13 +19,13 @@ fase Veredicto final) ya están implementadas y cubiertas por `BossCycleTests`; 
 
 Del brief, paso 0 del Build order:
 
-- DAI-9 — Agregar la carta del Juez al gameplay: cambiar la cara de la carta del Juez por su arte, en grande en la mesa (aclarado por Francisco el 2026-11-19) → `story-001-dai-9-arte-de-la-carta-del-juez.md`
+- DAI-9 — Agregar la carta del Juez al gameplay: cambiar la cara de la carta del Juez por su arte, en grande en la mesa (aclarado por Francisco el 2026-11-19) → `story-001-dai-9-arte-de-la-carta-del-juez.md` (Complete)
 
 ## Stories
 
 | # | Story | Type | Status | ADR |
 |---|-------|------|--------|-----|
-| 001 | DAI-9 — La carta del Juez muestra su arte en grande en la mesa | Visual/Feel | Ready | N/A (minimal) |
+| 001 | DAI-9 — La carta del Juez muestra su arte en grande en la mesa | Visual/Feel | Complete | N/A (minimal) |
 
 ## Definition of Done
 

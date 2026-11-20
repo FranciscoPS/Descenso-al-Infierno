@@ -1,7 +1,8 @@
-Reviewed-Content-Hash: Assets/DescensoCartas3D/Prefabs/Carta_Jefe.prefab c9f4ab63b191fc7fb9b328bc1ea7e0649641760e
 Reviewed-Content-Hash: Assets/UI/Images/Juez_Art.png 9a13b7b361782fbb64a12bec4c72ff1065a9fbe3
 Reviewed-Content-Hash: Assets/UI/Images/Juez_Art.png.meta cc676e1a9d9712afe7d82653e728c646fabaa92e
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Prefabs/Carta_Jefe.prefab c9f4ab63b191fc7fb9b328bc1ea7e0649641760e
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/Entorno/ArteCarta.shader 061b46fd6480512fdd06b2c32c72c0767906c35b
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/Entorno/ArteCarta.shader.meta d29852e57ab8611b80f76e3bec8b10162a0fb603
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/Entorno/M_Arte_Juez.mat 5cc0d97be3c50500e0819129f82248e65afaa1fd
 Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/Entorno/M_Arte_Juez.mat.meta df5891c2a18f260891c3ca543dc65ff419d51ccc
+Reviewed-Content-Hash: README.md 340f96c9409c8b1f005677593086cf3b4620f0fb

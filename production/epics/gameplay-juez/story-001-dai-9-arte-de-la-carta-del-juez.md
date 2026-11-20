@@ -2,7 +2,7 @@
 
 > **Epic**: Gameplay: carta del Juez (DAI-22)
 > **Jira**: DAI-9 — https://blackdoorstudios.atlassian.net/browse/DAI-9 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Feature
 > **Type**: Visual/Feel
 > **Estimate**: S
@@ -57,6 +57,7 @@
 - Seguir el patrón de `Carta.prefab`: un hijo con `SpriteRenderer` tumbado sobre la cara de `Cuerpo` en `Carta_Jefe.prefab`, encima del material y escalado al hueco interior del marco de `M_Altar`, de modo que el marco teal y el filete dorado queden alrededor. El hueco sale de los anchos de marco y filete de `Pintado.shader`.
 - Cambiar el prefab, no la escena a mano. Evitar el z-fighting con la cara y comprobar que el arte se dibuja encima.
 - `CombatantVisualFx` recoge todos los `Renderer` hijos, también un `SpriteRenderer`: comprobar que el destello tiñe el arte.
+- Resultado: con `Sprites/Default` el destello apenas aclaraba el arte (el material solo multiplica la textura por `_Color`, así que solo oscurece), por lo que el hijo `Arte` usa el shader `Descenso/Entorno/ArteCarta` (tinte ×2 con 0,5 como neutro, la convención de `Pintado`) y el material `M_Arte_Juez`. Francisco lo aprobó el 2026-11-19.
 
 ---
 
@@ -77,6 +78,7 @@
 - Assets/DescensoCartas3D/Shaders/Entorno/ArteCarta.shader.meta
 - Assets/DescensoCartas3D/Materials/Entorno/M_Arte_Juez.mat
 - Assets/DescensoCartas3D/Materials/Entorno/M_Arte_Juez.mat.meta
+- README.md
 
 ---
 
@@ -94,7 +96,7 @@
 **Required evidence**:
 - 2 capturas "antes" y 2 "después" con la misma cámara (cámara de juego y primer plano del `Jefe`), subidas al comentario de cierre de DAI-9; sign-off en `production/qa/evidence/story-001-dai-9-arte-de-la-carta-del-juez-evidence.md`; sello `production/qa/evidence/story-001-dai-9-arte-de-la-carta-del-juez/stamp.txt`. Las imágenes no se commitean (ver `Docs/guia-de-trabajo.md`, sección 9).
 
-**Status**: [ ] Not yet created
+**Status**: [x] Retained and signed off 2026-11-19 (imágenes en Jira DAI-9)
 
 ---
 
@@ -102,3 +104,16 @@
 
 - Depends on: `production/epics/entorno-vfx/story-003-dai-24-tonos-solidos-sin-texturas.md` (Complete: dejó el marco de `M_Altar`)
 - Unlocks: None
+
+## Completion Notes
+**Completed**: 2026-11-19
+**Criteria**: 5/5 passing (Francisco confirmó AC-4; el destello se comprobó además con una captura que simula el pico del golpe)
+**Deviations**: ADVISORY: el shader `ArteCarta` y el material `M_Arte_Juez` no estaban en la historia original: el material estándar de sprites no aclara con el destello y Francisco aprobó añadirlos. El arte del Juez no tiene mipmaps, igual que el de los héroes (puede titilar cuando lleguen los zooms de cámara de DAI-10 y DAI-17). El arte de los héroes sigue con `Sprites/Default` y con un golpe se oscurece un poco en vez de aclararse (anterior a esta historia; `ArteCarta` lo arreglaría, historia aparte). Unity añadió `cooldownText: {fileID: 0}` al prefab (valor por defecto, sin efecto). En el primer plano del Juez los bordes se desplazan un píxel entre el antes y el después (ajuste de encuadre de esa captura; desde la cámara de juego no cambia ningún píxel fuera de la carta). El README (línea de «Carta y jefe») se actualizó al cerrar. OUT OF SCOPE: ninguno.
+**Test Evidence**: capturas en el comentario de cierre de DAI-9 (https://blackdoorstudios.atlassian.net/browse/DAI-9?focusedCommentId=10080), no en el repo; sign-off en `production/qa/evidence/story-001-dai-9-arte-de-la-carta-del-juez-evidence.md`; sello `production/qa/evidence/story-001-dai-9-arte-de-la-carta-del-juez/stamp.txt` (8 archivos, todos UNCHANGED); pruebas EditMode 43/43 sobre lo commiteado (espejo, 22:27)
+**Reviewed by**: self, no independent review (revisión de motor de `unity-specialist` sobre prefab e importación y de `unity-shader-specialist` sobre `ArteCarta`: sin bloqueos tras añadir el shader; notas menores sin arreglar: línea de autor en la cabecera del shader, `[Gamma]` si se pasa a Linear y `m_MotionVectors`)
+
+## Calls beyond the design
+- Escala del arte 0,0832, ajustada al ancho del hueco: pisa unos 1,6 cm del filete dorado arriba y abajo (`Carta_Jefe.prefab`, hijo `Arte`) · kept 2026-11-19
+- Arte 3 mm sobre la cara, rotado 90° en X, último hijo de la carta, orden de dibujo Default/0 (`Carta_Jefe.prefab`) · kept 2026-11-19
+- Importación con tamaño máximo 4096 (los héroes usan 2048) para conservar 1500 × 2100, y sin mipmaps como los héroes (`Juez_Art.png.meta`) · kept 2026-11-19
+- Shader `ArteCarta` (tinte ×2, 0,5 neutro, cola transparente, respaldo `Sprites/Default`) y material `M_Arte_Juez`; las cartas de los héroes siguen con el material estándar (`ArteCarta.shader`, `M_Arte_Juez.mat`) · kept 2026-11-19
