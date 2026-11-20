@@ -51,23 +51,21 @@ namespace DescensoCartas3D.EditorTools
             foreach (string folder in new[] { MeshFolder, MaterialFolder, PrefabFolder }) Directory.CreateDirectory(folder);
             AssetDatabase.Refresh();
 
-            Material ruina = Piedra("M_Ruina", "T_Sillares", 1.7f, "4E9087", "235C5A", "0D3033", "06191B", "8FD6C6", 0.35f, 1f, ProyeccionPiedra.PorCara);
-            // Las rocas (flotantes y la raíz de la isla) van sin textura, en dos tonos planos: la luz cenital en las
-            // caras que miran arriba y un solo color de sombra en las demás (medio = sombra), sin tinta ni canto.
-            Material roca = Piedra("M_Roca", null, 3.2f, "3F8580", "1E5354", "1E5354", "041416", "74CFC0", 0f, 1f, ProyeccionPiedra.PorEje, sinAristasDeTinta: true);
-            Material islaMuro = Piedra("M_Isla_Muro", "T_Sillares", 1.5f, "86AC80", "55795B", "2A4B3D", "0B1F1E", "B4DDB6", 0.3f, 0.55f, ProyeccionPiedra.PorEje);
-            Material islaRoca = Piedra("M_Isla_Roca", null, 2.6f, "426C58", "2A4B3D", "2A4B3D", "06191B", "7FC0A8", 0f, 0.8f, ProyeccionPiedra.PorEje, sinAristasDeTinta: true);
-            Material hierro = Piedra("M_Hierro", null, 1f, "5E8A88", "2B4A4C", "10272A", "06191B", "A8D8D0", 0.2f, 0.5f, ProyeccionPiedra.PorEje);
-            Material oro = Piedra("M_Oro", null, 1f, "F6D98A", "D9A441", "7A5A1E", "3A2A0C", "FFF2C0", 0f, 0.3f, ProyeccionPiedra.PorEje);
-            Material cristal = Piedra("M_Cristal", null, 1f, "E8FFFA", "5BE8DA", "1E9C97", "0B4A4C", "FFFFFF", 0f, 0.35f, ProyeccionPiedra.PorEje);
+            // Todo el escenario va en tonos sólidos, sin texturas (DAI-24). Las rocas, la raíz de la isla, las ruinas y el
+            // muro de la isla: dos tonos planos (luz cenital y un solo color de sombra, medio = sombra), sin tinta entre
+            // caras ni canto, y una variedad por pieza (_VariacionPieza) según su posición.
+            Material ruina = MaterialSolido("M_Ruina");
+            Material roca = Piedra("M_Roca", "3F8580", "1E5354", "1E5354", 0f, 1f, VariacionRocas);
+            Material islaMuro = MaterialSolido("M_Isla_Muro");
+            Material islaRoca = Piedra("M_Isla_Roca", "426C58", "2A4B3D", "2A4B3D", 0f, 0.8f, 0f);
+            // Hierro, oro y cristal (braseros y cristales) también van como las rocas: solo silueta, sin tinta entre caras.
+            Material hierro = Piedra("M_Hierro", "5E8A88", "2B4A4C", "10272A", 0.2f, 0.5f, 0f);
+            Material oro = Piedra("M_Oro", "F6D98A", "D9A441", "7A5A1E", 0f, 0.3f, 0f);
+            Material cristal = Piedra("M_Cristal", "E8FFFA", "5BE8DA", "1E9C97", 0f, 0.35f, 0f);
 
-            Material losa = Mat("M_Losa", "Descenso/Entorno/Losa", m =>
-            {
-                m.SetTexture("_MainTex", ArteGenerado.Textura("T_Losa"));
-                m.SetTexture("_EmisionTex", ArteGenerado.Textura("T_Losa_Emision"));
-            });
-            Material altar = Mat("M_Altar", "Descenso/Entorno/Pintado", m => m.SetTexture("_MainTex", ArteGenerado.Textura("T_Altar")));
-            Material casilla = Mat("M_Casilla_Pintada", "Descenso/Entorno/Casilla", m => m.SetTexture("_MainTex", ArteGenerado.Textura("T_Casilla")));
+            Material losa = MaterialSolido("M_Losa");
+            Material altar = MaterialSolido("M_Altar");
+            Material casilla = MaterialSolido("M_Casilla_Pintada");
             Material casillaHalo = Mat("M_Casilla_Halo", "Descenso/VFX/Resplandor", m =>
             {
                 m.SetColor("_Color", Color.white);
@@ -89,13 +87,8 @@ namespace DescensoCartas3D.EditorTools
                 m.SetFloat("_Caida", 2.2f);
                 m.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
             });
-            Material cadena = Mat("M_Cadena", "Descenso/VFX/LineaPintada", m =>
-            {
-                m.SetTexture("_MainTex", ArteGenerado.Textura("T_Cadena"));
-                m.SetTextureScale("_MainTex", new Vector2(1.1f, 1f));
-                m.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
-            });
-            Mat("M_Cielo_Abismo", "Descenso/Entorno/CieloAbismo", m => m.SetTexture("_Ruido", ArteGenerado.Textura("T_Ruido")));
+            Material cadena = MaterialSolido("M_Cadena");
+            MaterialSolido("M_Cielo_Abismo");
 
             // Mallas.
             Mesh losaPlano = Malla("Losa_Plano", MallaLosa);
@@ -431,11 +424,22 @@ namespace DescensoCartas3D.EditorTools
         }
 
         // ------------------------------------------------------------------ mallas
+        /// <summary>
+        /// El suelo es el propio polígono de 16 lados del canto (apotema <see cref="Arte.Losa.Radio"/>, el mismo anillo que
+        /// Isla_Cuerpo, que queda un pelo por dentro), en abanico desde el centro y con la normal hacia arriba. Así el
+        /// shader Losa no recorta nada y su profundidad y sus normales entran enteras en las texturas de profundidad de la
+        /// cámara (de ahí lee ContornoTinta). Las UV valen lo que valían en el cuadrado de antes (u = x / lado + 0.5,
+        /// v = z / lado + 0.5): son lineales en x y z, así que el shader saca de ellas las coordenadas polares exactas.
+        /// </summary>
         private static void MallaLosa(MallaCel m)
         {
-            const float half = Arte.Losa.Lado * 0.5f;
-            m.QuadUv(new Vector3(-half, 0f, -half), new Vector3(half, 0f, -half), new Vector3(half, 0f, half), new Vector3(-half, 0f, half),
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), Vector3.up);
+            Vector2[] ring = MallaCel.Poligono(16, Arte.Losa.Radio / Mathf.Cos(Mathf.PI / 16f), 11.25f);
+            Vector2 UvDe(Vector2 p) => new Vector2(p.x / Arte.Losa.Lado + 0.5f, p.y / Arte.Losa.Lado + 0.5f);
+            for (int i = 0; i < ring.Length; i++)
+            {
+                Vector2 a = ring[i], b = ring[(i + 1) % ring.Length];
+                m.TriUv(Vector3.zero, new Vector3(a.x, 0f, a.y), new Vector3(b.x, 0f, b.y), UvDe(Vector2.zero), UvDe(a), UvDe(b), Vector3.up);
+            }
         }
 
         private static void MallaIslaCuerpo(MallaCel m)
@@ -648,45 +652,120 @@ namespace DescensoCartas3D.EditorTools
             return color;
         }
 
-        /// <summary>Cómo proyecta PiedraCel su textura sobre una pieza sin UVs (ver la cabecera del shader).</summary>
-        private enum ProyeccionPiedra
+        /// <summary>Variación entre rocas (_VariacionPieza de M_Roca): las rocas ya eran sólidas y solo ganan esta propiedad.</summary>
+        private const float VariacionRocas = 0.5f;
+
+        private const string SolidosMenu = "Tools/Descenso al Infierno/Entorno/Restablecer el escenario a tonos sólidos (sobrescribe)";
+
+        /// <summary>
+        /// Los materiales del escenario en tonos sólidos (DAI-24): nombre, shader y ajuste de sus propiedades. Los usan
+        /// <see cref="Construir"/> (crea los que falten) y <see cref="RestablecerEscenarioSolido"/> (rehace los que ya
+        /// existen). Los colores de las zonas de Casilla, Pintado, CieloAbismo y CadenaSolida son los valores por
+        /// defecto de sus shaders: solo se ajusta aquí lo que no es el valor por defecto.
+        /// </summary>
+        private static readonly (string nombre, string shader, Action<Material> ajuste)[] MaterialesSolidos =
         {
-            /// <summary>Plano del eje dominante de cada cara: piezas curvas de muchos tramos (el muro de la isla).</summary>
-            PorEje,
-            /// <summary>Plano de cada cara, cortado en sus aristas: mallas de caras grandes y planas (las ruinas).</summary>
-            PorCara,
-            /// <summary>Las tres proyecciones mezcladas por la normal: el dibujo fluye sin cortes (rocas, raíz de la isla).</summary>
-            Triplanar
+            // Ruinas: dos tonos como las rocas; el tono claro un poco más alto para que las cimas se lean.
+            ("M_Ruina", "Descenso/Entorno/PiedraCel", m => AjustePiedra(m, "4A8F86", "22595A", "22595A", 0f, 1f, 0.6f, true)),
+            // Muro de la isla: verde de la losa, dos tonos.
+            ("M_Isla_Muro", "Descenso/Entorno/PiedraCel", m => AjustePiedra(m, "6E9F7C", "3F6B57", "3F6B57", 0f, 0.55f, 0.4f, true)),
+            // Suelo donde se juega: un solo color sólido, sin anillos, bandas ni losas (decisión de Francisco, 2026-11-19).
+            // Mismo shader y mismos tonos que el muro de la isla, así la plataforma se lee como una sola pieza.
+            ("M_Losa", "Descenso/Entorno/PiedraCel", m => AjustePiedra(m, "6E9F7C", "3F6B57", "3F6B57", 0f, 0.55f, 0.4f, true)),
+            ("M_Altar", "Descenso/Entorno/Pintado", m => { }),
+            ("M_Casilla_Pintada", "Descenso/Entorno/Casilla", m => { }),
+            ("M_Cadena", "Descenso/Entorno/CadenaSolida", m => m.SetFloat("_ZTest", (float)CompareFunction.LessEqual)),
+            ("M_Cielo_Abismo", "Descenso/Entorno/CieloAbismo", m => { }),
+        };
+
+        private static Material MaterialSolido(string name)
+        {
+            foreach (var (nombre, shader, ajuste) in MaterialesSolidos)
+                if (nombre == name) return Mat(nombre, shader, ajuste);
+            throw new ArgumentException("No es un material sólido del escenario: " + name);
         }
 
-        private const string TriplanarKeyword = "_TRIPLANAR";
-
-        /// <summary>Material de PiedraCel: textura de canales, mosaico, cuatro tonos de la luz cel, canto, niebla y proyección.</summary>
-        /// <param name="sinAristasDeTinta">true: ContornoTinta solo le pinta la silueta, no las aristas entre caras (rocas lisas).</param>
-        private static Material Piedra(string name, string texture, float scale, string light, string mid, string shadow, string ink, string fillet, float rim, float fog, ProyeccionPiedra proyeccion, bool sinAristasDeTinta = false)
+        /// <summary>Menú de <see cref="RestablecerEscenarioSolido"/>, con confirmación.</summary>
+        [MenuItem(SolidosMenu)]
+        public static void RestablecerEscenarioSolidoMenu()
         {
-            return Mat(name, "Descenso/Entorno/PiedraCel", m =>
+            if (!EditorUtility.DisplayDialog("Escenario en tonos sólidos", "Los materiales M_Ruina, M_Isla_Muro, M_Losa, M_Altar, M_Casilla_Pintada, M_Cadena y M_Cielo_Abismo vuelven a los valores de sus shaders y a la paleta del constructor, y la malla Losa_Plano se rehace como el polígono del suelo. Los ajustes hechos a mano en esos materiales se pierden. M_Roca, M_Hierro, M_Oro y M_Cristal solo cambian en la variedad por pieza y en \"sin aristas de tinta\".", "Restablecer", "Cancelar")) return;
+            RestablecerEscenarioSolido();
+        }
+
+        /// <summary>Materiales de PiedraCel que ya existían y solo ganan "sin aristas de tinta" (como las rocas): sus demás valores no se tocan.</summary>
+        private static readonly string[] MaterialesSoloSilueta = { "M_Hierro", "M_Oro", "M_Cristal" };
+
+        /// <summary>
+        /// Pasa a tonos sólidos (sin texturas) los materiales del escenario que ya existen: los rehace en limpio con los
+        /// valores por defecto de su shader y la paleta del constructor, copiándolos sobre el asset existente para
+        /// conservar su GUID y su .meta (los prefabs y la escena siguen apuntando al mismo material). A M_Roca solo le
+        /// añade la variedad por pieza, y a M_Hierro, M_Oro y M_Cristal les serializa "sin aristas de tinta" = 1: lo
+        /// demás de esos cuatro queda como estaba. También rehace en su sitio la malla Losa_Plano (el polígono del suelo,
+        /// <see cref="MallaLosa"/>), conservando su GUID: Isla.prefab la sigue referenciando. Sin diálogo, para batch:
+        /// <c>-executeMethod DescensoCartas3D.EditorTools.EntornoBuilder.RestablecerEscenarioSolido</c>.
+        /// </summary>
+        public static void RestablecerEscenarioSolido()
+        {
+            int rehechos = 0;
+            Directory.CreateDirectory(MeshFolder);
+            bool forzadoAntes = _force;
+            _force = true;
+            try { Malla("Losa_Plano", MallaLosa); }
+            finally { _force = forzadoAntes; }
+            foreach (var (nombre, shaderName, ajuste) in MaterialesSolidos)
             {
-                bool textured = texture != null;
-                m.SetTexture("_MainTex", textured ? ArteGenerado.Textura(texture) : null);
-                m.SetFloat("_Escala", scale);
-                m.SetFloat(DescensoCartas3D.Entorno.ContornoTinta.PropiedadSinAristas, sinAristasDeTinta ? 1f : 0f);
-                m.SetFloat("_ProyeccionPorCara", proyeccion == ProyeccionPiedra.PorCara ? 1f : 0f);
-                m.SetFloat("_Triplanar", proyeccion == ProyeccionPiedra.Triplanar ? 1f : 0f);
-                if (proyeccion == ProyeccionPiedra.Triplanar) m.EnableKeyword(TriplanarKeyword);
-                else m.DisableKeyword(TriplanarKeyword);
-                m.SetColor("_ColorLuz", Hex(light));
-                m.SetColor("_ColorMedio", Hex(mid));
-                m.SetColor("_ColorSombra", Hex(shadow));
-                m.SetColor("_ColorTinta", Hex(ink));
-                m.SetColor("_ColorFilete", Hex(fillet));
-                m.SetFloat("_Variacion", textured ? 0.32f : 0f);
-                m.SetFloat("_TintaTextura", textured ? 0.6f : 0f);
-                m.SetFloat("_Filetes", textured ? 0.4f : 0f);
-                m.SetFloat("_FuerzaCanto", rim);
-                m.SetFloat("_Niebla", fog);
-            });
+                var material = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/{nombre}.mat");
+                if (material == null) continue;
+                Shader shader = Shader.Find(shaderName);
+                if (shader == null) throw new InvalidOperationException("Falta el shader " + shaderName);
+                var limpio = new Material(shader);
+                try
+                {
+                    ajuste(limpio);
+                    string nombreAsset = material.name;
+                    EditorUtility.CopySerialized(limpio, material);
+                    material.name = nombreAsset;
+                }
+                finally
+                {
+                    Object.DestroyImmediate(limpio);
+                }
+                EditorUtility.SetDirty(material);
+                rehechos++;
+            }
+            var rocaMaterial = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/M_Roca.mat");
+            if (rocaMaterial != null)
+            {
+                rocaMaterial.SetFloat("_VariacionPieza", VariacionRocas);
+                EditorUtility.SetDirty(rocaMaterial);
+            }
+            foreach (string nombre in MaterialesSoloSilueta)
+            {
+                var material = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/{nombre}.mat");
+                if (material == null) continue;
+                material.SetFloat(DescensoCartas3D.Entorno.ContornoTinta.PropiedadSinAristas, 1f);
+                EditorUtility.SetDirty(material);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[EntornoBuilder] {rehechos} material(es) del escenario restablecidos a tonos sólidos; Losa_Plano rehecha como polígono; variedad puesta en M_Roca; solo silueta en hierro, oro y cristal.");
         }
+
+        private static void AjustePiedra(Material m, string light, string mid, string shadow, float rim, float fog, float variacion, bool sinAristasDeTinta)
+        {
+            m.SetFloat(DescensoCartas3D.Entorno.ContornoTinta.PropiedadSinAristas, sinAristasDeTinta ? 1f : 0f);
+            m.SetColor("_ColorLuz", Hex(light));
+            m.SetColor("_ColorMedio", Hex(mid));
+            m.SetColor("_ColorSombra", Hex(shadow));
+            m.SetFloat("_FuerzaCanto", rim);
+            m.SetFloat("_Niebla", fog);
+            m.SetFloat("_VariacionPieza", variacion);
+        }
+
+        /// <summary>Material de PiedraCel en tonos sólidos: tres tonos de la luz cel, canto, niebla y variedad por pieza.</summary>
+        /// <param name="sinAristasDeTinta">true: ContornoTinta solo le pinta la silueta, no las aristas entre caras (rocas lisas).</param>
+        private static Material Piedra(string name, string light, string mid, string shadow, float rim, float fog, float variacion, bool sinAristasDeTinta = true)
+            => Mat(name, "Descenso/Entorno/PiedraCel", m => AjustePiedra(m, light, mid, shadow, rim, fog, variacion, sinAristasDeTinta));
 
         private static Material Mat(string name, string shaderName, Action<Material> setup)
         {

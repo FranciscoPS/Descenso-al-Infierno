@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: M_Cadena
-  m_Shader: {fileID: 4800000, guid: c577c5d738ecf5d4584c855ccc6fc4bb, type: 3}
+  m_Shader: {fileID: 4800000, guid: 8849c62faf172674f97032a966699cfb, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -22,17 +22,13 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs:
-    - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 2a3c525f2f53ed3418822f6e3efd3b08, type: 3}
-        m_Scale: {x: 1.1, y: 1}
-        m_Offset: {x: 0, y: 0}
+    m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Brillo: 1
-    - _Velocidad: 0
+    - _CorteSombra: 0.4
     - _ZTest: 4
     m_Colors:
-    - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _Color: {r: 0.36, g: 0.55, b: 0.54, a: 1}
+    - _ColorSombra: {r: 0.12, g: 0.27, b: 0.29, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

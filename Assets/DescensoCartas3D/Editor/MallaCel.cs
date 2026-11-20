@@ -237,6 +237,22 @@ namespace DescensoCartas3D.EditorTools
             else _triangles.AddRange(new[] { index, index + 1, index + 2, index, index + 2, index + 3 });
         }
 
+        /// <summary>
+        /// Añade un triángulo con UV (para piezas pintadas por shader, como el suelo): tres esquinas en cualquier orden,
+        /// sus coordenadas y la normal hacia la que mira. El giro se corrige solo para que la cara dé a esa normal.
+        /// </summary>
+        public void TriUv(Vector3 a, Vector3 b, Vector3 c, Vector2 ua, Vector2 ub, Vector2 uc, Vector3 normal)
+        {
+            int index = _vertices.Count;
+            Vector3[] p = { Matriz.MultiplyPoint3x4(a), Matriz.MultiplyPoint3x4(b), Matriz.MultiplyPoint3x4(c) };
+            Vector2[] u = { ua, ub, uc };
+            Vector3 wn = Matriz.MultiplyVector(normal).normalized;
+            for (int i = 0; i < 3; i++) { _vertices.Add(p[i]); _normals.Add(wn); _colors.Add(Tono); _uvs.Add(u[i]); }
+            bool flip = Vector3.Dot(Vector3.Cross(p[1] - p[0], p[2] - p[0]), wn) < 0f;
+            if (flip) _triangles.AddRange(new[] { index, index + 2, index + 1 });
+            else _triangles.AddRange(new[] { index, index + 1, index + 2 });
+        }
+
         public Mesh Crear(string name)
         {
             var mesh = new Mesh { name = name };

@@ -13,6 +13,7 @@ Material:
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords:
+  - _SINARISTASDETINTA_ON
   - _USARVERTICE_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -23,29 +24,22 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs:
-    - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 1ebe03affb9bbad41aa455f85d00c115, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
+    m_TexEnvs: []
     m_Ints: []
     m_Floats:
     - _CorteLuz: 0.62
     - _CorteSombra: 0.02
-    - _Escala: 1.7
-    - _Filetes: 0.4
-    - _FuerzaCanto: 0.35
+    - _FuerzaCanto: 0
     - _Niebla: 1
-    - _ProyeccionPorCara: 1
-    - _TintaTextura: 0.6
+    - _SinAristasDeTinta: 1
+    - _SuavizadoBandas: 0
     - _UsarVertice: 1
-    - _Variacion: 0.32
+    - _VariacionPieza: 0.6
     m_Colors:
     - _ColorCanto: {r: 0.36, g: 0.91, b: 0.85, a: 1}
-    - _ColorFilete: {r: 0.56078434, g: 0.8392157, b: 0.7764706, a: 1}
-    - _ColorLuz: {r: 0.30588236, g: 0.5647059, b: 0.5294118, a: 1}
-    - _ColorMedio: {r: 0.13725491, g: 0.36078432, b: 0.3529412, a: 1}
-    - _ColorSombra: {r: 0.050980393, g: 0.1882353, b: 0.2, a: 1}
-    - _ColorTinta: {r: 0.023529412, g: 0.09803922, b: 0.105882354, a: 1}
+    - _ColorLuz: {r: 0.2901961, g: 0.56078434, b: 0.5254902, a: 1}
+    - _ColorMedio: {r: 0.13333334, g: 0.34901962, b: 0.3529412, a: 1}
+    - _ColorSombra: {r: 0.13333334, g: 0.34901962, b: 0.3529412, a: 1}
+    - _TonoVariante: {r: 1.3, g: 1.12, b: 0.82, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -13,6 +13,7 @@ Material:
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords:
+  - _SINARISTASDETINTA_ON
   - _USARVERTICE_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -36,9 +37,12 @@ Material:
     - _Filetes: 0
     - _FuerzaCanto: 0.2
     - _Niebla: 0.5
+    - _SinAristasDeTinta: 1
+    - _SuavizadoBandas: 0
     - _TintaTextura: 0
     - _UsarVertice: 1
     - _Variacion: 0
+    - _VariacionPieza: 0
     m_Colors:
     - _ColorCanto: {r: 0.36, g: 0.91, b: 0.85, a: 1}
     - _ColorFilete: {r: 0.65882355, g: 0.84705883, b: 0.8156863, a: 1}
@@ -46,5 +50,6 @@ Material:
     - _ColorMedio: {r: 0.16862746, g: 0.2901961, b: 0.29803923, a: 1}
     - _ColorSombra: {r: 0.0627451, g: 0.15294118, b: 0.16470589, a: 1}
     - _ColorTinta: {r: 0.023529412, g: 0.09803922, b: 0.105882354, a: 1}
+    - _TonoVariante: {r: 1.3, g: 1.12, b: 0.82, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

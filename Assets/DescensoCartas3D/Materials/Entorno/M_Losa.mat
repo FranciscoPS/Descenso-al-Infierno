@@ -8,11 +8,13 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: M_Losa
-  m_Shader: {fileID: 4800000, guid: cd688264d40ea8245833b586b87d3103, type: 3}
+  m_Shader: {fileID: 4800000, guid: cf987f8e3a8fca44f8d2601b112e3726, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
-  m_InvalidKeywords: []
+  m_InvalidKeywords:
+  - _SINARISTASDETINTA_ON
+  - _USARVERTICE_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -22,25 +24,22 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs:
-    - _EmisionTex:
-        m_Texture: {fileID: 2800000, guid: 0ecabd66415401d409628697c7cd03b8, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _MainTex:
-        m_Texture: {fileID: 2800000, guid: daa8554dbe1859d4091d91299574d29d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
+    m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Cutoff: 0.5
-    - _FuerzaEmision: 1
-    - _Pulso: 1.2
-    - _PulsoMin: 0.55
-    - _SombraBorde: 0.25
+    - _CorteLuz: 0.62
+    - _CorteSombra: 0.02
+    - _FuerzaCanto: 0
+    - _Niebla: 0.55
+    - _SinAristasDeTinta: 1
+    - _SuavizadoBandas: 0
+    - _UsarVertice: 1
+    - _VariacionPieza: 0.4
     m_Colors:
-    - _Color: {r: 1, g: 1, b: 1, a: 1}
-    - _ColorEmisionA: {r: 0.36, g: 0.91, b: 0.85, a: 1}
-    - _ColorEmisionB: {r: 0.96, g: 0.78, b: 0.36, a: 1}
+    - _ColorCanto: {r: 0.36, g: 0.91, b: 0.85, a: 1}
+    - _ColorLuz: {r: 0.43137255, g: 0.62352943, b: 0.4862745, a: 1}
+    - _ColorMedio: {r: 0.24705882, g: 0.41960785, b: 0.34117648, a: 1}
+    - _ColorSombra: {r: 0.24705882, g: 0.41960785, b: 0.34117648, a: 1}
+    - _TonoVariante: {r: 1.3, g: 1.12, b: 0.82, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
