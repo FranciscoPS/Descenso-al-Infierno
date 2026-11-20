@@ -15,6 +15,9 @@ namespace DescensoCartas3D.EditorTools
     /// componentes de esa cámara que una copia no hereda. La escena no se guarda. Se usa en batch:
     /// <c>bash Tools/unity-editor.sh -batchmode -quit -projectPath . -executeMethod
     /// DescensoCartas3D.EditorTools.EvidenceCapture.CapturarEntorno -evidenceOut &lt;carpeta&gt; -evidencePrefix &lt;nombre&gt;</c>.
+    /// Con <c>-evidenceSecuencia &lt;pieza&gt;</c> (y <c>-evidenceCuadros N</c>, <c>-evidenceFps F</c>) renderiza además N
+    /// cuadros seguidos del primer plano de esa pieza, adelantando el tiempo de los efectos animados 1/F s por cuadro:
+    /// fija la global <c>_TiempoEvidencia</c>, que los shaders animados suman a <c>_Time.y</c> (en el juego vale 0).
     /// </summary>
     public static class EvidenceCapture
     {
@@ -22,6 +25,8 @@ namespace DescensoCartas3D.EditorTools
         private const int Width = 1600;
         private const float CloseUpFov = 30f;
         private const float CloseUpMargin = 1.25f;
+        private const int SecuenciaCuadros = 24, SecuenciaFps = 24;
+        private static readonly int TiempoEvidenciaId = Shader.PropertyToID("_TiempoEvidencia");
 
         /// <summary>
         /// Piezas del entorno que se fotografían de cerca, por nombre del objeto en la escena, cuando no se pasa
@@ -48,6 +53,10 @@ namespace DescensoCartas3D.EditorTools
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             Camera main = Camera.main;
             if (main == null) throw new InvalidOperationException("[EvidenceCapture] MesaAuto no tiene una cámara con la etiqueta MainCamera.");
+            // En batch no corre el bucle del editor, así que MirarCamara no orienta sus planos (halos, llamas): se
+            // orientan aquí como en Play. Los primeros planos solo trasladan la cámara, así que siguen valiendo.
+            foreach (var plano in Object.FindObjectsByType<DescensoCartas3D.Entorno.MirarCamara>(FindObjectsSortMode.None))
+                plano.transform.rotation = main.transform.rotation;
 
             Transform pose = main.transform;
             Vector3 position = pose.position;
@@ -56,7 +65,6 @@ namespace DescensoCartas3D.EditorTools
             try
             {
                 Render(main, Path.Combine(outDir, prefix + "-camara-de-juego.png"));
-                Vector3 forward = rotation * Vector3.forward;
                 foreach (string entry in closeUps)
                 {
                     string name = entry.Trim();
@@ -67,11 +75,7 @@ namespace DescensoCartas3D.EditorTools
                         continue;
                     }
 
-                    float radius = bounds.extents.magnitude;
-                    float distance = radius * CloseUpMargin / Mathf.Sin(CloseUpFov * 0.5f * Mathf.Deg2Rad);
-                    pose.SetPositionAndRotation(bounds.center - forward * distance, rotation);
-                    main.fieldOfView = CloseUpFov;
-                    main.nearClipPlane = Mathf.Max(0.01f, distance - radius * 2f);
+                    ApuntarA(main, bounds, rotation);
                     Quaternion targetRotation = target.transform.localRotation;
                     try
                     {
@@ -83,12 +87,53 @@ namespace DescensoCartas3D.EditorTools
                         target.transform.localRotation = targetRotation;
                     }
                 }
+                CapturarSecuencia(main, rotation, outDir, prefix);
             }
             finally
             {
+                Shader.SetGlobalFloat(TiempoEvidenciaId, 0f);
                 pose.SetPositionAndRotation(position, rotation);
                 main.fieldOfView = fov;
                 main.nearClipPlane = near;
+            }
+        }
+
+        /// <summary>Coloca la cámara para un primer plano de <paramref name="bounds"/> con la orientación de juego.</summary>
+        private static void ApuntarA(Camera camera, Bounds bounds, Quaternion rotation)
+        {
+            float radius = bounds.extents.magnitude;
+            float distance = radius * CloseUpMargin / Mathf.Sin(CloseUpFov * 0.5f * Mathf.Deg2Rad);
+            camera.transform.SetPositionAndRotation(bounds.center - (rotation * Vector3.forward) * distance, rotation);
+            camera.fieldOfView = CloseUpFov;
+            camera.nearClipPlane = Mathf.Max(0.01f, distance - radius * 2f);
+        }
+
+        /// <summary>
+        /// Con <c>-evidenceSecuencia pieza1,pieza2</c>: N cuadros seguidos del primer plano de cada pieza, con el tiempo de
+        /// los efectos animados adelantado 1/F s por cuadro (<c>-evidenceCuadros</c>, <c>-evidenceFps</c>).
+        /// </summary>
+        private static void CapturarSecuencia(Camera camera, Quaternion rotation, string outDir, string prefix)
+        {
+            string piezas = Arg("-evidenceSecuencia");
+            if (string.IsNullOrWhiteSpace(piezas)) return;
+            int cuadros = int.TryParse(Arg("-evidenceCuadros"), out int n) && n > 0 ? n : SecuenciaCuadros;
+            float fps = float.TryParse(Arg("-evidenceFps"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) && f > 0f ? f : SecuenciaFps;
+            foreach (string entry in piezas.Split(','))
+            {
+                string name = entry.Trim();
+                GameObject target = GameObject.Find(name);
+                if (target == null || !TryBounds(target, out Bounds bounds))
+                {
+                    Debug.LogWarning("[EvidenceCapture] NOT CAPTURED: no se encontró una pieza visible llamada " + name);
+                    continue;
+                }
+                ApuntarA(camera, bounds, rotation);
+                string baseName = prefix + "-secuencia-" + name.ToLowerInvariant().Replace('_', '-');
+                for (int i = 0; i < cuadros; i++)
+                {
+                    Shader.SetGlobalFloat(TiempoEvidenciaId, i / fps);
+                    Render(camera, Path.Combine(outDir, $"{baseName}-{i:000}.png"));
+                }
             }
         }
 

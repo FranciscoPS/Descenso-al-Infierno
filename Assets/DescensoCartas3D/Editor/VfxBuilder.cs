@@ -115,6 +115,84 @@ namespace DescensoCartas3D.EditorTools
             });
         }
 
+        private const string LlamaPlanaShader = "Descenso/VFX/LlamaPlana";
+
+        /// <summary>
+        /// Paletas de las llamas de los braseros (shader LlamaPlana, siempre en el mundo): núcleo (casi blanco), claro (la
+        /// llama de delante), cuerpo (la capa de atrás) y sombra (los jirones lejanos).
+        /// </summary>
+        private static readonly (string name, string core, string light, string body, string shade)[] PaletasLlamaBrasero =
+        {
+            ("Cian_Mundo", "F2FFFD", "86F5E8", "32CFC3", "137F7A"),
+            ("Sangre_Mundo", "FFE0C8", "FF8A5C", "F0283A", "A80C22"),
+        };
+
+        private static void PaletaLlamaBrasero(Material m, (string name, string core, string light, string body, string shade) p)
+        {
+            m.SetColor("_ColorNucleo", Hex(p.core));
+            m.SetColor("_ColorClaro", Hex(p.light));
+            m.SetColor("_ColorCuerpo", Hex(p.body));
+            m.SetColor("_ColorSombra", Hex(p.shade));
+            m.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
+        }
+
+        /// <summary>
+        /// Crea los materiales de la llama de los braseros que falten (M_Cel_LlamaPlana_*). Público para que
+        /// EntornoBuilder pueda crearlos también en batch; con <paramref name="guardar"/> escribe los assets al
+        /// terminar. No sobrescribe los que ya existen salvo en una regeneración forzada.
+        /// </summary>
+        public static void CrearMaterialesLlamaPlana(bool guardar = true)
+        {
+            Directory.CreateDirectory(MaterialFolder);
+            foreach (var paleta in PaletasLlamaBrasero)
+                Asset("LlamaPlana_" + paleta.name, LlamaPlanaShader, m => PaletaLlamaBrasero(m, paleta));
+            if (guardar) AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>Menú de <see cref="RestablecerMaterialesLlamaPlana"/>, con confirmación.</summary>
+        [MenuItem("Tools/Descenso al Infierno/VFX/Restablecer los materiales de la llama de los braseros (sobrescribe)")]
+        public static void RestablecerMaterialesLlamaPlanaMenu()
+        {
+            if (!EditorUtility.DisplayDialog("Restablecer la llama de los braseros", "Los materiales M_Cel_LlamaPlana_* vuelven a los valores del shader y a su paleta. Los ajustes hechos a mano en ellos se pierden.", "Restablecer", "Cancelar")) return;
+            RestablecerMaterialesLlamaPlana();
+        }
+
+        /// <summary>
+        /// Rehace en limpio los materiales de la llama de los braseros que ya existen: todos los valores por defecto del
+        /// shader y su paleta, sin propiedades de shaders anteriores. Se copian sobre el asset existente, así conserva su
+        /// .meta y los prefabs siguen apuntando al mismo material. Es el paso explícito para que un ajuste hecho en el
+        /// shader llegue a los materiales; a diferencia de la regeneración forzada no toca ningún otro efecto. Sin diálogo,
+        /// para batch:
+        /// <c>-executeMethod DescensoCartas3D.EditorTools.VfxBuilder.RestablecerMaterialesLlamaPlana</c>.
+        /// </summary>
+        public static void RestablecerMaterialesLlamaPlana()
+        {
+            Shader shader = Shader.Find(LlamaPlanaShader);
+            if (shader == null) throw new InvalidOperationException("Falta el shader " + LlamaPlanaShader);
+            int restablecidos = 0;
+            foreach (var paleta in PaletasLlamaBrasero)
+            {
+                var material = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/M_Cel_LlamaPlana_{paleta.name}.mat");
+                if (material == null) continue;
+                var limpio = new Material(shader);
+                try
+                {
+                    PaletaLlamaBrasero(limpio, paleta);
+                    string nombre = material.name;
+                    EditorUtility.CopySerialized(limpio, material);
+                    material.name = nombre;
+                }
+                finally
+                {
+                    Object.DestroyImmediate(limpio);
+                }
+                EditorUtility.SetDirty(material);
+                restablecidos++;
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[VfxBuilder] {restablecidos} material(es) de la llama de los braseros restablecidos a los valores del shader.");
+        }
+
         /// <summary>Paleta de una llama grande (shader LlamaCel): núcleo, claro, cuerpo, borde y tinta.</summary>
         private static void LlamaMat(string name, string core, string light, string body, string shade, string ink, bool world = false)
         {
@@ -185,6 +263,9 @@ namespace DescensoCartas3D.EditorTools
             LlamaMat("Sangre", "FFE0C8", "FF8A5C", "F0283A", "A80C22", "3A0410");
             LlamaMat("Cian_Mundo", "F4FFFC", "A6FFF0", "5BE8DA", "1FA39C", "0B4A4C", true);
             LlamaMat("Sangre_Mundo", "FFE0C8", "FF8A5C", "F0283A", "A80C22", "3A0410", true);
+
+            // La llama de los braseros (una sola, en un plano, al modo de Belmont's Curse), con las mismas paletas de mundo.
+            CrearMaterialesLlamaPlana(false);
 
             Asset("Resplandor", "Descenso/VFX/Resplandor", m =>
             {

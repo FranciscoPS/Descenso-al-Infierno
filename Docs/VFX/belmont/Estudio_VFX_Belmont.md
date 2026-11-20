@@ -112,3 +112,12 @@ Composición medida en la *Spatula Arena*:
 4. Cadencia de 12 dibujos por segundo en estallidos; estelas continuas muestreadas con retraso.
 5. Cada forma significa algo del mundo: fuego quema, hierro astilla y chispea, luz destella, sangre salpica y gotea.
 6. La paleta vive en el material (`M_Cel_*`) y la elección de prefab en el catálogo; el matiz de la escena manda y los efectos son lo más claro de la pantalla. Nada de anillos ni círculos como efecto principal.
+
+## 10. El fuego en movimiento (tráilers oficiales, 2026-11-19)
+
+- **Fuentes**: los cuatro tráilers de la ficha de Steam (app 4231820: *Bloody Tears*, *Release Date*, *Announcement*, *Gameplay & Commentary*), leídos a 1080p y 60 cuadros por segundo con OpenCV desde su emisión HLS, y las diez capturas oficiales a 1920×1080. Tramos estudiados cuadro a cuadro: la chimenea (*Bloody Tears*, 61–63 s), la fila de llamas del suelo (*Gameplay*, 32,6–33,8 s), las columnas de la ciudad en llamas (*Gameplay*, 72 s) y la fila de llamas de la catedral (captura 9).
+- **Papel recortado**: rellenos planos y bordes de tramos rectos con esquinas afiladas, rasgados. Ningún borde de fuego es una curva suave ni un círculo.
+- **Capas**: delante, la llama clara (crema o amarillo pálido) con el corazón casi blanco abajo y un brillo suave en la base, que es el único degradado. Detrás, una capa más grande en el color fuerte, más rota, que asoma en jirones por los costados de media altura para arriba. Rendijas altas y estrechas en la llama clara dejan ver la de atrás.
+- **Vetas**: en las columnas grandes, líneas claras que suben por dentro, como hebras de una cinta de papel o tela.
+- **Movimiento**: las formas suben y se rasgan sin parar. En la chimenea, las lenguas finas, como esquirlas de papel, cambian de dibujo de un cuadro a otro; las columnas grandes fluyen. Pavesas sueltas que suben.
+- **Traducción**: `Descenso/VFX/LlamaPlana` (los braseros). Una gota doblada por un flujo que sube, erosionada con un ruido facetado, lineal por triángulos: sus curvas de nivel son rectas, así los bordes salen de papel recortado y el movimiento es continuo. Lleva tres capas (jirones lejanos, capa de atrás rasgada, llama clara con rendijas), calor suave desde la base, núcleo, vetas, pavesas en rombo y resplandor. Prototipo: `Tools/LlamaCalco/proto_papel.py`.

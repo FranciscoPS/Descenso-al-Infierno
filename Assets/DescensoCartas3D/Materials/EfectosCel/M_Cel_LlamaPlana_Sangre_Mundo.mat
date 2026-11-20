@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_Cel_LlamaPlana_Sangre_Mundo
+  m_Shader: {fileID: 4800000, guid: d144ef625487492baf981b31eef3f6e3, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _Afinado: 0.85
+    - _Alto: 0.9
+    - _Ancho: 0.19
+    - _AnchoVeta: 0.045
+    - _AtrasAlto: 1.12
+    - _AtrasAncho: 1.5
+    - _AtrasEro: 0.8
+    - _Brillo: 1
+    - _CaidaNucleo: 1.6
+    - _Calor: 0.75
+    - _CalorX: 0.09
+    - _CalorY: 0.3
+    - _CorteNucleo: 0.55
+    - _Cuadros: 0
+    - _Ero0: 0.18
+    - _Ero1: 1.5
+    - _EroPot: 1.5
+    - _EroX: 6
+    - _EroY: 1.35
+    - _Espejo: 0
+    - _FlujoX: 2.2
+    - _FlujoY: 1.5
+    - _Fondo: 0.08
+    - _Gancho: 0.1
+    - _JironesDesde: 0.12
+    - _JironesHasta: 0.45
+    - _KOnda: 4.5
+    - _LejosAlfa: 0.85
+    - _LejosAlto: 1.02
+    - _LejosAncho: 1.9
+    - _LejosEro: 1.2
+    - _Mece: 0.1
+    - _Onda: 0.05
+    - _Pavesas: 7
+    - _RadioPavesa: 0.018
+    - _RadioResplandor: 0.3
+    - _Rendijas: 0.6
+    - _RendijasX: 7.5
+    - _RendijasY: 1.4
+    - _Resplandor: 0.4
+    - _Semilla: 0
+    - _VelEro: 2
+    - _VelFlujo: 1.7
+    - _VelMece: 0.32
+    - _VelOnda: 2.6
+    - _VelPavesas: 0.5
+    - _VelRendijas: 1.6
+    - _VelVeta: 1.5
+    - _VetaX: 6
+    - _VetaY: 0.9
+    - _Vientre: 0.22
+    - _Warp: 0.11
+    - _ZTest: 4
+    m_Colors:
+    - _ColorClaro: {r: 1, g: 0.5411765, b: 0.36078432, a: 1}
+    - _ColorCuerpo: {r: 0.9411765, g: 0.15686275, b: 0.22745098, a: 1}
+    - _ColorNucleo: {r: 1, g: 0.8784314, b: 0.78431374, a: 1}
+    - _ColorSombra: {r: 0.65882355, g: 0.047058824, b: 0.13333334, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

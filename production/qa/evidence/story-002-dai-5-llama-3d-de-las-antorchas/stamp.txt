@@ -1,0 +1,16 @@
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Shaders/VFX/LlamaPlana.shader 96477344457dd8a7da1d26e9eb8b8b361d9d5312
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/VfxBuilder.cs 2a18b12620c5d459b107811491d75278fe45b53d
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/EntornoBuilder.cs 088254de39ce2417813e439dd7215d212482a754
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/EvidenceCapture.cs fa5e966714fa7bf91db29781f1bac745e0c6bb19
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Models/Generated/Entorno/Plano_Llama.asset ee1a76552f29e9d3dbd2bb3aa0539a19e3f6945e
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/EfectosCel/M_Cel_LlamaPlana_Cian_Mundo.mat a00fd86ddf24389085b03f4663310376b03fb243
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Materials/EfectosCel/M_Cel_LlamaPlana_Sangre_Mundo.mat 076de4428cea6c9b9c84bb8614211956e4c1caac
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Prefabs/Entorno/Brasero.prefab b36619497b3f1fb48bf8f588edae7a3ba497ba45
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Prefabs/Entorno/Brasero_Juez.prefab ba398a71a573fbabd782715b9e10605e1b086960
+Reviewed-Content-Hash: Tools/LlamaCalco/proto_papel.py abaee4a29f0937f8fe49a10ee35518e7aa41bfec
+Reviewed-Content-Hash: Tools/LlamaCalco/README.md c518e19c2859a25204edfa58ddbd6c9dfad8e4a1
+Reviewed-Content-Hash: Tools/LlamaCalco/calcar_video.py 6f5ec482f6ebc5d9d335bd9a1370b185395e7c29
+Reviewed-Content-Hash: Tools/LlamaCalco/poses_llama.txt 2c301a22a8b2c6f605d6db321405e545c0ff42e2
+Reviewed-Content-Hash: Tools/LlamaCalco/proto_calco.py 2b627176611c15233b04b14e0d81d07ec0602fc6
+Reviewed-Content-Hash: Tools/LlamaCalco/proto_viva.py 4b3609aa4513033312bbe8e0935efcaa885337e3
+Reviewed-Content-Hash: Docs/VFX/belmont/Estudio_VFX_Belmont.md 2043f86b50382e01bbc8ed9534a30e7bb4517edc
