@@ -80,6 +80,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Color marcaTirada = new Color(0.98f, 0.84f, 0.32f, 1f);
         [Tooltip("Color de la marca de veneno en la próxima tirada del Juez.")]
         [SerializeField] private Color marcaVeneno = new Color(0.5f, 0.92f, 0.38f, 1f);
+        [Tooltip("Color de la marca de acción extra pendiente (Turno extra usado antes de actuar).")]
+        [SerializeField] private Color marcaAccionExtra = new Color(1f, 0.84f, 0.4f, 1f);
 
         public RectTransform EffectsRow => effectsRow;
         public Image EffectChipTemplate => effectChipTemplate;
@@ -88,5 +90,6 @@ namespace DescensoCartas3D.Combat
         public Color MarcaAtaque => marcaAtaque;
         public Color MarcaTirada => marcaTirada;
         public Color MarcaVeneno => marcaVeneno;
+        public Color MarcaAccionExtra => marcaAccionExtra;
     }
 }

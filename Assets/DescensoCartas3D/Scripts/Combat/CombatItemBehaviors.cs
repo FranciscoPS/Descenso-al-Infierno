@@ -101,8 +101,9 @@ namespace DescensoCartas3D.Combat
     }
 
     /// <summary>
-    /// "Turno extra": the active hero plays another turn right away (see <see cref="CombatSession.BeginExtraTurn"/>).
-    /// No hero to choose: it is always the active one. Not while a roll waits to be accepted.
+    /// "Turno extra": one more main action and one more move for the active hero this turn, and its recharge advances
+    /// (see <see cref="CombatSession.GrantExtraTurn"/>). No hero to choose: it is always the active one. Not while a
+    /// roll waits to be accepted.
     /// </summary>
     internal sealed class ExtraTurnItemBehavior : CombatItemBehaviorBase
     {
@@ -117,7 +118,7 @@ namespace DescensoCartas3D.Combat
 
         public override void Apply(CombatSession session, HeroCombatantState target)
         {
-            session.BeginExtraTurn();
+            session.GrantExtraTurn();
         }
     }
 

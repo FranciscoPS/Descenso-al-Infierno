@@ -350,6 +350,8 @@ namespace DescensoCartas3D.Combat
         public int NextAttackBonus { get; private set; }
         public int NextRollBonus { get; private set; }
         public int BonusMoves { get; private set; }
+        /// <summary>Main actions this hero still has on top of its own this turn ("Turno extra"); they expire when the turn ends.</summary>
+        public int ExtraActions { get; private set; }
         public bool HasMovedThisTurn { get; private set; }
         /// <summary>Bound by the boss: cannot change slot until its charged strike lands (or the hero falls).</summary>
         public bool IsChained { get; private set; }
@@ -411,6 +413,29 @@ namespace DescensoCartas3D.Combat
         internal void AddBonusMove()
         {
             BonusMoves++;
+        }
+
+        internal void AddExtraAction()
+        {
+            ExtraActions++;
+        }
+
+        internal bool ConsumeExtraAction()
+        {
+            if (ExtraActions <= 0) return false;
+            ExtraActions--;
+            return true;
+        }
+
+        internal void ClearExtraActions()
+        {
+            ExtraActions = 0;
+        }
+
+        /// <summary>One turn's worth of recharge, as when a turn begins.</summary>
+        internal void AdvanceAbilityRecharge()
+        {
+            if (AbilityCooldownRemaining > 0) AbilityCooldownRemaining--;
         }
 
         internal bool ConsumeBonusMove()

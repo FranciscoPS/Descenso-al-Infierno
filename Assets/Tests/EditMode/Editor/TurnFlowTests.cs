@@ -5,8 +5,9 @@ using static DescensoCartas3D.Tests.EditMode.CombatTestKit;
 namespace DescensoCartas3D.Tests.EditMode
 {
     /// <summary>
-    /// El ritmo del turno: se puede terminar sin actuar; "Turno extra" hace que el mismo héroe juegue otro turno
-    /// (vuelven la acción y el movimiento, la recarga avanza) sin cambiar el orden; Ofrenda cura también al Ahorcado.
+    /// El ritmo del turno: se puede terminar sin actuar; "Turno extra" da al héroe activo una acción y un movimiento más
+    /// en su turno, antes o después de actuar (la recarga avanza, lo que no gaste se pierde al terminar y el orden no
+    /// cambia); Ofrenda cura también al Ahorcado.
     /// </summary>
     public class TurnFlowTests
     {
@@ -79,6 +80,71 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
+        public void ExtraTurn_BeforeActing_GivesASecondAction()
+        {
+            // Arrange
+            CombatSession session = Start(_catalog, DefaultParty(), PassiveBoss());
+            HeroCombatantState hero = session.CurrentHero;
+
+            // Act
+            Succeeds(session.Execute(new UseItemCommand(CombatItemKind.ExtraTurn)), "Usar Turno extra");
+            Succeeds(session.ConfirmItemUse(), "Confirmar Turno extra");
+            Assert.That(hero.ExtraActions, Is.EqualTo(1), "La acción extra queda pendiente (marca en la placa).");
+            Succeeds(session.Execute(new BasicAttackCommand()), "Primer ataque");
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar la primera tirada");
+
+            // Assert: vuelve a elegir acción sin terminar el turno; tras la segunda, ya no.
+            Assert.That(session.CurrentHero, Is.SameAs(hero));
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
+            Assert.That(session.CanBeginBasicAttack(out string reason), Is.True, reason);
+            Assert.That(hero.ExtraActions, Is.EqualTo(0));
+            Succeeds(session.Execute(new BasicAttackCommand()), "Segundo ataque");
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar la segunda tirada");
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.PostAction));
+        }
+
+        [Test]
+        public void ExtraTurn_BeforeMoving_GivesTwoMoves()
+        {
+            // Arrange
+            CombatSession session = Start(_catalog, DefaultParty(), PassiveBoss());
+            Succeeds(session.Execute(new UseItemCommand(CombatItemKind.ExtraTurn)), "Usar Turno extra");
+            Succeeds(session.ConfirmItemUse(), "Confirmar Turno extra");
+
+            // Act
+            Succeeds(session.Execute(new MoveCommand()), "Primer movimiento");
+            Succeeds(session.CompleteMovement(), "Completar el primer movimiento");
+            bool canMoveAgain = session.CanCurrentHeroMove;
+            Succeeds(session.Execute(new MoveCommand()), "Segundo movimiento");
+            Succeeds(session.CompleteMovement(), "Completar el segundo movimiento");
+
+            // Assert
+            Assert.That(canMoveAgain, Is.True);
+            Assert.That(session.CanCurrentHeroMove, Is.False);
+        }
+
+        [Test]
+        public void ExtraTurn_SecondActionSurvivesARewardOffer()
+        {
+            // Arrange: con 10 PV, el primer golpe (6) cruza umbrales de recompensa del jefe.
+            CombatSession session = Start(_catalog, DefaultParty(), PassiveBoss(health: 10), random: new MaxRandom());
+            HeroCombatantState hero = session.CurrentHero;
+            Succeeds(session.Execute(new UseItemCommand(CombatItemKind.ExtraTurn)), "Usar Turno extra");
+            Succeeds(session.ConfirmItemUse(), "Confirmar Turno extra");
+
+            // Act
+            Succeeds(session.Execute(new BasicAttackCommand()), "Ataque");
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar la tirada");
+            AcceptRewards(session);
+
+            // Assert
+            Assert.That(session.Boss.IsAlive, Is.True);
+            Assert.That(session.CurrentHero, Is.SameAs(hero));
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
+            Assert.That(session.CanBeginBasicAttack(out string reason), Is.True, reason);
+        }
+
+        [Test]
         public void ExtraTurn_AdvancesTheAbilityRecharge()
         {
             // Arrange: El Mago (velocidad 3) usa Pacto Arcano, recarga 2.
@@ -98,7 +164,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void ExtraTurn_KeepsTheTurnOrder()
+        public void ExtraTurn_KeepsTheTurnOrder_AndWhatIsNotSpentExpires()
         {
             // Arrange
             CombatSession session = Start(_catalog, DefaultParty(), PassiveBoss());
@@ -109,11 +175,13 @@ namespace DescensoCartas3D.Tests.EditMode
             Succeeds(session.Execute(new UseItemCommand(CombatItemKind.ExtraTurn)), "Usar Turno extra");
             Succeeds(session.ConfirmItemUse(), "Confirmar Turno extra");
             HeroCombatantState extra = session.CurrentHero;
-            Succeeds(session.Execute(new EndTurnCommand()), "Terminar el turno extra");
+            Succeeds(session.Execute(new EndTurnCommand()), "Terminar el turno sin gastar nada");
 
             // Assert
             Assert.That(extra, Is.SameAs(first));
             Assert.That(session.CurrentHero, Is.SameAs(second));
+            Assert.That(first.ExtraActions, Is.EqualTo(0));
+            Assert.That(first.BonusMoves, Is.EqualTo(0));
         }
 
         [Test]

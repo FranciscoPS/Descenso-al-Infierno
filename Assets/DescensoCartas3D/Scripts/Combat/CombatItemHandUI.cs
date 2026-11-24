@@ -34,6 +34,8 @@ namespace DescensoCartas3D.Combat
         private Color _contextButtonBaseColor;
         private WaitForSecondsRealtime _contextAttentionDelay;
         private bool _contextAttentionActive;
+        private CanvasGroup _coverGroup;
+        private bool _covered;
 
         private void Awake()
         {
@@ -65,6 +67,33 @@ namespace DescensoCartas3D.Combat
         {
             Unbind();
             SetContextAttention(false);
+        }
+
+        /// <summary>
+        /// Steps the hand out of the way while a hero card is open (it flies to the front and its detail is a modal),
+        /// and brings it back when the card is closed. Only its visibility and clicks change; the hand keeps its state.
+        /// How fast is <see cref="CombatItemHandView.coverFadeSeconds"/> on the prefab.
+        /// </summary>
+        public void SetCovered(bool covered)
+        {
+            _covered = covered;
+            if (_root == null) return;
+            if (_coverGroup == null)
+            {
+                _coverGroup = _root.GetComponent<CanvasGroup>();
+                if (_coverGroup == null) _coverGroup = _root.gameObject.AddComponent<CanvasGroup>();
+            }
+            _coverGroup.blocksRaycasts = !covered;
+        }
+
+        private void StepCover()
+        {
+            if (_coverGroup == null) return;
+            float target = _covered ? 0f : 1f;
+            if (Mathf.Approximately(_coverGroup.alpha, target)) return;
+            float seconds = view != null ? view.coverFadeSeconds : 0.12f;
+            _coverGroup.alpha = Mathf.MoveTowards(_coverGroup.alpha, target, Time.unscaledDeltaTime / Mathf.Max(0.01f, seconds));
+            PerformanceFrameBudget.RequestFullRate(0.1f);
         }
 
         public void Configure(CombatController combatController)
@@ -119,6 +148,7 @@ namespace DescensoCartas3D.Combat
 
         private void Update()
         {
+            StepCover();
             if (_targets.Count == 0 || controller == null) return;
             CombatSession session = controller.Session;
             if (session == null || session.Phase != CombatPhase.ItemTargeting)

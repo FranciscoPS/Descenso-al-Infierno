@@ -36,6 +36,21 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Color tooltipHintColor = new Color(0.722f, 0.627f, 0.533f, 1f);
         [Tooltip("Color de las palabras clave (adyacentes, detrás, frente) en el tooltip que sigue al cursor.")]
         [SerializeField] private Color tooltipKeywordColor = new Color(1f, 0.32f, 0.27f, 1f);
+        [Header("Vuelo de la carta al detalle")]
+        [Tooltip("Al hacer clic, la carta vuela de la mesa a la carta grande del detalle girando sobre su eje; con Regresar o Esc vuelve a su sitio.")]
+        [SerializeField] private bool cardFlight = true;
+        [Tooltip("Rectángulo del detalle que la carta ocupa al llegar. Vacío: Content/CardColumn (la carta grande).")]
+        [SerializeField] private RectTransform cardFlightLanding;
+        [Tooltip("Segundos del vuelo de la mesa al detalle.")]
+        [SerializeField, Range(0.15f, 1.5f)] private float cardFlightSeconds = 0.55f;
+        [Tooltip("Segundos del vuelo de regreso a la mesa (0 = el detalle se cierra sin animación).")]
+        [SerializeField, Range(0f, 1.5f)] private float cardReturnSeconds = 0.4f;
+        [Tooltip("Vueltas completas que da la carta sobre su eje en el camino.")]
+        [SerializeField, Range(0, 3)] private int cardFlightTurns = 1;
+        [Tooltip("Cuánto se arquea el camino hacia arriba en pantalla, como fracción de su alto (0 = en línea recta).")]
+        [SerializeField, Range(0f, 0.3f)] private float cardFlightArc = 0.05f;
+        [Tooltip("Segundos que tarda el detalle en aparecer sobre la carta que llegó (y en irse cuando vuelve).")]
+        [SerializeField, Range(0.05f, 0.5f)] private float detailFadeSeconds = 0.15f;
 
         private CombatController _boundController;
         private Card3D _hoveredCard;
@@ -55,6 +70,13 @@ namespace DescensoCartas3D.Combat
         private float _tooltipPadding;
         private CombatCardDetailView _detailView;
         private CombatKeywordText _abilityKeywords;
+        private CanvasGroup _detailGroup;
+        private CombatItemHandUI _hand;
+        private CombatCardFlight _flight;
+        private bool _flightOpens;
+        private float _fadeFrom;
+        private float _fadeTo;
+        private float _fadeStartedAt = -1f;
 
         private void Awake()
         {
@@ -107,8 +129,16 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
+            // A change that arrives while a card flies is kept for the open panel to refresh when it lands.
+            if (_flight != null)
+            {
+                UpdateFlight();
+                return;
+            }
+
             bool viewStateChanged = _viewStateDirty;
             _viewStateDirty = false;
+
             if (detailRoot.gameObject.activeSelf)
             {
                 if (!IsCardActionable(_selectedCard))
@@ -118,7 +148,7 @@ namespace DescensoCartas3D.Combat
                 else
                 {
                     if (viewStateChanged) RefreshDetail();
-                    if (Input.GetKeyDown(KeyCode.Escape)) CloseDetail();
+                    if (Input.GetKeyDown(KeyCode.Escape)) BeginClose();
                     return;
                 }
             }
@@ -145,7 +175,7 @@ namespace DescensoCartas3D.Combat
                 if (hoverChanged || viewStateChanged) RefreshInspectionContent();
                 if (pointerMoved || hoverChanged) PositionInspection(pointerPosition);
                 if (!inspectionTooltip.gameObject.activeSelf) inspectionTooltip.gameObject.SetActive(true);
-                if (Input.GetMouseButtonDown(0) && IsCardActionable(_hoveredCard)) OpenDetail(_hoveredCard);
+                if (Input.GetMouseButtonDown(0) && IsCardActionable(_hoveredCard)) BeginOpen(_hoveredCard);
             }
 
             _poseDirty = false;
@@ -222,6 +252,8 @@ namespace DescensoCartas3D.Combat
                 (window != null ? window : detailRoot).gameObject.AddComponent<CombatPanelPop>();
             }
             _abilityKeywords = EnsureComponent<CombatKeywordText>(detailAbilityDescriptionText);
+            // Fades the whole panel (veil included) over the card that flew to it.
+            _detailGroup = EnsureComponent<CanvasGroup>(detailRoot);
         }
 
         private static T EnsureComponent<T>(Component owner) where T : Component
@@ -268,11 +300,11 @@ namespace DescensoCartas3D.Combat
             attackButton.onClick.RemoveListener(OnAttack);
             abilityButton.onClick.RemoveListener(OnAbility);
             moveButton.onClick.RemoveListener(OnMove);
-            returnButton.onClick.RemoveListener(CloseDetail);
+            returnButton.onClick.RemoveListener(BeginClose);
             attackButton.onClick.AddListener(OnAttack);
             abilityButton.onClick.AddListener(OnAbility);
             moveButton.onClick.AddListener(OnMove);
-            returnButton.onClick.AddListener(CloseDetail);
+            returnButton.onClick.AddListener(BeginClose);
         }
 
         private void UnbindButtons()
@@ -280,7 +312,7 @@ namespace DescensoCartas3D.Combat
             if (attackButton != null) attackButton.onClick.RemoveListener(OnAttack);
             if (abilityButton != null) abilityButton.onClick.RemoveListener(OnAbility);
             if (moveButton != null) moveButton.onClick.RemoveListener(OnMove);
-            if (returnButton != null) returnButton.onClick.RemoveListener(CloseDetail);
+            if (returnButton != null) returnButton.onClick.RemoveListener(BeginClose);
         }
 
         private void BindController()
@@ -415,8 +447,135 @@ namespace DescensoCartas3D.Combat
             _selectedCard = card;
             HideInspection();
             RefreshDetail();
+            if (_selectedCard == null) return;
             detailRoot.gameObject.SetActive(true);
+            CoverHand(true);
             PerformanceFrameBudget.RequestFullRate(0.5f);
+        }
+
+        /// <summary>
+        /// Opens the hero's actions. With the flight on, the card first travels from the table to the panel's big card,
+        /// turning on its axis; the panel, already laid out but invisible, fades in over it when it lands.
+        /// </summary>
+        private void BeginOpen(Card3D card)
+        {
+            if (!IsCardActionable(card)) return;
+            if (!cardFlight || _detailGroup == null)
+            {
+                OpenDetail(card);
+                return;
+            }
+
+            _selectedCard = card;
+            HideInspection();
+            RefreshDetail();
+            if (_selectedCard == null) return;
+            SetDetailVisibility(0f, false);
+            detailRoot.gameObject.SetActive(true);
+            // The hand steps aside so nothing of the interface crosses the card on its way to the front.
+            CoverHand(true);
+            _flight = CombatCardFlight.Launch(card, FlightCamera(), FlightLanding(), true, cardFlightSeconds, cardFlightTurns, cardFlightArc);
+            _flightOpens = true;
+            if (_flight == null) SetDetailVisibility(1f, true);
+            PerformanceFrameBudget.RequestFullRate(cardFlightSeconds + detailFadeSeconds + 0.2f);
+        }
+
+        /// <summary>Back to the table: the panel fades out over a copy of the card, which flies home turning on its axis.</summary>
+        private void BeginClose()
+        {
+            Card3D card = _selectedCard;
+            if (!cardFlight || cardReturnSeconds <= 0f || _detailGroup == null || card == null || !detailRoot.gameObject.activeSelf)
+            {
+                CloseDetail();
+                return;
+            }
+
+            _flight = CombatCardFlight.Launch(card, FlightCamera(), FlightLanding(), false, cardReturnSeconds, cardFlightTurns, cardFlightArc);
+            if (_flight == null)
+            {
+                CloseDetail();
+                return;
+            }
+            _flightOpens = false;
+            StartDetailFade(1f, 0f);
+            PerformanceFrameBudget.RequestFullRate(cardReturnSeconds + 0.2f);
+        }
+
+        /// <summary>While a card flies nothing else is picked; an opening is dropped if the hero can no longer act.</summary>
+        private void UpdateFlight()
+        {
+            PerformanceFrameBudget.RequestFullRate(0.1f);
+            if (_flightOpens)
+            {
+                if (!IsCardActionable(_selectedCard))
+                {
+                    CloseDetail();
+                    return;
+                }
+                if (!_flight.Arrived) return;
+                if (_fadeStartedAt < 0f) StartDetailFade(0f, 1f);
+                if (!StepDetailFade()) return;
+                EndFlight();
+                SetDetailVisibility(1f, true);
+                return;
+            }
+
+            if (_fadeStartedAt >= 0f && StepDetailFade()) HideDetailPanel();
+            if (_flight != null && _flight.Arrived)
+            {
+                EndFlight();
+                HideDetailPanel();
+            }
+        }
+
+        private void StartDetailFade(float from, float to)
+        {
+            _fadeFrom = from;
+            _fadeTo = to;
+            _fadeStartedAt = Time.unscaledTime;
+            SetDetailVisibility(from, false);
+        }
+
+        /// <summary>Advances the panel fade; true once it is done.</summary>
+        private bool StepDetailFade()
+        {
+            float t = Mathf.Clamp01((Time.unscaledTime - _fadeStartedAt) / Mathf.Max(0.01f, detailFadeSeconds));
+            SetDetailVisibility(Mathf.Lerp(_fadeFrom, _fadeTo, t), false);
+            if (t < 1f) return false;
+            _fadeStartedAt = -1f;
+            return true;
+        }
+
+        /// <summary>
+        /// How much the panel shows and whether it takes clicks. Its buttons stay interactable throughout, so they never
+        /// flash grey while it fades.
+        /// </summary>
+        private void SetDetailVisibility(float alpha, bool takesClicks)
+        {
+            if (_detailGroup == null) return;
+            _detailGroup.alpha = alpha;
+            _detailGroup.interactable = true;
+            _detailGroup.blocksRaycasts = takesClicks;
+        }
+
+        private Camera FlightCamera()
+        {
+            if (interactionCamera == null) interactionCamera = Camera.main;
+            return interactionCamera;
+        }
+
+        private RectTransform FlightLanding()
+        {
+            if (cardFlightLanding == null && detailRoot != null)
+                cardFlightLanding = detailRoot.Find("Content/CardColumn") as RectTransform;
+            return cardFlightLanding;
+        }
+
+        private void EndFlight()
+        {
+            if (_flight == null) return;
+            _flight.Finish();
+            _flight = null;
         }
 
         private void RefreshDetail()
@@ -483,10 +642,34 @@ namespace DescensoCartas3D.Combat
             return definition != null && ability != null;
         }
 
+        /// <summary>Closes the panel at once, ending any card flight (the card is back on the table).</summary>
         private void CloseDetail()
         {
+            EndFlight();
+            HideDetailPanel();
+        }
+
+        private void HideDetailPanel()
+        {
+            _fadeStartedAt = -1f;
             _selectedCard = null;
             if (detailRoot != null && detailRoot.gameObject.activeSelf) detailRoot.gameObject.SetActive(false);
+            SetDetailVisibility(1f, true);
+            // A card still flying home keeps the hand aside until it lands.
+            if (_flight == null) CoverHand(false);
+        }
+
+        /// <summary>The item hand steps aside while a hero card is open (it is created with the combat, so found late).</summary>
+        private void CoverHand(bool covered)
+        {
+            if (_hand == null)
+            {
+                if (!covered) return;
+                _hand = GetComponent<CombatItemHandUI>();
+                if (_hand == null) _hand = FindAnyObjectByType<CombatItemHandUI>();
+                if (_hand == null) return;
+            }
+            _hand.SetCovered(covered);
         }
 
         private void HideInspection()

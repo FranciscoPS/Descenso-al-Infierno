@@ -438,7 +438,7 @@ namespace DescensoCartas3D.Combat
                     case CombatItemKind.LightFragment:
                         return "Salva a un héroe de un golpe letal: queda con 1 PV e inmune ese turno.";
                     case CombatItemKind.ExtraTurn:
-                        return "El héroe activo juega otro turno: vuelve a actuar y a moverse, y su recarga avanza.";
+                        return "El héroe activo gana otra acción y otro movimiento este turno, y su recarga avanza.";
                     case CombatItemKind.GlassCannon:
                         return "Tira 10d10. Más de 50: de 15 a 70 de daño al jefe. Si no: 1d6 a todos los héroes.";
                     default:

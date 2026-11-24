@@ -25,7 +25,7 @@ namespace DescensoCartas3D.EditorTools
                 ValidateSpecialSlotsDoNotRegenerate(catalog);
                 Debug.Log("[CombatRulesValidation] PASS: Cañón de cristal admite modificadores, separa resultado y daño, "
                     + "valida umbrales/retroceso/previsualización/repetición y conserva los ataques normales; las casillas "
-                    + "especiales no se regeneran al cambiar de ronda. El turno extra devuelve acción y movimiento antes y después de actuar.");
+                    + "especiales no se regeneran al cambiar de ronda. El turno extra suma una acción y un movimiento, antes o después de actuar.");
             }
             finally { Object.DestroyImmediate(catalog); }
         }
@@ -96,8 +96,9 @@ namespace DescensoCartas3D.EditorTools
         }
 
         /// <summary>
-        /// Turno extra: after attacking, moving or both, the active hero plays another turn at once (action and movement
-        /// back, ability recharge one turn on) and the turn order is kept. Not while a roll waits; cancelling keeps it.
+        /// Turno extra: one more main action and one more move for the active hero this turn, whether it has acted or
+        /// moved yet or not (used before acting, the hero acts twice). The turn order is kept. Not while a roll waits;
+        /// cancelling keeps it.
         /// </summary>
         private static void ValidateExtraTurn(CombatCatalog catalog)
         {
@@ -122,9 +123,25 @@ namespace DescensoCartas3D.EditorTools
                 UseItem(session, CombatItemKind.ExtraTurn);
                 Require(session.CurrentHero == hero && session.Phase == CombatPhase.PlayerAction
                         && session.GetItemUses(CombatItemKind.ExtraTurn) == uses - 1,
-                    "El turno extra es del mismo héroe y empieza en la elección de acción.");
+                    "El turno extra es del mismo héroe y deja elegir acción.");
                 Require(session.CanBeginBasicAttack(out _) && session.CanCurrentHeroMove,
-                    "El turno extra devuelve la acción y el movimiento.");
+                    "El turno extra deja actuar y moverse.");
+                int actions = afterAction ? 1 : 2;
+                for (int a = 0; a < actions; a++)
+                {
+                    Require(session.CurrentHero == hero && session.Phase == CombatPhase.PlayerAction && session.CanBeginBasicAttack(out _),
+                        $"El turno extra deja {actions} acciones; falta la {a + 1}.");
+                    Require(session.Execute(new BasicAttackCommand()).Succeeded && session.ConfirmPendingRoll().Succeeded,
+                        "Atacar con una acción del turno extra.");
+                    AcceptRewards(session);
+                }
+                Require(session.CurrentHero == hero && session.Phase == CombatPhase.PostAction,
+                    "Gastadas las acciones, el turno sigue para moverse o terminar.");
+                int moves = alreadyMoved ? 1 : 2;
+                for (int m = 0; m < moves; m++)
+                    Require(session.CanCurrentHeroMove && session.Execute(new MoveCommand()).Succeeded && session.CompleteMovement().Succeeded,
+                        $"El turno extra deja {moves} movimientos; falta el {m + 1}.");
+                Require(!session.CanCurrentHeroMove, "El turno extra da un solo movimiento más.");
                 Require(session.Execute(new EndTurnCommand()).Succeeded && session.CurrentHero == session.Heroes[1],
                     "Tras el turno extra juega el siguiente héroe del orden.");
             }

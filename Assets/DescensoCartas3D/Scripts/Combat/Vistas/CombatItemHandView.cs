@@ -54,5 +54,9 @@ namespace DescensoCartas3D.Combat
         public Color targetHoverEmission = new Color(0.8f, 0.38f, 0.04f, 1f);
         [Tooltip("Distancia máxima a la que se detecta una carta bajo el cursor.")]
         [Min(1f)] public float targetPickDistance = 200f;
+
+        [Header("Al abrir una carta de héroe")]
+        [Tooltip("Segundos que tarda la mano en apartarse cuando una carta de héroe vuela al detalle (y en volver al cerrarlo).")]
+        [Range(0.02f, 0.5f)] public float coverFadeSeconds = 0.12f;
     }
 }

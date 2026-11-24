@@ -624,7 +624,8 @@ namespace DescensoCartas3D.Combat
         /// <summary>Turns left on the ability of a living hero; 0 for the boss, the fallen and previews.</summary>
         /// <summary>
         /// What waits for this combatant, as small marks under its plate: the light that will save it from a lethal
-        /// blow, the bonus to its next attack or roll, or the poison on the Judge's next roll. Rebuilt only when it changes.
+        /// blow, an extra action still to play, the bonus to its next attack or roll, or the poison on the Judge's next
+        /// roll. Rebuilt only when it changes.
         /// </summary>
         private void RefreshEffectMarks(bool alive)
         {
@@ -633,6 +634,7 @@ namespace DescensoCartas3D.Combat
             if (alive && _combatant is HeroCombatantState hero)
             {
                 if (hero.HasDeathWard) _effects.Add(new EffectMark(VfxIcon.Star, string.Empty, _plate.MarcaProteccion));
+                if (hero.ExtraActions > 0) _effects.Add(new EffectMark(VfxIcon.Bolt, Signed(hero.ExtraActions), _plate.MarcaAccionExtra));
                 if (hero.NextAttackBonus > 0) _effects.Add(new EffectMark(VfxIcon.Sword, Signed(hero.NextAttackBonus), _plate.MarcaAtaque));
                 if (hero.NextRollBonus != 0) _effects.Add(new EffectMark(VfxIcon.Dice, Signed(hero.NextRollBonus), _plate.MarcaTirada));
             }

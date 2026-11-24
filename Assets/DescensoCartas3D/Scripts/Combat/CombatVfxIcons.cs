@@ -25,7 +25,8 @@ namespace DescensoCartas3D.Combat
         Warning,       // fase del jefe, golpe cargado
         Chain,         // pecador encadenado
         Lock,          // cadenas cerradas: sin movimiento
-        Hourglass      // habilidad en cooldown (turnos restantes en la placa)
+        Hourglass,     // habilidad en cooldown (turnos restantes en la placa)
+        Bolt           // acción extra pendiente (Turno extra usado antes de actuar)
     }
 
     /// <summary>
@@ -110,6 +111,7 @@ namespace DescensoCartas3D.Combat
                 case VfxIcon.Chain: return ChainLinks(p);
                 case VfxIcon.Lock: return Padlock(p);
                 case VfxIcon.Hourglass: return Hourglass(p);
+                case VfxIcon.Bolt: return Bolt(p);
                 default: return 1f;
             }
         }
@@ -255,6 +257,12 @@ namespace DescensoCartas3D.Combat
             float lower = Polygon(p, V(-0.07f, -0.04f), V(0.07f, -0.04f), V(0.5f, -0.6f), V(-0.5f, -0.6f)) - 0.05f;
             float caps = Mathf.Min(Box(p, V(0f, 0.74f), V(0.64f, 0.1f), 0.05f), Box(p, V(0f, -0.74f), V(0.64f, 0.1f), 0.05f));
             return Mathf.Min(Mathf.Min(upper, lower), caps);
+        }
+
+        /// <summary>Lightning bolt: an extra action still to be played.</summary>
+        private static float Bolt(Vector2 p)
+        {
+            return Polygon(p, V(0.22f, 0.92f), V(-0.5f, -0.08f), V(-0.06f, -0.08f), V(-0.24f, -0.92f), V(0.52f, 0.14f), V(0.08f, 0.14f)) - 0.03f;
         }
 
         // -------------------------------------------------------------- primitives

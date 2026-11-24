@@ -286,7 +286,7 @@ namespace DescensoCartas3D.Combat
 
             if (_pendingRewardMilestones.Count > 0)
             {
-                _rewardReturnPhase = pending.ConsumesPrimaryAction ? CombatPhase.PostAction : pending.ReturnPhase;
+                _rewardReturnPhase = pending.ConsumesPrimaryAction ? PhaseAfterPrimaryAction() : pending.ReturnPhase;
                 _finishHeroAfterReward = !pending.Actor.IsAlive;
                 OpenNextMilestoneReward();
                 return CombatCommandResult.Success();
@@ -372,38 +372,20 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>
-        /// "Turno extra": the active hero's turn ends as any turn ends (turn immunity and spare moves go) and a new one
-        /// starts at once for the same hero, as every turn starts: its ability recharge advances one turn, its movement
-        /// comes back and the slot it stands on acts. Then it can attack, use its ability and move again. The turn
-        /// order does not change: the next hero still plays after this one.
+        /// "Turno extra": the active hero gets one more turn's worth of play: one more main action and one more move, and
+        /// its ability recharge advances a turn. Used after acting, the new action is there at once; used before, the hero
+        /// acts and then gets to act again without ending the turn. What is not spent expires when the turn ends, and the
+        /// turn order does not change.
         /// </summary>
-        internal void BeginExtraTurn()
+        internal void GrantExtraTurn()
         {
             HeroCombatantState hero = CurrentHero;
             if (hero == null || !hero.IsAlive) return;
-            PendingRoll = null;
-            MovementHero = null;
-            for (int i = 0; i < _heroes.Count; i++)
-            {
-                _heroes[i].ClearTurnImmunity();
-                _heroes[i].ClearBonusMoves();
-            }
-
-            hero.BeginTurn();
-            // Source and target are the same hero: that is what tells the presentation this turn is an extra one.
-            Publish(
-                CombatEventType.Turn,
-                $"Turno extra de {hero.DisplayName}. PV {hero.Health}/{hero.MaxHealth}, escudo {hero.Shield}.",
-                hero,
-                hero);
-            ResolveSlotEffect(hero);
-            if (IsTerminal) return;
-            if (!hero.IsAlive)
-            {
-                FinishHeroTurn();
-                return;
-            }
-            TransitionTo(CombatPhase.PlayerAction);
+            hero.AdvanceAbilityRecharge();
+            hero.AddBonusMove();
+            Publish(CombatEventType.State, $"{hero.DisplayName} gana una acción y un movimiento más este turno.", hero);
+            if (Phase == CombatPhase.PostAction) TransitionTo(CombatPhase.PlayerAction);
+            else hero.AddExtraAction();
         }
 
         public CombatCommandResult ExecuteNextBossAction()
@@ -1207,8 +1189,12 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
-            TransitionTo(CombatPhase.PostAction);
+            TransitionTo(PhaseAfterPrimaryAction());
         }
+
+        /// <summary>After a main action: back to choosing one when a "Turno extra" left one to spend, else the turn's leftovers.</summary>
+        private CombatPhase PhaseAfterPrimaryAction()
+            => CurrentHero != null && CurrentHero.ConsumeExtraAction() ? CombatPhase.PlayerAction : CombatPhase.PostAction;
 
         private void FinishHeroTurn()
         {
@@ -1220,6 +1206,7 @@ namespace DescensoCartas3D.Combat
             {
                 _heroes[i].ClearTurnImmunity();
                 _heroes[i].ClearBonusMoves();
+                _heroes[i].ClearExtraActions();
             }
 
             AdvanceToNextHero();
