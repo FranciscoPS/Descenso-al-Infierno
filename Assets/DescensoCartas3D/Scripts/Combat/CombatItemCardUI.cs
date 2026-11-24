@@ -30,17 +30,31 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Min(0f)] private float hoverLift = 62f;
         [SerializeField, Min(1f)] private float hoverScale = 1.12f;
         [SerializeField, Min(1f)] private float transitionSpeed = 16f;
+        [Tooltip("Cuánto sube la carta elegida (fracción de la subida al pasar el cursor).")]
+        [SerializeField, Range(0f, 1f)] private float selectedLift = 0.55f;
 
         [Header("Estados")]
         [Tooltip("Opacidad de la carta cuando no se puede usar.")]
         [SerializeField, Range(0f, 1f)] private float disabledAlpha = 0.58f;
         [Tooltip("Tinte de la placa: normal, seleccionada y no disponible.")]
         [SerializeField] private Color plateTint = Color.white;
-        [SerializeField] private Color plateSelectedTint = new Color(1.25f, 1.15f, 1.05f, 1f);
+        [SerializeField] private Color plateSelectedTint = new Color(1f, 0.93f, 0.78f, 1f);
         [SerializeField] private Color plateDisabledTint = new Color(0.82f, 0.8f, 0.8f, 1f);
         [SerializeField] private Color titleColor = new Color(0.955f, 0.905f, 0.810f, 1f);
         [SerializeField] private Color selectedColor = new Color(0.965f, 0.850f, 0.540f, 1f);
         [SerializeField] private Color mutedColor = new Color(0.720f, 0.630f, 0.540f, 1f);
+
+        [Header("Carta elegida")]
+        [Tooltip("Halo dorado alrededor de la carta elegida: se enciende al elegirla y late.")]
+        [SerializeField] private Graphic selectionHalo;
+        [Tooltip("Velo dorado sobre la placa de la carta elegida: le cambia el color sin tapar el texto.")]
+        [SerializeField] private Graphic selectionWash;
+        [Tooltip("Latidos por segundo del halo y del velo.")]
+        [SerializeField, Range(0.2f, 4f)] private float selectionPulseRate = 1.6f;
+        [Tooltip("Opacidad del halo: mínima y máxima del latido.")]
+        [SerializeField] private Vector2 selectionHaloAlpha = new Vector2(0.55f, 1f);
+        [Tooltip("Opacidad del velo: mínima y máxima del latido.")]
+        [SerializeField] private Vector2 selectionWashAlpha = new Vector2(0.12f, 0.24f);
 
         private CombatItemCardMotionUI _motion;
         private CombatItemDefinition _definition;
@@ -54,6 +68,7 @@ namespace DescensoCartas3D.Combat
         private bool _hovered;
         private bool _interactable = true;
         private bool _selected;
+        private float _selectedAt;
         private bool _hasDefinitionBinding;
         private bool _resolved;
 
@@ -128,12 +143,44 @@ namespace DescensoCartas3D.Combat
             RefreshColors();
         }
 
+        /// <summary>
+        /// The card in use: it rises, turns gold and glows (halo and veil from the prefab), and sits in front of its
+        /// neighbours so the halo is not cut by them.
+        /// </summary>
         public void SetSelected(bool selected)
         {
             if (_selected == selected) return;
             _selected = selected;
+            _selectedAt = Time.unscaledTime;
+            if (_selected) transform.SetAsLastSibling();
+            else if (!_hovered) RestoreSiblingIndex();
             RefreshColors();
             ApplyTarget(false);
+            PulseSelection();
+        }
+
+        private void Update()
+        {
+            if (!_selected) return;
+            PulseSelection();
+            PerformanceFrameBudget.RequestFullRate(0.1f);
+        }
+
+        private void PulseSelection()
+        {
+            float wave = 0.5f + 0.5f * Mathf.Cos((Time.unscaledTime - _selectedAt) * selectionPulseRate * Mathf.PI * 2f);
+            SetLayer(selectionHalo, _selected, Mathf.Lerp(selectionHaloAlpha.x, selectionHaloAlpha.y, wave));
+            SetLayer(selectionWash, _selected, Mathf.Lerp(selectionWashAlpha.x, selectionWashAlpha.y, wave));
+        }
+
+        private static void SetLayer(Graphic layer, bool visible, float alpha)
+        {
+            if (layer == null) return;
+            if (layer.gameObject.activeSelf != visible) layer.gameObject.SetActive(visible);
+            if (!visible) return;
+            Color color = layer.color;
+            color.a = alpha;
+            layer.color = color;
         }
 
         /// <summary>
@@ -158,6 +205,15 @@ namespace DescensoCartas3D.Combat
             if (Mathf.Approximately(hoverLift, nextLift) && Mathf.Approximately(hoverScale, nextScale)) return;
             hoverLift = nextLift;
             hoverScale = nextScale;
+            ApplyTarget(false);
+        }
+
+        /// <summary>How much the chosen card rises, as a fraction of the hover lift (the hand keeps it down).</summary>
+        public void SetSelectedLift(float fraction)
+        {
+            float next = Mathf.Clamp01(fraction);
+            if (Mathf.Approximately(selectedLift, next)) return;
+            selectedLift = next;
             ApplyTarget(false);
         }
 
@@ -188,7 +244,7 @@ namespace DescensoCartas3D.Combat
         {
             if (!_hovered) return;
             _hovered = false;
-            RestoreSiblingIndex();
+            if (!_selected) RestoreSiblingIndex();
             ApplyTarget(false);
             _hoverHandler?.Invoke(this, false);
         }
@@ -215,7 +271,7 @@ namespace DescensoCartas3D.Combat
         {
             EnsureView();
             if (_motion == null) return;
-            float lift = _hovered ? hoverLift : _selected ? hoverLift * 0.55f : 0f;
+            float lift = _hovered ? hoverLift : _selected ? hoverLift * selectedLift : 0f;
             float scale = _hovered ? hoverScale : _selected ? Mathf.Lerp(1f, hoverScale, 0.45f) : 1f;
             Vector2 position = _restPosition + Vector2.up * lift;
             float rotation = _hovered || _selected ? 0f : _restRotation;

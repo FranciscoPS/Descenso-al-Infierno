@@ -13,6 +13,8 @@ namespace DescensoCartas3D.Combat
         public Vector2 cardSize = new Vector2(178f, 246f);
         [Min(0f)] public float hoverLift = 112f;
         [Min(1f)] public float hoverScale = 1.18f;
+        [Tooltip("Cuánto sube la carta del objeto en uso (fracción de la subida al pasar el cursor). 0: no sube, para no tapar la fila de abajo del tablero mientras se elige héroe; se distingue por su color dorado.")]
+        [Range(0f, 1f)] public float selectedLift = 0f;
 
         [Header("Abanico")]
         [Tooltip("Separación máxima entre cartas.")]
@@ -36,13 +38,21 @@ namespace DescensoCartas3D.Combat
         public Color attentionTint = new Color(1.45f, 1.3f, 0.9f, 1f);
         [Min(0.05f)] public float attentionInterval = 0.34f;
 
-        [Header("Elegir objetivo de un objeto")]
-        public RectTransform targetPanel;
-        public Text targetTitle;
-        public Button cancelTargetButton;
-        [Tooltip("Plantilla (inactiva) del botón de cada héroe; se clona por cada héroe vivo.")]
-        public Button targetButtonTemplate;
-        public float targetSpacing = 166f;
-        public float targetRowY = -22f;
+        [Header("Elegir el héroe de un objeto (en el tablero)")]
+        [Tooltip("Color hacia el que se tiñen, al parpadear, las cartas que pueden recibir el objeto. Bajo la luz cian, un dorado con poco azul es lo que se ve dorado.")]
+        public Color targetTint = new Color(1f, 0.75f, 0.3f, 1f);
+        [Tooltip("Cuánto se tiñe la carta al parpadear (0 nada, 1 del todo).")]
+        [Range(0f, 1f)] public float targetTintAmount = 0.9f;
+        [Tooltip("Brillo cálido que se suma al teñido (emisión). Demasiado verde o azul lo lleva a blanco.")]
+        public Color targetEmission = new Color(0.55f, 0.22f, 0f, 1f);
+        [Tooltip("Parpadeos por segundo.")]
+        [Range(0.5f, 6f)] public float targetBlinkRate = 2f;
+        [Tooltip("Tinte fijo de la carta que está bajo el cursor (al hacer clic recibe el objeto).")]
+        public Color targetHoverTint = new Color(1f, 0.86f, 0.45f, 1f);
+        [Range(0f, 1f)] public float targetHoverTintAmount = 1f;
+        [Tooltip("Brillo de la carta bajo el cursor.")]
+        public Color targetHoverEmission = new Color(0.8f, 0.38f, 0.04f, 1f);
+        [Tooltip("Distancia máxima a la que se detecta una carta bajo el cursor.")]
+        [Min(1f)] public float targetPickDistance = 200f;
     }
 }

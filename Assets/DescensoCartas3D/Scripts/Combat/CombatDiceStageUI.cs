@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -43,7 +42,7 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Text notation;
         [Tooltip("Estado mientras los dados ruedan.")]
         [SerializeField] private Text status;
-        [Tooltip("Total que aparece de golpe cuando los dados se asientan.")]
+        [Tooltip("Resultado de los dados, que aparece de golpe cuando se asientan. Sin bonos: el cálculo completo solo se ve en la ventana de resultado.")]
         [SerializeField] private Text total;
         [SerializeField] private Button retry;
 
@@ -186,12 +185,12 @@ namespace DescensoCartas3D.Combat
                 total.gameObject.SetActive(resolved);
                 if (resolved)
                 {
-                    total.text = "TOTAL  " + _roll.Total;
+                    total.text = ResultLabel(_roll);
                     total.color = Color.Lerp(_color, totalBlend, 0.6f);
                 }
             }
-            else if (resolved && status != null) status.text = "TOTAL  " + _roll.Total;
-            if (resolved && notation != null) notation.text = DescribeResult(_roll);
+            else if (resolved && status != null) status.text = ResultLabel(_roll);
+            if (resolved && notation != null) notation.text = DiceLabel(_roll);
         }
 
         private void Update()
@@ -315,21 +314,13 @@ namespace DescensoCartas3D.Combat
 
         private static float Smooth(float value) => value * value * (3f - 2f * value);
 
-        private static string DescribeResult(DiceRoll roll)
-        {
-            var detail = new StringBuilder(roll.Spec.Notation.ToUpperInvariant());
-            detail.Append("   ·   (").Append(string.Join(" + ", roll.Faces)).Append(')');
-            if (roll.Spec.Bonus != 0)
-                detail.Append("   ·   Base ").Append(roll.Spec.Bonus > 0 ? "+" : "").Append(roll.Spec.Bonus);
-            foreach (RollModifier modifier in roll.Modifiers)
-                detail.Append("   ·   ").Append(modifier.Label).Append(' ')
-                    .Append(modifier.Value >= 0 ? "+" : "").Append(modifier.Value);
-            if (roll.AdjustedSubtotal != roll.Subtotal)
-                detail.Append("   ·   Mínimo ").Append(roll.Minimum);
-            if (roll.Multiplier > 1)
-                detail.Append("   ·   ").Append(roll.MultiplierLabels.Count > 0
-                    ? string.Join(", ", roll.MultiplierLabels) : "×" + roll.Multiplier);
-            return detail.ToString();
-        }
+        /// <summary>
+        /// What the dice stage says once the dice settle: only what the dice show. Bonuses, multipliers and minimums are
+        /// the calculation, and that belongs to the result window that opens next, never before it.
+        /// </summary>
+        public static string ResultLabel(DiceRoll roll) => roll != null ? "RESULTADO  " + roll.FaceTotal : string.Empty;
+
+        /// <summary>The dice thrown, without the roll's bonus or modifiers ("2D6").</summary>
+        public static string DiceLabel(DiceRoll roll) => roll != null ? $"{roll.Spec.Count}D{roll.Spec.Sides}" : string.Empty;
     }
 }

@@ -167,9 +167,28 @@ namespace DescensoCartas3D.EditorTools
             }
             else if (prefabName == CombatItemCardUI.PrefabName)
             {
-                // Descriptions are short now: let them grow to fill the card (the hand and the roll window show it small).
-                changes += GrowToFit(Find(root, "Descripcion")?.GetComponent<Text>(), 14, 32);
-                changes += GrowToFit(Find(root, "Pie")?.GetComponent<Text>(), 10, 24);
+                // Descriptions are short now: best fit lets the long ones shrink. Capped low: in the fanned hand the
+                // cards overlap, and a bigger text runs under the next card (32 was too big).
+                Text description = Find(root, "Descripcion")?.GetComponent<Text>();
+                Text footer = Find(root, "Pie")?.GetComponent<Text>();
+                changes += GrowToFit(description, 12, 20);
+                changes += GrowToFit(footer, 10, 16);
+                changes += LowerBestFit(description, 32, 12, 20);
+                changes += LowerBestFit(footer, 24, 10, 16);
+                // The chosen card turns gold and glows.
+                CombatItemCardUI card = root.GetComponent<CombatItemCardUI>();
+                changes += UIPrefabBuilder.AddItemCardSelection(card);
+                changes += WarmSelectedPlate(card);
+            }
+            else if (prefabName == CombatItemHandUI.PrefabName)
+            {
+                // The hero of an item is chosen on the board now; the old row of hero buttons is gone.
+                Transform oldPanel = root.Find("ElegirObjetivo");
+                if (oldPanel != null)
+                {
+                    Object.DestroyImmediate(oldPanel.gameObject);
+                    changes++;
+                }
             }
             else if (prefabName == CombatItemConfirmationUI.PrefabName)
             {
@@ -291,6 +310,27 @@ namespace DescensoCartas3D.EditorTools
             text.resizeTextMinSize = minimum;
             text.resizeTextMaxSize = maximum;
             text.verticalOverflow = VerticalWrapMode.Truncate;
+            return 1;
+        }
+
+        /// <summary>Best fit an earlier pass left at <paramref name="previousMaximum"/>: brought down to a smaller range.</summary>
+        private static int LowerBestFit(Text text, int previousMaximum, int minimum, int maximum)
+        {
+            if (text == null || !text.resizeTextForBestFit || text.resizeTextMaxSize != previousMaximum) return 0;
+            text.resizeTextMinSize = minimum;
+            text.resizeTextMaxSize = maximum;
+            return 1;
+        }
+
+        /// <summary>The chosen card's plate tint was above white (uGUI clamps it, so it did nothing): a warm gold instead.</summary>
+        private static int WarmSelectedPlate(CombatItemCardUI card)
+        {
+            if (card == null) return 0;
+            var serialized = new SerializedObject(card);
+            SerializedProperty tint = serialized.FindProperty("plateSelectedTint");
+            if (tint == null || tint.colorValue.r <= 1f) return 0;
+            tint.colorValue = new Color(1f, 0.93f, 0.78f, 1f);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
             return 1;
         }
 

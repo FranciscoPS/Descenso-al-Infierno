@@ -201,7 +201,7 @@ namespace DescensoCartas3D.Combat
                             ? "Encadenado: usa objetos o termina el turno."
                             : "Usa objetos o termina el turno.";
                 case CombatPhase.ItemTargeting:
-                    return "Elige al héroe objetivo.";
+                    return "Haz clic en un héroe que parpadea.";
                 case CombatPhase.ItemReward:
                     return "Elige un objeto.";
                 case CombatPhase.BossTurn:

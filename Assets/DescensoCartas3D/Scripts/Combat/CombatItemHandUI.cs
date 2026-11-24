@@ -1,14 +1,17 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace DescensoCartas3D.Combat
 {
     /// <summary>
-    /// The player's hand of items, the context button (end turn) and the target chooser. The panel is the prefab
-    /// Resources/UI/ManoObjetos (<see cref="CombatItemHandView"/>): sizes, positions, fonts and the fan of cards
-    /// are edited there. This component only decides what is visible and writes the texts.
+    /// The player's hand of items and the context button (confirm roll, end turn, cancel). An item that needs a hero
+    /// is given on the board: its card turns gold, the heroes that can take it blink (<see cref="CardTurnIndicator"/>)
+    /// and a click on one applies it; right click, Escape, the context button or the card itself cancel. The panel is
+    /// the prefab Resources/UI/ManoObjetos (<see cref="CombatItemHandView"/>): sizes, positions, the fan of cards and
+    /// the blink are edited there. This component only decides what is visible, writes the texts and reads the clicks.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatItemHandUI : MonoBehaviour
@@ -21,8 +24,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private CombatItemHandView view;
 
         private readonly List<CombatItemCardUI> _cards = new List<CombatItemCardUI>();
-        private readonly List<Button> _targetButtons = new List<Button>();
-        private readonly List<Text> _targetLabels = new List<Text>();
+        private readonly List<TargetCard> _targets = new List<TargetCard>();
+        private CardTurnIndicator _hoveredTarget;
         private CombatController _boundController;
         private RectTransform _root;
         private int _visibleCardCount;
@@ -54,6 +57,7 @@ namespace DescensoCartas3D.Combat
         public void Hide()
         {
             SetContextAttention(false);
+            ClearTargets();
             if (_root != null) _root.gameObject.SetActive(false);
         }
 
@@ -113,24 +117,60 @@ namespace DescensoCartas3D.Combat
             RefreshTargets(session);
         }
 
+        private void Update()
+        {
+            if (_targets.Count == 0 || controller == null) return;
+            CombatSession session = controller.Session;
+            if (session == null || session.Phase != CombatPhase.ItemTargeting)
+            {
+                ClearTargets();
+                return;
+            }
+
+            PerformanceFrameBudget.RequestFullRate(0.1f);
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1))
+            {
+                controller.CancelItemTargeting();
+                return;
+            }
+
+            int target = PickTarget(Input.mousePosition);
+            SetHoveredTarget(target >= 0 ? _targets[target].Glow : null);
+            if (target >= 0 && Input.GetMouseButtonDown(0)) controller.SelectItemTarget(_targets[target].PartyIndex);
+        }
+
+
+
         private void RefreshCards(CombatSession session)
         {
             int cardIndex = 0;
             IReadOnlyList<CombatItemKind> items = session.Items;
+            // The item in use (choosing its hero, or waiting for its confirmation) is the gold card.
+            CombatItemKind? chosen = session.PendingTargetItem ?? session.PendingItemConfirmation;
+            bool choosingHero = session.Phase == CombatPhase.ItemTargeting;
             for (int itemIndex = 0; itemIndex < items.Count; itemIndex++)
             {
                 CombatItemKind kind = items[itemIndex];
-                bool canUse = session.CanUseItem(kind, out string reason);
-                string footer = canUse ? "CLIC PARA USAR" : FormatUnavailable(reason);
+                bool selected = chosen.HasValue && chosen.Value == kind;
                 CombatItemCardUI card = AcquireCard(cardIndex, out bool newlyVisible);
                 if (card == null) break;
                 card.Bind(ResolveDefinition(kind));
-                card.SetInteraction(canUse, footer);
-                card.SetSelected(false);
+                if (choosingHero)
+                {
+                    // While a hero is chosen only the gold card answers: clicking it again puts the item back.
+                    card.SetInteraction(selected, selected ? "CLIC PARA CANCELAR" : "ELIGE UN HÉROE");
+                }
+                else
+                {
+                    bool canUse = session.CanUseItem(kind, out string reason);
+                    card.SetInteraction(canUse, canUse ? "CLIC PARA USAR" : FormatUnavailable(reason));
+                }
+                card.SetSelected(selected);
                 card.SetClickHandler(OnItemClicked);
                 card.SetHoverHandler(null);
                 card.SetCardSize(view.cardSize);
                 card.SetHoverPresentation(view.hoverLift, view.hoverScale);
+                card.SetSelectedLift(view.selectedLift);
                 card.SetRestSiblingIndex(cardIndex);
                 card.SetRestPose(Vector2.zero, 0f, 1f, newlyVisible);
                 cardIndex++;
@@ -190,6 +230,7 @@ namespace DescensoCartas3D.Combat
             string label = null;
             if (session.Phase == CombatPhase.RollDecision) label = "CONFIRMAR TIRADA";
             else if (session.Phase == CombatPhase.PostAction) label = "TERMINAR TURNO";
+            else if (session.Phase == CombatPhase.ItemTargeting) label = "CANCELAR";
 
             bool visible = label != null;
             if (view.contextPanel.gameObject.activeSelf != visible) view.contextPanel.gameObject.SetActive(visible);
@@ -199,59 +240,81 @@ namespace DescensoCartas3D.Combat
                 return;
             }
             if (view.contextLabel != null) view.contextLabel.text = label;
-            SetContextAttention(session.ShouldSuggestEndTurn);
+            SetContextAttention(session.Phase != CombatPhase.ItemTargeting && session.ShouldSuggestEndTurn);
         }
 
+        /// <summary>
+        /// Light the heroes the pending item can go to. Each blinks with the colour of the hand's view; the one under the
+        /// pointer stays lit. Called on every change of the combat state, so a hero that stops being valid goes dark.
+        /// </summary>
         private void RefreshTargets(CombatSession session)
         {
-            if (view.targetPanel == null) return;
-            bool visible = session.Phase == CombatPhase.ItemTargeting;
-            if (view.targetPanel.gameObject.activeSelf != visible) view.targetPanel.gameObject.SetActive(visible);
-            if (!visible) return;
+            ClearTargets();
+            if (session.Phase != CombatPhase.ItemTargeting || !session.PendingTargetItem.HasValue) return;
 
-            CombatItemKind? pending = session.PendingTargetItem;
-            if (view.targetTitle != null)
-                view.targetTitle.text = pending.HasValue
-                    ? $"ELIGE OBJETIVO · {ResolveDefinition(pending.Value).DisplayName}"
-                    : "ELIGE OBJETIVO";
-
-            int livingCount = 0;
             IReadOnlyList<HeroCombatantState> heroes = session.Heroes;
             for (int i = 0; i < heroes.Count; i++)
             {
                 HeroCombatantState hero = heroes[i];
-                if (hero != null && hero.IsAlive) livingCount++;
+                if (hero == null || !hero.IsAlive || !session.CanSelectItemTarget(hero.PartyIndex, out _)) continue;
+                Transform visual = controller.GetCombatantVisual(hero);
+                Card3D card = visual != null ? visual.GetComponent<Card3D>() : null;
+                if (card == null) continue;
+                CardTurnIndicator glow = card.GetComponent<CardTurnIndicator>();
+                if (glow == null) glow = card.gameObject.AddComponent<CardTurnIndicator>();
+                _targets.Add(new TargetCard(card, glow, hero.PartyIndex));
+                ApplyTargetGlow(glow, false);
             }
+        }
 
-            EnsureTargetButtons(livingCount);
-            int visibleIndex = 0;
-            int totalButtons = livingCount + 1;
-            float half = (totalButtons - 1) * 0.5f;
-            for (int i = 0; i < heroes.Count; i++)
+        private void ApplyTargetGlow(CardTurnIndicator glow, bool hovered)
+        {
+            if (glow == null) return;
+            if (hovered) glow.SetTarget(view.targetHoverTint, view.targetHoverTintAmount, view.targetHoverEmission, view.targetBlinkRate, true);
+            else glow.SetTarget(view.targetTint, view.targetTintAmount, view.targetEmission, view.targetBlinkRate, false);
+        }
+
+        private void SetHoveredTarget(CardTurnIndicator glow)
+        {
+            if (_hoveredTarget == glow) return;
+            if (_hoveredTarget != null) ApplyTargetGlow(_hoveredTarget, false);
+            _hoveredTarget = glow;
+            if (_hoveredTarget != null) ApplyTargetGlow(_hoveredTarget, true);
+        }
+
+        private void ClearTargets()
+        {
+            for (int i = 0; i < _targets.Count; i++)
+                if (_targets[i].Glow != null) _targets[i].Glow.ClearTarget();
+            _targets.Clear();
+            _hoveredTarget = null;
+        }
+
+        /// <summary>The index in the lit targets of the hero card under the pointer, or -1 (also over the UI).</summary>
+        private int PickTarget(Vector2 pointer)
+        {
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return -1;
+            Camera camera = Camera.main;
+            if (camera == null) return -1;
+            BoardPointerHitService.Query(camera, pointer, view.targetPickDistance, Physics.DefaultRaycastLayers, out Card3D card, out _);
+            if (card == null) return -1;
+            for (int i = 0; i < _targets.Count; i++)
+                if (_targets[i].Card == card) return i;
+            return -1;
+        }
+
+        private readonly struct TargetCard
+        {
+            public TargetCard(Card3D card, CardTurnIndicator glow, int partyIndex)
             {
-                HeroCombatantState hero = heroes[i];
-                if (hero == null || !hero.IsAlive || visibleIndex >= _targetButtons.Count) continue;
-                Button button = _targetButtons[visibleIndex];
-                button.gameObject.SetActive(true);
-                bool canSelect = session.CanSelectItemTarget(hero.PartyIndex, out string reason);
-                button.interactable = canSelect;
-                ((RectTransform)button.transform).anchoredPosition = new Vector2((visibleIndex - half) * view.targetSpacing, view.targetRowY);
-                Text label = _targetLabels[visibleIndex];
-                if (label != null)
-                    label.text = canSelect
-                        ? $"{hero.DisplayName}\n{hero.Health}/{hero.MaxHealth} PV"
-                        : $"{hero.DisplayName}\n{FormatTargetReason(reason)}";
-                int partyIndex = hero.PartyIndex;
-                button.onClick.RemoveAllListeners();
-                button.onClick.AddListener(() => controller?.SelectItemTarget(partyIndex));
-                visibleIndex++;
+                Card = card;
+                Glow = glow;
+                PartyIndex = partyIndex;
             }
 
-            for (int i = visibleIndex; i < _targetButtons.Count; i++)
-                _targetButtons[i].gameObject.SetActive(false);
-
-            if (view.cancelTargetButton != null)
-                ((RectTransform)view.cancelTargetButton.transform).anchoredPosition = new Vector2((visibleIndex - half) * view.targetSpacing, view.targetRowY);
+            public Card3D Card { get; }
+            public CardTurnIndicator Glow { get; }
+            public int PartyIndex { get; }
         }
 
         /// <summary>Find the authored panel (scene instance or Resources prefab) and hook its buttons. Nothing is built here.</summary>
@@ -280,14 +343,6 @@ namespace DescensoCartas3D.Combat
                 view.contextButton.onClick.AddListener(OnContextAction);
             }
             if (view.contextPanel != null) view.contextPanel.gameObject.SetActive(false);
-
-            if (view.cancelTargetButton != null)
-            {
-                view.cancelTargetButton.onClick.RemoveListener(OnCancelTargeting);
-                view.cancelTargetButton.onClick.AddListener(OnCancelTargeting);
-            }
-            if (view.targetButtonTemplate != null) view.targetButtonTemplate.gameObject.SetActive(false);
-            if (view.targetPanel != null) view.targetPanel.gameObject.SetActive(false);
             _root.gameObject.SetActive(false);
         }
 
@@ -343,26 +398,17 @@ namespace DescensoCartas3D.Combat
             else _contextButtonImage.color = color;
         }
 
-        private void EnsureTargetButtons(int count)
-        {
-            if (view.targetButtonTemplate == null) return;
-            while (_targetButtons.Count < count)
-            {
-                Button button = CombatUIViews.Clone(view.targetButtonTemplate, $"Objetivo_{_targetButtons.Count}");
-                _targetButtons.Add(button);
-                _targetLabels.Add(button.GetComponentInChildren<Text>(true));
-            }
-        }
-
         private void OnItemClicked(CombatItemCardUI card)
         {
-            if (card == null) return;
-            controller?.UseItem(card.Kind);
-        }
-
-        private void OnCancelTargeting()
-        {
-            controller?.CancelItemTargeting();
+            if (card == null || controller == null) return;
+            CombatSession session = controller.Session;
+            if (session != null && session.Phase == CombatPhase.ItemTargeting)
+            {
+                // The gold card clicked again: the item goes back to the hand.
+                if (session.PendingTargetItem == card.Kind) controller.CancelItemTargeting();
+                return;
+            }
+            controller.UseItem(card.Kind);
         }
 
         private void OnContextAction()
@@ -371,18 +417,13 @@ namespace DescensoCartas3D.Combat
             if (session == null) return;
             if (session.Phase == CombatPhase.RollDecision) controller.ConfirmRoll();
             else if (session.Phase == CombatPhase.PostAction) controller.EndTurn();
+            else if (session.Phase == CombatPhase.ItemTargeting) controller.CancelItemTargeting();
         }
 
         private static string FormatUnavailable(string reason)
         {
             if (string.IsNullOrWhiteSpace(reason)) return "NO DISPONIBLE";
             return reason.Length <= 42 ? reason.ToUpperInvariant() : "NO DISPONIBLE AHORA";
-        }
-
-        private static string FormatTargetReason(string reason)
-        {
-            if (string.IsNullOrWhiteSpace(reason)) return "NO DISPONIBLE";
-            return reason.Length <= 24 ? reason.ToUpperInvariant() : "NO DISPONIBLE";
         }
 
         private CombatItemDefinition ResolveDefinition(CombatItemKind kind)

@@ -224,6 +224,33 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
+        public void ChoosingAnItemsHero_PullsBackToTheTopDownBoard()
+        {
+            // Arrange
+            CameraDirectorContext context = Phase(CombatPhase.ItemTargeting);
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Tactical));
+        }
+
+        [Test]
+        public void ChoosingAnItemsHero_WithoutTacticalView_KeepsTheTable()
+        {
+            // Arrange
+            CameraDirectorContext context = Phase(CombatPhase.ItemTargeting);
+            context.Options.TacticalOnMove = false;
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Table));
+        }
+
+        [Test]
         public void TacticalKey_DuringPlanning_GoesTopDown()
         {
             // Arrange

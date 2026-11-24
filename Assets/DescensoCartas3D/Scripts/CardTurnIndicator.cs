@@ -2,6 +2,11 @@ using UnityEngine;
 
 namespace DescensoCartas3D
 {
+    /// <summary>
+    /// The glow of a hero card: a slow gold pulse while it is that hero's turn, and a blink while an item asks which
+    /// hero to give it to (<see cref="SetTarget"/>). One component owns the card's glow so the two never fight over
+    /// its material properties; the target blink wins while it is set.
+    /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Card3D))]
     public sealed class CardTurnIndicator : MonoBehaviour
@@ -22,6 +27,12 @@ namespace DescensoCartas3D
         private bool _highlighted;
         private float _nextPulseUpdate;
         private bool _suppressed;
+        private bool _targeted;
+        private bool _targetSteady;
+        private Color _targetTint;
+        private float _targetTintAmount;
+        private Color _targetGlow;
+        private float _targetBlinkRate;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -62,8 +73,17 @@ namespace DescensoCartas3D
             float now = Time.unscaledTime;
             if (now < _nextPulseUpdate) return;
             _nextPulseUpdate = now + 1f / pulseUpdatesPerSecond;
+            if (_targeted)
+            {
+                // A blink, not a breath: mostly on or off with short edges, so it reads as "click me".
+                // Tinted (multiplied, so the card's white border turns gold instead of washing out to white under
+                // the teal light) and a little warm glow on top.
+                float on = _targetSteady ? 1f : TargetBlink(now, _targetBlinkRate);
+                ApplyGlow(_targetTint, on * _targetTintAmount, _targetGlow * on);
+                return;
+            }
             float wave = (Mathf.Sin(now * pulseSpeed * Mathf.PI * 2f) + 1f) * 0.5f;
-            ApplyPulse(wave);
+            ApplyGlow(Color.white, wave * brightness, glowColor * (wave * glowIntensity));
         }
 
         private void OnDisable()
@@ -89,9 +109,44 @@ namespace DescensoCartas3D
             }
             else
             {
+                // A target blink still running keeps the card; it gives it back when cleared.
+                if (_targeted) return;
                 RestoreColors();
                 enabled = false;
             }
+        }
+
+        /// <summary>The target blink at <paramref name="time"/>: 1 lit, 0 dark, short edges in between.</summary>
+        public static float TargetBlink(float time, float blinkRate)
+            => Mathf.Clamp01(Mathf.Sin(time * Mathf.Max(0.1f, blinkRate) * Mathf.PI * 2f) * 2.5f + 0.5f);
+
+        /// <summary>
+        /// Blink this card as a hero the chosen item can go to: its colour moves towards <paramref name="tint"/> by
+        /// <paramref name="tintAmount"/> and <paramref name="glow"/> is added as emission. <paramref name="steady"/>
+        /// (the pointer is over it) keeps it lit instead of blinking. The values come from the hand of items.
+        /// </summary>
+        public void SetTarget(Color tint, float tintAmount, Color glow, float blinkRate, bool steady)
+        {
+            if (_renderers == null) CacheRenderers();
+            _targeted = true;
+            _targetSteady = steady;
+            _targetTint = tint;
+            _targetTintAmount = Mathf.Clamp01(tintAmount);
+            _targetGlow = glow;
+            _targetBlinkRate = Mathf.Max(0.1f, blinkRate);
+            _nextPulseUpdate = 0f;
+            enabled = true;
+        }
+
+        /// <summary>Stop blinking as a target: back to the turn pulse if it is this hero's turn, or to rest.</summary>
+        public void ClearTarget()
+        {
+            if (!_targeted) return;
+            _targeted = false;
+            _nextPulseUpdate = 0f;
+            if (_highlighted) return;
+            RestoreColors();
+            enabled = false;
         }
 
         private void CacheRenderers()
@@ -141,9 +196,10 @@ namespace DescensoCartas3D
             }
         }
 
-        private void ApplyPulse(float wave)
+        /// <summary>Blend the card colour towards <paramref name="towards"/> by <paramref name="amount"/> and add <paramref name="emission"/> as glow.</summary>
+        private void ApplyGlow(Color towards, float amount, Color emission)
         {
-            if (!_highlighted || _suppressed || _renderers == null) return;
+            if (_suppressed || _renderers == null) return;
 
             for (int i = 0; i < _renderers.Length; i++)
             {
@@ -153,11 +209,11 @@ namespace DescensoCartas3D
                 int property = _colorProperties[i];
                 if (property != 0)
                 {
-                    Color color = Color.Lerp(_baseColors[i], Color.white, wave * brightness);
+                    Color color = Color.Lerp(_baseColors[i], towards, amount);
                     _blocks[i].SetColor(property, color);
                 }
                 if (_supportsEmission[i])
-                    _blocks[i].SetColor(EmissionColorId, _baseEmissions[i] + glowColor * (wave * glowIntensity));
+                    _blocks[i].SetColor(EmissionColorId, _baseEmissions[i] + emission);
                 if (property != 0 || _supportsEmission[i]) cardRenderer.SetPropertyBlock(_blocks[i]);
             }
         }

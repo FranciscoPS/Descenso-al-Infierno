@@ -141,7 +141,9 @@ namespace DescensoCartas3D.Combat
                     if (!options.FollowBoss) return new CameraShotRequest(CameraShotKind.Table);
                     return new CameraShotRequest(options.ReducedMotion ? CameraShotKind.Boss : CameraShotKind.Hold);
                 case CombatPhase.Movement:
-                    // The tactical key flips whatever the movement view is by default.
+                case CombatPhase.ItemTargeting:
+                    // Moving and giving an item to a hero both pull back to the whole board from above. The tactical
+                    // key flips whatever that view is by default.
                     return options.TacticalOnMove != context.ManualTactical
                         ? new CameraShotRequest(CameraShotKind.Tactical)
                         : new CameraShotRequest(CameraShotKind.Table, context.CurrentHero);

@@ -631,10 +631,23 @@ namespace DescensoCartas3D.Combat
             return CombatCommandResult.Success();
         }
 
+        /// <summary>
+        /// Starts using an item. One that needs a hero goes straight to choosing it on the board: picking the hero is the
+        /// confirmation. The rest wait for <see cref="ConfirmItemUse"/>, which shows what they will do first.
+        /// </summary>
         internal CombatCommandResult UseItem(CombatItemKind item)
         {
             if (!CanUseItem(item, out string invalidReason)) return CombatCommandResult.Failure(invalidReason);
-            _pendingConfirmationItem = _itemBehaviors[item];
+            ICombatItemBehavior behavior = _itemBehaviors[item];
+            if (behavior.RequiresTarget)
+            {
+                _pendingTargetItem = behavior;
+                _itemTargetReturnPhase = Phase;
+                TransitionTo(CombatPhase.ItemTargeting);
+                return CombatCommandResult.Success();
+            }
+
+            _pendingConfirmationItem = behavior;
             Publish(
                 CombatEventType.Prompt,
                 $"Confirma si quieres usar {GetItemName(item)}.",

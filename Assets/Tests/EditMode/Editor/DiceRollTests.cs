@@ -101,5 +101,24 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(new DiceSpec(1, 6, -1).Notation, Is.EqualTo("1d6-1"));
             Assert.That(new DiceSpec(2, 8, 3).Notation, Is.EqualTo("2d8+3"));
         }
+
+        [Test]
+        public void StageResult_ShowsOnlyTheDice_TheCalculationWaitsForTheResultWindow()
+        {
+            // Arrange
+            var roll = new DiceRoll(new DiceSpec(2, 6, 1));
+            roll.Roll(new CombatTestKit.SequenceRandom(3, 5));
+            roll.AddModifier("Casilla", 2);
+            roll.Multiply(2);
+
+            // Act
+            string result = CombatDiceStageUI.ResultLabel(roll);
+            string dice = CombatDiceStageUI.DiceLabel(roll);
+
+            // Assert
+            Assert.That(result, Is.EqualTo("RESULTADO  8"));
+            Assert.That(dice, Is.EqualTo("2D6"));
+            Assert.That(roll.Total, Is.EqualTo(22), "El total con bonos sigue siendo otro número: lo muestra la ventana de resultado.");
+        }
     }
 }

@@ -41,6 +41,7 @@ Hay dos tipos de plano:
 | --- | --- | --- | --- |
 | Preparación, antes de READY | La Main Camera tal como está en la escena | Tablero y mano | Play empieza igual que la Scene view |
 | Colocar una carta, antes de READY | `Plano_Tactico` (cenital) mientras se sostiene la carta | Todas las casillas y la mano | La misma vista que Mover para elegir dónde dejarla; al soltar vuelve a la de preparación (iteración 3) |
+| Dar un objeto a un héroe | `Plano_Tactico` (cenital) | Todas las cartas, con los héroes válidos parpadeando | Se aleja para ver todos los objetivos y se elige con un clic (iteración 4); Tab vuelve a la mesa |
 | Reparto de casillas especiales (al empezar y en la fase 2 del Juez) | Visita a cada casilla: el `PlanoFoco` de una carta puesto sobre esa casilla, al 75 % | La casilla que se vuelve especial y su runa de color | Saber dónde caen antes de colocar. Antes de READY no se colocan cartas durante esta presentación (~6 s) |
 | Planear el turno: elegir acción o actuar después | `Plano_Mesa` | Las 18 casillas, algo más cerca que hoy (inclinación 50° en vez de 55°) | Vista estable para decidir: no se mueve mientras eliges. Quién juega lo dice el foco de su turno y el aura bajo su carta |
 | "TURNO DE X" (1,5 s) | `PlanoFoco` de esa carta | La carta grande, sus vecinas y el Juez | El zoom a la carta. Dura lo que el anuncio y vuelve a la mesa antes de que puedas actuar |

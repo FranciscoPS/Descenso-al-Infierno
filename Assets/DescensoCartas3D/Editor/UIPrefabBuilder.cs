@@ -362,6 +362,7 @@ namespace DescensoCartas3D.EditorTools
             Band(footer.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(14f, 12f), new Vector2(-14f, 46f));
 
             CombatItemCardUI card = root.GetComponent<CombatItemCardUI>();
+            AddItemCardSelection(card);
             SetRef(card, "cardRect", rect);
             SetRef(card, "background", background);
             SetRef(card, "accent", accent);
@@ -370,6 +371,41 @@ namespace DescensoCartas3D.EditorTools
             SetRef(card, "footerText", footer);
             SetRef(card, "canvasGroup", group);
             return root;
+        }
+
+        /// <summary>
+        /// The chosen-card look of an item card: a gold veil over the plate and a gold halo on its edge, both additive
+        /// and hidden until the card is chosen (<see cref="CombatItemCardUI.SetSelected"/> lights and pulses them).
+        /// Adds only what the card is missing.
+        /// </summary>
+        internal static int AddItemCardSelection(CombatItemCardUI card)
+        {
+            if (card == null) return 0;
+            var serialized = new SerializedObject(card);
+            SerializedProperty halo = serialized.FindProperty("selectionHalo");
+            SerializedProperty wash = serialized.FindProperty("selectionWash");
+            if (halo.objectReferenceValue != null && wash.objectReferenceValue != null) return 0;
+
+            var rect = (RectTransform)card.transform;
+            Material additive = AdditiveMaterial;
+            Color gold = CombatUITheme.GoldLight;
+
+            Image veil = Solid("SeleccionVelo", rect, new Color(gold.r, gold.g, gold.b, 0.18f), false);
+            veil.material = additive;
+            Band(veil.rectTransform, Vector2.zero, Vector2.one, new Vector2(4f, 4f), new Vector2(-4f, -4f));
+            veil.transform.SetSiblingIndex(0);
+            veil.gameObject.SetActive(false);
+
+            Image ring = SpriteImage("SeleccionHalo", rect, AssetDatabase.LoadAssetAtPath<Sprite>(SpriteFolder + "/Plate_Frame.png"), gold, true);
+            ring.material = additive;
+            Band(ring.rectTransform, Vector2.zero, Vector2.one, new Vector2(-14f, -14f), new Vector2(14f, 14f));
+            ring.transform.SetSiblingIndex(1);
+            ring.gameObject.SetActive(false);
+
+            halo.objectReferenceValue = ring;
+            wash.objectReferenceValue = veil;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return 2;
         }
 
         private static GameObject BuildItemHand()
@@ -393,20 +429,7 @@ namespace DescensoCartas3D.EditorTools
             view.contextPanel = context.rectTransform;
             view.contextButton = action;
             view.contextLabel = action.GetComponentInChildren<Text>(true);
-
-            Image target = Plate("ElegirObjetivo", rect, PlateStyle.Dark, 0.97f, true);
-            Place(target.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(780f, 128f), new Vector2(0f, 302f));
-            Text targetTitle = Label("Titulo", target.transform, "ELIGE OBJETIVO", TextRole.TitleGold, 16, TextAnchor.MiddleCenter);
-            Band(targetTitle.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(12f, -41f), new Vector2(-12f, -10f));
-            Button template = Btn("PlantillaObjetivo", target.transform, "HÉROE\n20/20 PV", ButtonStyle.Primary, 13);
-            Center((RectTransform)template.transform, new Vector2(154f, 62f), new Vector2(-83f, -22f));
-            template.gameObject.SetActive(false);
-            Button cancel = Btn("Cancelar", target.transform, "CANCELAR", ButtonStyle.Secondary, 13);
-            Center((RectTransform)cancel.transform, new Vector2(154f, 62f), new Vector2(83f, -22f));
-            view.targetPanel = target.rectTransform;
-            view.targetTitle = targetTitle;
-            view.targetButtonTemplate = template;
-            view.cancelTargetButton = cancel;
+            // Choosing an item's hero happens on the board (the cards blink); the context button cancels it.
             return root;
         }
 
