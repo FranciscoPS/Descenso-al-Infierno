@@ -175,7 +175,7 @@ namespace DescensoCartas3D.Combat
                 switch (kind)
                 {
                     case CombatItemKind.Rewinder:
-                        return $"Tirada pendiente: {session.PendingRoll.Purpose}\nSe reemplazará el total actual de {roll.Total} por una nueva tirada.";
+                        return $"{session.PendingRoll.Purpose}: se repite la tirada ({roll.Total}).";
                     case CombatItemKind.DarkSeal:
                         return BuildModifiedRollImpact(session, roll.Total * 2);
                     case CombatItemKind.LoadedDie:
@@ -184,27 +184,27 @@ namespace DescensoCartas3D.Combat
                     case CombatItemKind.StepBack:
                         int stepBackTotal = Mathf.Max(0, Mathf.Max(roll.Minimum, roll.Subtotal - 10) * roll.Multiplier);
                         return BuildModifiedRollImpact(session, stepBackTotal)
-                            + "\nSi sobrevive, el usuario recuperará 10 PV después de resolver la tirada, incluso por encima de sus PV máximos.";
+                            + "\nDespués: +10 PV a quien tiró.";
                 }
             }
 
             switch (kind)
             {
                 case CombatItemKind.LightFragment:
-                    return "Elige un héroe tras confirmar. El objeto se consume al elegirlo, pero su protección permanece hasta detener un golpe letal, aunque cambie el turno o la ronda.";
+                    return "Elige al héroe que quieres proteger.";
                 case CombatItemKind.LightBoots:
-                    return "Después de confirmar, elige al héroe activo para darle un movimiento adicional antes de terminar su turno. No recupera la acción principal. El objeto se consume al elegirlo.";
+                    return "Elige al héroe activo: gana un movimiento extra.";
                 case CombatItemKind.GlassCannon:
-                    return "Al confirmar se abrirá una nueva tirada de 10d10 antes de resolver el efecto.";
+                    return "Se tiran 10d10.";
                 default:
-                    return "El efecto se aplicará inmediatamente y se consumirá un uso.";
+                    return "Se usa al instante.";
             }
         }
 
         private static string BuildModifiedRollImpact(CombatSession session, int projectedTotal)
         {
             PendingRoll pending = session.PendingRoll;
-            return $"Tirada pendiente: {pending.Purpose}\nEl resultado cambiará de {pending.Roll.Total} a {projectedTotal}.\n"
+            return $"{pending.Purpose}: {pending.Roll.Total} → {projectedTotal}\n"
                 + pending.BuildPreview(session, projectedTotal);
         }
     }

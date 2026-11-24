@@ -12,6 +12,8 @@ GameObject:
   - component: {fileID: 7659716084076307728}
   - component: {fileID: 606492025786097531}
   - component: {fileID: 1030176769587413357}
+  - component: {fileID: 7704296611745087198}
+  - component: {fileID: 3506803531579463101}
   m_Layer: 0
   m_Name: DetalleCarta
   m_TagString: Untagged
@@ -91,6 +93,46 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCardDetailView
   ilustracion: {fileID: 1209143296555563294}
   ilustracionPorDefecto: {fileID: 0}
+--- !u!223 &7704296611745087198
+Canvas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 34687215377934555}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_RenderMode: 2
+  m_Camera: {fileID: 0}
+  m_PlaneDistance: 100
+  m_PixelPerfect: 0
+  m_ReceivesEvents: 1
+  m_OverrideSorting: 1
+  m_OverridePixelPerfect: 0
+  m_SortingBucketNormalizedSize: 0
+  m_VertexColorAlwaysGammaSpace: 0
+  m_AdditionalShaderChannelsFlag: 0
+  m_UpdateRectTransformForStandalone: 0
+  m_SortingLayerID: 0
+  m_SortingOrder: 120
+  m_TargetDisplay: 0
+--- !u!114 &3506803531579463101
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 34687215377934555}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc42784cf147c0c48a680349fa168899, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.GraphicRaycaster
+  m_IgnoreReversedGraphics: 1
+  m_BlockingObjects: 0
+  m_BlockingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
 --- !u!1 &357879331451508626
 GameObject:
   m_ObjectHideFlags: 0
@@ -153,6 +195,7 @@ GameObject:
   - component: {fileID: 20382553444647219}
   - component: {fileID: 4000581309930519400}
   - component: {fileID: 2466917499836005256}
+  - component: {fileID: 4913282479370519975}
   m_Layer: 0
   m_Name: Vitals
   m_TagString: Untagged
@@ -200,7 +243,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
   m_Material: {fileID: 0}
-  m_Color: {r: 0.81960785, g: 0.2, b: 0.18039216, a: 1}
+  m_Color: {r: 0.955, g: 0.905, b: 0.81, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -223,6 +266,21 @@ MonoBehaviour:
   m_Text: 'VIDA
 
     0 / 0 PV'
+--- !u!114 &4913282479370519975
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1127648651905392100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e19747de3f5aca642ab2be37e372fb86, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Outline
+  m_EffectColor: {r: 0.04, g: 0.018, b: 0.035, a: 0.95}
+  m_EffectDistance: {x: 2, y: -2}
+  m_UseGraphicAlpha: 1
 --- !u!1 &1819110629155672189
 GameObject:
   m_ObjectHideFlags: 0
@@ -340,6 +398,7 @@ GameObject:
   - component: {fileID: 2850906710556324010}
   - component: {fileID: 2472700637060015564}
   - component: {fileID: 5136383068029716620}
+  - component: {fileID: 6778300688790552584}
   m_Layer: 0
   m_Name: AbilityDescription
   m_TagString: Untagged
@@ -395,7 +454,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: 29ad769fe615bad43a53e0db706dccf7, type: 3}
+    m_Font: {fileID: 12800000, guid: a701e05b1455e47b785932ddba612070, type: 3}
     m_FontSize: 22
     m_FontStyle: 0
     m_BestFit: 1
@@ -408,6 +467,22 @@ MonoBehaviour:
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: "Descripci\xF3n de la habilidad."
+--- !u!114 &6778300688790552584
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2074635301307397122}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 42257e0e1213c49adb1432d924b5fb30, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatKeywordText
+  keywordColor: {r: 1, g: 0.32, b: 0.27, a: 1}
+  keywordDim: {r: 0.55, g: 0.1, b: 0.12, a: 1}
+  blinkRate: 1.4
+  showTooltip: 1
 --- !u!1 &2285913535662440373
 GameObject:
   m_ObjectHideFlags: 0
@@ -705,6 +780,7 @@ GameObject:
   - component: {fileID: 1218027311099907645}
   - component: {fileID: 2696228756244201784}
   - component: {fileID: 7712352939877795608}
+  - component: {fileID: 6916970899345893389}
   m_Layer: 0
   m_Name: Content
   m_TagString: Untagged
@@ -786,6 +862,20 @@ MonoBehaviour:
   m_EffectColor: {r: 0.82, g: 0.52, b: 0.18, a: 0.95}
   m_EffectDistance: {x: 3, y: -3}
   m_UseGraphicAlpha: 1
+--- !u!114 &6916970899345893389
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3490125454621902820}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9f9cbcb522d84610af6382d787d80c7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatPanelPop
+  duration: 0.16
+  fromScale: 0.93
 --- !u!1 &3676910145917466151
 GameObject:
   m_ObjectHideFlags: 0
@@ -799,6 +889,7 @@ GameObject:
   - component: {fileID: 2627157021139722400}
   - component: {fileID: 6727457105649283067}
   - component: {fileID: 563435708156569712}
+  - component: {fileID: 7435930470306554105}
   m_Layer: 0
   m_Name: Attack
   m_TagString: Untagged
@@ -928,6 +1019,27 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 1
   m_LayoutPriority: 1
+--- !u!114 &7435930470306554105
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3676910145917466151}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1 &4352283067780457118
 GameObject:
   m_ObjectHideFlags: 0
@@ -941,6 +1053,7 @@ GameObject:
   - component: {fileID: 1747803543004591795}
   - component: {fileID: 4919480366213983485}
   - component: {fileID: 609028897752701853}
+  - component: {fileID: 2228957304739269313}
   m_Layer: 0
   m_Name: Return
   m_TagString: Untagged
@@ -1070,6 +1183,27 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 1
   m_LayoutPriority: 1
+--- !u!114 &2228957304739269313
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4352283067780457118}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1 &4414894526545686042
 GameObject:
   m_ObjectHideFlags: 0
@@ -1329,6 +1463,7 @@ GameObject:
   - component: {fileID: 5512080130573924706}
   - component: {fileID: 3664372083426280082}
   - component: {fileID: 9151928133865855821}
+  - component: {fileID: 4972285773870593785}
   m_Layer: 0
   m_Name: Ability
   m_TagString: Untagged
@@ -1458,6 +1593,27 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 1
   m_LayoutPriority: 1
+--- !u!114 &4972285773870593785
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5518504878907792308}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1 &5603050043364605157
 GameObject:
   m_ObjectHideFlags: 0
@@ -1791,7 +1947,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: 779b58483c418e141ad4e8fd7a5accf2, type: 3}
+    m_Font: {fileID: 12800000, guid: 79c349f03e71e422f818a1949d9ee35f, type: 3}
     m_FontSize: 26
     m_FontStyle: 0
     m_BestFit: 1
@@ -1870,7 +2026,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: a79322ab86d00524aa117b101dbe152d, type: 3}
+    m_Font: {fileID: 12800000, guid: fe715a761bacd48f9883702286506fa1, type: 3}
     m_FontSize: 21
     m_FontStyle: 0
     m_BestFit: 1
@@ -1970,6 +2126,7 @@ GameObject:
   - component: {fileID: 5665320143427454546}
   - component: {fileID: 7355960973846630922}
   - component: {fileID: 1116089719130004292}
+  - component: {fileID: 1149834975246479522}
   m_Layer: 0
   m_Name: Shield
   m_TagString: Untagged
@@ -2017,7 +2174,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
   m_Material: {fileID: 0}
-  m_Color: {r: 0.2, g: 0.55, b: 1, a: 1}
+  m_Color: {r: 0.955, g: 0.905, b: 0.81, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -2040,6 +2197,21 @@ MonoBehaviour:
   m_Text: 'ESCUDO
 
     0'
+--- !u!114 &1149834975246479522
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7592507258766592538}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e19747de3f5aca642ab2be37e372fb86, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Outline
+  m_EffectColor: {r: 0.04, g: 0.018, b: 0.035, a: 0.95}
+  m_EffectDistance: {x: 2, y: -2}
+  m_UseGraphicAlpha: 1
 --- !u!1 &7830612305556492923
 GameObject:
   m_ObjectHideFlags: 0
@@ -2106,7 +2278,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: a79322ab86d00524aa117b101dbe152d, type: 3}
+    m_Font: {fileID: 12800000, guid: fe715a761bacd48f9883702286506fa1, type: 3}
     m_FontSize: 20
     m_FontStyle: 0
     m_BestFit: 1
@@ -2132,6 +2304,7 @@ GameObject:
   - component: {fileID: 4480511276135116807}
   - component: {fileID: 6788376990679047698}
   - component: {fileID: 5434195295070177526}
+  - component: {fileID: 4884518691263122614}
   m_Layer: 0
   m_Name: Move
   m_TagString: Untagged
@@ -2261,6 +2434,27 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 1
   m_LayoutPriority: 1
+--- !u!114 &4884518691263122614
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7840031150283323187}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1 &8464148996829876548
 GameObject:
   m_ObjectHideFlags: 0

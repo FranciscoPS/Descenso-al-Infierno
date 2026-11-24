@@ -26,6 +26,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Camera targetCamera;
         [Tooltip("Controlador del combate. Vacío = el de la escena.")]
         [SerializeField] private CombatController controller;
+        [Tooltip("Interacción de la mesa (saber si el jugador sostiene una carta). Vacío = la de la escena.")]
+        [SerializeField] private TableInteractionController interaction;
 
         [Header("Planos de la escena")]
         [Tooltip("Vista de planificación durante el combate: todo el tablero, un poco más cerca que la de preparación.")]
@@ -44,7 +46,7 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private bool directed = true;
         [Tooltip("Acercarse a la carta mientras se anuncia su turno.")]
         [SerializeField] private bool focusTurnCard = true;
-        [Tooltip("Pasar a la vista cenital mientras el héroe elige a dónde moverse.")]
+        [Tooltip("Pasar a la vista cenital mientras el héroe elige a dónde moverse y mientras colocas una carta antes de READY.")]
         [SerializeField] private bool tacticalOnMove = true;
         [Tooltip("Seguir la anticipación, los impactos, curas, escudos y casillas de los héroes.")]
         [SerializeField] private bool followHeroActions = true;
@@ -99,6 +101,7 @@ namespace DescensoCartas3D.Combat
         private CombatantState _lastHero;
         private CombatPhase _lastPhase;
         private float _nextControllerSearch;
+        private bool _searchedInteraction;
         private GUIStyle _labelStyle;
         private string _label;
         private string _labelShadow;
@@ -149,6 +152,11 @@ namespace DescensoCartas3D.Combat
                 controller = FindAnyObjectByType<CombatController>();
             }
             if (_feedback == null && controller != null) _feedback = controller.GetComponent<CombatFeedbackVfx>();
+            if (interaction == null && !_searchedInteraction)
+            {
+                _searchedInteraction = true;
+                interaction = FindAnyObjectByType<TableInteractionController>();
+            }
             if (_shake == null && targetCamera != null) _shake = CombatCameraShake.Ensure(targetCamera);
         }
 
@@ -227,6 +235,7 @@ namespace DescensoCartas3D.Combat
                 _manualTactical = false;
             }
             context.ManualTactical = _manualTactical;
+            context.HoldingCard = interaction != null && interaction.IsHoldingCard;
             context.HasBeat = _feedback != null && _feedback.TryGetCurrentBeat(out context.Beat);
 
             CameraShotRequest request = CombatCameraShotRules.Select(context);

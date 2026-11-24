@@ -1696,6 +1696,7 @@ GameObject:
   - component: {fileID: 4367228034312240710}
   - component: {fileID: 9199040061557836900}
   - component: {fileID: 7445298747823517089}
+  - component: {fileID: 7262596241966059063}
   m_Layer: 0
   m_Name: Reintentar
   m_TagString: Untagged
@@ -1805,6 +1806,27 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &7262596241966059063
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2915231074524998691}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1 &3315746916129805524
 GameObject:
   m_ObjectHideFlags: 0
@@ -3604,7 +3626,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: a79322ab86d00524aa117b101dbe152d, type: 3}
+    m_Font: {fileID: 12800000, guid: fe715a761bacd48f9883702286506fa1, type: 3}
     m_FontSize: 16
     m_FontStyle: 0
     m_BestFit: 1

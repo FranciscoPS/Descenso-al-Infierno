@@ -164,48 +164,47 @@ namespace DescensoCartas3D.Combat
                 : "Esta habilidad no tiene efectos configurados.";
         }
 
+        /// <summary>
+        /// One short sentence per effect: what it does, how much and to whom. "Adyacentes" and "detrás" are
+        /// keywords the card panel explains with a drawing (see <see cref="CombatKeywords"/>).
+        /// </summary>
         private static string DescribeEffect(CombatEffectKind kind, string amount, CombatTargetPattern target)
         {
-            string subject = DescribeTarget(target);
-            bool plural = target == CombatTargetPattern.SelfAndBehind
-                          || target == CombatTargetPattern.AdjacentAllies
-                          || target == CombatTargetPattern.AllHeroes;
-
+            bool self = target == CombatTargetPattern.Self;
+            string to = DescribeRecipient(target);
             switch (kind)
             {
                 case CombatEffectKind.Damage:
-                    return $"{subject} {(plural ? "reciben" : "recibe")} {amount} de daño.";
+                    return self ? $"Se hace {amount} de daño." : $"{amount} de daño{to}.";
                 case CombatEffectKind.TrueDamage:
-                    return $"{subject} {(plural ? "reciben" : "recibe")} {amount} de daño que ignora escudo.";
+                    return self ? $"Se hace {amount} de daño (ignora escudo)." : $"{amount} de daño{to} (ignora escudo).";
                 case CombatEffectKind.Heal:
-                    return $"{subject} {(plural ? "recuperan" : "recupera")} {amount} PV, incluso por encima de sus PV máximos. No revive.";
+                    return self ? $"Se cura {amount} PV (puede superar el máximo)." : $"Cura {amount} PV{to} (puede superar el máximo).";
                 case CombatEffectKind.Shield:
-                    return $"{subject} {(plural ? "obtienen" : "obtiene")} {amount} de escudo.";
+                    return self ? $"Gana {amount} de escudo." : $"{amount} de escudo{to}.";
                 case CombatEffectKind.NextAttackBonus:
-                    return $"{subject} {(plural ? "obtienen" : "obtiene")} +{amount} en su próximo ataque básico.";
+                    return self ? $"+{amount} a su próximo ataque." : $"+{amount} al próximo ataque{to}.";
                 case CombatEffectKind.NextRollBonus:
-                    return $"{subject} {(plural ? "obtienen" : "obtiene")} +{amount} en su próxima tirada.";
+                    return self ? $"+{amount} a su próxima tirada." : $"+{amount} a la próxima tirada{to}.";
                 default:
                     return "Efecto de habilidad no configurado.";
             }
         }
 
-        private static string DescribeTarget(CombatTargetPattern target)
+        private static string DescribeRecipient(CombatTargetPattern target)
         {
             switch (target)
             {
-                case CombatTargetPattern.Self:
-                    return "Este héroe";
                 case CombatTargetPattern.Boss:
-                    return "El jefe";
+                    return " al jefe";
                 case CombatTargetPattern.SelfAndBehind:
-                    return "Este héroe y el aliado detrás";
+                    return " para él y el aliado de detrás";
                 case CombatTargetPattern.AdjacentAllies:
-                    return "Los aliados ortogonalmente adyacentes";
+                    return " a los aliados adyacentes";
                 case CombatTargetPattern.AllHeroes:
-                    return "Todos los héroes vivos";
+                    return " a todos los héroes";
                 default:
-                    return "El objetivo";
+                    return " al objetivo";
             }
         }
     }
@@ -379,22 +378,23 @@ namespace DescensoCartas3D.Combat
                 ? dice.Notation
                 : effect.ResolveAmount(0).ToString();
 
+            const string when = "Al entrar o empezar tu turno aquí: ";
             switch (effect.Kind)
             {
                 case CombatEffectKind.Damage:
-                    return $"Al entrar durante tu turno o comenzarlo aquí, recibe {amount} de daño.";
+                    return $"{when}{amount} de daño.";
                 case CombatEffectKind.TrueDamage:
-                    return $"Al entrar durante tu turno o comenzarlo aquí, recibe {amount} de daño que ignora escudo.";
+                    return $"{when}{amount} de daño (ignora escudo).";
                 case CombatEffectKind.Heal:
-                    return $"Al entrar durante tu turno o comenzarlo aquí, recupera {amount} PV, incluso por encima de tus PV máximos.";
+                    return $"{when}cura {amount} PV.";
                 case CombatEffectKind.Shield:
-                    return $"Al entrar durante tu turno o comenzarlo aquí, obtiene {amount} de escudo.";
+                    return $"{when}{amount} de escudo.";
                 case CombatEffectKind.NextAttackBonus:
-                    return $"Al entrar durante tu turno o comenzarlo aquí, obtiene +{amount} en su próximo ataque.";
+                    return $"{when}+{amount} a tu próximo ataque.";
                 case CombatEffectKind.NextRollBonus:
-                    return $"Al entrar durante tu turno o comenzarlo aquí, obtiene +{amount} en su próxima tirada.";
+                    return $"{when}+{amount} a tu próxima tirada.";
                 default:
-                    return "Efecto especial al entrar o comenzar el turno aquí.";
+                    return "Efecto especial al entrar o empezar tu turno aquí.";
             }
         }
     }
@@ -421,21 +421,21 @@ namespace DescensoCartas3D.Combat
                 switch (kind)
                 {
                     case CombatItemKind.Rewinder:
-                        return "Vuelve a tirar la tirada pendiente.";
+                        return "Repite la tirada.";
                     case CombatItemKind.DarkSeal:
-                        return "Duplica el resultado total de la tirada pendiente.";
+                        return "Duplica el total de la tirada.";
                     case CombatItemKind.LoadedDie:
-                        return "Agrega +4 al resultado de la tirada pendiente.";
+                        return "+4 al total de la tirada.";
                     case CombatItemKind.Poison:
-                        return "La próxima tirada del jefe recibe -5.";
+                        return "−5 a la próxima tirada del jefe.";
                     case CombatItemKind.StepBack:
-                        return "Resta 10 a la tirada pendiente, con mínimo 0. Si el usuario sobrevive, después recupera 10 PV, incluso por encima de sus PV máximos.";
+                        return "−10 a la tirada; luego quien tiró se cura 10 PV.";
                     case CombatItemKind.LightFragment:
-                        return "Protege a un héroe hasta su próximo golpe letal, incluso en turnos o rondas posteriores. Sobrevive con 1 PV y queda inmune al daño el resto del turno en que se activa.";
+                        return "Salva a un héroe de un golpe letal: queda con 1 PV e inmune ese turno.";
                     case CombatItemKind.LightBoots:
-                        return "El héroe activo obtiene un movimiento adicional durante este turno. Úsalo antes o después de atacar o usar su habilidad. No permite moverse si está encadenado.";
+                        return "Un movimiento extra este turno (no si está encadenado).";
                     case CombatItemKind.GlassCannon:
-                        return "Tira 10d10. El total modificado debe superar 50; el daño depende de la tirada base, con mínimo 15 al acertar. Si falla, todos los héroes reciben 1d6.";
+                        return "Tira 10d10. Más de 50: de 15 a 70 de daño al jefe. Si no: 1d6 a todos los héroes.";
                     default:
                         return "Objeto de un solo uso.";
                 }

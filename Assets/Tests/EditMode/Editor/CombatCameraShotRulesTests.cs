@@ -112,6 +112,77 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
+        public void NoSession_HoldingACard_GoesTopDownToPlaceIt()
+        {
+            // Arrange
+            var context = new CameraDirectorContext { HasSession = false, HoldingCard = true, Options = CameraDirectorOptions.Everything };
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Tactical));
+        }
+
+        [Test]
+        public void PreparationPhase_HoldingACard_GoesTopDownToPlaceIt()
+        {
+            // Arrange
+            CameraDirectorContext context = Phase(CombatPhase.Preparation);
+            context.HoldingCard = true;
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Tactical));
+        }
+
+        [Test]
+        public void PreparationPhase_CardReleased_GoesBackToThePreparationShot()
+        {
+            // Arrange
+            CameraDirectorContext context = Phase(CombatPhase.Preparation);
+            context.HoldingCard = false;
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Preparation));
+        }
+
+        [Test]
+        public void PreparationPhase_HoldingACardWithoutTacticalView_KeepsThePreparationShot()
+        {
+            // Arrange
+            CameraDirectorContext context = Phase(CombatPhase.Preparation);
+            context.HoldingCard = true;
+            context.Options.TacticalOnMove = false;
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Preparation));
+        }
+
+        [Test]
+        public void PreparationPhase_HoldingACardWithReducedMotion_KeepsThePreparationShot()
+        {
+            // Arrange
+            CameraDirectorContext context = Phase(CombatPhase.Preparation);
+            context.HoldingCard = true;
+            context.Options.ReducedMotion = true;
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Preparation));
+        }
+
+        [Test]
         public void PlanningPhase_UsesTheTableLeaningToTheActiveHero()
         {
             // Arrange

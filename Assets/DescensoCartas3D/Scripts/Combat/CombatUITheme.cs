@@ -43,7 +43,8 @@ namespace DescensoCartas3D.Combat
     /// generated at runtime (no imported sprites): near-black crimson plates with a thin double gold
     /// line and corner gems, ivory serif text, gold for the heroes, crimson for the Judge, teal for
     /// healing, ice for shields, violet for items and special slots. Fonts come from
-    /// Resources/Fonts (OFL): Cinzel Decorative for titles and numbers, Almendra for running text.
+    /// Resources/Fonts (OFL): Cinzel Decorative for titles and numbers, Alegreya Sans for running text
+    /// (descriptions, tooltips, instructions): Almendra read badly at those sizes.
     /// </summary>
     public static class CombatUITheme
     {
@@ -81,10 +82,10 @@ namespace DescensoCartas3D.Combat
         public static Font Title => Load(ref _title, "Fonts/CinzelDecorative-Bold");
         /// <summary>Cinzel Decorative Black: the big announcements.</summary>
         public static Font TitleBlack => Load(ref _titleBlack, "Fonts/CinzelDecorative-Black");
-        /// <summary>Almendra Regular: descriptions and instructions.</summary>
-        public static Font Body => Load(ref _body, "Fonts/Almendra-Regular");
-        public static Font BodyBold => Load(ref _bodyBold, "Fonts/Almendra-Bold");
-        public static Font BodyItalic => Load(ref _bodyItalic, "Fonts/Almendra-Italic");
+        /// <summary>Alegreya Sans Regular: descriptions, tooltips and instructions.</summary>
+        public static Font Body => Load(ref _body, "Fonts/AlegreyaSans-Regular");
+        public static Font BodyBold => Load(ref _bodyBold, "Fonts/AlegreyaSans-Bold");
+        public static Font BodyItalic => Load(ref _bodyItalic, "Fonts/AlegreyaSans-Italic");
 
         private static Font Load(ref Font cache, string resource)
         {

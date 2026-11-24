@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 1295107993037104934}
   - component: {fileID: 2515078023613142189}
   - component: {fileID: 5464411095839749499}
+  - component: {fileID: 4280142943268069033}
   m_Layer: 0
   m_Name: Cancelar
   m_TagString: Untagged
@@ -121,6 +122,27 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &4280142943268069033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 594370843187763402}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1 &753776594574977370
 GameObject:
   m_ObjectHideFlags: 0
@@ -247,6 +269,7 @@ GameObject:
   - component: {fileID: 2700249225516466805}
   - component: {fileID: 2842793032905323337}
   - component: {fileID: 5539975933984341057}
+  - component: {fileID: 6422552749394301312}
   m_Layer: 0
   m_Name: Accion
   m_TagString: Untagged
@@ -356,6 +379,27 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &6422552749394301312
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 762369123610710374}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1 &1573539661200181286
 GameObject:
   m_ObjectHideFlags: 0
@@ -636,6 +680,7 @@ GameObject:
   - component: {fileID: 3409230145250258994}
   - component: {fileID: 3371002014592091879}
   - component: {fileID: 9167682008679250307}
+  - component: {fileID: 7942246464174997506}
   m_Layer: 0
   m_Name: AccionContexto
   m_TagString: Untagged
@@ -701,6 +746,18 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &7942246464174997506
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3846571508961284724}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 197abffa9aeee43138f3a830c979e628, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatLabelObstacle
 --- !u!1 &4185345288705868174
 GameObject:
   m_ObjectHideFlags: 0
@@ -886,6 +943,7 @@ GameObject:
   - component: {fileID: 5344423575744224936}
   - component: {fileID: 6043803150249198452}
   - component: {fileID: 423972897884970832}
+  - component: {fileID: 2337693560745767732}
   m_Layer: 0
   m_Name: PlantillaObjetivo
   m_TagString: Untagged
@@ -995,6 +1053,27 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &2337693560745767732
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7793550821290430142}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1 &8079965757776943272
 GameObject:
   m_ObjectHideFlags: 0

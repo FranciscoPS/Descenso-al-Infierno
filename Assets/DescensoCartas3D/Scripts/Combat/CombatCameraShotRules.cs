@@ -98,6 +98,8 @@ namespace DescensoCartas3D.Combat
         public CombatantState CurrentHero;
         /// <summary>The player pressed the tactical key in this phase: top-down while planning, back to the table while moving.</summary>
         public bool ManualTactical;
+        /// <summary>The player is holding a card to place it (before READY): the same top-down view as moving.</summary>
+        public bool HoldingCard;
         public bool HasBeat;
         public CombatBeatInfo Beat;
         public CameraDirectorOptions Options;
@@ -118,8 +120,7 @@ namespace DescensoCartas3D.Combat
             if (context.HasBeat && context.Beat.Kind == CombatBeatKind.SlotSpawn && context.Beat.Place != null
                 && context.Options.FocusSlotSpawns && !context.Options.ReducedMotion)
                 return new CameraShotRequest(CameraShotKind.Place, fromBeat: true, place: context.Beat.Place);
-            if (!context.HasSession || context.Phase == CombatPhase.Preparation)
-                return new CameraShotRequest(CameraShotKind.Preparation);
+            if (!context.HasSession || context.Phase == CombatPhase.Preparation) return PreparationShot(context);
             if (context.HasBeat && TryBeatShot(context, out CameraShotRequest beat)) return beat;
             return PhaseShot(context);
         }
@@ -127,12 +128,12 @@ namespace DescensoCartas3D.Combat
         /// <summary>The shot for the phase alone, ignoring any beat: where the camera rests when nothing is playing.</summary>
         public static CameraShotRequest PhaseShot(in CameraDirectorContext context)
         {
-            if (!context.HasSession) return new CameraShotRequest(CameraShotKind.Preparation);
+            if (!context.HasSession) return PreparationShot(context);
             CameraDirectorOptions options = context.Options;
             switch (context.Phase)
             {
                 case CombatPhase.Preparation:
-                    return new CameraShotRequest(CameraShotKind.Preparation);
+                    return PreparationShot(context);
                 case CombatPhase.Victory:
                 case CombatPhase.Defeat:
                     return new CameraShotRequest(CameraShotKind.Outcome);
@@ -152,6 +153,13 @@ namespace DescensoCartas3D.Combat
                 default:
                     return new CameraShotRequest(CameraShotKind.Table, context.CurrentHero);
             }
+        }
+
+        /// <summary>Placing the party: the scene's own view, and the top-down board while a card is held, as when moving.</summary>
+        private static CameraShotRequest PreparationShot(in CameraDirectorContext context)
+        {
+            bool topDown = context.HoldingCard && context.Options.TacticalOnMove && !context.Options.ReducedMotion;
+            return new CameraShotRequest(topDown ? CameraShotKind.Tactical : CameraShotKind.Preparation);
         }
 
         private static bool TryBeatShot(in CameraDirectorContext context, out CameraShotRequest request)

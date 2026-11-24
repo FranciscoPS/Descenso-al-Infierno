@@ -66,7 +66,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: 29ad769fe615bad43a53e0db706dccf7, type: 3}
+    m_Font: {fileID: 12800000, guid: a701e05b1455e47b785932ddba612070, type: 3}
     m_FontSize: 17
     m_FontStyle: 0
     m_BestFit: 0
@@ -91,6 +91,7 @@ GameObject:
   - component: {fileID: 982825066227299002}
   - component: {fileID: 5736320333606949131}
   - component: {fileID: 7664033952700659605}
+  - component: {fileID: 4726796595719496755}
   m_Layer: 0
   m_Name: RegistroCombate
   m_TagString: Untagged
@@ -170,3 +171,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatMonitorView
   logText: {fileID: 7152053167581967248}
   maxLines: 4
+--- !u!114 &4726796595719496755
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3717489513560262854}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 197abffa9aeee43138f3a830c979e628, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatLabelObstacle

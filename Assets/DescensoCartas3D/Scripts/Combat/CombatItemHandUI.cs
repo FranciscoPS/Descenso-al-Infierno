@@ -273,7 +273,8 @@ namespace DescensoCartas3D.Combat
             if (view.contextButton != null)
             {
                 _contextButtonImage = view.contextButton.GetComponent<Image>();
-                if (_contextButtonImage != null) _contextButtonBaseColor = _contextButtonImage.color;
+                CombatButtonFx contextFx = view.contextButton.GetComponent<CombatButtonFx>();
+                if (_contextButtonImage != null) _contextButtonBaseColor = contextFx != null ? contextFx.PlateColor : _contextButtonImage.color;
                 if (view.contextLabel == null) view.contextLabel = view.contextButton.GetComponentInChildren<Text>(true);
                 view.contextButton.onClick.RemoveListener(OnContextAction);
                 view.contextButton.onClick.AddListener(OnContextAction);
@@ -319,7 +320,7 @@ namespace DescensoCartas3D.Combat
             bool highlighted = true;
             while (_contextAttentionActive)
             {
-                _contextButtonImage.color = highlighted ? highlight : _contextButtonBaseColor;
+                SetContextPlate(highlighted ? highlight : _contextButtonBaseColor);
                 highlighted = !highlighted;
                 _contextAttentionDelay.waitTime = view.attentionInterval;
                 yield return _contextAttentionDelay;
@@ -331,7 +332,15 @@ namespace DescensoCartas3D.Combat
 
         private void RestoreContextButtonVisual()
         {
-            if (_contextButtonImage != null) _contextButtonImage.color = _contextButtonBaseColor;
+            if (_contextButtonImage != null) SetContextPlate(_contextButtonBaseColor);
+        }
+
+        /// <summary>The button's plate colour, through its <see cref="CombatButtonFx"/> when it has one.</summary>
+        private void SetContextPlate(Color color)
+        {
+            CombatButtonFx fx = view.contextButton != null ? view.contextButton.GetComponent<CombatButtonFx>() : null;
+            if (fx != null) fx.SetPlateColor(color);
+            else _contextButtonImage.color = color;
         }
 
         private void EnsureTargetButtons(int count)

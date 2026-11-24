@@ -175,7 +175,7 @@ MonoBehaviour:
       amountMode: 0
       fixedAmount: 0
   - id: baluarte
-    displayName: Baluarte
+    displayName: Escudo
     color: {r: 0.2, g: 0.55, b: 1, a: 1}
     dice:
       count: 1

@@ -21,6 +21,8 @@ namespace DescensoCartas3D
         [SerializeField, Min(1)] private int preparationCardLimit = 3;
 
         public CardInteractionMode InteractionMode => _policy.Mode;
+        /// <summary>A card is picked up (dragged or selected) and waiting for its slot: the camera shows the board from above.</summary>
+        public bool IsHoldingCard => _active != null && (_state == State.MaybeDrag || _state == State.Dragging || _state == State.Selected);
         public event Action<CardPlacementChange> PlacementCommitted;
         public event Action<Card3D> InteractionCanceled;
 

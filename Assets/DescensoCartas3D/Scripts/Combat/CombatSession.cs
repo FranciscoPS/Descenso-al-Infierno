@@ -158,7 +158,7 @@ namespace DescensoCartas3D.Combat
                 _spatial.FillAdjacentAllies(CurrentHero, _adjacentHeroes);
                 if (_adjacentHeroes.Count == 0)
                 {
-                    reason = "No hay aliados ortogonalmente adyacentes para la habilidad.";
+                    reason = "No hay aliados adyacentes.";
                     return false;
                 }
             }

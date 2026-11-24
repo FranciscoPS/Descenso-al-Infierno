@@ -945,6 +945,7 @@ GameObject:
   - component: {fileID: 386128236}
   - component: {fileID: 386128235}
   - component: {fileID: 386128234}
+  - component: {fileID: 386128237}
   m_Layer: 0
   m_Name: Pause_Btn
   m_TagString: Untagged
@@ -1066,6 +1067,18 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 386128232}
   m_CullTransparentMesh: 1
+--- !u!114 &386128237
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 386128232}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 197abffa9aeee43138f3a830c979e628, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatLabelObstacle
 --- !u!1 &420725868
 GameObject:
   m_ObjectHideFlags: 0
@@ -3042,6 +3055,112 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 8304402616944190826, guid: 43887b718a7b0724f9a1eacfbd7b5182, type: 3}
   m_PrefabInstance: {fileID: 993727845}
   m_PrefabAsset: {fileID: 0}
+--- !u!1001 &995909268
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1327754511}
+    m_Modifications:
+    - target: {fileID: 2820996323023542427, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_Name
+      value: TooltipPalabraClave
+      objectReference: {fileID: 0}
+    - target: {fileID: 2820996323023542427, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_Pivot.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_Pivot.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_AnchorMin.x
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_AnchorMin.y
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 236
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 232
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+--- !u!224 &995909269 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 6359317407239281697, guid: 91b7c873a46634e87ac488f9b0be39c2, type: 3}
+  m_PrefabInstance: {fileID: 995909268}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1004205776 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 3701177895215128839, guid: 9d5f809cc9de643fba35a6ed15126895, type: 3}
@@ -3496,7 +3615,7 @@ MonoBehaviour:
   tooltipHealthColor: {r: 0.361, g: 0.91, b: 0.722, a: 1}
   tooltipShieldColor: {r: 0.561, g: 0.816, b: 1, a: 1}
   tooltipHintColor: {r: 0.722, g: 0.627, b: 0.533, a: 1}
-  abilityLabelBlend: {r: 0.965, g: 0.85, b: 0.54, a: 1}
+  tooltipKeywordColor: {r: 1, g: 0.32, b: 0.27, a: 1}
 --- !u!114 &1249887608
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3874,7 +3993,6 @@ RectTransform:
   m_LocalScale: {x: 0, y: 0, z: 0}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 317376318}
   - {fileID: 606867326}
   - {fileID: 1874796040}
   - {fileID: 1613329956}
@@ -3883,7 +4001,9 @@ RectTransform:
   - {fileID: 930553309}
   - {fileID: 511280455}
   - {fileID: 915019792}
+  - {fileID: 317376318}
   - {fileID: 993727846}
+  - {fileID: 995909269}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -4044,6 +4164,7 @@ GameObject:
   - component: {fileID: 1391001985}
   - component: {fileID: 1391001984}
   - component: {fileID: 1391001983}
+  - component: {fileID: 1391001986}
   m_Layer: 0
   m_Name: Contador
   m_TagString: Untagged
@@ -4112,6 +4233,18 @@ RectTransform:
   m_AnchoredPosition: {x: -40, y: 142}
   m_SizeDelta: {x: 460, y: 48}
   m_Pivot: {x: 1, y: 0}
+--- !u!114 &1391001986
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1391001982}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 197abffa9aeee43138f3a830c979e628, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatLabelObstacle
 --- !u!1 &1398257164
 GameObject:
   m_ObjectHideFlags: 0
@@ -4688,8 +4821,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: '| |'
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -5624,6 +5757,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCameraDirector
   targetCamera: {fileID: 1584013703}
   controller: {fileID: 1249887608}
+  interaction: {fileID: 0}
   tableShot: {fileID: 1311658005}
   tacticalShot: {fileID: 1585886583}
   bossShot: {fileID: 317209693}
@@ -8682,6 +8816,8 @@ GameObject:
   - component: {fileID: 2136082133}
   - component: {fileID: 2136082132}
   - component: {fileID: 2136082134}
+  - component: {fileID: 2136082136}
+  - component: {fileID: 2136082135}
   m_Layer: 0
   m_Name: ReadyButton
   m_TagString: Untagged
@@ -8791,6 +8927,39 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &2136082135
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2136082130}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 197abffa9aeee43138f3a830c979e628, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatLabelObstacle
+--- !u!114 &2136082136
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2136082130}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1001 &4200000001
 PrefabInstance:
   m_ObjectHideFlags: 0

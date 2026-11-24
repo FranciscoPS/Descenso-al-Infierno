@@ -187,7 +187,7 @@ namespace DescensoCartas3D.Combat
             if (view.confirmButton != null) view.confirmButton.interactable = !session.PendingItemConfirmation.HasValue;
             if (view.confirmLabel != null) view.confirmLabel.text = $"ACEPTAR  ·  {pending.Roll.Total}";
             if (view.hintText != null)
-                view.hintText.text = _rollItems.Count > 0 ? "Aplica un objeto o acepta el resultado." : "Acepta el resultado para resolver la acción.";
+                view.hintText.text = _rollItems.Count > 0 ? "Usa un objeto o acepta." : "Acepta para resolver.";
 
             if (!_wasVisible && EventSystem.current != null && view.confirmButton != null)
                 EventSystem.current.SetSelectedGameObject(view.confirmButton.gameObject);
@@ -394,10 +394,10 @@ namespace DescensoCartas3D.Combat
             }
 
             string note = string.Empty;
-            if (pending.Ability != null) note = $"{pending.Ability.DisplayName}  ·  vuelve en {pending.Ability.Cooldown} turnos";
+            if (pending.Ability != null) note = $"{pending.Ability.DisplayName}  ·  recarga {pending.Ability.Cooldown} turnos";
             if (pending.HealAfterResolution > 0)
                 note += (note.Length > 0 ? "   ·   " : string.Empty)
-                    + $"Si sobrevive, recupera +{pending.HealAfterResolution} PV · permite sobrecuración";
+                    + $"Después: +{pending.HealAfterResolution} PV";
             if (view.effectNote != null)
             {
                 view.effectNote.text = note;
@@ -419,7 +419,7 @@ namespace DescensoCartas3D.Combat
             if (view.itemsEmptyText != null)
             {
                 view.itemsEmptyText.gameObject.SetActive(visibleCount == 0);
-                if (visibleCount == 0) view.itemsEmptyText.text = "Sin objetos que modifiquen esta tirada";
+                if (visibleCount == 0) view.itemsEmptyText.text = "Sin objetos para esta tirada";
             }
 
             int shown = 0;

@@ -194,6 +194,7 @@ GameObject:
   - component: {fileID: 7325360234596214709}
   - component: {fileID: 2922786683184286702}
   - component: {fileID: 1709555223087206055}
+  - component: {fileID: 6317959151501065838}
   m_Layer: 0
   m_Name: Aceptar
   m_TagString: Untagged
@@ -303,6 +304,27 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &6317959151501065838
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 606781337242189271}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d9558d8314df4c5f95da616f4f7c9cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatButtonFx
+  hoverScale: 1.06
+  pressScale: 0.93
+  releasePop: 1.1
+  speed: 18
+  restBrightness: 0.86
+  pressBrightness: 0.72
+  disabledPlate: {r: 0.34, g: 0.33, b: 0.35, a: 0.92}
+  disabledLabel: {r: 0.6, g: 0.58, b: 0.56, a: 0.9}
+  hoverLabelLift: 0.35
 --- !u!1 &1143381372653964988
 GameObject:
   m_ObjectHideFlags: 0
@@ -448,7 +470,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: 779b58483c418e141ad4e8fd7a5accf2, type: 3}
+    m_Font: {fileID: 12800000, guid: 79c349f03e71e422f818a1949d9ee35f, type: 3}
     m_FontSize: 15
     m_FontStyle: 0
     m_BestFit: 0
@@ -766,7 +788,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: a79322ab86d00524aa117b101dbe152d, type: 3}
+    m_Font: {fileID: 12800000, guid: fe715a761bacd48f9883702286506fa1, type: 3}
     m_FontSize: 15
     m_FontStyle: 0
     m_BestFit: 0
@@ -1036,7 +1058,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: 779b58483c418e141ad4e8fd7a5accf2, type: 3}
+    m_Font: {fileID: 12800000, guid: 79c349f03e71e422f818a1949d9ee35f, type: 3}
     m_FontSize: 24
     m_FontStyle: 0
     m_BestFit: 0
@@ -1130,7 +1152,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: 779b58483c418e141ad4e8fd7a5accf2, type: 3}
+    m_Font: {fileID: 12800000, guid: 79c349f03e71e422f818a1949d9ee35f, type: 3}
     m_FontSize: 40
     m_FontStyle: 0
     m_BestFit: 0
@@ -1284,7 +1306,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: a79322ab86d00524aa117b101dbe152d, type: 3}
+    m_Font: {fileID: 12800000, guid: fe715a761bacd48f9883702286506fa1, type: 3}
     m_FontSize: 18
     m_FontStyle: 0
     m_BestFit: 0
@@ -1399,7 +1421,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: 779b58483c418e141ad4e8fd7a5accf2, type: 3}
+    m_Font: {fileID: 12800000, guid: 79c349f03e71e422f818a1949d9ee35f, type: 3}
     m_FontSize: 13
     m_FontStyle: 0
     m_BestFit: 0
@@ -1778,7 +1800,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: a79322ab86d00524aa117b101dbe152d, type: 3}
+    m_Font: {fileID: 12800000, guid: fe715a761bacd48f9883702286506fa1, type: 3}
     m_FontSize: 15
     m_FontStyle: 0
     m_BestFit: 0
@@ -2512,7 +2534,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: a79322ab86d00524aa117b101dbe152d, type: 3}
+    m_Font: {fileID: 12800000, guid: fe715a761bacd48f9883702286506fa1, type: 3}
     m_FontSize: 16
     m_FontStyle: 0
     m_BestFit: 0

@@ -380,6 +380,8 @@ namespace DescensoCartas3D.EditorTools
             CreateTmpFont("CinzelDecorative-Black");
             CreateTmpFont("Almendra-Regular");
             CreateTmpFont("Almendra-Bold");
+            CreateTmpFont("AlegreyaSans-Regular");
+            CreateTmpFont("AlegreyaSans-Bold");
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }
@@ -432,9 +434,9 @@ namespace DescensoCartas3D.EditorTools
             Sprite slate = LoadThemeSprite("Plate_Slate");
             Sprite inset = LoadThemeSprite("Plate_Inset");
             Font title = AssetDatabase.LoadAssetAtPath<Font>("Assets/DescensoCartas3D/Resources/Fonts/CinzelDecorative-Bold.ttf");
-            Font body = AssetDatabase.LoadAssetAtPath<Font>("Assets/DescensoCartas3D/Resources/Fonts/Almendra-Regular.ttf");
+            Font body = AssetDatabase.LoadAssetAtPath<Font>("Assets/DescensoCartas3D/Resources/Fonts/AlegreyaSans-Regular.ttf");
             TMP_FontAsset tmpTitle = LoadTmpFont("CinzelDecorative-Bold");
-            TMP_FontAsset tmpBody = LoadTmpFont("Almendra-Regular");
+            TMP_FontAsset tmpBody = LoadTmpFont("AlegreyaSans-Regular");
             if (dark == null)
             {
                 Debug.LogWarning("[Belmont] No se exportaron las placas; la UI de escena conserva sus colores.");

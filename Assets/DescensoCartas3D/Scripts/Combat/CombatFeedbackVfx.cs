@@ -467,8 +467,12 @@ namespace DescensoCartas3D.Combat
             public Vector2 Bounds;
             /// <summary>Where the value is drawn this frame (local to the root).</summary>
             public Vector2 Placement;
-            /// <summary>Where it settled relative to its card the first time: kept, so it follows the card when the camera moves.</summary>
+            /// <summary>How far it had to step aside from its card this frame (zero when its own spot is free).</summary>
             public Vector2 Offset;
+            /// <summary>The offset as drawn: it eases towards <see cref="Offset"/>, so a value slides aside or back instead of jumping.</summary>
+            public Vector2 ShownOffset;
+            /// <summary>This frame's rise over its lifetime (drawn on top of the placement).</summary>
+            public float Rise;
             public bool Placed;
 
             public Vector2 Preferred => new Vector2(Anchor.Screen.x, Anchor.Top + 10f + Bounds.y * 0.5f + Lane * (Bounds.y + 4f));
@@ -505,9 +509,9 @@ namespace DescensoCartas3D.Combat
                 float exit = Mathf.Clamp01((t - 0.82f) / 0.18f);
                 float rise = 4f * Smooth(Mathf.Clamp01(t / 0.82f)) + 36f * EaseOut(exit);
                 float alpha = Mathf.Min(Mathf.Clamp01(elapsed / 0.06f), 1f - Smooth(exit));
-                Vector2 preferred = Preferred;
-                Vector2 target = Placed ? Placement : preferred;
-                Root.anchoredPosition = target + new Vector2(0f, rise);
+                // Follow the card this frame; ArrangeLabels then corrects the offset against everything else on screen.
+                Rise = rise;
+                Root.anchoredPosition = Preferred + ShownOffset + new Vector2(0f, rise);
                 Root.localScale = Vector3.one * (scale * Scale);
                 Root.localRotation = Quaternion.Euler(0f, 0f, -3f * (1f - pop));
                 Color color = Color;
@@ -546,6 +550,8 @@ namespace DescensoCartas3D.Combat
         private readonly List<Actor> _actors = new List<Actor>();
         private readonly List<LabelActor> _labels = new List<LabelActor>();
         private readonly List<Rect> _labelBounds = new List<Rect>();
+        /// <summary>How fast a floating value slides aside or back to its card (per second, exponential).</summary>
+        private const float LabelSettleRate = 10f;
         private CombatPhaseBannerView _banner;
         private readonly Queue<Beat> _queue = new Queue<Beat>();
         private readonly List<CombatCardStatusUI> _heldStatus = new List<CombatCardStatusUI>();
@@ -2110,44 +2116,68 @@ namespace DescensoCartas3D.Combat
             _labels.Add(actor);
         }
 
+        /// <summary>
+        /// Keeps every floating value readable: next to its card when that spot is free, otherwise at the nearest free
+        /// spot (the banner, the status plates, the HUD marked with <see cref="CombatLabelObstacle"/> and the other
+        /// values are in the way). It is decided again every frame against where the card is now, so a value born while
+        /// the camera was still on its way, or pushed aside by something that has since gone, returns to its card. It
+        /// slides there rather than jumping.
+        /// </summary>
         private void ArrangeLabels()
         {
             _labelBounds.Clear();
             AddLabelObstacles();
+            float settle = 1f - Mathf.Exp(-LabelSettleRate * Mathf.Min(Time.unscaledDeltaTime, 0.1f));
             for (int i = 0; i < _labels.Count; i++)
             {
                 LabelActor label = _labels[i];
                 if (label.Root == null || !label.Anchor.Visible) continue;
                 Vector2 size = label.Bounds;
-                Vector2 preferred = label.Placed ? label.Preferred + label.Offset : label.Preferred;
-                Rect placement = new Rect(preferred - size * 0.5f, size);
-                float bestDistance = float.PositiveInfinity;
-                // Above the plate first; beside it (rows below) only when the banner or another number is in the way.
-                for (int row = -2; row < 6; row++)
-                for (int column = -3; column <= 3; column++)
-                {
-                    Vector2 center = preferred + new Vector2(column * (size.x + 10f), row * (size.y + 6f));
-                    center.x = Mathf.Clamp(center.x, _root.rect.xMin + size.x * 0.5f + 12f, _root.rect.xMax - size.x * 0.5f - 12f);
-                    center.y = Mathf.Clamp(center.y, _root.rect.yMin + size.y * 0.5f + 12f, _root.rect.yMax - size.y * 0.5f - 12f);
-                    float distance = (center - preferred).sqrMagnitude;
-                    if (distance >= bestDistance) continue;
-                    Rect candidate = new Rect(center - size * 0.5f, size);
-                    bool overlaps = false;
-                    for (int occupied = 0; occupied < _labelBounds.Count; occupied++)
-                        if (candidate.Overlaps(_labelBounds[occupied])) { overlaps = true; break; }
-                    if (overlaps) continue;
-                    placement = candidate;
-                    bestDistance = distance;
-                }
+                Vector2 natural = label.Preferred;
+                // Its own spot first, then the spot it held last frame (so it does not hop between two equal places), then a search.
+                if (!TryFreeLabelSpot(natural, size, out Rect placement)
+                    && !(label.Placed && TryFreeLabelSpot(natural + label.Offset, size, out placement)))
+                    placement = NearestFreeLabelSpot(natural, size);
                 _labelBounds.Add(placement);
-                if (!label.Placed)
-                {
-                    label.Placed = true;
-                    label.Offset = placement.center - label.Preferred;
-                }
-                label.Placement = placement.center;
+                label.Offset = placement.center - natural;
+                label.ShownOffset = label.Placed ? Vector2.Lerp(label.ShownOffset, label.Offset, settle) : label.Offset;
+                label.Placed = true;
+                label.Placement = natural + label.ShownOffset;
+                label.Root.anchoredPosition = label.Placement + new Vector2(0f, label.Rise);
                 label.Root.SetAsLastSibling();
             }
+        }
+
+        private Vector2 ClampLabel(Vector2 center, Vector2 size)
+        {
+            center.x = Mathf.Clamp(center.x, _root.rect.xMin + size.x * 0.5f + 12f, _root.rect.xMax - size.x * 0.5f - 12f);
+            center.y = Mathf.Clamp(center.y, _root.rect.yMin + size.y * 0.5f + 12f, _root.rect.yMax - size.y * 0.5f - 12f);
+            return center;
+        }
+
+        private bool TryFreeLabelSpot(Vector2 center, Vector2 size, out Rect spot)
+        {
+            spot = new Rect(ClampLabel(center, size) - size * 0.5f, size);
+            for (int occupied = 0; occupied < _labelBounds.Count; occupied++)
+                if (spot.Overlaps(_labelBounds[occupied])) return false;
+            return true;
+        }
+
+        private Rect NearestFreeLabelSpot(Vector2 preferred, Vector2 size)
+        {
+            Rect best = new Rect(ClampLabel(preferred, size) - size * 0.5f, size);
+            float bestDistance = float.PositiveInfinity;
+            // Above the plate first; beside it (rows below) only when the banner or another number is in the way.
+            for (int row = -2; row < 6; row++)
+            for (int column = -3; column <= 3; column++)
+            {
+                Vector2 center = ClampLabel(preferred + new Vector2(column * (size.x + 10f), row * (size.y + 6f)), size);
+                float distance = (center - preferred).sqrMagnitude;
+                if (distance >= bestDistance || !TryFreeLabelSpot(center, size, out Rect candidate)) continue;
+                best = candidate;
+                bestDistance = distance;
+            }
+            return best;
         }
 
         private CombatantVisualFx Visual(CombatantState combatant)
@@ -2297,14 +2327,20 @@ namespace DescensoCartas3D.Combat
                 _labelBounds.Add(bannerRect);
             foreach (KeyValuePair<Transform, Anchor> pair in _anchors)
                 if (pair.Value.Visible && pair.Value.HasPlate) _labelBounds.Add(pair.Value.Plate);
+            IReadOnlyList<RectTransform> hud = CombatLabelObstacle.Active;
+            for (int i = 0; i < hud.Count; i++)
+                if (hud[i] != null && TryLocalRect(hud[i], out Rect hudRect)) _labelBounds.Add(hudRect);
         }
 
-        /// <summary>A UI element's rect in the root's local space, whatever canvas it lives in.</summary>
+        /// <summary>A UI element's rect in the root's local space, whatever canvas it lives in (world-space plates included).</summary>
         private bool TryLocalRect(RectTransform element, out Rect rect)
         {
             rect = default;
             Canvas canvas = element.GetComponentInParent<Canvas>();
-            Camera elementCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            bool world = canvas != null && canvas.renderMode == RenderMode.WorldSpace;
+            Camera elementCamera = world ? _camera
+                : canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            if (world && elementCamera == null) return false;
             Canvas rootCanvas = _canvas != null ? _canvas.rootCanvas : null;
             Camera rootCamera = rootCanvas != null && rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? rootCanvas.worldCamera : null;
             element.GetWorldCorners(_corners);
@@ -2312,7 +2348,14 @@ namespace DescensoCartas3D.Combat
             Vector2 maximum = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
             for (int i = 0; i < 4; i++)
             {
-                Vector2 screen = RectTransformUtility.WorldToScreenPoint(elementCamera, _corners[i]);
+                Vector2 screen;
+                if (world)
+                {
+                    Vector3 projected = elementCamera.WorldToScreenPoint(_corners[i]);
+                    if (projected.z <= 0f) return false;
+                    screen = projected;
+                }
+                else screen = RectTransformUtility.WorldToScreenPoint(elementCamera, _corners[i]);
                 if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, screen, rootCamera, out Vector2 local)) return false;
                 minimum = Vector2.Min(minimum, local);
                 maximum = Vector2.Max(maximum, local);

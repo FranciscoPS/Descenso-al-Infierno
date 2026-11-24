@@ -108,7 +108,7 @@ namespace DescensoCartas3D.Combat
                     "restauracion", "Restauración", CombatColorPalette.Heal, new DiceSpec(1, 6),
                     new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal)),
                 new SlotEffectDefinition(
-                    "baluarte", "Baluarte", CombatColorPalette.Shield, new DiceSpec(1, 6),
+                    "baluarte", "Escudo", CombatColorPalette.Shield, new DiceSpec(1, 6),
                     new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal))
             };
         }

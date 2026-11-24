@@ -97,7 +97,7 @@ namespace DescensoCartas3D.Combat
             bool busy = controller != null && controller.IsPresentationBusy;
             string title = BuildTitle(session);
             string instruction = busy && session != null && !session.IsTerminal
-                ? "Resolviendo… observa el tablero."
+                ? "Resolviendo…"
                 : BuildInstruction(session);
             string message = title + "\n" + instruction;
             if (!force && message == _lastMessage) return;
@@ -188,10 +188,10 @@ namespace DescensoCartas3D.Combat
             {
                 case CombatPhase.PlayerAction:
                     return session.CurrentHero != null && session.CurrentHero.IsChained
-                        ? "Encadenado: ataca o usa tu habilidad. No puedes moverte."
+                        ? "Encadenado: no puedes moverte."
                         : "Ataca, usa tu habilidad o muévete.";
                 case CombatPhase.RollDecision:
-                    return "Acepta la tirada o modifícala con un objeto.";
+                    return "Acepta o usa un objeto.";
                 case CombatPhase.Movement:
                     return "Elige una casilla libre · Esc cancela.";
                 case CombatPhase.PostAction:
@@ -203,9 +203,9 @@ namespace DescensoCartas3D.Combat
                 case CombatPhase.ItemTargeting:
                     return "Elige al héroe objetivo.";
                 case CombatPhase.ItemReward:
-                    return "Escoge un objeto para tu mano.";
+                    return "Elige un objeto.";
                 case CombatPhase.BossTurn:
-                    return "El Juez está actuando. Observa el tablero.";
+                    return "Turno del jefe.";
                 case CombatPhase.Victory:
                     return "El jefe ha sido derrotado.";
                 case CombatPhase.Defeat:

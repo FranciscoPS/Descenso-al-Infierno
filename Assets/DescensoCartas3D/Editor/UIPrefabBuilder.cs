@@ -22,6 +22,7 @@ namespace DescensoCartas3D.EditorTools
         private const string GlowTexturePath = SpriteFolder + "/Resplandor.png";
         private const string DiscTexturePath = SpriteFolder + "/Disco.png";
         private const string AdditiveMaterialPath = SpriteFolder + "/M_UI_Aditivo.mat";
+        private const string JudgeArtPath = "Assets/UI/Images/Juez_Art.png";
 
         private static readonly Color Veil = new Color(0.025f, 0.008f, 0.018f, 1f);
 
@@ -36,6 +37,7 @@ namespace DescensoCartas3D.EditorTools
             EnsurePrefab(CombatPhaseBannerUI.PrefabName, BuildPhaseBanner);
             EnsurePrefab(CombatMonitorUI.PrefabName, BuildMonitor);
             EnsurePrefab(SpecialSlotTooltipUI.PrefabName, BuildSlotTooltip);
+            EnsurePrefab(CombatKeywordTooltipUI.PrefabName, BuildKeywordTooltip);
             EnsurePrefab(CombatRollUI.PrefabName, BuildRollWindow);
             EnsurePrefab(CombatDiceStageUI.PrefabName, BuildDiceStage);
             EnsurePrefab(CombatAnnouncementUI.PrefabName, BuildAnnouncements);
@@ -91,6 +93,7 @@ namespace DescensoCartas3D.EditorTools
             EnsureInstance<CombatItemConfirmationView>(canvas, CombatItemConfirmationUI.PrefabName, false);
             EnsureInstance<CombatItemOfferView>(canvas, CombatItemOfferUI.PrefabName, false);
             EnsureInstance<SpecialSlotTooltipView>(canvas, SpecialSlotTooltipUI.PrefabName, false);
+            EnsureInstance<CombatKeywordTooltipView>(canvas, CombatKeywordTooltipUI.PrefabName, false);
             EditorUtility.SetDirty(canvas.gameObject);
         }
 
@@ -567,6 +570,75 @@ namespace DescensoCartas3D.EditorTools
             text.verticalOverflow = VerticalWrapMode.Truncate;
             Band(text.rectTransform, Vector2.zero, Vector2.one, new Vector2(16f, 12f), new Vector2(-16f, -12f));
             root.GetComponent<SpecialSlotTooltipView>().tooltipText = text;
+            return root;
+        }
+
+        /// <summary>
+        /// The drawing behind a keyword: the Judge framed on top, a gold line for the front edge and a 3 × 2 section
+        /// with the hero's card. No text: the cells that blink say what the word means.
+        /// </summary>
+        private static GameObject BuildKeywordTooltip()
+        {
+            var root = new GameObject(CombatKeywordTooltipUI.PrefabName, typeof(RectTransform), typeof(Image), typeof(CanvasGroup),
+                typeof(CombatKeywordTooltipView), typeof(CombatKeywordTooltipUI));
+            var rect = (RectTransform)root.transform;
+            // Centre anchor and top-left pivot: CombatKeywordTooltipUI places the corner next to the pointer.
+            Place(rect, new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(236f, 232f), Vector2.zero);
+            Image panel = root.GetComponent<Image>();
+            CombatUITheme.SkinPlate(panel, PlateStyle.Dark, 0.97f);
+            panel.raycastTarget = false;
+            CanvasGroup group = root.GetComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            group.interactable = false;
+            var view = root.GetComponent<CombatKeywordTooltipView>();
+            var top = new Vector2(0.5f, 1f);
+            var middle = new Vector2(0.5f, 0.5f);
+
+            // The Judge on top: the side of the section that faces it is the front.
+            RawImage glow = Raw("Resplandor", rect, GlowTexture, AdditiveMaterial);
+            glow.color = new Color(CombatUITheme.FireRed.r, CombatUITheme.FireRed.g, CombatUITheme.FireRed.b, 0.6f);
+            Place(glow.rectTransform, top, middle, new Vector2(210f, 120f), new Vector2(0f, -44f));
+            glow.gameObject.SetActive(false);
+            var window = new GameObject("Jefe", typeof(RectTransform), typeof(RectMask2D));
+            window.transform.SetParent(rect, false);
+            var windowRect = (RectTransform)window.transform;
+            Place(windowRect, top, middle, new Vector2(100f, 62f), new Vector2(0f, -44f));
+            Image judge = SpriteImage("Retrato", windowRect, AssetDatabase.LoadAssetAtPath<Sprite>(JudgeArtPath), Color.white, false);
+            // Juez_Art is 1500 × 2100 with the skull near the top: show the head and shoulders.
+            Center(judge.rectTransform, new Vector2(150f, 210f), new Vector2(5f, -63f));
+            Image frame = Plate("Marco", rect, PlateStyle.Frame, 1f, false);
+            frame.pixelsPerUnitMultiplier = 3f;
+            Place(frame.rectTransform, top, middle, new Vector2(108f, 70f), new Vector2(0f, -44f));
+            Image edge = SpriteImage("Frente", rect, CombatUITheme.Divider, CombatUITheme.Gold, true);
+            Place(edge.rectTransform, top, middle, new Vector2(186f, 10f), new Vector2(0f, -88f));
+
+            // The section: front row (next to the Judge) first, left to right, then the back row.
+            Image board = Plate("Seccion", rect, PlateStyle.Inset, 0.95f, false);
+            board.pixelsPerUnitMultiplier = 2f;
+            Place(board.rectTransform, top, top, new Vector2(186f, 124f), new Vector2(0f, -98f));
+            Sprite round = AssetDatabase.LoadAssetAtPath<Sprite>(SpriteFolder + "/Round.png");
+            view.cells = new Image[6];
+            for (int row = 0; row < 2; row++)
+            for (int column = 0; column < 3; column++)
+            {
+                Image cell = SpriteImage($"Casilla_{row}_{column}", rect, round, view.cellNormal, true);
+                cell.pixelsPerUnitMultiplier = 2.5f;
+                Place(cell.rectTransform, top, middle, new Vector2(50f, 50f), new Vector2((column - 1) * 58f, -131f - row * 58f));
+                view.cells[row * 3 + column] = cell;
+            }
+
+            // The hero's card, drawn over the cells; CombatKeywordTooltipUI moves it onto its cell.
+            Image hero = Plate("Heroe", rect, PlateStyle.Crimson, 1f, false);
+            hero.pixelsPerUnitMultiplier = 3f;
+            Place(hero.rectTransform, top, middle, new Vector2(30f, 40f), new Vector2(0f, -131f));
+            CombatUITheme.AddDiamond(hero.rectTransform, Vector2.zero, 12f, CombatUITheme.GoldLight, "Gema");
+            AddHardShadow(hero.gameObject);
+
+            view.hero = hero.rectTransform;
+            view.boss = judge;
+            view.bossGlow = glow;
+            // Its own draw order, above the card detail (a modal canvas) whose words it explains.
+            UIReadabilityInstaller.EnsureSortedCanvas(root, UIReadabilityInstaller.KeywordTooltipSortingOrder, false);
             return root;
         }
 

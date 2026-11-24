@@ -40,6 +40,7 @@ Hay dos tipos de plano:
 | Momento | Plano | Qué se ve | Por qué |
 | --- | --- | --- | --- |
 | Preparación, antes de READY | La Main Camera tal como está en la escena | Tablero y mano | Play empieza igual que la Scene view |
+| Colocar una carta, antes de READY | `Plano_Tactico` (cenital) mientras se sostiene la carta | Todas las casillas y la mano | La misma vista que Mover para elegir dónde dejarla; al soltar vuelve a la de preparación (iteración 3) |
 | Reparto de casillas especiales (al empezar y en la fase 2 del Juez) | Visita a cada casilla: el `PlanoFoco` de una carta puesto sobre esa casilla, al 75 % | La casilla que se vuelve especial y su runa de color | Saber dónde caen antes de colocar. Antes de READY no se colocan cartas durante esta presentación (~6 s) |
 | Planear el turno: elegir acción o actuar después | `Plano_Mesa` | Las 18 casillas, algo más cerca que hoy (inclinación 50° en vez de 55°) | Vista estable para decidir: no se mueve mientras eliges. Quién juega lo dice el foco de su turno y el aura bajo su carta |
 | "TURNO DE X" (1,5 s) | `PlanoFoco` de esa carta | La carta grande, sus vecinas y el Juez | El zoom a la carta. Dura lo que el anuncio y vuelve a la mesa antes de que puedas actuar |
@@ -132,6 +133,13 @@ En la partida guionizada:
 - **Cifras que esquivan.** Ahora evitan el banner de fase y todas las placas, no solo el título y otras cifras. Si sobre su placa no hay sitio, se ponen al lado.
 - **Cifras que siguen a su carta.** Antes guardaban su posición de pantalla al nacer, algo que solo valía con la cámara fija. Ahora guardan su sitio respecto a la carta.
 - **Braseros fuera del encuadre.** No se incluyen en los encuadres: sus llamas son lo más alto de la mesa, y meterlas enteras alejaba un 20 % la mesa y la cenital.
+
+## Iteración 3: la cenital también al colocar
+
+- **Al colocar las cartas antes de READY**, mientras la carta está en la mano del jugador (arrastrándola o seleccionada), el director pide `Plano_Tactico`. La regla está en `CombatCameraShotRules.PreparationShot`. El director lee `TableInteractionController.IsHoldingCard`, una referencia del inspector que se busca sola si está vacía. Al soltar o colocar la carta vuelve al plano de preparación.
+- Respeta las mismas opciones que Mover: sin `Tactical On Move` o con movimiento reducido no cambia de plano. La visita a las casillas especiales que se reparten sigue teniendo prioridad.
+- Pruebas nuevas en `CombatCameraShotRulesTests`: sostener una carta sin sesión y en preparación (cenital), soltarla (preparación), y sin vista táctica o con movimiento reducido (preparación).
+- **Etiquetas de las casillas que se reparten.** Nacen al empezar la visita, cuando la cámara aún no ha llegado. Antes guardaban para siempre el desvío de ese primer cuadro, así que una casilla todavía fuera de pantalla dejaba su etiqueta pegada al borde, encima de READY y del contador. Ahora `CombatFeedbackVfx` decide cada cuadro: la etiqueta va junto a su casilla si hay sitio y se desliza a un lado si no lo hay.
 
 ## Qué mirar al jugar
 

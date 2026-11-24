@@ -34,8 +34,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private Color tooltipHealthColor = new Color(0.361f, 0.910f, 0.722f, 1f);
         [SerializeField] private Color tooltipShieldColor = new Color(0.561f, 0.816f, 1f, 1f);
         [SerializeField] private Color tooltipHintColor = new Color(0.722f, 0.627f, 0.533f, 1f);
-        [Tooltip("Mezcla del color del efecto de la habilidad con el dorado en la etiqueta del botón de habilidad.")]
-        [SerializeField] private Color abilityLabelBlend = new Color(0.965f, 0.850f, 0.540f, 1f);
+        [Tooltip("Color de las palabras clave (adyacentes, detrás, frente) en el tooltip que sigue al cursor.")]
+        [SerializeField] private Color tooltipKeywordColor = new Color(1f, 0.32f, 0.27f, 1f);
 
         private CombatController _boundController;
         private Card3D _hoveredCard;
@@ -54,6 +54,7 @@ namespace DescensoCartas3D.Combat
         private bool _displayedActive;
         private float _tooltipPadding;
         private CombatCardDetailView _detailView;
+        private CombatKeywordText _abilityKeywords;
 
         private void Awake()
         {
@@ -70,6 +71,7 @@ namespace DescensoCartas3D.Combat
 
             // The tooltip grows with its text: remember the margin the scene gave it around the text.
             _tooltipPadding = Mathf.Max(0f, inspectionTooltip.rect.height - inspectionTooltipText.rectTransform.rect.height);
+            PolishDetail();
             BindButtons();
             BindController();
             HideInspection();
@@ -200,6 +202,33 @@ namespace DescensoCartas3D.Combat
             abilityButton = ResolveButton(abilityButton, "Content/ActionsColumn/Ability");
             moveButton = ResolveButton(moveButton, "Content/ActionsColumn/Move");
             returnButton = ResolveButton(returnButton, "Content/ActionsColumn/Return");
+        }
+
+        /// <summary>
+        /// The panel shows its buttons with one look (grey when the action is not available, hover and click
+        /// motion), opens with a short pop and lets the ability's keywords be hovered. Prefabs made with the UI
+        /// tools already carry these components; older scene panels get them here.
+        /// </summary>
+        private void PolishDetail()
+        {
+            EnsureComponent<CombatButtonFx>(attackButton);
+            EnsureComponent<CombatButtonFx>(abilityButton);
+            EnsureComponent<CombatButtonFx>(moveButton);
+            EnsureComponent<CombatButtonFx>(returnButton);
+            // The root is the full-screen veil: the window inside it is what grows in.
+            if (detailRoot.GetComponentInChildren<CombatPanelPop>(true) == null)
+            {
+                Transform window = detailRoot.Find("Content");
+                (window != null ? window : detailRoot).gameObject.AddComponent<CombatPanelPop>();
+            }
+            _abilityKeywords = EnsureComponent<CombatKeywordText>(detailAbilityDescriptionText);
+        }
+
+        private static T EnsureComponent<T>(Component owner) where T : Component
+        {
+            if (owner == null) return null;
+            T component = owner.GetComponent<T>();
+            return component != null ? component : owner.gameObject.AddComponent<T>();
         }
 
         private Text ResolveText(Text current, string path)
@@ -347,15 +376,16 @@ namespace DescensoCartas3D.Combat
                 return;
 
             string nameHex = ColorUtility.ToHtmlStringRGB(tooltipNameColor);
-            string shieldLine = shield > 0
-                ? $"\n<color=#{ColorUtility.ToHtmlStringRGB(tooltipShieldColor)}><b>Escudo:</b> {shield}</color>"
+            string shieldPart = shield > 0
+                ? $"  <color=#{ColorUtility.ToHtmlStringRGB(tooltipShieldColor)}>Escudo {shield}</color>"
                 : string.Empty;
-            string cooldownState = cooldown > 0 ? $"{FormatTurns(cooldown)} restantes" : "lista";
             string interaction = active
-                ? $"<color=#{nameHex}>Haz clic para elegir una acción.</color>"
-                : $"<color=#{ColorUtility.ToHtmlStringRGB(tooltipHintColor)}>Espera su turno para actuar.</color>";
+                ? $"<color=#{nameHex}>Clic para actuar.</color>"
+                : $"<color=#{ColorUtility.ToHtmlStringRGB(tooltipHintColor)}>Espera su turno.</color>";
+            // Keywords are only coloured here: the tooltip follows the pointer, so they cannot be hovered.
+            string description = CombatKeywords.Highlight(ability.Description, tooltipKeywordColor);
             inspectionTooltipText.text =
-                $"<color=#{nameHex}><b>{definition.DisplayName}</b></color>\n<color=#{ColorUtility.ToHtmlStringRGB(tooltipHealthColor)}><b>Vida:</b> {health} / {maximumHealth} PV</color>{shieldLine}\n\n<b>{ability.DisplayName}</b>\n{ability.Description}\n<b>Cooldown:</b> {cooldownState} · base {FormatTurns(ability.Cooldown)}\n{interaction}";
+                $"<color=#{nameHex}><b>{definition.DisplayName}</b></color>\n<color=#{ColorUtility.ToHtmlStringRGB(tooltipHealthColor)}>PV {health}/{maximumHealth}</color>{shieldPart}\n\n<b>{ability.DisplayName}</b>: {description}\n{CooldownText(cooldown, ability.Cooldown)}\n{interaction}";
             // The width is the one drawn in the scene; the height follows the text.
             inspectionTooltip.sizeDelta = new Vector2(inspectionTooltip.sizeDelta.x, inspectionTooltipText.preferredHeight + _tooltipPadding);
             _displayedHealth = health;
@@ -408,23 +438,25 @@ namespace DescensoCartas3D.Combat
             if (_detailView != null) _detailView.Mostrar(_selectedCard != null ? _selectedCard.CardImage : null);
             detailNameText.text = definition.DisplayName;
             detailRoleText.text = definition.Role;
-            detailVitalsText.text = $"VIDA\n{health} / {maximumHealth} PV";
-            detailShieldText.text = shield > 0 ? $"ESCUDO\n{shield}" : string.Empty;
+            // The red gem says life and the blue one shield: only the numbers go on them.
+            detailVitalsText.text = $"{health}/{maximumHealth}";
+            detailShieldText.text = shield > 0 ? shield.ToString() : string.Empty;
             detailShieldText.gameObject.SetActive(shield > 0);
-            detailAttackText.text = $"ATAQUE BÁSICO\n{definition.BasicAttackDice.Notation}";
+            // One line, so the label's best fit can keep it large.
+            detailAttackText.text = $"ATAQUE · {definition.BasicAttackDice.Notation}";
             detailAbilityNameText.text = ability.DisplayName;
-            detailAbilityDescriptionText.text = ability.Description;
-            detailCooldownText.text = cooldown > 0
-                ? $"COOLDOWN · {FormatTurns(cooldown)} RESTANTES · BASE {FormatTurns(ability.Cooldown)}"
-                : $"COOLDOWN · LISTA · BASE {FormatTurns(ability.Cooldown)}";
+            if (_abilityKeywords != null) _abilityKeywords.SetText(ability.Description);
+            else detailAbilityDescriptionText.text = ability.Description;
+            detailCooldownText.text = CooldownText(cooldown, ability.Cooldown).ToUpperInvariant();
 
+            // Same look for the three actions: CombatButtonFx greys out whichever cannot be used now.
             attackButton.interactable = controller.CanAttack(_selectedCard, out _);
             abilityButton.interactable = controller.CanUseAbility(_selectedCard, out _);
             moveButton.interactable = controller.CanMove(_selectedCard, out _);
-            // The plate keeps its crimson; the label takes the colour of the ability's effect.
-            Text abilityLabel = abilityButton.GetComponentInChildren<Text>(true);
-            if (abilityLabel != null) abilityLabel.color = Color.Lerp(ResolveAbilityColor(ability), abilityLabelBlend, 0.45f);
         }
+
+        private static string CooldownText(int remaining, int baseTurns)
+            => remaining > 0 ? $"Recarga: {FormatTurns(remaining)}" : $"Recarga: lista ({FormatTurns(baseTurns)})";
 
         private bool TryGetCardData(
             Card3D card,
@@ -470,17 +502,6 @@ namespace DescensoCartas3D.Combat
             _displayedShield = -1;
             _displayedCooldown = -1;
             _displayedActive = false;
-        }
-
-        private static Color ResolveAbilityColor(AbilityDefinition ability)
-        {
-            if (ability == null || ability.Effects.Count == 0) return CombatColorPalette.Utility;
-            for (int i = 0; i < ability.Effects.Count; i++)
-            {
-                CombatEffectDefinition effect = ability.Effects[i];
-                if (effect != null) return CombatColorPalette.ForEffect(effect.Kind);
-            }
-            return CombatColorPalette.Utility;
         }
 
         private static string FormatTurns(int turns)
@@ -575,6 +596,7 @@ namespace DescensoCartas3D.Combat
             textRect.offsetMax = new Vector2(-6f, -2f);
             text.alignment = TextAnchor.MiddleCenter;
             CombatUITheme.StyleButton(button, ButtonStyle.Primary);
+            buttonObject.AddComponent<CombatButtonFx>();
             return button;
         }
 

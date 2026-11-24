@@ -652,9 +652,9 @@ MonoBehaviour:
   m_fontSize: 40
   m_fontSizeBase: 40
   m_fontWeight: 400
-  m_enableAutoSizing: 0
+  m_enableAutoSizing: 1
   m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_fontSizeMax: 40
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -1157,8 +1157,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: 6
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -1627,9 +1627,9 @@ MonoBehaviour:
   m_fontSize: 40
   m_fontSizeBase: 40
   m_fontWeight: 400
-  m_enableAutoSizing: 0
+  m_enableAutoSizing: 1
   m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_fontSizeMax: 40
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -1736,8 +1736,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Ajuste 3
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -3110,8 +3110,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: 8
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -6948,8 +6948,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Ajuste 1
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -8550,6 +8550,7 @@ GameObject:
   - component: {fileID: 1143888309}
   - component: {fileID: 1143888311}
   - component: {fileID: 1143888310}
+  - component: {fileID: 1143888312}
   m_Layer: 5
   m_Name: Ability_Txt (1)
   m_TagString: Untagged
@@ -8596,10 +8597,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Este h\xE9roe y el aliado detr\xE1s de \xE9l obtienen 1d6 de escudo."
+  m_text: "1d6 de escudo para \xE9l y el aliado de detr\xE1s."
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -8676,6 +8677,23 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1143888308}
   m_CullTransparentMesh: 1
+--- !u!114 &1143888312
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1143888308}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ceccfd7fb7acc46ceb7e1cf25d16db6d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatKeywordTextPro
+  abilityOfCard: Carta_2
+  keywordColor: {r: 1, g: 0.32, b: 0.27, a: 1}
+  keywordDim: {r: 0.55, g: 0.1, b: 0.12, a: 1}
+  blinkRate: 1.4
+  showTooltip: 1
 --- !u!1 &1171080185
 GameObject:
   m_ObjectHideFlags: 0
@@ -9402,8 +9420,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: 6
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -10804,6 +10822,7 @@ GameObject:
   - component: {fileID: 1387844471}
   - component: {fileID: 1387844473}
   - component: {fileID: 1387844472}
+  - component: {fileID: 1387844474}
   m_Layer: 5
   m_Name: Ability_Txt
   m_TagString: Untagged
@@ -10850,11 +10869,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Este h\xE9roe recibe 1d6 de da\xF1o que ignora escudo, para compensar,
-    obtiene +6 a su siguiente ataque normal"
+  m_text: "Se hace 1d6 de da\xF1o (ignora escudo). +6 a su pr\xF3ximo ataque."
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -10931,6 +10949,23 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1387844470}
   m_CullTransparentMesh: 1
+--- !u!114 &1387844474
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1387844470}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ceccfd7fb7acc46ceb7e1cf25d16db6d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatKeywordTextPro
+  abilityOfCard: Carta_1
+  keywordColor: {r: 1, g: 0.32, b: 0.27, a: 1}
+  keywordDim: {r: 0.55, g: 0.1, b: 0.12, a: 1}
+  blinkRate: 1.4
+  showTooltip: 1
 --- !u!1 &1390551659
 GameObject:
   m_ObjectHideFlags: 0
@@ -11425,6 +11460,7 @@ GameObject:
   - component: {fileID: 1439554415}
   - component: {fileID: 1439554417}
   - component: {fileID: 1439554416}
+  - component: {fileID: 1439554418}
   m_Layer: 5
   m_Name: Ability_Txt (2)
   m_TagString: Untagged
@@ -11471,10 +11507,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Los aliados ortogonalmente (+) adyacentes recuperan 1d8 de vida.
+  m_text: "Cura 1d8 PV a los aliados adyacentes (puede superar el m\xE1ximo)."
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -11551,6 +11587,23 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1439554414}
   m_CullTransparentMesh: 1
+--- !u!114 &1439554418
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1439554414}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ceccfd7fb7acc46ceb7e1cf25d16db6d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatKeywordTextPro
+  abilityOfCard: Carta_3
+  keywordColor: {r: 1, g: 0.32, b: 0.27, a: 1}
+  keywordDim: {r: 0.55, g: 0.1, b: 0.12, a: 1}
+  blinkRate: 1.4
+  showTooltip: 1
 --- !u!1 &1510299482
 GameObject:
   m_ObjectHideFlags: 0
@@ -12882,8 +12935,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Ajuste 2
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -14374,9 +14427,9 @@ MonoBehaviour:
   m_fontSize: 40
   m_fontSizeBase: 40
   m_fontWeight: 400
-  m_enableAutoSizing: 0
+  m_enableAutoSizing: 1
   m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_fontSizeMax: 40
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -14483,8 +14536,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Back
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -16488,8 +16541,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Back
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 11f57b702de4867469cf613380a06134, type: 2}
-  m_sharedMaterial: {fileID: 5929363005868326161, guid: 11f57b702de4867469cf613380a06134, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
+  m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
