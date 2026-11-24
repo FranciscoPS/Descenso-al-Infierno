@@ -71,6 +71,8 @@ namespace DescensoCartas3D.Combat
             public int Frame;
             public CombatantState Source;
             public CombatantState Target;
+            /// <summary>Targets announced up front (aim, chains, flights); merged events add theirs.</summary>
+            public int TargetCount;
             public readonly List<CombatEvent> Events = new List<CombatEvent>();
             public readonly List<Step> Steps = new List<Step>();
             public Action<Beat> Build;
@@ -566,6 +568,91 @@ namespace DescensoCartas3D.Combat
         public bool IsBusy => isActiveAndEnabled && (_current != null || _queue.Count > 0 || HasBlockingActor()
                                                       || (_announcer != null && _announcer.IsAnnouncing));
 
+        /// <summary>Beats waiting behind the one on screen.</summary>
+        public int QueuedBeatCount => _queue.Count;
+
+        /// <summary>
+        /// The beat on screen right now, for the camera director: what kind, who acts, on whom and
+        /// how far along. False between beats.
+        /// </summary>
+        public bool TryGetCurrentBeat(out CombatBeatInfo info)
+        {
+            Beat beat = _current;
+            if (beat == null || !beat.Started || beat.Finished)
+            {
+                info = default;
+                return false;
+            }
+            CombatantState source = beat.Source;
+            CombatantState target = beat.Target;
+            int count = 0;
+            if (beat.Kind == BeatKind.Round)
+            {
+                // "RONDA N · TURNO DE …" carries the first turn as a merged event: that hero is who acts.
+                for (int i = 0; i < beat.Events.Count && source == null; i++)
+                    if (beat.Events[i].Type == CombatEventType.Turn) source = beat.Events[i].Source;
+            }
+            else count = CountTargets(beat, ref target);
+            info = new CombatBeatInfo(PublicKind(beat), source, target, count, Mathf.Max(0f, _clock - beat.StartedAt), beat.Duration);
+            return true;
+        }
+
+        private static CombatBeatKind PublicKind(Beat beat)
+        {
+            switch (beat.Kind)
+            {
+                case BeatKind.Damage: return CombatBeatKind.Damage;
+                case BeatKind.Heal: return CombatBeatKind.Heal;
+                case BeatKind.Shield: return CombatBeatKind.Shield;
+                case BeatKind.Round: return CombatBeatKind.Round;
+                case BeatKind.Turn: return CombatBeatKind.Turn;
+                case BeatKind.Telegraph: return CombatBeatKind.Telegraph;
+                case BeatKind.Travel: return CombatBeatKind.Travel;
+                case BeatKind.WindUp: return CombatBeatKind.WindUp;
+                case BeatKind.Cast: return CombatBeatKind.Cast;
+                case BeatKind.Slot: return CombatBeatKind.Slot;
+                case BeatKind.Item: return CombatBeatKind.Item;
+                case BeatKind.Move: return CombatBeatKind.Move;
+                case BeatKind.Chain: return CombatBeatKind.Chain;
+                case BeatKind.Charge: return CombatBeatKind.Charge;
+                case BeatKind.SlotSpawn: return CombatBeatKind.SlotSpawn;
+            }
+            switch (beat.Label)
+            {
+                case "death": return CombatBeatKind.Death;
+                case "phase": return CombatBeatKind.Phase;
+                case "outcome": return CombatBeatKind.Outcome;
+                default: return CombatBeatKind.Other;
+            }
+        }
+
+        /// <summary>Different combatants the beat lands on; <paramref name="first"/> becomes the first of them.</summary>
+        private static int CountTargets(Beat beat, ref CombatantState first)
+        {
+            if (beat.Events.Count == 0) return beat.TargetCount > 0 ? beat.TargetCount : first != null ? 1 : 0;
+            int count = 0;
+            CombatantState seen = null;
+            for (int i = 0; i < beat.Events.Count; i++)
+            {
+                CombatantState target = beat.Events[i].Target;
+                if (target == null) continue;
+                bool repeated = false;
+                for (int j = 0; j < i && !repeated; j++) repeated = beat.Events[j].Target == target;
+                if (repeated) continue;
+                if (count == 0) seen = target;
+                count++;
+            }
+            if (count > 0) first = seen;
+            return count > 0 ? count : first != null ? 1 : 0;
+        }
+
+        private static void SetTargets(Beat beat, IReadOnlyList<HeroCombatantState> targets)
+        {
+            int count = targets?.Count ?? 0;
+            beat.TargetCount = count;
+            if (count > 0) beat.Target = targets[0];
+        }
+
         public void Configure(CombatController controller)
         {
             if (_controller != controller) Clear();
@@ -585,6 +672,7 @@ namespace DescensoCartas3D.Combat
             EnsureView();
             int generation = _generation;
             var beat = new Beat { Kind = BeatKind.Telegraph, Source = source, Duration = CombatPacing.Readable(CombatPacing.Telegraph), Label = "telegraph" };
+            SetTargets(beat, targets);
             beat.Build = b =>
             {
                 Color color = source is BossCombatantState ? AttackColor : HeroColor;
@@ -627,6 +715,7 @@ namespace DescensoCartas3D.Combat
             EnsureView();
             int generation = _generation;
             var beat = new Beat { Kind = BeatKind.Chain, Source = source, Duration = CombatPacing.Readable(CombatPacing.Telegraph), Label = "chain" };
+            SetTargets(beat, targets);
             beat.Build = b =>
             {
                 Anchor origin = Capture(source);
@@ -700,6 +789,7 @@ namespace DescensoCartas3D.Combat
             EnsureView();
             int generation = _generation;
             var beat = new Beat { Kind = BeatKind.Charge, Source = source, Duration = CombatPacing.Readable(CombatPacing.Telegraph), Label = "charge" };
+            SetTargets(beat, targets);
             beat.Build = b =>
             {
                 Anchor origin = Capture(source);
@@ -763,6 +853,7 @@ namespace DescensoCartas3D.Combat
             int generation = _generation;
             float travel = charged ? CombatPacing.Travel * 1.4f : CombatPacing.Travel;
             var beat = new Beat { Kind = BeatKind.Travel, Source = source, Duration = travel, Label = "travel" };
+            SetTargets(beat, targets);
             beat.Build = b =>
             {
                 Color color = source is BossCombatantState ? AttackColor : HeroColor;

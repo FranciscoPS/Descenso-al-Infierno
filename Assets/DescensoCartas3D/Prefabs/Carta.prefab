@@ -127,6 +127,7 @@ Transform:
   - {fileID: 1688307206029334}
   - {fileID: 6612519902347691055}
   - {fileID: 4449788719264764783}
+  - {fileID: 4391180018712933086}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &1425091104004965824
@@ -207,6 +208,53 @@ MonoBehaviour:
   pulseUpdatesPerSecond: 20
   glowColor: {r: 1, g: 0.85, b: 0.35, a: 1}
   glowIntensity: 1.5
+--- !u!1 &8732691187828132085
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4391180018712933086}
+  - component: {fileID: 6296161700134401548}
+  m_Layer: 0
+  m_Name: PlanoFoco
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4391180018712933086
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8732691187828132085}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.4226183, y: 0, z: 0, w: 0.9063078}
+  m_LocalPosition: {x: -0.00000006527978, y: 5.3982034, z: -4.9013777}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3130908174573509022}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6296161700134401548
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8732691187828132085}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 74c6b51c116024677a2b2bc7671d820d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCameraShot
+  fieldOfView: 36
+  blendIn: 0.5
+  gizmoColor: {r: 0.55, g: 1, b: 0.55, a: 1}
 --- !u!1001 &8100000000000020
 PrefabInstance:
   m_ObjectHideFlags: 0
