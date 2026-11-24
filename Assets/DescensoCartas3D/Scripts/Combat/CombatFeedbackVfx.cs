@@ -53,6 +53,9 @@ namespace DescensoCartas3D.Combat
             public float Top;
             public bool Visible;
             public int Frame = -1;
+            /// <summary>Screen rect of the combatant's status plate (local to the root), when it has one on screen.</summary>
+            public Rect Plate;
+            public bool HasPlate;
         }
 
         // -------------------------------------------------------------------- beats
@@ -73,6 +76,8 @@ namespace DescensoCartas3D.Combat
             public CombatantState Target;
             /// <summary>Targets announced up front (aim, chains, flights); merged events add theirs.</summary>
             public int TargetCount;
+            /// <summary>A place on the board the beat is about when it has no combatant (a slot becoming special).</summary>
+            public Transform Place;
             public readonly List<CombatEvent> Events = new List<CombatEvent>();
             public readonly List<Step> Steps = new List<Step>();
             public Action<Beat> Build;
@@ -460,7 +465,10 @@ namespace DescensoCartas3D.Combat
             /// <summary>Requested size over the prefab's reference size: the whole value is scaled by it.</summary>
             public float Scale = 1f;
             public Vector2 Bounds;
+            /// <summary>Where the value is drawn this frame (local to the root).</summary>
             public Vector2 Placement;
+            /// <summary>Where it settled relative to its card the first time: kept, so it follows the card when the camera moves.</summary>
+            public Vector2 Offset;
             public bool Placed;
 
             public Vector2 Preferred => new Vector2(Anchor.Screen.x, Anchor.Top + 10f + Bounds.y * 0.5f + Lane * (Bounds.y + 4f));
@@ -538,6 +546,7 @@ namespace DescensoCartas3D.Combat
         private readonly List<Actor> _actors = new List<Actor>();
         private readonly List<LabelActor> _labels = new List<LabelActor>();
         private readonly List<Rect> _labelBounds = new List<Rect>();
+        private CombatPhaseBannerView _banner;
         private readonly Queue<Beat> _queue = new Queue<Beat>();
         private readonly List<CombatCardStatusUI> _heldStatus = new List<CombatCardStatusUI>();
         private readonly Vector3[] _corners = new Vector3[4];
@@ -593,7 +602,7 @@ namespace DescensoCartas3D.Combat
                     if (beat.Events[i].Type == CombatEventType.Turn) source = beat.Events[i].Source;
             }
             else count = CountTargets(beat, ref target);
-            info = new CombatBeatInfo(PublicKind(beat), source, target, count, Mathf.Max(0f, _clock - beat.StartedAt), beat.Duration);
+            info = new CombatBeatInfo(PublicKind(beat), source, target, count, Mathf.Max(0f, _clock - beat.StartedAt), beat.Duration, beat.Place);
             return true;
         }
 
@@ -714,7 +723,12 @@ namespace DescensoCartas3D.Combat
             if (!isActiveAndEnabled) yield break;
             EnsureView();
             int generation = _generation;
-            var beat = new Beat { Kind = BeatKind.Chain, Source = source, Duration = CombatPacing.Readable(CombatPacing.Telegraph), Label = "chain" };
+            // The chains fly, wrap the card (0.9 s) and the padlock snaps at 85 % of the wrap: the beat waits for it.
+            const float flight = 0.45f;
+            const float launchAt = 0.1f;
+            const float wrapAt = launchAt + flight;
+            const float snapAt = wrapAt + 0.9f * 0.85f;
+            var beat = new Beat { Kind = BeatKind.Chain, Source = source, Duration = Mathf.Max(CombatPacing.Readable(CombatPacing.Telegraph), snapAt + 0.35f), Label = "chain" };
             SetTargets(beat, targets);
             beat.Build = b =>
             {
@@ -722,10 +736,6 @@ namespace DescensoCartas3D.Combat
                 int count = targets?.Count ?? 0;
                 string suffix = actionBudget > 1 && actionNumber > 0 ? $" · ACCIÓN {actionNumber}/{actionBudget}" : string.Empty;
                 Title(b, 0f, Name(source) + " ENCADENA " + Dative(targets) + suffix, AttackColor, VfxIcon.Chain);
-                const float flight = 0.7f;
-                const float launchAt = 0.15f;
-                float wrapAt = launchAt + flight;
-                float snapAt = wrapAt + 0.9f * 0.85f;
                 At(b, 0f, () =>
                 {
                     Add(new VignetteActor { Color = new Color(0.4f, 0f, 0.02f, 1f), Peak = 0.4f, Duration = b.Duration });
@@ -788,7 +798,7 @@ namespace DescensoCartas3D.Combat
             if (!isActiveAndEnabled) yield break;
             EnsureView();
             int generation = _generation;
-            var beat = new Beat { Kind = BeatKind.Charge, Source = source, Duration = CombatPacing.Readable(CombatPacing.Telegraph), Label = "charge" };
+            var beat = new Beat { Kind = BeatKind.Charge, Source = source, Duration = CombatPacing.Readable(CombatPacing.Telegraph) + 0.6f, Label = "charge" };
             SetTargets(beat, targets);
             beat.Build = b =>
             {
@@ -938,7 +948,7 @@ namespace DescensoCartas3D.Combat
             SlotEffectVisual(effect.Effect.Kind, out Color color, out VfxIcon icon);
             Transform slotTransform = slot.transform;
             string label = effect.DisplayName.ToUpperInvariant();
-            var beat = new Beat { Kind = BeatKind.SlotSpawn, Duration = CombatPacing.SlotSpawn, Label = "slot-spawn" };
+            var beat = new Beat { Kind = BeatKind.SlotSpawn, Duration = CombatPacing.SlotSpawn, Label = "slot-spawn", Place = slotTransform };
             beat.Build = b =>
             {
                 At(b, 0f, () =>
@@ -1588,13 +1598,13 @@ namespace DescensoCartas3D.Combat
         private void EnqueueMovement(CombatEvent combatEvent)
         {
             CombatantState mover = combatEvent.Target ?? combatEvent.Source;
-            var beat = new Beat { Kind = BeatKind.Move, Source = mover, Target = mover, Duration = 0.6f, Label = "move" };
+            var beat = new Beat { Kind = BeatKind.Move, Source = mover, Target = mover, Duration = 0.3f, Label = "move" };
             beat.Build = b =>
             {
                 At(b, 0f, () =>
                 {
                     Anchor target = Capture(mover);
-                    if (target != null) Add(new FocusActor { Anchor = target, Color = HeroColor, Duration = 1.2f });
+                    if (target != null) Add(new FocusActor { Anchor = target, Color = HeroColor, Duration = 0.8f });
                 });
             };
             Enqueue(beat);
@@ -1619,7 +1629,7 @@ namespace DescensoCartas3D.Combat
             }
             var beat = new Beat { Kind = BeatKind.Slot, Source = combatEvent.Target, Target = combatEvent.Target, Label = "slot" };
             beat.Events.Add(combatEvent);
-            const float applyAt = 1.3f;
+            float applyAt = Mathf.Min(1.3f, CombatPacing.Caption * 0.4f);
             beat.Duration = applyAt + CombatPacing.Readable(CombatPacing.ImpactHold);
             beat.Build = b => BuildSlot(b, applyAt);
             Enqueue(beat);
@@ -1726,7 +1736,7 @@ namespace DescensoCartas3D.Combat
             var beat = new Beat
             {
                 Kind = BeatKind.Item, Source = combatEvent.Source, Target = combatEvent.Target,
-                Duration = onDice ? Mathf.Max(1.6f, CombatPacing.Cast * 0.5f) : CombatPacing.Readable(CombatPacing.Cast), Label = "item"
+                Duration = onDice ? Mathf.Max(0.9f, CombatPacing.Cast * 0.6f) : CombatPacing.Readable(CombatPacing.Cast), Label = "item"
             };
             beat.Events.Add(combatEvent);
             beat.Build = b =>
@@ -2103,16 +2113,17 @@ namespace DescensoCartas3D.Combat
         private void ArrangeLabels()
         {
             _labelBounds.Clear();
-            if (_announcer != null && _announcer.TryGetOccupiedRect(out Rect titleCard)) _labelBounds.Add(titleCard);
+            AddLabelObstacles();
             for (int i = 0; i < _labels.Count; i++)
             {
                 LabelActor label = _labels[i];
                 if (label.Root == null || !label.Anchor.Visible) continue;
                 Vector2 size = label.Bounds;
-                Vector2 preferred = label.Placed ? label.Placement : label.Preferred;
+                Vector2 preferred = label.Placed ? label.Preferred + label.Offset : label.Preferred;
                 Rect placement = new Rect(preferred - size * 0.5f, size);
                 float bestDistance = float.PositiveInfinity;
-                for (int row = 0; row < 6; row++)
+                // Above the plate first; beside it (rows below) only when the banner or another number is in the way.
+                for (int row = -2; row < 6; row++)
                 for (int column = -3; column <= 3; column++)
                 {
                     Vector2 center = preferred + new Vector2(column * (size.x + 10f), row * (size.y + 6f));
@@ -2132,8 +2143,9 @@ namespace DescensoCartas3D.Combat
                 if (!label.Placed)
                 {
                     label.Placed = true;
-                    label.Placement = placement.center;
+                    label.Offset = placement.center - label.Preferred;
                 }
+                label.Placement = placement.center;
                 label.Root.SetAsLastSibling();
             }
         }
@@ -2212,6 +2224,7 @@ namespace DescensoCartas3D.Combat
             if (anchor.Frame == Time.frameCount) return;
             anchor.Frame = Time.frameCount;
             anchor.Visible = false;
+            anchor.HasPlate = false;
             if (_camera == null || !_camera.isActiveAndEnabled)
             {
                 _camera = Camera.main;
@@ -2254,13 +2267,58 @@ namespace DescensoCartas3D.Combat
             RectTransform plate = status != null ? status.ViewRoot : null;
             if (plate == null || !plate.gameObject.activeInHierarchy) return;
             plate.GetWorldCorners(_corners);
+            Vector2 minimum = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 maximum = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
             for (int i = 0; i < 4; i++)
             {
                 Vector3 cornerScreen = _camera.WorldToScreenPoint(_corners[i]);
                 if (cornerScreen.z <= 0f) continue;
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, cornerScreen, uiCamera, out Vector2 local);
                 if (local.y > anchor.Top) anchor.Top = local.y;
+                minimum = Vector2.Min(minimum, local);
+                maximum = Vector2.Max(maximum, local);
             }
+            if (maximum.x <= minimum.x) return;
+            anchor.Plate = Rect.MinMaxRect(minimum.x, minimum.y, maximum.x, maximum.y);
+            anchor.HasPlate = true;
+        }
+
+        /// <summary>
+        /// Screen areas a floating number must not cover besides other numbers: the title card, the phase
+        /// banner at the top and every status plate on screen. When the space above a plate runs into the
+        /// banner (a close camera shot), the number settles beside the plate instead.
+        /// </summary>
+        private void AddLabelObstacles()
+        {
+            if (_announcer != null && _announcer.TryGetOccupiedRect(out Rect titleCard)) _labelBounds.Add(titleCard);
+            if (_banner == null) _banner = FindAnyObjectByType<CombatPhaseBannerView>();
+            RectTransform banner = _banner != null && _banner.background != null ? _banner.background.rectTransform : null;
+            if (banner != null && banner.gameObject.activeInHierarchy && TryLocalRect(banner, out Rect bannerRect))
+                _labelBounds.Add(bannerRect);
+            foreach (KeyValuePair<Transform, Anchor> pair in _anchors)
+                if (pair.Value.Visible && pair.Value.HasPlate) _labelBounds.Add(pair.Value.Plate);
+        }
+
+        /// <summary>A UI element's rect in the root's local space, whatever canvas it lives in.</summary>
+        private bool TryLocalRect(RectTransform element, out Rect rect)
+        {
+            rect = default;
+            Canvas canvas = element.GetComponentInParent<Canvas>();
+            Camera elementCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            Canvas rootCanvas = _canvas != null ? _canvas.rootCanvas : null;
+            Camera rootCamera = rootCanvas != null && rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? rootCanvas.worldCamera : null;
+            element.GetWorldCorners(_corners);
+            Vector2 minimum = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 maximum = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (int i = 0; i < 4; i++)
+            {
+                Vector2 screen = RectTransformUtility.WorldToScreenPoint(elementCamera, _corners[i]);
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, screen, rootCamera, out Vector2 local)) return false;
+                minimum = Vector2.Min(minimum, local);
+                maximum = Vector2.Max(maximum, local);
+            }
+            rect = Rect.MinMaxRect(minimum.x, minimum.y, maximum.x, maximum.y);
+            return rect.width > 1f && rect.height > 1f;
         }
 
         private void UpdateThreat(float delta)

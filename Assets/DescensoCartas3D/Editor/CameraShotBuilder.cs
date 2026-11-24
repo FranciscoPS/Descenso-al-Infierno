@@ -27,13 +27,13 @@ namespace DescensoCartas3D.EditorTools
         /// <summary>Inclination of each shot, in degrees below the horizon.</summary>
         public const float TablePitch = 50f;
         public const float TacticalPitch = 90f;
-        public const float BossPitch = 48f;
+        public const float BossPitch = 55f;
         public const float FocusPitch = 50f;
         public const float OutcomePitch = 62f;
         /// <summary>The outcome shot steps back this much from the table so the island shows around the board.</summary>
         public const float OutcomePullBack = 1.35f;
-        /// <summary>Half the side of the area around a card its close shot keeps in view: its neighbours on every side.</summary>
-        public const float FocusReach = 1.2f;
+        /// <summary>Seconds each shot takes to arrive (Recalcular also restores them).</summary>
+        public const float TableBlend = 0.45f, TacticalBlend = 0.35f, BossBlend = 0.5f, OutcomeBlend = 1f, FocusBlend = 0.35f;
 
         private struct ShotSpec
         {
@@ -65,6 +65,13 @@ namespace DescensoCartas3D.EditorTools
             if (Build(false)) EditorSceneManager.SaveScene(scene);
         }
 
+        /// <summary>Batch entry point: opens MesaAuto, recalculates every shot and saves the scene.</summary>
+        public static void RecalcularYGuardar()
+        {
+            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            if (Build(true)) EditorSceneManager.SaveScene(scene);
+        }
+
         private static bool Build(bool recalculate)
         {
             Camera main = Camera.main;
@@ -91,6 +98,8 @@ namespace DescensoCartas3D.EditorTools
             var bossPoints = new List<Vector3>();
             CameraShotFraming.AddRendererCorners(bossPoints, boss);
             AddCanvasCorners(bossPoints, boss);
+            // The Judge's braziers (Brasero_Juez_*) are left out on purpose: their flames are the tallest thing on
+            // the table and framing them whole pulls every shot back ~20 %. The 55° boss shot keeps them beside the plate.
             board.AddRange(bossPoints);
             aroundBoss.AddRange(bossPoints);
 
@@ -104,14 +113,14 @@ namespace DescensoCartas3D.EditorTools
             {
                 new ShotSpec
                 {
-                    Name = "Plano_Mesa", Field = "tableShot", BlendIn = 0.7f, Gizmo = new Color(1f, 0.8f, 0.3f),
+                    Name = "Plano_Mesa", Field = "tableShot", BlendIn = TableBlend, Gizmo = new Color(1f, 0.8f, 0.3f),
                     Rotation = tableRotation, Position = CameraShotFraming.Fit(board, tableRotation, FieldOfView, aspect, safe)
                 },
-                Spec("Plano_Tactico", "tacticalShot", 0.6f, new Color(0.45f, 0.9f, 1f), TacticalPitch, board, safe),
-                Spec("Plano_Jefe", "bossShot", 0.8f, new Color(1f, 0.35f, 0.35f), BossPitch, aroundBoss, safe),
+                Spec("Plano_Tactico", "tacticalShot", TacticalBlend, new Color(0.45f, 0.9f, 1f), TacticalPitch, board, safe),
+                Spec("Plano_Jefe", "bossShot", BossBlend, new Color(1f, 0.35f, 0.35f), BossPitch, aroundBoss, safe),
                 new ShotSpec
                 {
-                    Name = "Plano_Final", Field = "outcomeShot", BlendIn = 1.6f, Gizmo = new Color(0.8f, 0.6f, 1f),
+                    Name = "Plano_Final", Field = "outcomeShot", BlendIn = OutcomeBlend, Gizmo = new Color(0.8f, 0.6f, 1f),
                     Rotation = outcomeRotation, Position = outcomePivot + (outcomeFit - outcomePivot) * OutcomePullBack
                 },
             };
@@ -155,6 +164,7 @@ namespace DescensoCartas3D.EditorTools
                 else if (recalculate)
                 {
                     Place(shot.transform, spec.Position, spec.Rotation);
+                    Configure(shot, spec.BlendIn, spec.Gizmo, true);
                     updated++;
                 }
                 field.objectReferenceValue = shot;
@@ -211,8 +221,9 @@ namespace DescensoCartas3D.EditorTools
                     var go = new GameObject(FocusName);
                     go.transform.SetParent(contents.transform, false);
                     shot = go.AddComponent<CombatCameraShot>();
-                    Configure(shot, 0.5f, new Color(0.55f, 1f, 0.55f));
+                    Configure(shot, FocusBlend, new Color(0.55f, 1f, 0.55f));
                 }
+                else Configure(shot, FocusBlend, new Color(0.55f, 1f, 0.55f));
                 shot.transform.localPosition = Quaternion.Inverse(contents.transform.rotation) * position;
                 shot.transform.localRotation = Quaternion.Inverse(contents.transform.rotation) * rotation;
                 PrefabUtility.SaveAsPrefabAsset(contents, CardPrefabPath);
@@ -224,14 +235,17 @@ namespace DescensoCartas3D.EditorTools
             }
         }
 
-        private static void Configure(CombatCameraShot shot, float blendIn, Color gizmo)
+        private static void Configure(CombatCameraShot shot, float blendIn, Color gizmo, bool withUndo = false)
         {
             var serialized = new SerializedObject(shot);
             serialized.FindProperty("fieldOfView").floatValue = FieldOfView;
             serialized.FindProperty("blendIn").floatValue = blendIn;
             serialized.FindProperty("gizmoColor").colorValue = gizmo;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
+            if (withUndo) serialized.ApplyModifiedProperties();
+            else serialized.ApplyModifiedPropertiesWithoutUndo();
         }
+
+
 
         private static void Place(Transform shot, Vector3 position, Quaternion rotation)
         {

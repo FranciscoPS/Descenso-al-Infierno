@@ -234,7 +234,7 @@ Transform:
   m_GameObject: {fileID: 8732691187828132085}
   serializedVersion: 2
   m_LocalRotation: {x: 0.4226183, y: 0, z: 0, w: 0.9063078}
-  m_LocalPosition: {x: -0.00000006527978, y: 5.3982034, z: -4.9013777}
+  m_LocalPosition: {x: 0.000000053795958, y: 5.3982034, z: -4.9013777}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -253,7 +253,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCameraShot
   fieldOfView: 36
-  blendIn: 0.5
+  blendIn: 0.35
   gizmoColor: {r: 0.55, g: 1, b: 0.55, a: 1}
 --- !u!1001 &8100000000000020
 PrefabInstance:

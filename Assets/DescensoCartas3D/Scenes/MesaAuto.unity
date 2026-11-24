@@ -900,7 +900,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCameraShot
   fieldOfView: 36
-  blendIn: 0.8
+  blendIn: 0.5
   gizmoColor: {r: 1, g: 0.35, b: 0.35, a: 1}
 --- !u!4 &317209694
 Transform:
@@ -910,8 +910,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 317209692}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.40673664, y: -0, z: -0, w: 0.9135454}
-  m_LocalPosition: {x: -0.0000000322907, y: 6.5836487, z: -7.0804834}
+  m_LocalRotation: {x: 0.46174863, y: -0, z: -0, w: 0.8870109}
+  m_LocalPosition: {x: -0.000000013438694, y: 8.062005, z: -6.7403154}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1096,7 +1096,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCameraShot
   fieldOfView: 36
-  blendIn: 1.6
+  blendIn: 1
   gizmoColor: {r: 0.8, g: 0.6, b: 1, a: 1}
 --- !u!4 &420725870
 Transform:
@@ -1107,7 +1107,7 @@ Transform:
   m_GameObject: {fileID: 420725868}
   serializedVersion: 2
   m_LocalRotation: {x: 0.5150381, y: -0, z: -0, w: 0.8571673}
-  m_LocalPosition: {x: -0.00000019457406, y: 15.625591, z: -10.132423}
+  m_LocalPosition: {x: -0.00000011827834, y: 15.625591, z: -10.132423}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -3516,23 +3516,24 @@ MonoBehaviour:
   bossVisual: {fileID: 1004205776}
   randomSeed: 0
   pacing:
-    readHold: 3
-    floatingValue: 3.6
-    slotSpawn: 1.6
-    telegraph: 3
-    travel: 0.75
-    windUp: 1.3
-    impactHold: 3
-    hitStop: 0.12
-    caption: 3
-    turn: 2
-    announcement: 3
-    outcome: 4
-    cast: 3
-    bossActionDelay: 1
-    diceGlow: 2.2
-    diceOpening: 0.6
-    diceClosing: 0.4
+    readHold: 1.5
+    floatingValue: 2
+    slotSpawn: 1
+    telegraph: 1.5
+    travel: 0.5
+    windUp: 0.7
+    impactHold: 1.5
+    hitStop: 0.08
+    caption: 1.5
+    turn: 1.5
+    announcement: 1.5
+    outcome: 2.5
+    cast: 1.5
+    bossActionDelay: 0.4
+    diceGlow: 1.2
+    diceOpening: 0.35
+    diceClosing: 0.25
+    diceSpeed: 1.4
 --- !u!4 &1249887609
 Transform:
   m_ObjectHideFlags: 0
@@ -3762,7 +3763,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCameraShot
   fieldOfView: 36
-  blendIn: 0.7
+  blendIn: 0.45
   gizmoColor: {r: 1, g: 0.8, b: 0.3, a: 1}
 --- !u!4 &1311658006
 Transform:
@@ -3773,7 +3774,7 @@ Transform:
   m_GameObject: {fileID: 1311658004}
   serializedVersion: 2
   m_LocalRotation: {x: 0.4226183, y: -0, z: -0, w: 0.9063078}
-  m_LocalPosition: {x: -0.000000066086955, y: 8.569561, z: -9.139299}
+  m_LocalPosition: {x: -0.0000001927151, y: 8.569561, z: -9.139299}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4946,7 +4947,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCameraShot
   fieldOfView: 36
-  blendIn: 0.6
+  blendIn: 0.35
   gizmoColor: {r: 0.45, g: 0.9, b: 1, a: 1}
 --- !u!4 &1585886584
 Transform:
@@ -4957,7 +4958,7 @@ Transform:
   m_GameObject: {fileID: 1585886582}
   serializedVersion: 2
   m_LocalRotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: 0.00000016913316, y: 15.099573, z: -1.6118753}
+  m_LocalPosition: {x: 0.00000011643212, y: 15.099573, z: -1.6118754}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5633,11 +5634,14 @@ MonoBehaviour:
   tacticalOnMove: 1
   followHeroActions: 1
   followBoss: 1
+  focusSlotSpawns: 1
+  bossCloseUps: 0
   reducedMotion: 0
   activeCardLean: 0
-  twoShotBalance: 0.5
-  preparationBlend: 0.9
-  phaseSettle: 0.25
+  twoShotBalance: 0.4
+  slotFocusBalance: 0.75
+  preparationBlend: 0.6
+  phaseSettle: 0.1
   settleBeforeControl: 1
   shakeIntensity: 1
   tacticalKey: 9

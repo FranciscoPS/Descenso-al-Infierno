@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using DescensoCartas3D.Combat;
 using NUnit.Framework;
+using UnityEngine;
 using static DescensoCartas3D.Tests.EditMode.CombatTestKit;
 
 namespace DescensoCartas3D.Tests.EditMode
@@ -13,12 +14,88 @@ namespace DescensoCartas3D.Tests.EditMode
     {
         private List<HeroCombatantState> _party;
         private BossCombatantState _boss;
+        private GameObject _slot;
 
         [SetUp]
         public void SetUp()
         {
             _party = DefaultParty();
             _boss = new BossCombatantState(PassiveBoss());
+            _slot = new GameObject("Casilla de prueba");
+        }
+
+        [TearDown]
+        public void TearDown() => Object.DestroyImmediate(_slot);
+
+        [Test]
+        public void SlotSpawnBeforeReady_VisitsTheSlot()
+        {
+            // Arrange: sin sesión todavía, se reparten las casillas especiales.
+            var context = new CameraDirectorContext
+            {
+                HasSession = false,
+                HasBeat = true,
+                Beat = new CombatBeatInfo(CombatBeatKind.SlotSpawn, null, null, 0, 0f, 1f, _slot.transform),
+                Options = CameraDirectorOptions.Everything
+            };
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Place));
+            Assert.That(shot.Place, Is.SameAs(_slot.transform));
+            Assert.That(shot.FromBeat, Is.True);
+        }
+
+        [Test]
+        public void SlotSpawnWithReducedMotion_KeepsThePreparationShot()
+        {
+            // Arrange
+            var context = new CameraDirectorContext
+            {
+                HasSession = false,
+                HasBeat = true,
+                Beat = new CombatBeatInfo(CombatBeatKind.SlotSpawn, null, null, 0, 0f, 1f, _slot.transform),
+                Options = CameraDirectorOptions.Everything
+            };
+            context.Options.ReducedMotion = true;
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Preparation));
+        }
+
+        [Test]
+        public void BossAims_WithoutCloseUps_StaysOnTheTable()
+        {
+            // Arrange
+            CameraDirectorContext context = Beat(CombatPhase.BossTurn, CombatBeatKind.Telegraph, _boss, _party[2], 1);
+            context.Options.BossCloseUps = false;
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Table));
+        }
+
+        [Test]
+        public void HeroHitsTheBoss_WithoutCloseUps_PullsBackWithTheProjectile()
+        {
+            // Arrange
+            CameraDirectorContext context = Beat(CombatPhase.PostAction, CombatBeatKind.Damage, _party[0], _boss, 1);
+            context.ProjectileSeconds = 0.5f;
+            context.Options.BossCloseUps = false;
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Table));
+            Assert.That(shot.BlendSeconds, Is.EqualTo(0.5f));
         }
 
         [Test]

@@ -53,6 +53,7 @@ namespace DescensoCartas3D.Combat
         private bool _bossPresentationActive;
         private bool _hideBossAfterFeedback;
         private bool _regenerateSlotEffectsAfterFeedback;
+        private bool _lockedForSlotIntro;
 
         public event Action<CombatEvent> EventRaised;
         public event Action ViewStateChanged;
@@ -474,6 +475,13 @@ namespace DescensoCartas3D.Combat
 
         private void OnSlotEffectSpawned(BoardSlot slot, SlotEffectDefinition effect)
         {
+            if (_session == null && interaction != null && _feedback != null && !_lockedForSlotIntro)
+            {
+                // Before READY the special slots are dealt one by one and the camera visits each:
+                // cards cannot be placed until the presentation ends (WaitForFeedback unlocks them).
+                _lockedForSlotIntro = true;
+                interaction.LockInteraction();
+            }
             if (_feedback != null)
             {
                 _feedback.PresentSlotSpawn(slot, effect);
@@ -506,7 +514,7 @@ namespace DescensoCartas3D.Combat
 
         private void RestoreSessionIntegration()
         {
-            if (_regenerateSlotEffectsAfterFeedback || (_feedback != null && _feedback.IsBusy))
+            if (_regenerateSlotEffectsAfterFeedback || _lockedForSlotIntro || (_feedback != null && _feedback.IsBusy))
                 EnsureFeedbackWait();
             RefreshTurnPresentation();
             if (_session == null) return;
@@ -802,6 +810,11 @@ namespace DescensoCartas3D.Combat
             }
             FinalizeVictoryVisuals();
             _feedbackRoutine = null;
+            if (_lockedForSlotIntro)
+            {
+                _lockedForSlotIntro = false;
+                if (_session == null) interaction?.UsePreparationPolicy();
+            }
             RefreshPresentationState();
         }
 

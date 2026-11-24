@@ -63,7 +63,8 @@ namespace DescensoCartas3D.Combat
             if (_rolling)
             {
                 // Fixed steps also work while timeScale is zero; cap catch-up after a stall.
-                _accumulator += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+                // Same physics, played faster: the steps and the faces that come up do not change.
+                _accumulator += Mathf.Min(Time.unscaledDeltaTime, 0.1f) * CombatPacing.DiceSpeed;
                 while (_accumulator >= PhysicalDiceArena.StepSeconds && !_arena.IsComplete && !_arena.HasFailed)
                 {
                     _arena.Step();

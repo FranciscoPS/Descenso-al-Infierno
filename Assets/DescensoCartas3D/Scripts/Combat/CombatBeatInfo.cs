@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace DescensoCartas3D.Combat
 {
     /// <summary>What a presentation beat of <see cref="CombatFeedbackVfx"/> is showing, as the camera reads it.</summary>
@@ -41,7 +43,8 @@ namespace DescensoCartas3D.Combat
     /// <summary>The beat on screen right now: who acts, on whom, and how far along it is.</summary>
     public readonly struct CombatBeatInfo
     {
-        public CombatBeatInfo(CombatBeatKind kind, CombatantState source, CombatantState target, int targetCount, float elapsed, float duration)
+        public CombatBeatInfo(CombatBeatKind kind, CombatantState source, CombatantState target, int targetCount, float elapsed, float duration,
+            Transform place = null)
         {
             Kind = kind;
             Source = source;
@@ -49,6 +52,7 @@ namespace DescensoCartas3D.Combat
             TargetCount = targetCount;
             Elapsed = elapsed;
             Duration = duration;
+            Place = place;
         }
 
         public CombatBeatKind Kind { get; }
@@ -58,6 +62,8 @@ namespace DescensoCartas3D.Combat
         /// <summary>How many different combatants the beat lands on (0 when it has no target).</summary>
         public int TargetCount { get; }
         public float Elapsed { get; }
+        /// <summary>A place on the board the beat is about when it has no combatant: the slot becoming special.</summary>
+        public Transform Place { get; }
         public float Duration { get; }
         public float Remaining => Duration > Elapsed ? Duration - Elapsed : 0f;
     }

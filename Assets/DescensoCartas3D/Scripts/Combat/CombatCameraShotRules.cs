@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace DescensoCartas3D.Combat
 {
     /// <summary>Which authored shot the camera should be on.</summary>
@@ -17,6 +19,8 @@ namespace DescensoCartas3D.Combat
         TwoShot,
         /// <summary>Victory or defeat (Plano_Final).</summary>
         Outcome,
+        /// <summary>Close shot of a place on the board: a slot that is becoming special.</summary>
+        Place,
         /// <summary>Keep whatever shot is on: the gaps between the boss's actions.</summary>
         Hold
     }
@@ -24,13 +28,15 @@ namespace DescensoCartas3D.Combat
     /// <summary>A shot to go to, and for whom.</summary>
     public readonly struct CameraShotRequest
     {
-        public CameraShotRequest(CameraShotKind kind, CombatantState subject = null, CombatantState partner = null, float blendSeconds = -1f, bool fromBeat = false)
+        public CameraShotRequest(CameraShotKind kind, CombatantState subject = null, CombatantState partner = null, float blendSeconds = -1f,
+            bool fromBeat = false, Transform place = null)
         {
             Kind = kind;
             Subject = subject;
             Partner = partner;
             BlendSeconds = blendSeconds;
             FromBeat = fromBeat;
+            Place = place;
         }
 
         public CameraShotKind Kind { get; }
@@ -38,6 +44,8 @@ namespace DescensoCartas3D.Combat
         public CombatantState Subject { get; }
         /// <summary>The other side of a two-shot (the boss).</summary>
         public CombatantState Partner { get; }
+        /// <summary>The place a <see cref="CameraShotKind.Place"/> shot looks at (a board slot).</summary>
+        public Transform Place { get; }
         /// <summary>Seconds of the transition into this shot; negative uses the shot's own value.</summary>
         public float BlendSeconds { get; }
         /// <summary>Asked for by a presentation beat (changes at once) rather than by the phase (waits a moment).</summary>
@@ -45,7 +53,7 @@ namespace DescensoCartas3D.Combat
         public bool HasBlendOverride => BlendSeconds >= 0f;
 
         public bool SameShot(in CameraShotRequest other)
-            => Kind == other.Kind && Subject == other.Subject && Partner == other.Partner;
+            => Kind == other.Kind && Subject == other.Subject && Partner == other.Partner && Place == other.Place;
 
         public override string ToString()
         {
@@ -67,10 +75,18 @@ namespace DescensoCartas3D.Combat
         public bool FollowBoss;
         /// <summary>Accessibility: ignore every action shot and only move between the phase shots.</summary>
         public bool ReducedMotion;
+        /// <summary>Visit each slot while it becomes special (start of combat, new boss phase).</summary>
+        public bool FocusSlotSpawns;
+        /// <summary>
+        /// Close shots of the boss (its turn, its aim, the hits it takes). Off, the boss acts on the whole table:
+        /// a shot centred on it pushes the back row of the bottom section under the title card.
+        /// </summary>
+        public bool BossCloseUps;
 
         public static CameraDirectorOptions Everything => new CameraDirectorOptions
         {
-            FocusTurnCard = true, TacticalOnMove = true, FollowHeroActions = true, FollowBoss = true
+            FocusTurnCard = true, TacticalOnMove = true, FollowHeroActions = true, FollowBoss = true, FocusSlotSpawns = true,
+            BossCloseUps = true
         };
     }
 
@@ -98,6 +114,10 @@ namespace DescensoCartas3D.Combat
     {
         public static CameraShotRequest Select(in CameraDirectorContext context)
         {
+            // Special slots are dealt before READY too: the camera visits each one as it appears.
+            if (context.HasBeat && context.Beat.Kind == CombatBeatKind.SlotSpawn && context.Beat.Place != null
+                && context.Options.FocusSlotSpawns && !context.Options.ReducedMotion)
+                return new CameraShotRequest(CameraShotKind.Place, fromBeat: true, place: context.Beat.Place);
             if (!context.HasSession || context.Phase == CombatPhase.Preparation)
                 return new CameraShotRequest(CameraShotKind.Preparation);
             if (context.HasBeat && TryBeatShot(context, out CameraShotRequest beat)) return beat;
@@ -149,24 +169,26 @@ namespace DescensoCartas3D.Combat
             bool bossSource = beat.Source is BossCombatantState;
             bool heroSource = beat.Source is HeroCombatantState;
             bool singleHeroTarget = beat.TargetCount == 1 && beat.Target is HeroCombatantState;
+            // Without close-ups the boss is shown on the whole table.
+            CameraShotKind bossShot = options.BossCloseUps ? CameraShotKind.Boss : CameraShotKind.Table;
             switch (beat.Kind)
             {
                 case CombatBeatKind.Turn:
                 case CombatBeatKind.Round:
-                    if (bossSource) return Follow(options.FollowBoss, CameraShotKind.Boss, null, out request);
+                    if (bossSource) return Follow(options.FollowBoss, bossShot, null, out request);
                     if (heroSource) return Follow(options.FocusTurnCard, CameraShotKind.Focus, beat.Source, out request);
                     return false;
 
                 case CombatBeatKind.Phase:
-                    return Follow(options.FollowBoss, CameraShotKind.Boss, null, out request);
+                    return Follow(options.FollowBoss, bossShot, null, out request);
 
                 case CombatBeatKind.Telegraph:
                 case CombatBeatKind.Charge:
                 case CombatBeatKind.Chain:
                     if (!bossSource || !options.FollowBoss) return false;
-                    request = singleHeroTarget
+                    request = singleHeroTarget && options.BossCloseUps
                         ? new CameraShotRequest(CameraShotKind.TwoShot, beat.Target, beat.Source, fromBeat: true)
-                        : FromBeat(CameraShotKind.Boss);
+                        : FromBeat(bossShot);
                     return true;
 
                 case CombatBeatKind.Travel:
@@ -183,7 +205,7 @@ namespace DescensoCartas3D.Combat
                     {
                         // A hero's projectile: arrive on the boss together with the impact.
                         float flight = heroSource ? context.ProjectileSeconds : -1f;
-                        request = new CameraShotRequest(CameraShotKind.Boss, blendSeconds: flight, fromBeat: true);
+                        request = new CameraShotRequest(bossShot, blendSeconds: flight, fromBeat: true);
                         return true;
                     }
                     request = singleHeroTarget
@@ -201,7 +223,7 @@ namespace DescensoCartas3D.Combat
 
                 case CombatBeatKind.WindUp:
                 case CombatBeatKind.Cast:
-                    if (bossSource) return Follow(options.FollowBoss, CameraShotKind.Boss, null, out request);
+                    if (bossSource) return Follow(options.FollowBoss, bossShot, null, out request);
                     return heroSource && Follow(options.FollowHeroActions, CameraShotKind.Focus, beat.Source, out request);
 
                 case CombatBeatKind.Slot:

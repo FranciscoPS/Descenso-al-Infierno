@@ -50,6 +50,11 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private bool followHeroActions = true;
         [Tooltip("Seguir el turno del jefe: su anuncio, su puntería, su proyectil y sus impactos.")]
         [SerializeField] private bool followBoss = true;
+        [Tooltip("Visitar cada casilla mientras se vuelve especial (al empezar y en la nueva fase del jefe).")]
+        [SerializeField] private bool focusSlotSpawns = true;
+        [Tooltip("Planos cercanos del jefe (su turno, su puntería, los golpes que recibe). Desactivado, el jefe actúa sobre la mesa completa: " +
+                 "un plano centrado en él deja la fila de atrás de la sección de abajo bajo el título.")]
+        [SerializeField] private bool bossCloseUps;
         [Tooltip("Accesibilidad: solo cambia de plano con la fase (sin planos de acción) y apaga la sacudida.")]
         [SerializeField] private bool reducedMotion;
 
@@ -58,11 +63,13 @@ namespace DescensoCartas3D.Combat
                  "Plano_Mesa está encuadrado justo entre las bandas del HUD: inclinarlo puede meter un borde del tablero bajo el HUD.")]
         [SerializeField, Range(0f, 1f)] private float activeCardLean;
         [Tooltip("Plano a dos mientras el jefe apunta: 0 = plano del jefe, 1 = foco de la víctima.")]
-        [SerializeField, Range(0f, 1f)] private float twoShotBalance = 0.5f;
+        [SerializeField, Range(0f, 1f)] private float twoShotBalance = 0.4f;
+        [Tooltip("Cuánto se acerca a cada casilla especial al asignarse: 0 = no se mueve, 1 = el foco de una carta en esa casilla.")]
+        [SerializeField, Range(0f, 1f)] private float slotFocusBalance = 0.75f;
         [Tooltip("Segundos de la vuelta a la pose de preparación.")]
-        [SerializeField, Range(0f, 4f)] private float preparationBlend = 0.9f;
+        [SerializeField, Range(0f, 4f)] private float preparationBlend = 0.6f;
         [Tooltip("Espera antes de volver al plano de la fase cuando no hay ningún beat (evita idas y vueltas entre beats seguidos).")]
-        [SerializeField, Range(0f, 1f)] private float phaseSettle = 0.25f;
+        [SerializeField, Range(0f, 1f)] private float phaseSettle = 0.1f;
         [Tooltip("Adelantar la vuelta al plano de la fase para que la cámara esté quieta cuando el jugador recupera el control.")]
         [SerializeField] private bool settleBeforeControl = true;
         [Tooltip("Sacudida de los impactos (1 = la de siempre).")]
@@ -79,6 +86,8 @@ namespace DescensoCartas3D.Combat
         private readonly CameraBlend _blend = new CameraBlend();
         private readonly Dictionary<Card3D, CombatCameraShot> _cardShots = new Dictionary<Card3D, CombatCameraShot>();
         private CombatFeedbackVfx _feedback;
+        private Card3D _referenceCard;
+        private CombatCameraShot _referenceCardShot;
         private CombatCameraShake _shake;
         private CameraOrbitPose _preparationPose;
         private bool _hasPreparationPose;
@@ -203,7 +212,9 @@ namespace DescensoCartas3D.Combat
                     TacticalOnMove = tacticalOnMove,
                     FollowHeroActions = followHeroActions,
                     FollowBoss = followBoss,
-                    ReducedMotion = reducedMotion
+                    ReducedMotion = reducedMotion,
+                    FocusSlotSpawns = focusSlotSpawns,
+                    BossCloseUps = bossCloseUps
                 },
                 ProjectileSeconds = CombatPacing.Travel
             };
@@ -226,7 +237,7 @@ namespace DescensoCartas3D.Combat
             CameraShotRequest rest = CombatCameraShotRules.PhaseShot(context);
             if (rest.Kind == CameraShotKind.Hold || rest.SameShot(request)) return request;
             return TryResolve(rest, out _, out float blend) && context.Beat.Remaining <= blend
-                ? new CameraShotRequest(rest.Kind, rest.Subject, rest.Partner, rest.BlendSeconds, true)
+                ? new CameraShotRequest(rest.Kind, rest.Subject, rest.Partner, rest.BlendSeconds, true, rest.Place)
                 : request;
         }
 
@@ -296,6 +307,18 @@ namespace DescensoCartas3D.Combat
                     return TryFocus(request.Subject, out pose, out blend) || TryShot(tableShot, out pose, out blend)
                            || TryPreparation(out pose, out blend);
 
+                case CameraShotKind.Place:
+                    if (TryFocusPlace(request.Place, out CameraOrbitPose close, out blend))
+                    {
+                        CombatSession session = controller != null ? controller.Session : null;
+                        bool preparing = session == null || session.Phase == CombatPhase.Preparation;
+                        CameraOrbitPose rest;
+                        if (preparing || !TryShot(tableShot, out rest, out _)) TryPreparation(out rest, out _);
+                        pose = CameraOrbitPose.Lerp(rest, close, slotFocusBalance);
+                        return true;
+                    }
+                    return TryShot(tableShot, out pose, out blend) || TryPreparation(out pose, out blend);
+
                 case CameraShotKind.TwoShot:
                     if (TryFocus(request.Subject, out CameraOrbitPose victim, out float victimBlend)
                         && TryFocus(request.Partner, out CameraOrbitPose aggressor, out _))
@@ -359,6 +382,35 @@ namespace DescensoCartas3D.Combat
             return true;
         }
 
+        /// <summary>
+        /// Close shot of a slot: the PlanoFoco of a card (every card carries the same one from Carta.prefab)
+        /// as if that card stood on the slot.
+        /// </summary>
+        private bool TryFocusPlace(Transform place, out CameraOrbitPose pose, out float blend)
+        {
+            pose = default;
+            blend = 0f;
+            if (place == null) return false;
+            if (_referenceCard == null || _referenceCardShot == null)
+            {
+                foreach (Card3D card in FindObjectsByType<Card3D>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    CombatCameraShot shot = card.GetComponentInChildren<CombatCameraShot>(true);
+                    if (shot == null) continue;
+                    _referenceCard = card;
+                    _referenceCardShot = shot;
+                    break;
+                }
+                if (_referenceCardShot == null) return false;
+            }
+            BoardSlot slot = place.GetComponent<BoardSlot>();
+            Vector3 restPosition = slot != null ? slot.PlacePoint : place.position;
+            Quaternion restRotation = slot != null ? slot.PlaceRotation : place.rotation;
+            pose = _referenceCardShot.ToOrbitFrom(_referenceCard.transform, restPosition, restRotation, tableHeight, FallbackDistance);
+            blend = _referenceCardShot.BlendIn;
+            return true;
+        }
+
         private void Apply(CameraOrbitPose pose, float delta)
         {
             Vector3 position = pose.Position;
@@ -412,6 +464,7 @@ namespace DescensoCartas3D.Combat
                 case CameraShotKind.Focus: return "foco" + who;
                 case CameraShotKind.TwoShot: return "jefe y víctima" + who;
                 case CameraShotKind.Outcome: return "final";
+                case CameraShotKind.Place: return "casilla especial";
                 default: return request.Kind.ToString();
             }
         }

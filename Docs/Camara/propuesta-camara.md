@@ -1,6 +1,6 @@
 # Cámara del combate: investigación y propuesta
 
-> Estado: propuesta jugable para iterar (24 de noviembre de 2026). No tiene ticket en Jira.
+> Estado: propuesta jugable, iteración 2 (24 de noviembre de 2026): ritmo más rápido, visita a las casillas especiales y Juez sobre la mesa completa. No tiene ticket en Jira.
 > Código: `Scripts/Combat/CombatCameraDirector.cs` y compañía. Escena: `MesaAuto`, objeto `DirectorCamara`.
 
 ## Qué cambia
@@ -40,18 +40,21 @@ Hay dos tipos de plano:
 | Momento | Plano | Qué se ve | Por qué |
 | --- | --- | --- | --- |
 | Preparación, antes de READY | La Main Camera tal como está en la escena | Tablero y mano | Play empieza igual que la Scene view |
+| Reparto de casillas especiales (al empezar y en la fase 2 del Juez) | Visita a cada casilla: el `PlanoFoco` de una carta puesto sobre esa casilla, al 75 % | La casilla que se vuelve especial y su runa de color | Saber dónde caen antes de colocar. Antes de READY no se colocan cartas durante esta presentación (~6 s) |
 | Planear el turno: elegir acción o actuar después | `Plano_Mesa` | Las 18 casillas, algo más cerca que hoy (inclinación 50° en vez de 55°) | Vista estable para decidir: no se mueve mientras eliges. Quién juega lo dice el foco de su turno y el aura bajo su carta |
-| "TURNO DE X" (2 s) | `PlanoFoco` de esa carta | La carta grande, sus vecinas y el Juez | El zoom a la carta. Dura lo que el anuncio y vuelve a la mesa antes de que puedas actuar |
+| "TURNO DE X" (1,5 s) | `PlanoFoco` de esa carta | La carta grande, sus vecinas y el Juez | El zoom a la carta. Dura lo que el anuncio y vuelve a la mesa antes de que puedas actuar |
 | Mover | `Plano_Tactico` (cenital) | Todas las casillas, sin perspectiva | La adyacencia y el "detrás" se leen mejor en planta (Nesky, error 24). Tab vuelve a la mesa |
 | Tu ataque: anticipación | Foco del héroe | El héroe que se ilumina y salta | Quién actúa |
-| Proyectil e impacto en el Juez | `Plano_Jefe` | El Juez y las filas de alrededor | La cámara viaja con el proyectil y llega con el impacto |
+| Proyectil e impacto en el Juez | `Plano_Mesa` | Todo el tablero | La cámara se abre con el proyectil y llega a la mesa con el impacto |
 | Curación o escudo | Foco del objetivo, o del que lanza si afecta a varios | Los aliados de la misma sección | Las habilidades actúan dentro de una sección |
 | Casilla especial, objeto, caída | Foco del héroe afectado | La carta y su cifra | Dónde ocurrió |
-| Turno del Juez y cambio de fase | `Plano_Jefe` | El Juez de cerca | Quién manda ahora |
-| El Juez apunta, encadena o carga contra uno | Plano a dos, a medio camino entre `Plano_Jefe` y el foco de la víctima | El Juez y su víctima | Amenaza y objetivo juntos |
+| Turno del Juez y cambio de fase | `Plano_Mesa` | Todo el tablero | Un plano centrado en el Juez deja la fila de atrás de la sección de abajo bajo el título (ver Iteración 2) |
+| El Juez apunta, encadena o carga | `Plano_Mesa` | Todo el tablero, con la mira y la línea punteada sobre la víctima | La amenaza se lee sin mover la cámara |
 | Proyectil del Juez e impacto | Foco de la víctima | La víctima y su vida | Llega con el impacto |
 | Ataque a varios | Mesa | Todo el tablero | Nadie queda fuera de cuadro |
 | Victoria o derrota | `Plano_Final` | La isla entera | Cierre |
+
+Con `Boss Close Ups` activado en el director vuelven los planos cercanos del Juez: `Plano_Jefe` (ahora a 55°) en su turno, su fase y tus impactos, y el plano a dos Juez-víctima cuando apunta.
 
 Reglas que valen siempre:
 
@@ -67,7 +70,8 @@ Reglas que valen siempre:
   - Qué sigue la cámara: foco al anunciar el turno, cenital al mover, acciones de los héroes, turno del Juez.
   - "Reducir movimiento".
   - Cuánto se inclina la mesa hacia la carta activa (`Active Card Lean`). Viene en 0: `Plano_Mesa` está encuadrado justo entre las bandas del HUD, y con 0,2 la placa del Juez ya entra bajo el banner cuando juega un héroe de la sección de abajo. Es la idea de la cámara dinámica de BG3, para probarla con valores bajos.
-  - Equilibrio del plano a dos (`Two Shot Balance`).
+  - Visita a las casillas especiales (`Focus Slot Spawns`) y cuánto se acerca a cada una (`Slot Focus Balance`, 0,75).
+  - Planos cercanos del Juez (`Boss Close Ups`, apagado) y equilibrio del plano a dos (`Two Shot Balance`, 0,4).
   - Intensidad de la sacudida.
   - Teclas.
 - **Planos** (`DirectorCamara/Plano_Mesa`, `Plano_Tactico`, `Plano_Jefe`, `Plano_Final`):
@@ -84,25 +88,74 @@ Reglas que valen siempre:
   - **C** alterna entre cámara dirigida y fija, para comparar con la de antes.
   - Abajo a la izquierda se ve el plano activo (solo en el editor y en builds de desarrollo).
 
+## Iteración 2: ritmo, casillas y el fuego del Juez
+
+Tras la primera partida (24 de noviembre de 2026), Francisco pidió tres cosas:
+- un ritmo más rápido en general, sobre todo al mover, con anuncios de 1,5 s;
+- que la cámara visite las casillas especiales cuando se asignan;
+- corregir un fuego que aparecía con el Juez bajo y se montaba sobre lo demás.
+
+**Ritmo.** Perfil `pacing` del `CombatController` en `MesaAuto`:
+
+| Valor | Antes | Ahora |
+| --- | --- | --- |
+| `readHold` (lectura mínima), `turn`, `caption`, `announcement`, `cast`, `telegraph`, `impactHold` | 2–3 s | 1,5 s |
+| `floatingValue` (cifras) | 3,6 s | 2 s |
+| `windUp` (anticipación) | 1,3 s | 0,7 s |
+| `travel` (proyectil) | 0,75 s | 0,5 s |
+| `hitStop` | 0,12 s | 0,08 s |
+| `slotSpawn` | 1,6 s | 1 s |
+| `bossActionDelay` | 1 s | 0,4 s |
+| `outcome` | 4 s | 2,5 s |
+| `diceGlow` / `diceOpening` / `diceClosing` | 2,2 / 0,6 / 0,4 s | 1,2 / 0,35 / 0,25 s |
+| `diceSpeed` (nuevo) | — | 1,4× |
+
+`diceSpeed` hace rodar los dados más deprisa, con la misma física y el mismo resultado.
+
+Algunas coreografías tenían tiempos fijos en el código y ahora se ajustan al perfil:
+- **Casilla especial bajo un héroe:** aplicaba su efecto a los 1,3 s y bloqueaba 4,3 s; ahora lo aplica a los 0,6 s y bloquea 2,1 s.
+- **Movimiento:** su beat pasa de 0,6 a 0,3 s.
+- **Cadenas:** vuelan en 0,45 s, y el beat espera al cierre del candado para no cortarlo.
+- **Carga del Juez:** dura el telegrafiado más 0,6 s.
+
+La cámara también es más ágil:
+- espera 0,1 s (antes 0,25) antes de cambiar de plano por la fase;
+- transiciones: mesa 0,45 s, cenital 0,35 s, foco 0,35 s y final 1 s.
+
+En la partida guionizada:
+- una ronda bajó de 70 a 48 s;
+- el turno del Juez, de 25 a 15 s;
+- la entrada a la cenital al elegir Mover, de 0,85 a 0,2 s.
+
+**El fuego.** No había nada ligado al 25 % de vida: eran los braseros del Juez (`Brasero_Juez_Izq/Der`) vistos en los planos cercanos del Juez. A 48° sus llamas tapaban su placa y el banner superior las cortaba. Además, las cifras sobre el Juez se metían bajo el banner. Las correcciones:
+- **Turno del Juez sobre la mesa completa.** Cualquier plano centrado en el Juez deja la fila de atrás de la sección de abajo bajo el título inferior, así que se quitan. Los planos cercanos quedan como opción (`Boss Close Ups`) y `Plano_Jefe` se reencuadró a 55°, donde las llamas quedan a los lados de su placa.
+- **Cifras que esquivan.** Ahora evitan el banner de fase y todas las placas, no solo el título y otras cifras. Si sobre su placa no hay sitio, se ponen al lado.
+- **Cifras que siguen a su carta.** Antes guardaban su posición de pantalla al nacer, algo que solo valía con la cámara fija. Ahora guardan su sitio respecto a la carta.
+- **Braseros fuera del encuadre.** No se incluyen en los encuadres: sus llamas son lo más alto de la mesa, y meterlas enteras alejaba un 20 % la mesa y la cenital.
+
 ## Qué mirar al jugar
 
 1. ¿Sabes siempre dónde está cada carta? ¿Algún plano de acción te hace perder la posición?
-2. Al elegir Mover, ¿la cenital ayuda a decidir la casilla, o prefieres quedarte en la mesa? Prueba Tab, o desactiva "Tactical On Move".
-3. ¿El foco del turno es demasiado, o se queda corto? Se ajusta en `Carta.prefab/PlanoFoco`.
-4. ¿Alguna transición marea o se siente lenta? Ajusta el `Blend In` de cada plano.
-5. Prueba `Active Card Lean` en 0,1 o 0,2: ¿ayuda saber quién juega, o molesta que la mesa se mueva y roce el HUD?
-6. ¿La cámara se mueve alguna vez cuando ibas a hacer clic?
+2. ¿El ritmo nuevo se siente bien? ¿Alcanza 1,5 s para leer los títulos? Todo se ajusta en el perfil `pacing` del `CombatController`.
+3. La visita de casillas al empezar dura ~6 s: ¿se entiende dónde cae cada una, o es larga? `slotSpawn` y `Slot Focus Balance` la ajustan.
+4. Al elegir Mover, ¿la cenital ayuda a decidir la casilla, o prefieres quedarte en la mesa? Prueba Tab, o desactiva "Tactical On Move".
+5. ¿El foco del turno es demasiado, o se queda corto? Se ajusta en `Carta.prefab/PlanoFoco`.
+6. ¿Echas de menos el zoom al Juez? Activa `Boss Close Ups` para compararlo.
+7. ¿La cámara se mueve alguna vez cuando ibas a hacer clic?
 
 ## Cómo se comprobó
 
 - **Tests EditMode** en `Assets/Tests/EditMode/Editor/`:
   - `CameraOrbitPoseTests`: la pose ida y vuelta, la cenital, el giro corto, la mezcla desde parado, la interrupción sin frenazo ni sobrepaso y el corte.
-  - `CombatCameraShotRulesTests`: qué plano pide cada fase y cada beat, y que "Reducir movimiento" ignore los de acción.
+  - `CombatCameraShotRulesTests`: qué plano pide cada fase y cada beat, que "Reducir movimiento" ignore los de acción, la visita de casillas antes de READY y el Juez sin planos cercanos.
 - **Capturas de cada plano**, con Cámara → Capturar planos.
-- **Una partida guiada en Play Mode, en una copia temporal del proyecto**: colocar, READY, objetos, mover, tres ataques, el turno del Juez y la segunda ronda. Se registró cada cambio de plano con su motivo. La cámara llegó a la vista de mesa justo cuando volvía el control al jugador.
+- **Partidas guiadas en Play Mode, en una copia temporal del proyecto**:
+  - Colocar, READY, objetos, mover, tres ataques, el turno del Juez y la segunda ronda. Se registró cada cambio de plano con su motivo.
+  - Otra con capturas de la interfaz incluida, llevando al Juez al cambio de fase y por debajo del 25 % para encontrar el fuego.
 
 ## Límites conocidos y siguientes pasos
 
+- **Mientras se presentan las casillas especiales, antes de READY, no se pueden colocar cartas.** Así la cámara no se mueve mientras arrastras.
 - **La cenital sale un 25 % más pequeña que la mesa.** En planta la profundidad no se comprime y la mano de objetos sigue visible al mover, así que esa banda queda libre.
 - **Las opciones son del Inspector, no del jugador.** Cuando exista un menú de opciones, conviene exponer "Cámara dinámica: Siempre / Solo mi turno / Nunca", "Intensidad de sacudida" y "Reducir movimiento".
 - **No hay pruebas de Play Mode en el repo.** La lógica tiene tests EditMode: matemática de la mezcla y reglas de elección de plano. La partida completa se comprobó con un guion en una copia temporal del proyecto.
