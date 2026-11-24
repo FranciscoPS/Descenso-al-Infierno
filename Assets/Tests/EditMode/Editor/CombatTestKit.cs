@@ -61,6 +61,20 @@ namespace DescensoCartas3D.Tests.EditMode
             return session;
         }
 
+        /// <summary>
+        /// Deja en el catálogo solo esos objetos para las ofertas. Con exactamente tres, las tres ofertas iniciales
+        /// los entregan todos, sea cual sea el orden.
+        /// </summary>
+        public static void KeepStartingItems(CombatCatalog catalog, params CombatItemKind[] kinds)
+        {
+            CombatItemDefinition[] kept = System.Linq.Enumerable.ToArray(
+                System.Linq.Enumerable.Where(catalog.StartingItems, item => System.Array.IndexOf(kinds, item.Kind) >= 0));
+            Assert.That(kept.Length, Is.EqualTo(kinds.Length), "El catálogo por defecto no tiene todos esos objetos.");
+            System.Reflection.FieldInfo field = typeof(CombatCatalog).GetField("startingItems",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            field.SetValue(catalog, kept);
+        }
+
         public static void AcceptRewards(CombatSession session)
         {
             int guard = 0;

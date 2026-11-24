@@ -354,7 +354,7 @@ namespace DescensoCartas3D.Tests.EditMode
         [Test]
         public void AreaHeal_FramesTheCaster()
         {
-            // Arrange: Cleopatra cura a dos vecinos de su sección.
+            // Arrange: El Ahorcado cura a dos vecinos de su sección.
             CameraDirectorContext context = Beat(CombatPhase.PostAction, CombatBeatKind.Heal, _party[2], _party[0], 2);
 
             // Act

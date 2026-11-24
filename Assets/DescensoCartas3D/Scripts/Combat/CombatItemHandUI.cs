@@ -229,7 +229,8 @@ namespace DescensoCartas3D.Combat
             if (view.contextPanel == null) return;
             string label = null;
             if (session.Phase == CombatPhase.RollDecision) label = "CONFIRMAR TIRADA";
-            else if (session.Phase == CombatPhase.PostAction) label = "TERMINAR TURNO";
+            // A hero can end its turn without acting (just move, or wait).
+            else if (session.Phase == CombatPhase.PostAction || session.Phase == CombatPhase.PlayerAction) label = "TERMINAR TURNO";
             else if (session.Phase == CombatPhase.ItemTargeting) label = "CANCELAR";
 
             bool visible = label != null;
@@ -416,7 +417,7 @@ namespace DescensoCartas3D.Combat
             CombatSession session = controller != null ? controller.Session : null;
             if (session == null) return;
             if (session.Phase == CombatPhase.RollDecision) controller.ConfirmRoll();
-            else if (session.Phase == CombatPhase.PostAction) controller.EndTurn();
+            else if (session.Phase == CombatPhase.PostAction || session.Phase == CombatPhase.PlayerAction) controller.EndTurn();
             else if (session.Phase == CombatPhase.ItemTargeting) controller.CancelItemTargeting();
         }
 

@@ -278,6 +278,18 @@ namespace DescensoCartas3D.Combat
             Vector3 targetScale = _restScale * (scale * _sizeScale);
             if (immediate) _motion.SetImmediate(position, rotation, targetScale);
             else _motion.SetTarget(position, rotation, targetScale, transitionSpeed);
+            KeepHitAreaOverRest(lift, targetScale.y);
+        }
+
+        /// <summary>
+        /// A lifted card keeps answering the pointer down to where it rests. Without this, a pointer on its lower edge
+        /// falls off the card as it rises, the card drops, the pointer finds it again and it shakes up and down.
+        /// </summary>
+        private void KeepHitAreaOverRest(float lift, float scale)
+        {
+            if (background == null) return;
+            float reach = lift > 0f ? lift / Mathf.Max(0.01f, scale) : 0f;
+            background.raycastPadding = new Vector4(0f, -reach, 0f, 0f);
         }
 
         private void RestoreSiblingIndex()

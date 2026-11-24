@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCatalog
   heroes:
   - cardKey: Carta_1
-    id: filippo
+    id: mago
     displayName: El Mago
-    role: DPS
+    role: Atacante
     maxHealth: 22
     speed: 3
     basicAttackDice:
@@ -24,7 +24,7 @@ MonoBehaviour:
       sides: 10
       bonus: 0
     ability:
-      displayName: Rabia Temeraria
+      displayName: Pacto Arcano
       cooldown: 2
       dice:
         count: 1
@@ -40,8 +40,31 @@ MonoBehaviour:
         fixedAmount: 6
     accentColor: {r: 0.85, g: 0.25, b: 0.15, a: 1}
   - cardKey: Carta_2
-    id: nicolas
-    displayName: El ahorcado
+    id: ahorcado
+    displayName: El Ahorcado
+    role: Curador
+    maxHealth: 20
+    speed: 2
+    basicAttackDice:
+      count: 1
+      sides: 8
+      bonus: 0
+    ability:
+      displayName: Ofrenda
+      cooldown: 2
+      dice:
+        count: 1
+        sides: 8
+        bonus: 0
+      targetPattern: 5
+      effects:
+      - kind: 2
+        amountMode: 0
+        fixedAmount: 0
+    accentColor: {r: 0.92, g: 0.75, b: 0.25, a: 1}
+  - cardKey: Carta_3
+    id: golem
+    displayName: El Golem
     role: Tanque
     maxHealth: 26
     speed: 1
@@ -50,7 +73,7 @@ MonoBehaviour:
       sides: 6
       bonus: 0
     ability:
-      displayName: Escudo Divino
+      displayName: Muralla de Piedra
       cooldown: 2
       dice:
         count: 1
@@ -62,33 +85,10 @@ MonoBehaviour:
         amountMode: 0
         fixedAmount: 0
     accentColor: {r: 0.25, g: 0.55, b: 0.95, a: 1}
-  - cardKey: Carta_3
-    id: cleopatra
-    displayName: El golem
-    role: Curadora
-    maxHealth: 20
-    speed: 2
-    basicAttackDice:
-      count: 1
-      sides: 8
-      bonus: 0
-    ability:
-      displayName: Amor Dorado
-      cooldown: 2
-      dice:
-        count: 1
-        sides: 8
-        bonus: 0
-      targetPattern: 3
-      effects:
-      - kind: 2
-        amountMode: 0
-        fixedAmount: 0
-    accentColor: {r: 0.92, g: 0.75, b: 0.25, a: 1}
   - cardKey: Carta_4
     id: pecador_1
     displayName: Pecador 1
-    role: DPS
+    role: Atacante
     maxHealth: 24
     speed: 4
     basicAttackDice:
@@ -205,7 +205,7 @@ MonoBehaviour:
     displayName: Fragmento de luz
     startingUses: 1
   - kind: 6
-    displayName: Botas ligeras
+    displayName: Turno extra
     startingUses: 1
   - kind: 7
     displayName: "Ca\xF1\xF3n de cristal"

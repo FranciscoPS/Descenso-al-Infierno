@@ -21,11 +21,11 @@ namespace DescensoCartas3D.EditorTools
             try
             {
                 ValidateGlassCannonModifiers(catalog);
-                ValidateLightBoots(catalog);
+                ValidateExtraTurn(catalog);
                 ValidateSpecialSlotsDoNotRegenerate(catalog);
                 Debug.Log("[CombatRulesValidation] PASS: Cañón de cristal admite modificadores, separa resultado y daño, "
                     + "valida umbrales/retroceso/previsualización/repetición y conserva los ataques normales; las casillas "
-                    + "especiales no se regeneran al cambiar de ronda. Botas ligeras funciona antes y después de actuar.");
+                    + "especiales no se regeneran al cambiar de ronda. El turno extra devuelve acción y movimiento antes y después de actuar.");
             }
             finally { Object.DestroyImmediate(catalog); }
         }
@@ -48,7 +48,7 @@ namespace DescensoCartas3D.EditorTools
                 session = CreateCannonSession(catalog, totals[i], physical);
                 PendingRoll pending = session.PendingRoll;
                 string projected = ItemImpact(session, CombatItemKind.DarkSeal);
-                Require(projected.Contains($"de {totals[i]} a {totals[i] * 2}"), "La vista previa no duplica el resultado.");
+                Require(projected.Contains($"{totals[i]} → {totals[i] * 2}"), "La vista previa no duplica el resultado.");
                 Require(projected.Contains(doubledDamage[i] == 0 ? "retroceso" : $"{doubledDamage[i]} de daño al jefe"),
                     "La vista previa del objeto confunde el resultado modificado con el daño del cañón.");
                 Require(pending.Roll.Total == totals[i], "Consultar la vista previa modificó la tirada.");
@@ -95,60 +95,39 @@ namespace DescensoCartas3D.EditorTools
                 "El sello dejó de duplicar el daño de una tirada de ataque normal.");
         }
 
-        private static void ValidateLightBoots(CombatCatalog catalog)
+        /// <summary>
+        /// Turno extra: after attacking, moving or both, the active hero plays another turn at once (action and movement
+        /// back, ability recharge one turn on) and the turn order is kept. Not while a roll waits; cancelling keeps it.
+        /// </summary>
+        private static void ValidateExtraTurn(CombatCatalog catalog)
         {
             foreach (bool afterAction in new[] { false, true })
             foreach (bool alreadyMoved in new[] { false, true })
             {
                 CombatSession session = CreateItemSession(catalog);
                 HeroCombatantState hero = session.CurrentHero;
-                GrantItem(session, CombatItemKind.LightBoots);
+                GrantItem(session, CombatItemKind.ExtraTurn);
                 if (alreadyMoved)
                     Require(session.Execute(new MoveCommand()).Succeeded && session.CompleteMovement().Succeeded, "Movimiento inicial.");
                 if (afterAction)
                 {
-                    Require(session.Execute(new BasicAttackCommand()).Succeeded, "Ataque antes de las botas.");
-                    Require(!session.CanUseItem(CombatItemKind.LightBoots, out _), "Las botas no interrumpen una tirada.");
-                    Require(session.ConfirmPendingRoll().Succeeded, "Resolver ataque antes de las botas.");
+                    Require(session.Execute(new BasicAttackCommand()).Succeeded, "Ataque antes del turno extra.");
+                    Require(!session.CanUseItem(CombatItemKind.ExtraTurn, out _), "El turno extra no interrumpe una tirada.");
+                    Require(session.ConfirmPendingRoll().Succeeded, "Resolver el ataque antes del turno extra.");
                 }
-                CombatPhase returnPhase = session.Phase;
-                int uses = session.GetItemUses(CombatItemKind.LightBoots);
-                Require(session.CanUseItem(CombatItemKind.LightBoots, out _), "Las botas deben poder usarse en " + returnPhase);
-                Require(session.Execute(new UseItemCommand(CombatItemKind.LightBoots)).Succeeded
-                        && session.CancelItemUse().Succeeded && session.GetItemUses(CombatItemKind.LightBoots) == uses,
-                    "Cancelar confirmación no debe consumir botas.");
-                UseItem(session, CombatItemKind.LightBoots);
-                Require(session.CancelItemTargeting().Succeeded && session.Phase == returnPhase
-                        && session.GetItemUses(CombatItemKind.LightBoots) == uses, "Cancelar objetivo conserva fase y objeto.");
-                UseItem(session, CombatItemKind.LightBoots);
-                int other = session.Heroes[1].PartyIndex;
-                Require(!session.SelectItemTarget(other).Succeeded, "Las botas solo son para el héroe activo.");
-                Require(session.SelectItemTarget(hero.PartyIndex).Succeeded && session.Phase == returnPhase
-                        && session.GetItemUses(CombatItemKind.LightBoots) == uses - 1 && hero.BonusMoves == 1,
-                    "Aplicar botas debe conceder un movimiento y conservar la fase.");
-                Require(session.Execute(new MoveCommand()).Succeeded && session.CancelMovement().Succeeded
-                        && hero.BonusMoves == 1 && session.Phase == returnPhase, "Cancelar movimiento no gasta el bono.");
-                int availableMoves = alreadyMoved ? 1 : 2;
-                for (int move = 0; move < availableMoves; move++)
-                    Require(session.Execute(new MoveCommand()).Succeeded && session.CompleteMovement().Succeeded
-                            && session.Phase == returnPhase, "Movimiento adicional en " + returnPhase);
-                Require(hero.BonusMoves == 0 && !session.CanCurrentHeroMove, "No debe haber movimientos ilimitados.");
-                if (afterAction)
-                {
-                    Require(!session.Execute(new BasicAttackCommand()).Succeeded && !session.Execute(new AbilityCommand()).Succeeded,
-                        "Las botas no deben reabrir la acción principal.");
-                    GrantItem(session, CombatItemKind.LightBoots);
-                    UseItem(session, CombatItemKind.LightBoots);
-                    Require(session.SelectItemTarget(hero.PartyIndex).Succeeded && hero.BonusMoves == 1
-                            && session.Execute(new EndTurnCommand()).Succeeded && hero.BonusMoves == 0,
-                        "El movimiento adicional sin usar debe expirar al terminar el turno.");
-                }
+                int uses = session.GetItemUses(CombatItemKind.ExtraTurn);
+                Require(session.Execute(new UseItemCommand(CombatItemKind.ExtraTurn)).Succeeded
+                        && session.CancelItemUse().Succeeded && session.GetItemUses(CombatItemKind.ExtraTurn) == uses,
+                    "Cancelar la confirmación no debe gastar el turno extra.");
+                UseItem(session, CombatItemKind.ExtraTurn);
+                Require(session.CurrentHero == hero && session.Phase == CombatPhase.PlayerAction
+                        && session.GetItemUses(CombatItemKind.ExtraTurn) == uses - 1,
+                    "El turno extra es del mismo héroe y empieza en la elección de acción.");
+                Require(session.CanBeginBasicAttack(out _) && session.CanCurrentHeroMove,
+                    "El turno extra devuelve la acción y el movimiento.");
+                Require(session.Execute(new EndTurnCommand()).Succeeded && session.CurrentHero == session.Heroes[1],
+                    "Tras el turno extra juega el siguiente héroe del orden.");
             }
-            CombatSession chained = CreateItemSession(catalog);
-            GrantItem(chained, CombatItemKind.LightBoots);
-            typeof(HeroCombatantState).GetMethod("Chain", BindingFlags.Instance | BindingFlags.NonPublic)
-                .Invoke(chained.CurrentHero, null);
-            Require(!chained.CanUseItem(CombatItemKind.LightBoots, out _), "Las botas no permiten escapar de las cadenas.");
         }
 
         private static CombatSession CreateCannonSession(CombatCatalog catalog, int total, bool physical)

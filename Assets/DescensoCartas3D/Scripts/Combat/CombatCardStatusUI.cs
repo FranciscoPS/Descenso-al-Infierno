@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -85,6 +86,11 @@ namespace DescensoCartas3D.Combat
         private RawImage _shieldIcon;
         private Image _cooldownChip;
         private RawImage _cooldownIcon;
+        private RectTransform _effectsRow;
+        private Image _effectTemplate;
+        private readonly List<Image> _effectChips = new List<Image>(3);
+        private readonly List<EffectMark> _effects = new List<EffectMark>(3);
+        private string _displayedEffects;
         private float _shownHealth = -1f;
         private float _healthFrom;
         private float _healthTo;
@@ -312,6 +318,8 @@ namespace DescensoCartas3D.Combat
                 ConfigureVitalsLayout(currentShield > 0, showCooldown);
             }
 
+            RefreshEffectMarks(alive);
+
             if (!_hasDisplayedAlive || _displayedAlive != alive)
             {
                 _hasDisplayedAlive = true;
@@ -486,6 +494,10 @@ namespace DescensoCartas3D.Combat
             _shieldIcon = null;
             _cooldownChip = null;
             _cooldownIcon = null;
+            _effectsRow = null;
+            _effectTemplate = null;
+            _effectChips.Clear();
+            _displayedEffects = null;
             _plate = null;
             _fromPrefab = false;
             _presentationConfigured = false;
@@ -521,6 +533,17 @@ namespace DescensoCartas3D.Combat
             if (_cooldownIcon != null && _cooldownIcon.texture == null) _cooldownIcon.texture = CombatVfxIcons.Get(VfxIcon.Hourglass);
             if (_cooldownChip == null && !_isBoss) EnsureFallbackCooldownChip(); // older plate prefab without the chip
             if (_cooldownChip != null) _cooldownChip.gameObject.SetActive(false);
+            _effectsRow = plate.EffectsRow;
+            _effectTemplate = plate.EffectChipTemplate;
+            _effectChips.Clear();
+            _displayedEffects = null;
+            if (_effectTemplate != null) _effectTemplate.gameObject.SetActive(false);
+            if (_effectsRow != null)
+            {
+                // A plate placed in the card keeps the marks made in an earlier wiring: reuse them.
+                foreach (Transform child in _effectsRow)
+                    if (child.name.StartsWith("Marca_") && child.TryGetComponent(out Image existing)) _effectChips.Add(existing);
+            }
             if (_flashOverlay != null) _flashOverlay.color = new Color(1f, 1f, 1f, 0f);
             _baseScale = viewRoot.localScale;
             _lift = plate.Lift;
@@ -599,6 +622,82 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>Turns left on the ability of a living hero; 0 for the boss, the fallen and previews.</summary>
+        /// <summary>
+        /// What waits for this combatant, as small marks under its plate: the light that will save it from a lethal
+        /// blow, the bonus to its next attack or roll, or the poison on the Judge's next roll. Rebuilt only when it changes.
+        /// </summary>
+        private void RefreshEffectMarks(bool alive)
+        {
+            if (_effectsRow == null || _effectTemplate == null || _plate == null) return;
+            _effects.Clear();
+            if (alive && _combatant is HeroCombatantState hero)
+            {
+                if (hero.HasDeathWard) _effects.Add(new EffectMark(VfxIcon.Star, string.Empty, _plate.MarcaProteccion));
+                if (hero.NextAttackBonus > 0) _effects.Add(new EffectMark(VfxIcon.Sword, Signed(hero.NextAttackBonus), _plate.MarcaAtaque));
+                if (hero.NextRollBonus != 0) _effects.Add(new EffectMark(VfxIcon.Dice, Signed(hero.NextRollBonus), _plate.MarcaTirada));
+            }
+            else if (alive && _combatant is BossCombatantState)
+            {
+                CombatController owner = _boundController != null ? _boundController : controller;
+                int poison = owner != null && owner.Session != null ? owner.Session.NextBossRollModifier : 0;
+                if (poison != 0) _effects.Add(new EffectMark(VfxIcon.Dice, Signed(poison), _plate.MarcaVeneno));
+            }
+
+            var key = new System.Text.StringBuilder();
+            for (int i = 0; i < _effects.Count; i++) key.Append((int)_effects[i].Icon).Append(_effects[i].Value).Append('|');
+            string current = key.ToString();
+            if (current == _displayedEffects) return;
+            _displayedEffects = current;
+
+            while (_effectChips.Count < _effects.Count)
+            {
+                Image chip = Instantiate(_effectTemplate, _effectsRow, false);
+                chip.name = "Marca_" + _effectChips.Count;
+                _effectChips.Add(chip);
+            }
+            float width = _effectTemplate.rectTransform.sizeDelta.x;
+            float step = width + _plate.EffectSpacing;
+            float first = -(_effects.Count - 1) * step * 0.5f;
+            for (int i = 0; i < _effectChips.Count; i++)
+            {
+                Image chip = _effectChips[i];
+                if (chip == null) continue;
+                bool used = i < _effects.Count;
+                if (chip.gameObject.activeSelf != used) chip.gameObject.SetActive(used);
+                if (!used) continue;
+                EffectMark mark = _effects[i];
+                chip.rectTransform.anchoredPosition = new Vector2(first + i * step, 0f);
+                RawImage glyph = chip.GetComponentInChildren<RawImage>(true);
+                if (glyph != null)
+                {
+                    glyph.texture = CombatVfxIcons.Get(mark.Icon);
+                    glyph.color = mark.Color;
+                }
+                Text label = chip.GetComponentInChildren<Text>(true);
+                if (label != null)
+                {
+                    label.text = mark.Value;
+                    label.color = mark.Color;
+                }
+            }
+        }
+
+        private static string Signed(int value) => value > 0 ? "+" + value : value.ToString();
+
+        private readonly struct EffectMark
+        {
+            public EffectMark(VfxIcon icon, string value, Color color)
+            {
+                Icon = icon;
+                Value = value;
+                Color = color;
+            }
+
+            public VfxIcon Icon { get; }
+            public string Value { get; }
+            public Color Color { get; }
+        }
+
         private int CurrentCooldown()
         {
             return _combatant is HeroCombatantState hero && hero.IsAlive ? hero.AbilityCooldownRemaining : 0;

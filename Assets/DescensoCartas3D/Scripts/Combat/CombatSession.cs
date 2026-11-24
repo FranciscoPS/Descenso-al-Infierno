@@ -98,6 +98,8 @@ namespace DescensoCartas3D.Combat
         public PendingBossAction PendingBossAction { get; private set; }
         public CombatItemKind? PendingItemConfirmation => _pendingConfirmationItem?.Kind;
         public CombatItemKind? PendingTargetItem => _pendingTargetItem?.Kind;
+        /// <summary>What the boss's next roll will get from items (Una pizca de veneno), shown on its plate until it lands.</summary>
+        public int NextBossRollModifier => _nextBossRollModifier;
         public ItemRewardOffer ActiveRewardOffer { get; private set; }
         public CombatPhase Phase => _state.Phase;
         public int Round { get; private set; }
@@ -357,12 +359,51 @@ namespace DescensoCartas3D.Combat
             return CombatCommandResult.Success();
         }
 
+        /// <summary>
+        /// End the active hero's turn: after acting, or without acting at all (a hero may just move, or wait). Not in the
+        /// middle of a roll, a movement or the choice of an item's hero.
+        /// </summary>
         internal CombatCommandResult EndCurrentHeroTurn()
         {
-            if (Phase != CombatPhase.PostAction)
-                return CombatCommandResult.Failure("Primero debes completar la acción principal.");
+            if (Phase != CombatPhase.PostAction && Phase != CombatPhase.PlayerAction)
+                return CombatCommandResult.Failure("Ahora no se puede terminar el turno.");
             FinishHeroTurn();
             return CombatCommandResult.Success();
+        }
+
+        /// <summary>
+        /// "Turno extra": the active hero's turn ends as any turn ends (turn immunity and spare moves go) and a new one
+        /// starts at once for the same hero, as every turn starts: its ability recharge advances one turn, its movement
+        /// comes back and the slot it stands on acts. Then it can attack, use its ability and move again. The turn
+        /// order does not change: the next hero still plays after this one.
+        /// </summary>
+        internal void BeginExtraTurn()
+        {
+            HeroCombatantState hero = CurrentHero;
+            if (hero == null || !hero.IsAlive) return;
+            PendingRoll = null;
+            MovementHero = null;
+            for (int i = 0; i < _heroes.Count; i++)
+            {
+                _heroes[i].ClearTurnImmunity();
+                _heroes[i].ClearBonusMoves();
+            }
+
+            hero.BeginTurn();
+            // Source and target are the same hero: that is what tells the presentation this turn is an extra one.
+            Publish(
+                CombatEventType.Turn,
+                $"Turno extra de {hero.DisplayName}. PV {hero.Health}/{hero.MaxHealth}, escudo {hero.Shield}.",
+                hero,
+                hero);
+            ResolveSlotEffect(hero);
+            if (IsTerminal) return;
+            if (!hero.IsAlive)
+            {
+                FinishHeroTurn();
+                return;
+            }
+            TransitionTo(CombatPhase.PlayerAction);
         }
 
         public CombatCommandResult ExecuteNextBossAction()
@@ -596,7 +637,7 @@ namespace DescensoCartas3D.Combat
             DiceRoll roll = CreatePlayerRoll(CurrentHero.Definition.BasicAttackDice);
             int attackBonus = CurrentHero.ConsumeNextAttackBonus();
             int rollBonus = CurrentHero.ConsumeNextRollBonus();
-            if (attackBonus != 0) roll.AddModifier("Rabia", attackBonus);
+            if (attackBonus != 0) roll.AddModifier("Pacto", attackBonus);
             if (rollBonus != 0) roll.AddModifier("Casilla", rollBonus);
             return BeginPendingRoll("Ataque básico", roll, new BasicAttackResolution());
         }
@@ -1324,6 +1365,15 @@ namespace DescensoCartas3D.Combat
                     for (int i = 0; i < _heroes.Count; i++)
                     {
                         if (_heroes[i].IsAlive) targets.Add(_heroes[i]);
+                    }
+                    break;
+                case CombatTargetPattern.SelfAndAdjacentAllies:
+                    targets.Add(actor);
+                    _spatial.FillAdjacentAllies(actor, _adjacentHeroes);
+                    for (int i = 0; i < _adjacentHeroes.Count; i++)
+                    {
+                        HeroCombatantState target = _adjacentHeroes[i];
+                        if (target != null && target.IsAlive && target != actor) targets.Add(target);
                     }
                     break;
             }

@@ -138,8 +138,8 @@ namespace DescensoCartas3D.Tests.EditMode
             try
             {
                 // Act
-                string shield = catalog.ResolveHero("Carta_2").Ability.Description;
-                string heal = catalog.ResolveHero("Carta_3").Ability.Description;
+                string shield = catalog.ResolveHero("Carta_3").Ability.Description; // El Golem: Muralla de Piedra
+                string heal = catalog.ResolveHero("Carta_2").Ability.Description;   // El Ahorcado: Ofrenda
 
                 // Assert
                 CombatKeywords.Find(shield, _matches);

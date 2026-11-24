@@ -192,8 +192,10 @@ namespace DescensoCartas3D.Combat
             {
                 case CombatItemKind.LightFragment:
                     return "Elige al héroe que quieres proteger.";
-                case CombatItemKind.LightBoots:
-                    return "Elige al héroe activo: gana un movimiento extra.";
+                case CombatItemKind.ExtraTurn:
+                    return session.CurrentHero != null
+                        ? $"{session.CurrentHero.DisplayName} juega otro turno: vuelve a actuar y a moverse."
+                        : "El héroe activo juega otro turno.";
                 case CombatItemKind.GlassCannon:
                     return "Se tiran 10d10.";
                 default:

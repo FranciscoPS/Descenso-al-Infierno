@@ -15,8 +15,6 @@ namespace DescensoCartas3D.Combat
     [RequireComponent(typeof(TMP_Text))]
     public sealed class CombatKeywordTextPro : MonoBehaviour
     {
-        private const string CatalogResource = "CombatData/DefaultCombatCatalog";
-
         [Tooltip("Carta del héroe (Carta_1, Carta_2...) cuya habilidad se muestra, tal como la describe el combate. Vacío: se usa el texto escrito en la etiqueta.")]
         [SerializeField] private string abilityOfCard;
         [Tooltip("Color de las palabras clave en su punto más vivo.")]
@@ -27,8 +25,6 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Range(0.2f, 4f)] private float blinkRate = 1.4f;
         [Tooltip("Mostrar el dibujo al pasar el cursor por una palabra clave.")]
         [SerializeField] private bool showTooltip = true;
-
-        private static CombatCatalog _catalog;
 
         private readonly List<CombatKeywordMatch> _matches = new List<CombatKeywordMatch>(3);
         private TMP_Text _text;
@@ -64,8 +60,8 @@ namespace DescensoCartas3D.Combat
         private static string AbilityDescription(string cardKey)
         {
             if (string.IsNullOrWhiteSpace(cardKey)) return null;
-            if (_catalog == null) _catalog = Resources.Load<CombatCatalog>(CatalogResource);
-            HeroDefinition hero = _catalog != null ? _catalog.ResolveHero(cardKey) : null;
+            CombatCatalog catalog = CombatCatalog.LoadDefault();
+            HeroDefinition hero = catalog != null ? catalog.ResolveHero(cardKey) : null;
             if (hero?.Ability == null)
             {
                 Debug.LogWarning($"[UI] El catálogo de combate no tiene la carta '{cardKey}'; se deja el texto de la etiqueta.");

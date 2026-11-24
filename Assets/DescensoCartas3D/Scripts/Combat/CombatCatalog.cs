@@ -38,6 +38,18 @@ namespace DescensoCartas3D.Combat
             startingItems = CreateDefaultItems();
         }
 
+        /// <summary>Resources path of the catalog the game plays with.</summary>
+        public const string DefaultResource = "CombatData/DefaultCombatCatalog";
+
+        private static CombatCatalog _default;
+
+        /// <summary>The catalog the game plays with (Resources/CombatData/DefaultCombatCatalog), for screens outside combat.</summary>
+        public static CombatCatalog LoadDefault()
+        {
+            if (_default == null) _default = Resources.Load<CombatCatalog>(DefaultResource);
+            return _default;
+        }
+
         public static CombatCatalog CreateRuntimeDefaults()
         {
             var catalog = CreateInstance<CombatCatalog>();
@@ -50,27 +62,28 @@ namespace DescensoCartas3D.Combat
         {
             return new[]
             {
+                // The card art decides who is who: Carta_1 is El Mago, Carta_2 El Ahorcado (healer), Carta_3 El Golem (tank).
                 new HeroDefinition(
-                    "Carta_1", "filippo", "Filippo Argenti", "DPS", 22, 3, new DiceSpec(1, 10),
+                    "Carta_1", "mago", "El Mago", "Atacante", 22, 3, new DiceSpec(1, 10),
                     new AbilityDefinition(
-                        "Rabia Temeraria", 2, new DiceSpec(1, 6), CombatTargetPattern.Self,
+                        "Pacto Arcano", 2, new DiceSpec(1, 6), CombatTargetPattern.Self,
                         new CombatEffectDefinition(CombatEffectKind.TrueDamage, EffectAmountMode.RollTotal),
                         new CombatEffectDefinition(CombatEffectKind.NextAttackBonus, EffectAmountMode.Fixed, 6)),
                     new Color(0.85f, 0.25f, 0.15f)),
                 new HeroDefinition(
-                    "Carta_2", "nicolas", "Nicolás III", "Tanque", 26, 1, new DiceSpec(1, 6),
+                    "Carta_2", "ahorcado", "El Ahorcado", "Curador", 20, 2, new DiceSpec(1, 8),
                     new AbilityDefinition(
-                        "Escudo Divino", 2, new DiceSpec(1, 6), CombatTargetPattern.SelfAndBehind,
-                        new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)),
-                    new Color(0.25f, 0.55f, 0.95f)),
-                new HeroDefinition(
-                    "Carta_3", "cleopatra", "Cleopatra", "Curadora", 20, 2, new DiceSpec(1, 8),
-                    new AbilityDefinition(
-                        "Amor Dorado", 2, new DiceSpec(1, 8), CombatTargetPattern.AdjacentAllies,
+                        "Ofrenda", 2, new DiceSpec(1, 8), CombatTargetPattern.SelfAndAdjacentAllies,
                         new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal)),
                     new Color(0.92f, 0.75f, 0.25f)),
                 new HeroDefinition(
-                    "Carta_4", "pecador_1", "Pecador 1", "DPS", 24, 4, new DiceSpec(1, 8),
+                    "Carta_3", "golem", "El Golem", "Tanque", 26, 1, new DiceSpec(1, 6),
+                    new AbilityDefinition(
+                        "Muralla de Piedra", 2, new DiceSpec(1, 6), CombatTargetPattern.SelfAndBehind,
+                        new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)),
+                    new Color(0.25f, 0.55f, 0.95f)),
+                new HeroDefinition(
+                    "Carta_4", "pecador_1", "Pecador 1", "Atacante", 24, 4, new DiceSpec(1, 8),
                     new AbilityDefinition(
                         "Golpe Condenado", 2, new DiceSpec(2, 6), CombatTargetPattern.Boss,
                         new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.RollTotal)),
@@ -123,7 +136,7 @@ namespace DescensoCartas3D.Combat
                 new CombatItemDefinition(CombatItemKind.Poison),
                 new CombatItemDefinition(CombatItemKind.StepBack),
                 new CombatItemDefinition(CombatItemKind.LightFragment),
-                new CombatItemDefinition(CombatItemKind.LightBoots),
+                new CombatItemDefinition(CombatItemKind.ExtraTurn),
                 new CombatItemDefinition(CombatItemKind.GlassCannon)
             };
         }

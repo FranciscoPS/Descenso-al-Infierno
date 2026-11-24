@@ -64,5 +64,29 @@ namespace DescensoCartas3D.Combat
         public Image CooldownChip => cooldownChip;
         public RawImage CooldownIcon => cooldownIcon;
         public Text CooldownText => cooldownText;
+
+        [Header("Marcas de efectos pendientes")]
+        [Tooltip("Fila de marcas bajo la placa: lo que espera a este combatiente (la protección de Fragmento de luz, el bono a su próximo ataque o tirada, el veneno en la próxima tirada del Juez).")]
+        [SerializeField] private RectTransform effectsRow;
+        [Tooltip("Plantilla (inactiva) de una marca: una placa pequeña con un icono (RawImage) y un número (Text).")]
+        [SerializeField] private Image effectChipTemplate;
+        [Tooltip("Separación entre marcas.")]
+        [SerializeField, Min(0f)] private float effectSpacing = 8f;
+        [Tooltip("Color de la marca de Fragmento de luz (sobrevive a un golpe letal).")]
+        [SerializeField] private Color marcaProteccion = new Color(1f, 0.93f, 0.62f, 1f);
+        [Tooltip("Color de la marca de bono al próximo ataque.")]
+        [SerializeField] private Color marcaAtaque = new Color(1f, 0.55f, 0.3f, 1f);
+        [Tooltip("Color de la marca de bono a la próxima tirada.")]
+        [SerializeField] private Color marcaTirada = new Color(0.98f, 0.84f, 0.32f, 1f);
+        [Tooltip("Color de la marca de veneno en la próxima tirada del Juez.")]
+        [SerializeField] private Color marcaVeneno = new Color(0.5f, 0.92f, 0.38f, 1f);
+
+        public RectTransform EffectsRow => effectsRow;
+        public Image EffectChipTemplate => effectChipTemplate;
+        public float EffectSpacing => effectSpacing;
+        public Color MarcaProteccion => marcaProteccion;
+        public Color MarcaAtaque => marcaAtaque;
+        public Color MarcaTirada => marcaTirada;
+        public Color MarcaVeneno => marcaVeneno;
     }
 }

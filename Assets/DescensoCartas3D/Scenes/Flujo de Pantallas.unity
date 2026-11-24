@@ -3986,6 +3986,7 @@ GameObject:
   - component: {fileID: 524087865}
   - component: {fileID: 524087867}
   - component: {fileID: 524087866}
+  - component: {fileID: 524087868}
   m_Layer: 5
   m_Name: DPSZoom
   m_TagString: Untagged
@@ -4057,6 +4058,23 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 524087864}
   m_CullTransparentMesh: 1
+--- !u!114 &524087868
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 524087864}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: facf5437c6d4f4b33a60329ea8990a44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.HeroCardData
+  cardKey: Carta_1
+  health: {fileID: 758125519}
+  attackDie: {fileID: 1255753094}
+  abilityDie: {fileID: 113761673}
+  abilityName: {fileID: 1207530194}
 --- !u!1 &540964727
 GameObject:
   m_ObjectHideFlags: 0
@@ -5556,7 +5574,7 @@ PrefabInstance:
     - target: {fileID: 60822006984970613, guid: f900e49c872a16048979a75814e5d767, type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: fe9ece8f1599e184c8a83daccc7745c9, type: 3}
+      objectReference: {fileID: 21300000, guid: f362adda17b68464fb8f1eaaacb3bf25, type: 3}
     - target: {fileID: 150288483123502812, guid: f900e49c872a16048979a75814e5d767, type: 3}
       propertyPath: m_AnchoredPosition.x
       value: 63.3
@@ -5708,7 +5726,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8237572457529677532, guid: f900e49c872a16048979a75814e5d767, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 718083963}
   m_SourcePrefab: {fileID: 100100000, guid: f900e49c872a16048979a75814e5d767, type: 3}
 --- !u!224 &718083957 stripped
 RectTransform:
@@ -5731,6 +5752,56 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dc70fdcbf936fc14087c14b7d671d332, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UICards
+--- !u!114 &718083960 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4844871124219369563, guid: f900e49c872a16048979a75814e5d767, type: 3}
+  m_PrefabInstance: {fileID: 718083956}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+--- !u!114 &718083961 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4878746781530202722, guid: f900e49c872a16048979a75814e5d767, type: 3}
+  m_PrefabInstance: {fileID: 718083956}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+--- !u!114 &718083962 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6340800636313799930, guid: f900e49c872a16048979a75814e5d767, type: 3}
+  m_PrefabInstance: {fileID: 718083956}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+--- !u!114 &718083963
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 718083958}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: facf5437c6d4f4b33a60329ea8990a44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.HeroCardData
+  cardKey: Carta_2
+  health: {fileID: 718083962}
+  attackDie: {fileID: 718083961}
+  abilityDie: {fileID: 718083960}
+  abilityName: {fileID: 0}
 --- !u!1 &726096434
 GameObject:
   m_ObjectHideFlags: 0
@@ -7747,9 +7818,9 @@ MonoBehaviour:
   m_fontSize: 36
   m_fontSizeBase: 36
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 16
+  m_fontSizeMax: 36
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -8689,7 +8760,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ceccfd7fb7acc46ceb7e1cf25d16db6d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatKeywordTextPro
-  abilityOfCard: Carta_2
+  abilityOfCard: Carta_3
   keywordColor: {r: 1, g: 0.32, b: 0.27, a: 1}
   keywordDim: {r: 0.55, g: 0.1, b: 0.12, a: 1}
   blinkRate: 1.4
@@ -9311,9 +9382,9 @@ MonoBehaviour:
   m_fontSize: 36
   m_fontSizeBase: 36
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 16
+  m_fontSizeMax: 36
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -11507,7 +11578,8 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Cura 1d8 PV a los aliados adyacentes (puede superar el m\xE1ximo)."
+  m_text: "Cura 1d8 PV a s\xED mismo y a los aliados adyacentes (puede superar el
+    m\xE1ximo)."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
   m_sharedMaterial: {fileID: -6192555389172494766, guid: aede72f3e29c34fe6a8d90e8f8eb6955, type: 2}
@@ -11599,7 +11671,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ceccfd7fb7acc46ceb7e1cf25d16db6d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatKeywordTextPro
-  abilityOfCard: Carta_3
+  abilityOfCard: Carta_2
   keywordColor: {r: 1, g: 0.32, b: 0.27, a: 1}
   keywordDim: {r: 0.55, g: 0.1, b: 0.12, a: 1}
   blinkRate: 1.4
@@ -12195,6 +12267,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dc70fdcbf936fc14087c14b7d671d332, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UICards
+--- !u!114 &1594068460
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1594068457}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: facf5437c6d4f4b33a60329ea8990a44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.HeroCardData
+  cardKey: Carta_1
+  health: {fileID: 3796529470298156868}
+  attackDie: {fileID: 3796529470298156867}
+  abilityDie: {fileID: 3796529470298156866}
+  abilityName: {fileID: 0}
 --- !u!1001 &1611290803
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -12206,7 +12295,7 @@ PrefabInstance:
     - target: {fileID: 60822006984970613, guid: f900e49c872a16048979a75814e5d767, type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: f362adda17b68464fb8f1eaaacb3bf25, type: 3}
+      objectReference: {fileID: 21300000, guid: fe9ece8f1599e184c8a83daccc7745c9, type: 3}
     - target: {fileID: 150288483123502812, guid: f900e49c872a16048979a75814e5d767, type: 3}
       propertyPath: m_AnchoredPosition.x
       value: 61
@@ -12370,7 +12459,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8237572457529677532, guid: f900e49c872a16048979a75814e5d767, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1611290810}
   m_SourcePrefab: {fileID: 100100000, guid: f900e49c872a16048979a75814e5d767, type: 3}
 --- !u!224 &1611290804 stripped
 RectTransform:
@@ -12393,6 +12485,56 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dc70fdcbf936fc14087c14b7d671d332, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UICards
+--- !u!114 &1611290807 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4844871124219369563, guid: f900e49c872a16048979a75814e5d767, type: 3}
+  m_PrefabInstance: {fileID: 1611290803}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+--- !u!114 &1611290808 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4878746781530202722, guid: f900e49c872a16048979a75814e5d767, type: 3}
+  m_PrefabInstance: {fileID: 1611290803}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+--- !u!114 &1611290809 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6340800636313799930, guid: f900e49c872a16048979a75814e5d767, type: 3}
+  m_PrefabInstance: {fileID: 1611290803}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+--- !u!114 &1611290810
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1611290805}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: facf5437c6d4f4b33a60329ea8990a44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.HeroCardData
+  cardKey: Carta_3
+  health: {fileID: 1611290809}
+  attackDie: {fileID: 1611290808}
+  abilityDie: {fileID: 1611290807}
+  abilityName: {fileID: 0}
 --- !u!1 &1639303763
 GameObject:
   m_ObjectHideFlags: 0
@@ -13236,6 +13378,7 @@ GameObject:
   - component: {fileID: 1749609167}
   - component: {fileID: 1749609169}
   - component: {fileID: 1749609168}
+  - component: {fileID: 1749609170}
   m_Layer: 5
   m_Name: HLRZoom
   m_TagString: Untagged
@@ -13289,7 +13432,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 5fe4ff54b334c97408eb6586d03ca49f, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 5a4ee75289696164a85d301b35c20533, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -13307,6 +13450,23 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1749609166}
   m_CullTransparentMesh: 1
+--- !u!114 &1749609170
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1749609166}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: facf5437c6d4f4b33a60329ea8990a44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.HeroCardData
+  cardKey: Carta_2
+  health: {fileID: 1245517230}
+  attackDie: {fileID: 1905305181}
+  abilityDie: {fileID: 393563708}
+  abilityName: {fileID: 1847800419}
 --- !u!1 &1757154080
 GameObject:
   m_ObjectHideFlags: 0
@@ -13904,9 +14064,9 @@ MonoBehaviour:
   m_fontSize: 36
   m_fontSizeBase: 36
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 16
+  m_fontSizeMax: 36
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -15928,6 +16088,7 @@ GameObject:
   - component: {fileID: 2069113316}
   - component: {fileID: 2069113318}
   - component: {fileID: 2069113317}
+  - component: {fileID: 2069113319}
   m_Layer: 5
   m_Name: TNKZoom
   m_TagString: Untagged
@@ -15981,7 +16142,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 5a4ee75289696164a85d301b35c20533, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 5fe4ff54b334c97408eb6586d03ca49f, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -15999,6 +16160,23 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2069113315}
   m_CullTransparentMesh: 1
+--- !u!114 &2069113319
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2069113315}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: facf5437c6d4f4b33a60329ea8990a44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.HeroCardData
+  cardKey: Carta_3
+  health: {fileID: 502603545}
+  attackDie: {fileID: 1857632037}
+  abilityDie: {fileID: 1230189809}
+  abilityName: {fileID: 955130551}
 --- !u!1 &2080649087
 GameObject:
   m_ObjectHideFlags: 0
@@ -16995,7 +17173,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3460850596638170372, guid: f900e49c872a16048979a75814e5d767, type: 3}
       propertyPath: m_text
-      value: Boost
+      value: Ataque
       objectReference: {fileID: 0}
     - target: {fileID: 4844871124219369563, guid: f900e49c872a16048979a75814e5d767, type: 3}
       propertyPath: m_text
@@ -17028,8 +17206,44 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8237572457529677532, guid: f900e49c872a16048979a75814e5d767, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1594068460}
   m_SourcePrefab: {fileID: 100100000, guid: f900e49c872a16048979a75814e5d767, type: 3}
+--- !u!114 &3796529470298156866 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4844871124219369563, guid: f900e49c872a16048979a75814e5d767, type: 3}
+  m_PrefabInstance: {fileID: 3796529470298156865}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+--- !u!114 &3796529470298156867 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4878746781530202722, guid: f900e49c872a16048979a75814e5d767, type: 3}
+  m_PrefabInstance: {fileID: 3796529470298156865}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+--- !u!114 &3796529470298156868 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6340800636313799930, guid: f900e49c872a16048979a75814e5d767, type: 3}
+  m_PrefabInstance: {fileID: 3796529470298156865}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

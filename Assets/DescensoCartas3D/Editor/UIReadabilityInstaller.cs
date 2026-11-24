@@ -56,9 +56,9 @@ namespace DescensoCartas3D.EditorTools
         /// <summary>Character selection: the zoomed card of each hero and its card in the combat catalog.</summary>
         private static readonly (string zoom, string cardKey)[] SelectionAbilities =
         {
-            ("DPSZoom", "Carta_1"),
-            ("TNKZoom", "Carta_2"),
-            ("HLRZoom", "Carta_3"),
+            ("DPSZoom", "Carta_1"), // El Mago
+            ("TNKZoom", "Carta_3"), // El Golem, the tank
+            ("HLRZoom", "Carta_2"), // El Ahorcado, the healer
         };
 
         [MenuItem("Tools/Descenso al Infierno/UI/Aplicar tipografía legible, botones y palabras clave")]
@@ -198,9 +198,14 @@ namespace DescensoCartas3D.EditorTools
             {
                 changes += Ensure<CombatLabelObstacle>(Find(root, "AccionContexto"));
             }
-            else if (prefabName == "RegistroCombate" || prefabName == "PlacaEstadoHeroe" || prefabName == "PlacaEstadoJefe")
+            else if (prefabName == "RegistroCombate")
             {
                 changes += Ensure<CombatLabelObstacle>(root);
+            }
+            else if (prefabName == "PlacaEstadoHeroe" || prefabName == "PlacaEstadoJefe")
+            {
+                changes += Ensure<CombatLabelObstacle>(root);
+                changes += AddPlateEffectsRow(root, prefabName == "PlacaEstadoJefe");
             }
             return changes;
         }
@@ -310,6 +315,59 @@ namespace DescensoCartas3D.EditorTools
             text.resizeTextMinSize = minimum;
             text.resizeTextMaxSize = maximum;
             text.verticalOverflow = VerticalWrapMode.Truncate;
+            return 1;
+        }
+
+        /// <summary>
+        /// The row of pending-effect marks of a status plate (Fragmento de luz, bonus to the next attack or roll, poison
+        /// on the Judge), with a mark template copied from the plate's own chip so it looks the same. A hero's row hangs
+        /// under its plate, over the top of its card. The Judge's plate stands on the edge of its card, with the banner
+        /// above and the braziers beside it, so its single mark goes inside the plate, in the left slot of the health
+        /// row (where a hero shows its recharge).
+        /// </summary>
+        private static int AddPlateEffectsRow(Transform root, bool boss)
+        {
+            CombatStatusPlate plate = root.GetComponent<CombatStatusPlate>();
+            if (plate == null) return 0;
+            var serialized = new SerializedObject(plate);
+            SerializedProperty row = serialized.FindProperty("effectsRow");
+            SerializedProperty template = serialized.FindProperty("effectChipTemplate");
+            if (row.objectReferenceValue != null && template.objectReferenceValue != null) return 0;
+            Image source = plate.CooldownChip != null ? plate.CooldownChip : plate.ShieldChip;
+            if (source == null) return 0;
+
+            var rowObject = new GameObject("Marcas", typeof(RectTransform));
+            var rowRect = (RectTransform)rowObject.transform;
+            rowRect.SetParent(root, false);
+            float chipHeight = 58f;
+            if (boss)
+            {
+                rowRect.anchorMin = new Vector2(0f, 0.06f);
+                rowRect.anchorMax = new Vector2(0f, 0.52f);
+                rowRect.pivot = new Vector2(0f, 0.5f);
+                rowRect.sizeDelta = new Vector2(118f, 0f);
+                rowRect.anchoredPosition = new Vector2(8f, 0f);
+                chipHeight = Mathf.Max(40f, (0.52f - 0.06f) * ((RectTransform)root).sizeDelta.y - 6f);
+            }
+            else
+            {
+                rowRect.anchorMin = rowRect.anchorMax = new Vector2(0.5f, 0f);
+                rowRect.pivot = new Vector2(0.5f, 1f);
+                rowRect.sizeDelta = new Vector2(420f, 64f);
+                rowRect.anchoredPosition = new Vector2(0f, -6f);
+            }
+
+            Image chip = Object.Instantiate(source, rowRect, false);
+            chip.name = "MarcaPlantilla";
+            RectTransform chipRect = chip.rectTransform;
+            chipRect.anchorMin = chipRect.anchorMax = chipRect.pivot = new Vector2(0.5f, 0.5f);
+            chipRect.sizeDelta = new Vector2(118f, chipHeight);
+            chipRect.anchoredPosition = Vector2.zero;
+            chip.gameObject.SetActive(false);
+
+            row.objectReferenceValue = rowRect;
+            template.objectReferenceValue = chip;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
             return 1;
         }
 

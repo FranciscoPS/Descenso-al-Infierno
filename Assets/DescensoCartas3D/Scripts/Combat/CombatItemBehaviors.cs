@@ -100,32 +100,24 @@ namespace DescensoCartas3D.Combat
         }
     }
 
-    internal sealed class LightBootsItemBehavior : TargetedHeroItemBehavior
+    /// <summary>
+    /// "Turno extra": the active hero plays another turn right away (see <see cref="CombatSession.BeginExtraTurn"/>).
+    /// No hero to choose: it is always the active one. Not while a roll waits to be accepted.
+    /// </summary>
+    internal sealed class ExtraTurnItemBehavior : CombatItemBehaviorBase
     {
-        public override CombatItemKind Kind => CombatItemKind.LightBoots;
+        public override CombatItemKind Kind => CombatItemKind.ExtraTurn;
 
         public override string Validate(CombatSession session)
         {
             if (session.Phase != CombatPhase.PlayerAction && session.Phase != CombatPhase.PostAction)
-                return "Usa las botas ligeras antes o después de la acción principal, antes de terminar el turno.";
-            if (session.CurrentHero != null && session.CurrentHero.IsChained)
-                return CombatSession.ChainedMovementReason(session.CurrentHero);
+                return "Úsalo durante el turno, fuera de una tirada.";
             return string.Empty;
         }
 
-        public override string ValidateTarget(CombatSession session, HeroCombatantState target)
-            => target == session.CurrentHero
-                ? string.Empty
-                : "Las botas ligeras solo pueden usarse sobre el héroe activo.";
-
         public override void Apply(CombatSession session, HeroCombatantState target)
         {
-            target.AddBonusMove();
-            session.Publish(
-                CombatEventType.Item,
-                $"{target.DisplayName} obtiene un movimiento adicional durante este turno.",
-                session.CurrentHero,
-                target);
+            session.BeginExtraTurn();
         }
     }
 
@@ -154,7 +146,7 @@ namespace DescensoCartas3D.Combat
                 new PoisonItemBehavior(),
                 new StepBackItemBehavior(),
                 new LightFragmentItemBehavior(),
-                new LightBootsItemBehavior(),
+                new ExtraTurnItemBehavior(),
                 new GlassCannonItemBehavior()
             };
 

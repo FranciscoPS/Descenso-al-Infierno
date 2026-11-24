@@ -10,7 +10,9 @@ namespace DescensoCartas3D.Combat
         Boss,
         SelfAndBehind,
         AdjacentAllies,
-        AllHeroes
+        AllHeroes,
+        /// <summary>The caster and its adjacent allies: never left without a target by an empty neighbourhood.</summary>
+        SelfAndAdjacentAllies
     }
 
     public enum CombatEffectKind
@@ -37,7 +39,8 @@ namespace DescensoCartas3D.Combat
         Poison,
         StepBack,
         LightFragment,
-        LightBoots,
+        /// <summary>"Turno extra" (was "Botas ligeras"): the active hero plays another turn. Same serialized value.</summary>
+        ExtraTurn,
         GlassCannon
     }
 
@@ -203,6 +206,8 @@ namespace DescensoCartas3D.Combat
                     return " a los aliados adyacentes";
                 case CombatTargetPattern.AllHeroes:
                     return " a todos los héroes";
+                case CombatTargetPattern.SelfAndAdjacentAllies:
+                    return " a sí mismo y a los aliados adyacentes";
                 default:
                     return " al objetivo";
             }
@@ -432,8 +437,8 @@ namespace DescensoCartas3D.Combat
                         return "−10 a la tirada; luego quien tiró se cura 10 PV.";
                     case CombatItemKind.LightFragment:
                         return "Salva a un héroe de un golpe letal: queda con 1 PV e inmune ese turno.";
-                    case CombatItemKind.LightBoots:
-                        return "Un movimiento extra este turno (no si está encadenado).";
+                    case CombatItemKind.ExtraTurn:
+                        return "El héroe activo juega otro turno: vuelve a actuar y a moverse, y su recarga avanza.";
                     case CombatItemKind.GlassCannon:
                         return "Tira 10d10. Más de 50: de 15 a 70 de daño al jefe. Si no: 1d6 a todos los héroes.";
                     default:
@@ -460,8 +465,8 @@ namespace DescensoCartas3D.Combat
                         return CombatColorPalette.Heal;
                     case CombatItemKind.LightFragment:
                         return CombatColorPalette.Shield;
-                    case CombatItemKind.LightBoots:
-                        return CombatColorPalette.Shield;
+                    case CombatItemKind.ExtraTurn:
+                        return CombatColorPalette.Utility;
                     case CombatItemKind.GlassCannon:
                         return CombatColorPalette.Damage;
                     default:
@@ -493,8 +498,8 @@ namespace DescensoCartas3D.Combat
                     return "Un paso atrás";
                 case CombatItemKind.LightFragment:
                     return "Fragmento de luz";
-                case CombatItemKind.LightBoots:
-                    return "Botas ligeras";
+                case CombatItemKind.ExtraTurn:
+                    return "Turno extra";
                 case CombatItemKind.GlassCannon:
                     return "Cañón de cristal";
                 default:

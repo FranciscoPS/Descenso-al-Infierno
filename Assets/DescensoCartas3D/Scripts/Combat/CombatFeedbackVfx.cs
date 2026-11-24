@@ -1551,7 +1551,9 @@ namespace DescensoCartas3D.Combat
                 return;
             }
             var beat = new Beat { Kind = BeatKind.Turn, Source = actor, Duration = CombatPacing.Turn, Label = "turn" };
-            beat.Build = b => BuildTurn(b, actor, boss, null);
+            // A turn event whose target is its own hero is a "Turno extra" (CombatSession.BeginExtraTurn).
+            string title = !boss && actor != null && combatEvent.Target == actor ? "TURNO EXTRA " + Genitive(actor) : null;
+            beat.Build = b => BuildTurn(b, actor, boss, title);
             Enqueue(beat);
         }
 
