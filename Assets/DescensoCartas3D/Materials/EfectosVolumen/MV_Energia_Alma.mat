@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: MV_Energia_Alma
+  m_Shader: {fileID: 4800000, guid: 1f223936677f589428f3a75aa5754f2c, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords:
+  - _RUIDOENESPACIO_ON
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _Cull: 2
+    - _Escalones: 3
+    - _FiloErosion: 6
+    - _Fresnel: 2
+    - _FuerzaRuido: 0.4
+    - _FundidoBase: 0
+    - _FundidoPunta: 0
+    - _Intensidad: 1.4
+    - _Nucleo: 0.9
+    - _RuidoEnEspacio: 1
+    - _ZTest: 4
+    m_Colors:
+    - _ColorBorde: {r: 1.5247059, g: 1.7223529, b: 1.8, a: 1}
+    - _ColorCuerpo: {r: 0.56078434, g: 0.84705883, b: 1, a: 1}
+    - _ColorNucleo: {r: 2.4, g: 2.4, b: 2.4, a: 1}
+    - _EscalaRuido: {r: 5, g: 3, b: 0, a: 0}
+    - _Flujo: {r: 0, g: 2, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

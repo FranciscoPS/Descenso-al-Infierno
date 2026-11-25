@@ -59,7 +59,11 @@ namespace DescensoCartas3D.Combat
             _button = GetComponent<Button>();
             _plate = _button.targetGraphic;
             if (_plate != null) _plateColor = _plate.color;
-            _labels = GetComponentsInChildren<Text>(true);
+            // A cooldown clock on the button (CombatRecargaView) keeps its own colours: it must read while the plate is grey.
+            var labels = new System.Collections.Generic.List<Text>();
+            foreach (Text label in GetComponentsInChildren<Text>(true))
+                if (label.GetComponentInParent<CombatRecargaView>(true) == null) labels.Add(label);
+            _labels = labels.ToArray();
             _labelColors = new Color[_labels.Length];
             for (int i = 0; i < _labels.Length; i++) _labelColors[i] = _labels[i].color;
             _baseScale = transform.localScale;

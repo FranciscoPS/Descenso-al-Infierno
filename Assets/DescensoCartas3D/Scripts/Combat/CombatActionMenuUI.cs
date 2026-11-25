@@ -612,6 +612,8 @@ namespace DescensoCartas3D.Combat
             attackButton.interactable = controller.CanAttack(_selectedCard, out _);
             abilityButton.interactable = controller.CanUseAbility(_selectedCard, out _);
             moveButton.interactable = controller.CanMove(_selectedCard, out _);
+            // The ability button carries its own cooldown clock, so the turns left read on the button too.
+            if (_detailView != null && _detailView.recargaHabilidad != null) _detailView.recargaHabilidad.Mostrar(cooldown);
         }
 
         private static string CooldownText(int remaining, int baseTurns)

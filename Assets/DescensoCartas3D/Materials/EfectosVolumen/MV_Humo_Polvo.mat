@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: MV_Humo_Polvo
+  m_Shader: {fileID: 4800000, guid: fe8a5a1de972fb34b98d333e892ee5a4, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _CorteLuz: 0.42
+    - _CorteSombra: -0.05
+    - _Emision: 0
+    - _EmisionCae: 0.85
+    - _EscalaGrumos: 2.2
+    - _FiloErosion: 1
+    - _FuerzaBorde: 0.18
+    - _FundidoMesa: 8
+    - _Grumos: 0.5
+    - _Hervor: 12
+    - _Lobulos: 0.4
+    - _LuzEscenario: 0
+    - _Relieve: 0.9
+    - _Tinta: 0.05
+    - _ZTest: 4
+    m_Colors:
+    - _ColorBorde: {r: 1, g: 0.95686275, b: 0.87058824, a: 1}
+    - _ColorEmision: {r: 0, g: 0, b: 0, a: 1}
+    - _ColorLuz: {r: 0.8039216, g: 0.7764706, b: 0.69803923, a: 1}
+    - _ColorMedio: {r: 0.58431375, g: 0.56078434, b: 0.4862745, a: 1}
+    - _ColorSombra: {r: 0.36862746, g: 0.3529412, b: 0.3019608, a: 1}
+    - _ColorTinta: {r: 0.14901961, g: 0.14117648, b: 0.12156863, a: 0.6}
+    - _LuzVista: {r: -0.72, g: 0.55, b: 0.3, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

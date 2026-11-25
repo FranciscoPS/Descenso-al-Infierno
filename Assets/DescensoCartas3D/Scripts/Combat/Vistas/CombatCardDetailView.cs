@@ -14,6 +14,8 @@ namespace DescensoCartas3D.Combat
         public Image ilustracion;
         [Tooltip("Se muestra en lugar de la ilustración cuando la carta no tiene sprite asignado. Puede quedar vacío.")]
         public Sprite ilustracionPorDefecto;
+        [Tooltip("Reloj con los turnos que faltan, sobre el botón Habilidad (solo se ve mientras la habilidad está en recarga).")]
+        public CombatRecargaView recargaHabilidad;
 
         public void Mostrar(Sprite sprite)
         {

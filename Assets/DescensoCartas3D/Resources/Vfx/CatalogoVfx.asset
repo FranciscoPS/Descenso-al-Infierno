@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Vfx.VfxCatalogo
   escalaGolpes: 0.72
   escalaProyectiles: 0.7
+  escalaVolumen: 1
   umbralGolpeFuerte: 0.55
   colorAtaque: {r: 0.92, g: 0.16, b: 0.24, a: 1}
   colorHeroe: {r: 1, g: 0.8, b: 0.36, a: 1}
@@ -23,32 +24,82 @@ MonoBehaviour:
   colorMuerte: {r: 0.86, g: 0.1, b: 0.2, a: 1}
   colorBloqueo: {r: 0.78, g: 0.9, b: 1, a: 1}
   colorNeutro: {r: 0.955, g: 0.905, b: 0.81, a: 1}
+  heroes:
+  - nombre: El Mago (arcano)
+    idHeroe: mago
+    rolContiene: atac
+    ataque:
+      anticipacion: {fileID: 2128488635559707599, guid: e052cc2596cce11479f0c09d3875cbcc, type: 3}
+      disparo: {fileID: 5330226086517075943, guid: 597bfab4bc0eadf40bf9820d6b447f8e, type: 3}
+      proyectil: {fileID: 110737733837132339, guid: f405c9059f270e344852e40a6a2aafc3, type: 3}
+      impacto: {fileID: 3024693883869824041, guid: fd9b243e6fd5bec4faac4dc31cdb3d38, type: 3}
+      escalaCargado: 1.35
+    habilidad:
+      lanzamiento: {fileID: 3285275092956668635, guid: 2b93631893ef26f41981f3951865102e, type: 3}
+      transferencia: {fileID: 0}
+      enObjetivo: {fileID: 0}
+      precio: {fileID: 1415143404993888449, guid: 38e453b3ac8001c4ca6c17455c862a74, type: 3}
+      potenciado: {fileID: 9116296515279434944, guid: 6fc2e9183d7f7224dbca97b44fa38a55, type: 3}
+  - nombre: El Golem (piedra)
+    idHeroe: golem
+    rolContiene: tanq
+    ataque:
+      anticipacion: {fileID: 3201587447335215007, guid: c38ff8fdfcadd8c4ca5db5a234924337, type: 3}
+      disparo: {fileID: 6760079635693046045, guid: 1c3e3d6fce772c949976fcf58e62c4a1, type: 3}
+      proyectil: {fileID: 4551010953645126788, guid: 607e49335988a654587c6f0828738b0d, type: 3}
+      impacto: {fileID: 7615181150837770806, guid: ad8079afe4416e043b2b7bca66d7a6c0, type: 3}
+      escalaCargado: 1.35
+    habilidad:
+      lanzamiento: {fileID: 202528520748474811, guid: 559bdc637139a6d46bbf0c34465358c5, type: 3}
+      transferencia: {fileID: 7301824740007495233, guid: f8e260d3e79795e4a9c06ac00a768505, type: 3}
+      enObjetivo: {fileID: 714625361501838878, guid: 2aa1cdf853158f9469ed3fe08bc422e6, type: 3}
+      precio: {fileID: 0}
+      potenciado: {fileID: 0}
+  - nombre: El Ahorcado (luz)
+    idHeroe: ahorcado
+    rolContiene: cura
+    ataque:
+      anticipacion: {fileID: 5027921958427998702, guid: a95d6e02d1b8cb54eb6677852ff88846, type: 3}
+      disparo: {fileID: 532820163972312845, guid: fbc4ed0b9291f8948a7f727e3bb57a9a, type: 3}
+      proyectil: {fileID: 9067607365231071608, guid: 32bbd1b9a5d733542aee38b815c23658, type: 3}
+      impacto: {fileID: 5545194916739328913, guid: 3be69fc7d376e0244b2693aa58b1ac1c, type: 3}
+      escalaCargado: 1.35
+    habilidad:
+      lanzamiento: {fileID: 7249777888258635987, guid: 3a306988fe3730c40a0bf2cd06598e7b, type: 3}
+      transferencia: {fileID: 4754641881719690817, guid: eee8c4fd1994c624b8cb7b25de34040f, type: 3}
+      enObjetivo: {fileID: 8779269204644278270, guid: 27dc151a3582afb45a1dcfd399b47783, type: 3}
+      precio: {fileID: 0}
+      potenciado: {fileID: 0}
   fuego:
-    anticipacion: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
-    proyectil: {fileID: 322816328513580326, guid: 7850d3a188cb89940a46091c0fb1c2c8, type: 3}
-    impacto: {fileID: 4782642653608983015, guid: 2e9b67e2d7d38b04e97e40c0b0c41dd9, type: 3}
+    anticipacion: {fileID: 2128488635559707599, guid: e052cc2596cce11479f0c09d3875cbcc, type: 3}
+    disparo: {fileID: 5330226086517075943, guid: 597bfab4bc0eadf40bf9820d6b447f8e, type: 3}
+    proyectil: {fileID: 110737733837132339, guid: f405c9059f270e344852e40a6a2aafc3, type: 3}
+    impacto: {fileID: 3024693883869824041, guid: fd9b243e6fd5bec4faac4dc31cdb3d38, type: 3}
     escalaCargado: 1.35
   hierro:
-    anticipacion: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
-    proyectil: {fileID: 2652021924652133962, guid: dfb08d7484e5fb94fa510daf90b7f30b, type: 3}
-    impacto: {fileID: 3980219985429509827, guid: 2ac5dd213d145684f95486ebb56d2771, type: 3}
+    anticipacion: {fileID: 3201587447335215007, guid: c38ff8fdfcadd8c4ca5db5a234924337, type: 3}
+    disparo: {fileID: 6760079635693046045, guid: 1c3e3d6fce772c949976fcf58e62c4a1, type: 3}
+    proyectil: {fileID: 4551010953645126788, guid: 607e49335988a654587c6f0828738b0d, type: 3}
+    impacto: {fileID: 7615181150837770806, guid: ad8079afe4416e043b2b7bca66d7a6c0, type: 3}
     escalaCargado: 1.35
   luz:
-    anticipacion: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
-    proyectil: {fileID: 964266365084672629, guid: 181152b76b7d4374d81a604b72f8270e, type: 3}
-    impacto: {fileID: 5417575860911617599, guid: ab2695720513f9340b90b6cb1f70281b, type: 3}
+    anticipacion: {fileID: 5027921958427998702, guid: a95d6e02d1b8cb54eb6677852ff88846, type: 3}
+    disparo: {fileID: 532820163972312845, guid: fbc4ed0b9291f8948a7f727e3bb57a9a, type: 3}
+    proyectil: {fileID: 9067607365231071608, guid: 32bbd1b9a5d733542aee38b815c23658, type: 3}
+    impacto: {fileID: 5545194916739328913, guid: 3be69fc7d376e0244b2693aa58b1ac1c, type: 3}
     escalaCargado: 1.35
   sangre:
-    anticipacion: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
-    proyectil: {fileID: 1857751347337604879, guid: 0d0fc88e04559504fb4d3fb5ee4a9e44, type: 3}
-    impacto: {fileID: 7300951965457162446, guid: d6f7dac569b0ac94481114a5de6be5a5, type: 3}
+    anticipacion: {fileID: 0}
+    disparo: {fileID: 5386625335064549150, guid: 7ce76c6f802eee74285925955dbe0c7f, type: 3}
+    proyectil: {fileID: 4350787004897290693, guid: 4a3b01804b4d1ee4dba829428916099e, type: 3}
+    impacto: {fileID: 7986549223238765810, guid: 4c503efee27f5b54e95f63e2042a3e82, type: 3}
     escalaCargado: 1.35
-  sangreHeroe: {fileID: 7056695846528224472, guid: 87d558eaa1b961c469e53a18c80725b2, type: 3}
-  icorJuez: {fileID: 2204835157202412876, guid: d9d36b79967c0ba45ad0808260367568, type: 3}
-  bloqueo: {fileID: 5177693595600785776, guid: 26cc321d353db8849a1528b667a34a7f, type: 3}
-  curacion: {fileID: 7731145867556541074, guid: 901074d18c45b0f42820cdec4a2fbf6d, type: 3}
-  escudo: {fileID: 3676399975742683189, guid: e21b4b84a7697674ebfea23403e535a3, type: 3}
-  muerte: {fileID: 6689754141902917278, guid: 972a6c439bbcfec49a253efae9e1f50c, type: 3}
+  sangreHeroe: {fileID: 2103880983582393483, guid: e9312aa2dc94d1b4f93e14542c245fb3, type: 3}
+  icorJuez: {fileID: 5247779198138194524, guid: 3bbf62f92d5dcaf4db0edd284e404dd6, type: 3}
+  bloqueo: {fileID: 1123688288884746195, guid: fb14c57b377fbcc449ae18a29c516ed9, type: 3}
+  curacion: {fileID: 4390985868870768430, guid: 8f3c9ccf8ad073b4b8fb6ee756278ec3, type: 3}
+  escudo: {fileID: 859159916084141734, guid: 061f04fa870fa8849968d59f0c25479b, type: 3}
+  muerte: {fileID: 2552675178257854325, guid: 969a3f531ebec584dadba0541847f17e, type: 3}
   auraHeroe: {fileID: 335533096160151673, guid: 2a5b42df8efdcca489a884023021ee92, type: 3}
   auraJuez: {fileID: 444648516843977149, guid: 0b176204803aecd45acd505114432bd3, type: 3}
   marcaObjetivo: {fileID: 5727994009646410430, guid: bc956a909dc53644488791e0a4752f5e, type: 3}
@@ -56,11 +107,11 @@ MonoBehaviour:
   arranque: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
   cadena: {fileID: 659449252210064519, guid: 8e846b61fcc3ede469752080991e74ff, type: 3}
   candado: {fileID: 5617456327947849473, guid: 9b1a92fc207250a46879987afb214c40, type: 3}
-  carga: {fileID: 704781390977480166, guid: 79f3c2c5c8a908446ab10616a61db906, type: 3}
-  estallidoCarga: {fileID: 6498948413566452310, guid: 158ba8c405ad2de4c9dae28463b3b6b9, type: 3}
+  carga: {fileID: 762153850185817264, guid: cbd351c25fd0a9a4287faf14770c3171, type: 3}
+  estallidoCarga: {fileID: 3557105995556476736, guid: 3a86890278a3a78438bde2ba0826fb5d, type: 3}
   casillaNace: {fileID: 6350759714968456611, guid: 00973d61fe4dc2b4498e40cc15170ef3, type: 3}
   casillaActiva: {fileID: 3058702607325852603, guid: 2c5c9940204419d48af29212b771a5ae, type: 3}
   objeto: {fileID: 54081888091862625, guid: 30bcb2b925a657a4eb6bfe5c717b1909, type: 3}
   paso: {fileID: 159938694950628396, guid: 2591589e5a16f6143a55f23b7c520a96, type: 3}
-  ondaPolvo: {fileID: 2331108828996234739, guid: e0216e73fb5accb498dcd5818ff09158, type: 3}
-  grieta: {fileID: 3761910223722389947, guid: 1cd881abba847ae47b5c03b30ce16f3b, type: 3}
+  ondaPolvo: {fileID: 7418265354702160774, guid: 6fecd298dd1f0cf4faf4a6573c213c26, type: 3}
+  grieta: {fileID: 2929207230661578835, guid: 66cfbc2788fea2045aedbd177b13ea49, type: 3}

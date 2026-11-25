@@ -1120,8 +1120,12 @@ namespace DescensoCartas3D.EditorTools
                 catalog = ScriptableObject.CreateInstance<VfxCatalogo>();
                 AssetDatabase.CreateAsset(catalog, CatalogPath);
             }
-            // Sólo se rellena lo que esté vacío (o todo, si se regenera): lo que hayas cambiado a mano se respeta.
-            T Pick<T>(T current, string prefab) where T : Component => current != null && !_force ? current : Cargar<T>(prefab);
+            // Sólo se rellena lo que esté vacío (o todo, si se regenera): lo que hayas cambiado a mano se respeta. Un efecto
+            // con volumen (Prefabs/Vfx/Volumen, de VfxVolumenBuilder) no se sustituye nunca por uno plano, ni al regenerar.
+            T Pick<T>(T current, string prefab) where T : Component
+                => current != null && (!_force || AssetDatabase.GetAssetPath(current).StartsWith(VfxVolumenBuilder.CarpetaPrefabs, StringComparison.OrdinalIgnoreCase))
+                    ? current
+                    : Cargar<T>(prefab);
             void Attack(VfxCatalogo.Ataque attack, string flavour, string windUp)
             {
                 attack.anticipacion = Pick(attack.anticipacion, windUp);

@@ -48,6 +48,10 @@ namespace DescensoCartas3D.Combat
             public Transform Transform;
             public Renderer[] Renderers;
             public Vector3 World;
+            /// <summary>Lo alto de la carta (centro en planta, techo de sus límites): donde nacen los efectos con volumen.</summary>
+            public Vector3 Ground;
+            /// <summary>Medio lado mayor de la carta en planta (una carta de héroe: ~0,36; el Juez es mayor).</summary>
+            public float Footprint = HeroFootprint;
             public Vector2 Screen;
             public float Radius = 60f;
             public float Top;
@@ -86,6 +90,11 @@ namespace DescensoCartas3D.Combat
             public float StartedAt;
             public int NextStep;
             public string Label;
+            /// <summary>
+            /// The ability whose effects this beat shows (a heal, shield or self-inflicted damage resolved in the same
+            /// frame as its "X USA Y" event); null for plain attacks, slots and items.
+            /// </summary>
+            public VfxCatalogo.Habilidad Ability;
         }
 
         // ------------------------------------------------------------------- actors
@@ -141,6 +150,63 @@ namespace DescensoCartas3D.Combat
             }
         }
 
+        /// <summary>
+        /// The hero's own effects (attack and ability) from the catalogue, by the id of its definition or, failing
+        /// that, by its role. Null for the Judge or for a hero no profile covers.
+        /// </summary>
+        private static VfxCatalogo.PerfilHeroe ProfileOf(VfxCatalogo catalog, CombatantState state)
+        {
+            if (catalog == null || !(state is HeroCombatantState hero) || hero.Definition == null) return null;
+            return catalog.PerfilDe(hero.Definition.Id, hero.Definition.Role);
+        }
+
+        /// <summary>What an attack of this combatant is made of: its profile's attack, else the old flavour (the Judge: blood).</summary>
+        private static VfxCatalogo.Ataque AttackFor(VfxCatalogo catalog, CombatantState state)
+        {
+            VfxCatalogo.PerfilHeroe profile = ProfileOf(catalog, state);
+            if (profile != null && profile.ataque != null && (profile.ataque.proyectil != null || profile.ataque.impacto != null)) return profile.ataque;
+            return AttackOf(catalog, FlavorOf(state));
+        }
+
+        /// <summary>
+        /// Where a prefab is born on an anchor: effects with volume stand on top of the card, flat ones sit at its
+        /// centre (and lift towards the camera themselves).
+        /// </summary>
+        private static Vector3 SpawnPoint(VfxCel prefab, Anchor anchor)
+            => prefab != null && prefab.orientacion == OrientacionVfx.Mundo ? anchor.Ground : anchor.World;
+
+        private static Vector3 SpawnPoint(VfxProyectil prefab, Anchor anchor)
+            => prefab != null && prefab.arcoEnMundo ? anchor.Ground : anchor.World;
+
+        /// <summary>
+        /// Launches a projectile between two anchors with the right size: flown in the world at table size, flat
+        /// ones with the projectile scale and the extra weight of a heavy or charged throw.
+        /// </summary>
+        private static VfxProyectil Launch(VfxCatalogo catalog, VfxProyectil prefab, Anchor from, Anchor to, float travel, float flatWeight, float volumeWeight)
+        {
+            if (catalog == null || prefab == null || from == null || to == null) return null;
+            float scale = prefab.arcoEnMundo ? catalog.escalaVolumen * volumeWeight : catalog.escalaProyectiles * flatWeight;
+            return VfxProyectil.Lanzar(prefab, SpawnPoint(prefab, from), SpawnPoint(prefab, to), travel, null, scale);
+        }
+
+        /// <summary>
+        /// Launches an effect on an anchor. <paramref name="flatScale"/> is the absolute size a flat prefab used to get;
+        /// an effect with volume is drawn at table size, times <paramref name="volumeFactor"/>.
+        /// </summary>
+        private static VfxCel Spawn(VfxCatalogo catalog, VfxCel prefab, Anchor anchor, Vector3 direction, float flatScale, float volumeFactor = 1f)
+        {
+            if (prefab == null || anchor == null) return null;
+            bool volume = prefab.orientacion == OrientacionVfx.Mundo;
+            float scale = volume ? (catalog != null ? catalog.escalaVolumen : 1f) * volumeFactor : flatScale;
+            return VfxCel.Lanzar(prefab, SpawnPoint(prefab, anchor), direction, scale);
+        }
+
+        /// <summary>Half the larger side of a hero card on the table: the size effects with volume are built for.</summary>
+        private const float HeroFootprint = 0.36f;
+
+        /// <summary>How much bigger an effect with volume grows on a big card (the Judge's slab), never smaller than on a hero.</summary>
+        private static float BodyScale(Anchor anchor) => anchor == null ? 1f : Mathf.Clamp(anchor.Footprint / HeroFootprint, 1f, 1.7f);
+
         /// <summary>World direction from one anchor to another, flattened on the table.</summary>
         private static Vector3 Heading(Anchor from, Anchor to)
         {
@@ -155,7 +221,10 @@ namespace DescensoCartas3D.Combat
         private class PrefabActor : Actor
         {
             public VfxCel Prefab;
+            /// <summary>Absolute size of a flat prefab (as it always was).</summary>
             public float Scale = 1f;
+            /// <summary>Size of an effect with volume relative to its prefab, which is built at table size.</summary>
+            public float VolumeFactor = 1f;
             public Vector3 Direction;
             public bool Loop;
             public bool Tinted;
@@ -177,11 +246,11 @@ namespace DescensoCartas3D.Combat
                 {
                     _spawned = true;
                     if (Prefab == null || Anchor == null) return;
-                    Instance = VfxCel.Lanzar(Prefab, Anchor.World, Direction, Scale);
+                    Instance = Spawn(fx._catalog, Prefab, Anchor, Direction, Scale, VolumeFactor);
                     if (Instance != null && Tinted) Instance.Tenir(Color);
                     return;
                 }
-                if (Loop && Instance != null) Instance.Seguir(Anchor.World);
+                if (Loop && Instance != null) Instance.Seguir(SpawnPoint(Prefab, Anchor));
             }
 
             public override void Dispose(CombatFeedbackVfx fx)
@@ -219,25 +288,29 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        /// <summary>Wind-up on the attacker, then the projectile of its flavour flying to the target along an arc.</summary>
+        /// <summary>The launch burst on the attacker, then the projectile of its attack flying to the target along an arc.</summary>
         private sealed class ProjectileActor : Actor
         {
             public Anchor Target;
             public float Travel = 0.5f;
             public bool Heavy;
             public bool Charged;
-            public VfxFlavor Flavor;
+            /// <summary>Who throws: its profile (or old flavour) decides what flies.</summary>
+            public CombatantState Source;
             private bool _spawned;
 
             public override void Draw(CombatFeedbackVfx fx, float now, float delta)
             {
                 if (_spawned) return;
                 _spawned = true;
-                VfxCatalogo.Ataque attack = AttackOf(fx._catalog, Flavor);
+                VfxCatalogo catalog = fx._catalog;
+                VfxCatalogo.Ataque attack = AttackFor(catalog, Source);
                 if (attack == null || Anchor == null || Target == null) return;
-                float scale = fx._catalog.escalaGolpes * (Charged ? attack.escalaCargado : 1f);
-                VfxCel.Lanzar(attack.anticipacion, Anchor.World, Heading(Anchor, Target), scale);
-                VfxProyectil.Lanzar(attack.proyectil, Anchor.World, Target.World, Travel, null, (Heavy ? 1.15f : 1f) * (Charged ? 1.3f : 1f) * fx._catalog.escalaProyectiles);
+                float charge = Charged ? attack.escalaCargado : 1f;
+                // Old flat attacks played their "anticipation" at the launch; new ones have a launch burst of their own.
+                VfxCel launch = attack.disparo != null ? attack.disparo : attack.anticipacion;
+                Spawn(catalog, launch, Anchor, Heading(Anchor, Target), catalog.escalaGolpes * charge, charge);
+                Launch(catalog, attack.proyectil, Anchor, Target, Travel, (Heavy ? 1.15f : 1f) * (Charged ? 1.3f : 1f), Charged ? 1.3f : 1f);
             }
         }
 
@@ -306,14 +379,18 @@ namespace DescensoCartas3D.Combat
                 base.Draw(fx, now, delta);
                 if (_burst || Elapsed(now) < Duration - 0.08f || fx._catalog == null || Anchor == null) return;
                 _burst = true;
-                VfxCel.Lanzar(fx._catalog.estallidoCarga, Anchor.World, Vector3.zero, fx._catalog.escalaGolpes);
+                Spawn(fx._catalog, fx._catalog.estallidoCarga, Anchor, Vector3.zero, fx._catalog.escalaGolpes);
             }
         }
 
-        /// <summary>A heal or a shield passed from one card to another: a small comet of light.</summary>
+        /// <summary>
+        /// A heal or a shield passed from one card to another: what the ability sends (a healing wisp, a ripple of
+        /// earth) or, without one, a small comet of light.
+        /// </summary>
         private sealed class TransferActor : Actor
         {
             public Anchor Target;
+            public VfxProyectil Projectile;
             private bool _spawned;
 
             public override void Draw(CombatFeedbackVfx fx, float now, float delta)
@@ -321,7 +398,8 @@ namespace DescensoCartas3D.Combat
                 if (_spawned) return;
                 _spawned = true;
                 if (fx._catalog == null || Anchor == null || Target == null) return;
-                VfxProyectil.Lanzar(fx._catalog.luz.proyectil, Anchor.World, Target.World, Mathf.Max(0.2f, Duration - 0.15f), null, 0.7f * fx._catalog.escalaProyectiles);
+                VfxProyectil prefab = Projectile != null ? Projectile : fx._catalog.luz.proyectil;
+                Launch(fx._catalog, prefab, Anchor, Target, Mathf.Max(0.2f, Duration - 0.15f), 0.7f, 1f);
             }
         }
 
@@ -332,7 +410,8 @@ namespace DescensoCartas3D.Combat
         private sealed class ImpactActor : Actor
         {
             public float Magnitude;
-            public VfxFlavor Flavor;
+            /// <summary>Who hits: its attack decides the impact.</summary>
+            public CombatantState Source;
             public bool Bleed;
             public Anchor Origin;
             private bool _spawned;
@@ -342,28 +421,43 @@ namespace DescensoCartas3D.Combat
                 if (_spawned) return;
                 _spawned = true;
                 VfxCatalogo catalog = fx._catalog;
-                VfxCatalogo.Ataque attack = AttackOf(catalog, Flavor);
+                VfxCatalogo.Ataque attack = AttackFor(catalog, Source);
                 if (attack == null || Anchor == null) return;
                 Vector3 direction = Heading(Origin, Anchor);
-                float scale = catalog.escalaGolpes * (0.85f + 0.4f * Magnitude);
-                VfxCel.Lanzar(attack.impacto, Anchor.World, direction, scale);
-                VfxCel.Lanzar(Bleed ? catalog.sangreHeroe : catalog.icorJuez, Anchor.World, direction, scale);
+                float factor = 0.85f + 0.4f * Magnitude;
+                float flat = catalog.escalaGolpes * factor;
+                // Volume grows with the card it lands on: the Judge's slab takes a bigger blow than a sinner's card.
+                float volume = factor * BodyScale(Anchor);
+                Spawn(catalog, attack.impacto, Anchor, direction, flat, volume);
+                Spawn(catalog, Bleed ? catalog.sangreHeroe : catalog.icorJuez, Anchor, direction, flat, volume);
                 if (Magnitude < catalog.umbralGolpeFuerte) return;
-                VfxCel.Lanzar(catalog.ondaPolvo, Anchor.World, direction, scale);
-                VfxCel.Lanzar(catalog.grieta, Anchor.World, direction, scale);
+                Spawn(catalog, catalog.ondaPolvo, Anchor, direction, flat, volume);
+                Spawn(catalog, catalog.grieta, Anchor, direction, flat, volume);
             }
         }
 
-        /// <summary>A shield on a card: the crest that appears when it is gained, or that stops a blow when it is hit.</summary>
+        /// <summary>
+        /// A shield on a card: the crest that appears when it is gained, or that stops a blow when it is hit. An ability
+        /// can bring its own (<see cref="PrefabActor.Prefab"/> set beforehand: the Golem's stone wall).
+        /// </summary>
         private sealed class ShieldActor : PrefabActor
         {
             public bool Hit;
-            protected override void Choose(VfxCatalogo catalog) { Prefab = Hit ? catalog.bloqueo : catalog.escudo; Scale = catalog.escalaGolpes; }
+            protected override void Choose(VfxCatalogo catalog)
+            {
+                if (Prefab == null) Prefab = Hit ? catalog.bloqueo : catalog.escudo;
+                Scale = catalog.escalaGolpes;
+            }
         }
 
+        /// <summary>A heal on a card; an ability can bring its own (the Hanged Man's offering).</summary>
         private sealed class HealActor : PrefabActor
         {
-            protected override void Choose(VfxCatalogo catalog) { Prefab = catalog.curacion; Scale = catalog.escalaGolpes; }
+            protected override void Choose(VfxCatalogo catalog)
+            {
+                if (Prefab == null) Prefab = catalog.curacion;
+                Scale = catalog.escalaGolpes;
+            }
         }
 
         /// <summary>Whoever acts burns: gold fire around a sinner, crimson around the Judge, for as long as the beat lasts.</summary>
@@ -380,7 +474,13 @@ namespace DescensoCartas3D.Combat
         /// <summary>A small tinted sparkle that points at a card (an item used on it, a bonus, a move).</summary>
         private sealed class FocusActor : PrefabActor
         {
-            protected override void Choose(VfxCatalogo catalog) { Prefab = catalog.objeto; Scale = catalog.escalaGolpes * 0.8f; Tinted = true; }
+            protected override void Choose(VfxCatalogo catalog)
+            {
+                if (Prefab == null) Prefab = catalog.objeto;
+                Scale = catalog.escalaGolpes * 0.8f;
+                VolumeFactor = 0.8f;
+                Tinted = true;
+            }
         }
 
         /// <summary>A slot becomes special: its rune rises from the tile in the colour of its effect.</summary>
@@ -389,12 +489,18 @@ namespace DescensoCartas3D.Combat
             protected override void Choose(VfxCatalogo catalog) { Prefab = catalog.casillaNace; Scale = catalog.escalaGolpes; Tinted = true; }
         }
 
-        /// <summary>Emphasis on the table: dust running along the slab from the card. No drawn rings.</summary>
+        /// <summary>Emphasis on the table where something heavy lands: dust running along the slab from the card. No drawn rings.</summary>
         private sealed class ShockwaveActor : PrefabActor
         {
             public float Waves = 1f;
             public float Size = 6f;
-            protected override void Choose(VfxCatalogo catalog) { Prefab = catalog.ondaPolvo; Scale = catalog.escalaGolpes * Mathf.Clamp(Size / 7f, 0.6f, 1.5f); }
+            protected override void Choose(VfxCatalogo catalog)
+            {
+                Prefab = catalog.ondaPolvo;
+                float factor = Mathf.Clamp(Size / 7f, 0.6f, 1.5f);
+                Scale = catalog.escalaGolpes * factor;
+                VolumeFactor = factor;
+            }
         }
 
         private sealed class VignetteActor : Actor
@@ -447,7 +553,12 @@ namespace DescensoCartas3D.Combat
         private sealed class DeathActor : PrefabActor
         {
             public bool Boss;
-            protected override void Choose(VfxCatalogo catalog) { Prefab = catalog.muerte; Scale = catalog.escalaGolpes * (Boss ? 1.9f : 1.25f); }
+            protected override void Choose(VfxCatalogo catalog)
+            {
+                Prefab = catalog.muerte;
+                Scale = catalog.escalaGolpes * (Boss ? 1.9f : 1.25f);
+                VolumeFactor = Boss ? 1.8f : 1f;
+            }
         }
 
         /// <summary>
@@ -577,6 +688,9 @@ namespace DescensoCartas3D.Combat
         private CombatantState _lastTravelSource;
         private float _lastTravelAt = -100f;
         private bool _lastTravelCharged;
+        // The last "X USA <habilidad>": its heals, shields and self-damage arrive in that same frame.
+        private CombatantState _abilitySource;
+        private int _abilityFrame = -1;
         private readonly Dictionary<CombatantState, ChainLockActor> _locks = new Dictionary<CombatantState, ChainLockActor>();
         private int _generation;
 
@@ -891,7 +1005,7 @@ namespace DescensoCartas3D.Combat
                         if (i == 0) Visual(source)?.Lunge(target.World - origin.World, charged ? 1f : 0.7f, travel + 0.2f);
                         Add(new ProjectileActor
                         {
-                            Anchor = origin, Target = target, Color = color, Travel = travel, Flavor = FlavorOf(source),
+                            Anchor = origin, Target = target, Color = color, Travel = travel, Source = source,
                             Duration = travel + 0.6f, BlockUntil = travel, Heavy = source is BossCombatantState, Charged = charged
                         });
                     }
@@ -916,6 +1030,11 @@ namespace DescensoCartas3D.Combat
             EnsureView();
             HeroCombatantState actor = pending.Actor;
             int total = pending.Roll != null ? pending.Roll.Total : 0;
+            // A basic attack winds up the way the hero fights (the orb gathering, the boulder torn from the table, the
+            // light gathering); an ability gathers on the aura and casts in its own beat.
+            bool basicAttack = pending.Ability == null && pending.ConsumesPrimaryAction;
+            VfxCel windUp = basicAttack ? ProfileOf(_catalog, actor)?.ataque?.anticipacion : null;
+            bool ownProfile = ProfileOf(_catalog, actor) != null;
             var beat = new Beat { Kind = BeatKind.WindUp, Source = actor, Duration = CombatPacing.WindUp, Label = "windup" };
             beat.Build = b =>
             {
@@ -923,8 +1042,10 @@ namespace DescensoCartas3D.Combat
                 {
                     Anchor origin = Capture(actor);
                     if (origin == null) return;
-                    Add(new AuraActor { Anchor = origin, Color = HeroColor, Duration = CombatPacing.WindUp + 0.4f, Strength = 0.9f });
-                    Add(new ShockwaveActor { Anchor = origin, Color = HeroColor, Duration = 0.9f, Waves = 1f, Size = 5f });
+                    if (windUp != null) Add(new PrefabActor { Anchor = origin, Prefab = windUp, Color = HeroColor, Duration = CombatPacing.WindUp + 0.4f });
+                    else Add(new AuraActor { Anchor = origin, Color = HeroColor, Duration = CombatPacing.WindUp + 0.4f, Strength = 0.9f });
+                    // Dust only for heroes still on the old flat effects: nothing heavy lands here.
+                    if (!ownProfile) Add(new ShockwaveActor { Anchor = origin, Color = HeroColor, Duration = 0.9f, Waves = 1f, Size = 5f });
                     AddLabel(origin, total.ToString(), HeroColor, VfxIcon.Dice, CombatPacing.WindUp + CombatPacing.Travel + 0.5f, 36);
                     CombatantVisualFx visual = Visual(actor);
                     visual?.Flash(Color.Lerp(HeroColor, Color.white, 0.4f), 0.6f, 0.9f);
@@ -1205,7 +1326,7 @@ namespace DescensoCartas3D.Combat
                 HoldStatus(combatEvent.Target);
                 return;
             }
-            beat = new Beat { Kind = BeatKind.Damage, Source = combatEvent.Source, Target = combatEvent.Target, Label = "damage" };
+            beat = new Beat { Kind = BeatKind.Damage, Source = combatEvent.Source, Target = combatEvent.Target, Label = "damage", Ability = AbilityContext(combatEvent.Source) };
             beat.Events.Add(combatEvent);
             HoldStatus(combatEvent.Target);
             bool fromTravel = combatEvent.Source is BossCombatantState && _lastTravelSource == combatEvent.Source
@@ -1237,7 +1358,7 @@ namespace DescensoCartas3D.Combat
                         if (i == 0) Visual(source)?.Lunge(target.World - origin.World, 0.7f, CombatPacing.Travel + 0.25f);
                         Add(new ProjectileActor
                         {
-                            Anchor = origin, Target = target, Color = sourceColor, Travel = CombatPacing.Travel, Flavor = FlavorOf(source),
+                            Anchor = origin, Target = target, Color = sourceColor, Travel = CombatPacing.Travel, Source = source,
                             Duration = CombatPacing.Travel + 0.6f, BlockUntil = CombatPacing.Travel, Heavy = !heroSource
                         });
                     }
@@ -1254,7 +1375,7 @@ namespace DescensoCartas3D.Combat
                 for (int i = 0; i < beat.Events.Count; i++)
                 {
                     CombatEvent hit = beat.Events[i];
-                    PresentHit(hit, out float magnitude, charged);
+                    PresentHit(hit, out float magnitude, charged, beat.Ability);
                     totalDamage += hit.Amount;
                     strongest = Mathf.Max(strongest, magnitude);
                     if (hit.Amount > 0 && hit.Target is HeroCombatantState) heroesHurt = true;
@@ -1298,7 +1419,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        private void PresentHit(CombatEvent hit, out float magnitude, bool charged = false)
+        private void PresentHit(CombatEvent hit, out float magnitude, bool charged = false, VfxCatalogo.Habilidad ability = null)
         {
             magnitude = 0f;
             Anchor target = Capture(hit.Target);
@@ -1313,13 +1434,21 @@ namespace DescensoCartas3D.Combat
             CombatantVisualFx visual = Visual(hit.Target);
             if (hit.Amount > 0)
             {
-                // What hits is what the attacker is made of; who is hit bleeds (blood for a sinner, ichor for the Judge).
-                Add(new ImpactActor
+                if (ability != null && ability.precio != null && hit.Source == hit.Target)
                 {
-                    Anchor = target, Color = AttackColor, Duration = 1.3f, BlockUntil = 0.5f, Magnitude = magnitude,
-                    Flavor = FlavorOf(hit.Source), Bleed = hit.Target is HeroCombatantState,
-                    Origin = hit.Source != null && hit.Source != hit.Target ? Capture(hit.Source) : null
-                });
+                    // The price of a pact: the caster's own blood drawn into the spell, not a blow.
+                    Add(new PrefabActor { Anchor = target, Prefab = ability.precio, Color = AttackColor, Duration = 1.6f, BlockUntil = 0.5f });
+                }
+                else
+                {
+                    // What hits is what the attacker is made of; who is hit bleeds (blood for a sinner, ichor for the Judge).
+                    Add(new ImpactActor
+                    {
+                        Anchor = target, Color = AttackColor, Duration = 1.3f, BlockUntil = 0.5f, Magnitude = magnitude,
+                        Source = hit.Source, Bleed = hit.Target is HeroCombatantState,
+                        Origin = hit.Source != null && hit.Source != hit.Target ? Capture(hit.Source) : null
+                    });
+                }
                 // The blow freezes every effect for an instant, like the held drawing of an impact frame.
                 VfxCel.Congelar(Mathf.Min(0.09f, CombatPacing.HitStop));
                 if (charged) Add(new ShockwaveActor { Anchor = target, Color = AttackColor, Duration = 0.9f, Waves = 1f, Size = 6f, Started = _clock + 0.1f });
@@ -1369,47 +1498,71 @@ namespace DescensoCartas3D.Combat
                 HoldStatus(combatEvent.Target);
                 return;
             }
-            beat = new Beat { Kind = kind, Source = combatEvent.Source, Target = combatEvent.Target, Label = kind.ToString() };
+            beat = new Beat { Kind = kind, Source = combatEvent.Source, Target = combatEvent.Target, Label = kind.ToString(), Ability = AbilityContext(combatEvent.Source) };
             beat.Events.Add(combatEvent);
             HoldStatus(combatEvent.Target);
-            bool transfer = combatEvent.Source != null && combatEvent.Source != combatEvent.Target;
-            float applyAt = transfer ? 0.6f : 0.15f;
-            beat.Duration = applyAt + CombatPacing.Readable(CombatPacing.ImpactHold);
-            beat.Build = b => BuildValue(b, kind == BeatKind.Heal, transfer, applyAt);
+            beat.Duration = ValueApplyAt(beat) + CombatPacing.Readable(CombatPacing.ImpactHold);
+            beat.Build = b =>
+            {
+                // Decided when the beat starts, with every event of the frame merged: an ability that heals or shields its
+                // caster first (Ofrenda, Muralla de Piedra) still sends its transfer to the allies after it.
+                float applyAt = ValueApplyAt(b);
+                b.Duration = applyAt + CombatPacing.Readable(CombatPacing.ImpactHold);
+                BuildValue(b, kind == BeatKind.Heal, HasTransfer(b), applyAt);
+            };
             Enqueue(beat);
         }
+
+        /// <summary>Whether a heal or shield beat passes something from its source to another card.</summary>
+        private static bool HasTransfer(Beat beat)
+        {
+            for (int i = 0; i < beat.Events.Count; i++)
+            {
+                CombatEvent change = beat.Events[i];
+                if (change.Source != null && change.Target != null && change.Source != change.Target) return true;
+            }
+            return false;
+        }
+
+        /// <summary>When a heal or shield lands: after its flight if it travels to another card, almost at once if not.</summary>
+        private static float ValueApplyAt(Beat beat) => HasTransfer(beat) ? 0.6f : 0.15f;
 
         private void BuildValue(Beat beat, bool heal, bool transfer, float applyAt)
         {
             Color color = heal ? HealColor : ShieldColor;
             CombatantState source = beat.Source;
             Anchor origin = Capture(source);
+            VfxCatalogo.Habilidad ability = beat.Ability;
             if (transfer && origin != null)
             {
                 At(beat, 0f, () =>
                 {
                     Visual(source)?.Flash(Color.Lerp(color, Color.white, 0.4f), 0.4f, 0.8f);
                     Visual(source)?.Hop(0.22f, 0.4f);
-                    Add(new AuraActor { Anchor = origin, Color = color, Duration = applyAt + 0.5f, Strength = 0.8f });
+                    // An ability already showed its cast on the caster: only the old transfer keeps the aura.
+                    if (ability == null) Add(new AuraActor { Anchor = origin, Color = color, Duration = applyAt + 0.5f, Strength = 0.8f });
                     for (int i = 0; i < beat.Events.Count; i++)
                     {
                         Anchor target = Capture(beat.Events[i].Target);
                         if (target != null && target != origin)
-                            Add(new TransferActor { Anchor = origin, Target = target, Color = color, Duration = applyAt + 0.15f, BlockUntil = applyAt });
+                            Add(new TransferActor { Anchor = origin, Target = target, Color = color, Duration = applyAt + 0.15f, BlockUntil = applyAt, Projectile = ability?.transferencia });
                     }
                 });
             }
             Title(beat, applyAt, ValueTitle(beat, heal), color, heal ? VfxIcon.Cross : VfxIcon.Shield);
             At(beat, applyAt, () =>
             {
-                for (int i = 0; i < beat.Events.Count; i++) ApplyValue(beat.Events[i], heal, color);
+                for (int i = 0; i < beat.Events.Count; i++) ApplyValue(beat.Events[i], heal, color, ability?.enObjetivo);
                 _cameraShake?.Shake(0.14f, 0.3f);
                 Add(new ScreenFlashActor { Color = color, Peak = 0.07f, Duration = 0.3f });
             });
         }
 
-        /// <summary>The number, the wave or the dome on one card after a heal or a shield.</summary>
-        private void ApplyValue(CombatEvent change, bool heal, Color color)
+        /// <summary>
+        /// The number and the effect on one card after a heal or a shield. <paramref name="prefab"/> is the ability's own
+        /// effect on its targets (the offering's light, the stone wall); null = the general heal or shield.
+        /// </summary>
+        private void ApplyValue(CombatEvent change, bool heal, Color color, VfxCel prefab = null)
         {
             ReleaseStatus(change.Target);
             Anchor target = Capture(change.Target);
@@ -1419,12 +1572,12 @@ namespace DescensoCartas3D.Combat
             visual?.Hop(0.2f, 0.5f);
             if (heal)
             {
-                Add(new HealActor { Anchor = target, Color = color, Duration = 1.9f, BlockUntil = 0.5f });
+                Add(new HealActor { Anchor = target, Color = color, Duration = 1.9f, BlockUntil = 0.5f, Prefab = prefab });
                 AddLabel(target, change.Amount > 0 ? "+" + change.Amount : "MÁXIMO", color, VfxIcon.Cross, CombatPacing.FloatingValue, change.Amount > 0 ? 46 : 32);
             }
             else
             {
-                Add(new ShieldActor { Anchor = target, Color = color, Duration = 1.8f, BlockUntil = 0.5f });
+                Add(new ShieldActor { Anchor = target, Color = color, Duration = 1.8f, BlockUntil = 0.5f, Prefab = prefab });
                 AddLabel(target, "+" + change.Amount, color, VfxIcon.Shield, CombatPacing.FloatingValue, 46);
             }
         }
@@ -1457,16 +1610,32 @@ namespace DescensoCartas3D.Combat
             Enqueue(beat);
         }
 
+        /// <summary>
+        /// The ability of <paramref name="source"/> whose effects are resolving right now: the rules publish "X USA Y" and
+        /// then its heals, shields and damage in the same frame. Null otherwise (attacks, slots, items).
+        /// </summary>
+        private VfxCatalogo.Habilidad AbilityContext(CombatantState source)
+        {
+            if (source == null || source != _abilitySource || Time.frameCount != _abilityFrame) return null;
+            return ProfileOf(_catalog, source)?.habilidad;
+        }
+
         private void EnqueueAbility(CombatEvent combatEvent)
         {
             CombatantState source = combatEvent.Source;
             bool bonus = combatEvent.Target != null && combatEvent.Amount > 0;
-            var beat = new Beat { Kind = BeatKind.Cast, Source = source, Target = combatEvent.Target, Duration = CombatPacing.Readable(CombatPacing.Cast), Label = "ability" };
+            if (!bonus)
+            {
+                _abilitySource = source;
+                _abilityFrame = Time.frameCount;
+            }
+            VfxCatalogo.Habilidad own = ProfileOf(_catalog, source)?.habilidad;
+            var beat = new Beat { Kind = BeatKind.Cast, Source = source, Target = combatEvent.Target, Duration = CombatPacing.Readable(CombatPacing.Cast), Label = "ability", Ability = own };
             beat.Build = b =>
             {
                 if (bonus)
                 {
-                    BuildBonus(b, combatEvent.Target, combatEvent.Amount, "A SU PRÓXIMO ATAQUE", HeroColor, VfxIcon.Sword);
+                    BuildBonus(b, combatEvent.Target, combatEvent.Amount, "A SU PRÓXIMO ATAQUE", HeroColor, VfxIcon.Sword, own?.potenciado);
                     return;
                 }
                 bool boss = source is BossCombatantState;
@@ -1477,8 +1646,16 @@ namespace DescensoCartas3D.Combat
                 {
                     Anchor origin = Capture(source);
                     if (origin == null) return;
-                    Add(new AuraActor { Anchor = origin, Color = color, Duration = b.Duration, BlockUntil = b.Duration * 0.5f, Strength = 1.1f });
-                    Add(new ShockwaveActor { Anchor = origin, Color = color, Duration = 1.1f, Waves = 1f, Size = 7f });
+                    if (own != null && own.lanzamiento != null)
+                    {
+                        // The hero's own spell: the pact seal, the column of light, the stomp that raises stone.
+                        Add(new PrefabActor { Anchor = origin, Prefab = own.lanzamiento, Color = color, Duration = b.Duration, BlockUntil = b.Duration * 0.5f });
+                    }
+                    else
+                    {
+                        Add(new AuraActor { Anchor = origin, Color = color, Duration = b.Duration, BlockUntil = b.Duration * 0.5f, Strength = 1.1f });
+                        Add(new ShockwaveActor { Anchor = origin, Color = color, Duration = 1.1f, Waves = 1f, Size = 7f });
+                    }
                     CombatantVisualFx visual = Visual(source);
                     visual?.Flash(Color.Lerp(color, Color.white, 0.5f), 0.7f, 1f);
                     visual?.Hop(0.4f, 0.6f);
@@ -1489,15 +1666,19 @@ namespace DescensoCartas3D.Combat
             Enqueue(beat);
         }
 
-        /// <summary>"+N" with its icon on the card, and a one-line title saying what the bonus applies to.</summary>
-        private void BuildBonus(Beat beat, CombatantState target, int amount, string appliesTo, Color color, VfxIcon icon)
+        /// <summary>
+        /// "+N" with its icon on the card, and a one-line title saying what the bonus applies to. <paramref name="prefab"/>
+        /// is the ability's own empowering effect (the pact's power returning to the Mage); null = the small sparkle.
+        /// </summary>
+        private void BuildBonus(Beat beat, CombatantState target, int amount, string appliesTo, Color color, VfxIcon icon, VfxCel prefab = null)
         {
             Title(beat, 0f, $"{Name(target)} · +{amount} {appliesTo}", color, icon);
             At(beat, 0f, () =>
             {
                 Anchor anchor = Capture(target);
                 if (anchor == null) return;
-                Add(new FocusActor { Anchor = anchor, Color = color, Duration = beat.Duration });
+                if (prefab != null) Add(new PrefabActor { Anchor = anchor, Prefab = prefab, Color = color, Duration = beat.Duration });
+                else Add(new FocusActor { Anchor = anchor, Color = color, Duration = beat.Duration });
                 AddLabel(anchor, "+" + amount, color, icon, CombatPacing.FloatingValue, 44);
                 CombatantVisualFx visual = Visual(target);
                 visual?.Flash(Color.Lerp(color, Color.white, 0.4f), 0.5f, 0.8f);
@@ -1564,8 +1745,8 @@ namespace DescensoCartas3D.Combat
                 SyncLocks(); // every earlier beat (impacts included) has played: locks now mirror the rules
                 Anchor origin = Capture(actor);
                 if (origin == null) return;
+                // The turn is a frame of light on the table; no dust: nothing lands at a turn start.
                 Add(new AuraActor { Anchor = origin, Color = color, Duration = beat.Duration, Strength = boss ? 1.1f : 1f });
-                Add(new ShockwaveActor { Anchor = origin, Color = color, Duration = 1.1f, Waves = 1f, Size = 7f });
                 CombatantVisualFx visual = Visual(actor);
                 visual?.Flash(Color.Lerp(color, Color.white, 0.5f), 0.7f, 0.8f);
                 visual?.Hop(boss ? 0.26f : 0.36f, 0.55f);
@@ -1688,7 +1869,6 @@ namespace DescensoCartas3D.Combat
             {
                 Anchor target = Capture(hero);
                 if (target == null) return;
-                Add(new ShockwaveActor { Anchor = target, Color = UtilityColor, Duration = 1.1f, Waves = 1f, Size = 7f });
                 Add(new AuraActor { Anchor = target, Color = color, Duration = beat.Duration, Strength = 1f });
                 Add(new FocusActor { Anchor = target, Color = UtilityColor, Duration = applyAt + 0.3f });
                 CombatantVisualFx visual = Visual(hero);
@@ -1712,7 +1892,7 @@ namespace DescensoCartas3D.Combat
                         Anchor target = Capture(hero);
                         if (target == null) return;
                         AddLabel(target, "+" + effect.Amount, UtilityColor, VfxIcon.Dice, CombatPacing.FloatingValue, 44);
-                        Add(new ShockwaveActor { Anchor = target, Color = UtilityColor, Duration = 1f, Waves = 1f, Size = 6f });
+                        Add(new FocusActor { Anchor = target, Color = UtilityColor, Duration = 1f });
                         Visual(hero)?.Flash(Color.Lerp(UtilityColor, Color.white, 0.5f), 0.5f, 0.8f);
                         Visual(hero)?.Hop(0.22f, 0.45f);
                         break;
@@ -2222,7 +2402,13 @@ namespace DescensoCartas3D.Combat
                 // throw the anchor off, so every renderer under the target is combined instead.
                 Renderer[] renderers = target.GetComponentsInChildren<Renderer>();
                 TryCombineBounds(renderers, out Bounds initial);
-                anchor = new Anchor { Transform = target, Renderers = renderers, World = renderers.Length > 0 ? initial.center : target.position };
+                Vector3 world = renderers.Length > 0 ? initial.center : target.position;
+                anchor = new Anchor
+                {
+                    Transform = target, Renderers = renderers, World = world,
+                    Ground = renderers.Length > 0 ? new Vector3(initial.center.x, initial.max.y, initial.center.z) : world,
+                    Footprint = renderers.Length > 0 ? Mathf.Max(initial.extents.x, initial.extents.z) : HeroFootprint
+                };
                 _anchors[target] = anchor;
             }
             Project(anchor);
@@ -2264,7 +2450,12 @@ namespace DescensoCartas3D.Combat
             bool live = anchor.Transform != null && anchor.Transform.gameObject.activeInHierarchy;
             Bounds bounds = default;
             bool hasBounds = live && TryCombineBounds(anchor.Renderers, out bounds);
-            if (live) anchor.World = hasBounds ? bounds.center : anchor.Transform.position;
+            if (live)
+            {
+                anchor.World = hasBounds ? bounds.center : anchor.Transform.position;
+                anchor.Ground = hasBounds ? new Vector3(bounds.center.x, bounds.max.y, bounds.center.z) : anchor.World;
+                if (hasBounds) anchor.Footprint = Mathf.Max(bounds.extents.x, bounds.extents.z);
+            }
             Vector3 screen = _camera.WorldToScreenPoint(anchor.World);
             if (screen.z <= 0f) return;
             Canvas rootCanvas = _canvas.rootCanvas;
