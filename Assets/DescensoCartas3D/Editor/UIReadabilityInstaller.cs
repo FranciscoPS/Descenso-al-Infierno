@@ -141,6 +141,8 @@ namespace DescensoCartas3D.EditorTools
             {
                 if (button.GetComponentInParent<CombatItemCardUI>(true) != null) continue;
                 if (button.GetComponent<CombatButtonFx>() != null) continue;
+                // Los menús y Opciones llevan su propia animación (MenuButtonFx): dos componentes moviendo el mismo botón se pelean.
+                if (button.GetComponent<DescensoCartas3D.Menus.MenuButtonFx>() != null) continue;
                 button.gameObject.AddComponent<CombatButtonFx>();
                 added++;
             }

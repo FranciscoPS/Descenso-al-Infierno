@@ -92,6 +92,7 @@ GameObject:
   - component: {fileID: 5736320333606949131}
   - component: {fileID: 7664033952700659605}
   - component: {fileID: 4726796595719496755}
+  - component: {fileID: 8888164081562671415}
   m_Layer: 0
   m_Name: RegistroCombate
   m_TagString: Untagged
@@ -183,3 +184,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 197abffa9aeee43138f3a830c979e628, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatLabelObstacle
+--- !u!114 &8888164081562671415
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3717489513560262854}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4957b508909403c821547b3e7c027ce, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Menus.FpsCounterClearance
+  offset: 66

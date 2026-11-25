@@ -1,25 +1,60 @@
 using System;
+using DescensoCartas3D.Menus;
 using UnityEngine;
 
 namespace DescensoCartas3D
 {
-    /// <summary>Desktop presentation size is independent of the display's native pixel count.</summary>
+    /// <summary>
+    /// Resolución y modo de ventana del ejecutable de escritorio, según Opciones (<see cref="GameSettings"/>).
+    /// Por defecto 1920 × 1080 a pantalla completa sin bordes: Unity escala la imagen al monitor y añade bandas si
+    /// la proporción no es 16:9. Con "nativa" se dibuja a la resolución del monitor (ultrawide sin bandas).
+    /// En el editor no hace nada: el tamaño lo decide la vista Game.
+    /// </summary>
     public static class GameDisplaySettings
     {
-        public const int RenderWidth = 1920;
-        public const int RenderHeight = 1080;
-        private static bool _nativeResolution;
+        /// <summary>Resolución por defecto (Full HD).</summary>
+        public const int RenderWidth = GameSettingsData.DefaultWidth;
+        public const int RenderHeight = GameSettingsData.DefaultHeight;
+        /// <summary>Intentos seguidos de reponer un tamaño que el sistema no respeta antes de dejar de insistir.</summary>
+        private const int MaxEnforceAttempts = 3;
+
+        private static Vector2Int _appliedSize;
+        private static FullScreenMode _appliedMode;
+        private static bool _hasApplied;
+        private static int _enforceAttempts;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            _hasApplied = false;
+            _enforceAttempts = 0;
+        }
 
         internal static void ConfigureStartup()
         {
-            if (Application.isEditor || !IsDesktop) return;
+            GameSettings.EnsureLoaded();
             string[] arguments = Environment.GetCommandLineArgs();
-            _nativeResolution = Array.Exists(arguments, argument => argument == "-descenso-native-resolution");
-            // Default explicitly overrides a window mode remembered by an older Player.
-            // Keep Unity's explicit command-line window option useful for automated captures.
-            SetFullscreen(!RequestsWindow(arguments));
+            GameSettingsData settings = GameSettings.Current;
+            bool overridden = false;
+            // Banderas de prueba: valen para esta sesión y no se guardan.
+            if (RequestsNativeResolution(arguments) && !settings.nativeResolution)
+            {
+                settings.nativeResolution = true;
+                overridden = true;
+            }
+            if (RequestsWindow(arguments) && settings.fullscreen)
+            {
+                settings.fullscreen = false;
+                overridden = true;
+            }
+            if (overridden) GameSettings.SetForSession(settings);
+            GameSettings.Changed -= OnSettingsChanged;
+            GameSettings.Changed += OnSettingsChanged;
+            // Unity recuerda el último modo de ventana; se aplica explícitamente lo elegido en Opciones.
+            Apply(GameSettings.Current, true);
         }
 
+        /// <summary><c>-screen-fullscreen 0</c>: arrancar en ventana (útil para capturas automáticas).</summary>
         public static bool RequestsWindow(string[] arguments)
         {
             if (arguments == null) return false;
@@ -28,33 +63,100 @@ namespace DescensoCartas3D
             return false;
         }
 
+        /// <summary><c>-descenso-native-resolution</c>: forzar la resolución nativa en esta sesión.</summary>
+        public static bool RequestsNativeResolution(string[] arguments)
+        {
+            return arguments != null && Array.Exists(arguments, argument => argument == "-descenso-native-resolution");
+        }
+
         private static bool IsDesktop => Application.platform == RuntimePlatform.WindowsPlayer
                                          || Application.platform == RuntimePlatform.OSXPlayer
                                          || Application.platform == RuntimePlatform.LinuxPlayer;
 
-        public static void ToggleFullscreen()
+        /// <summary>Si la resolución y el modo de ventana se pueden cambiar aquí (no en el editor ni fuera del escritorio).</summary>
+        public static bool CanChangeDisplay => !Application.isEditor && IsDesktop;
+
+        /// <summary>
+        /// Resolución nativa de la pantalla donde está la ventana. Si la información de la ventana y la del monitor
+        /// principal describen la misma pantalla (misma proporción), se usa la mayor de las dos: en macOS una puede
+        /// venir en puntos y la otra en píxeles.
+        /// </summary>
+        public static Vector2Int NativeSize
         {
-            SetFullscreen(!Screen.fullScreen);
+            get
+            {
+                var main = new Vector2Int(Display.main.systemWidth, Display.main.systemHeight);
+                DisplayInfo info = Screen.mainWindowDisplayInfo;
+                var window = new Vector2Int(info.width, info.height);
+                bool mainValid = main.x > 0 && main.y > 0;
+                bool windowValid = window.x > 0 && window.y > 0;
+                if (!windowValid) return mainValid ? main : new Vector2Int(RenderWidth, RenderHeight);
+                if (!mainValid) return window;
+                bool sameScreen = Mathf.Abs(main.x / (float)main.y - window.x / (float)window.y) < 0.01f;
+                if (!sameScreen) return window;
+                return main.x >= window.x ? main : window;
+            }
         }
 
+        /// <summary>Alterna pantalla completa y ventana (F11) y lo guarda en Opciones.</summary>
+        public static void ToggleFullscreen()
+        {
+            GameSettingsData settings = GameSettings.Current;
+            settings.fullscreen = !settings.fullscreen;
+            GameSettings.Set(settings);
+        }
+
+        /// <summary>Pasa a pantalla completa o a ventana (lo guarda) y vuelve a aplicar el tamaño aunque no cambie.</summary>
         public static void SetFullscreen(bool fullscreen)
         {
-            if (Application.isEditor || !IsDesktop) return;
-            // currentResolution can report the fullscreen render size instead of the monitor size.
-            int width = _nativeResolution && fullscreen ? Display.main.systemWidth : RenderWidth;
-            int height = _nativeResolution && fullscreen ? Display.main.systemHeight : RenderHeight;
-            if (width <= 0 || height <= 0) { width = RenderWidth; height = RenderHeight; }
-            // Borderless covers the monitor; Unity scales the render and adds aspect-ratio bars.
-            Screen.SetResolution(width, height, fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
+            GameSettingsData settings = GameSettings.Current;
+            if (settings.fullscreen == fullscreen)
+            {
+                Apply(settings, true);
+                return;
+            }
+            settings.fullscreen = fullscreen;
+            GameSettings.Set(settings);
+        }
+
+        private static void OnSettingsChanged(GameSettingsData settings) => Apply(settings, false);
+
+        private static void Apply(GameSettingsData settings, bool force)
+        {
+            if (!CanChangeDisplay) return;
+            Vector2Int size = DisplayOptions.TargetSize(settings, NativeSize);
+            FullScreenMode mode = settings.fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            if (!force && _hasApplied && size == _appliedSize && mode == _appliedMode) return;
+            if (!_hasApplied || size != _appliedSize || mode != _appliedMode) _enforceAttempts = 0;
+            _hasApplied = true;
+            _appliedSize = size;
+            _appliedMode = mode;
+            // Sin bordes cubre el monitor; Unity escala el render y añade bandas si la proporción difiere.
+            Screen.SetResolution(size.x, size.y, mode);
             PerformanceFrameBudget.RequestFullRate(1f);
         }
 
+        /// <summary>
+        /// Repone el tamaño elegido si el sistema lo cambió (al volver de otra aplicación, por ejemplo). Solo a
+        /// pantalla completa y con un tamaño concreto: la nativa no se vigila (en macOS puede medirse en puntos o en
+        /// píxeles) y tras <see cref="MaxEnforceAttempts"/> intentos sin éxito deja de insistir.
+        /// </summary>
         internal static void ApplyResolutionBudget()
         {
-            if (Application.isEditor || !IsDesktop || !Application.isFocused || _nativeResolution || !Screen.fullScreen) return;
-            if (Screen.width == RenderWidth && Screen.height == RenderHeight
-                && Screen.fullScreenMode == FullScreenMode.FullScreenWindow) return;
-            SetFullscreen(true);
+            if (!CanChangeDisplay || !Application.isFocused || !Screen.fullScreen) return;
+            GameSettingsData settings = GameSettings.Current;
+            if (!settings.fullscreen || settings.nativeResolution) return;
+            Vector2Int size = DisplayOptions.TargetSize(settings, NativeSize);
+            if (Screen.width == size.x && Screen.height == size.y && Screen.fullScreenMode == FullScreenMode.FullScreenWindow)
+            {
+                _enforceAttempts = 0;
+                return;
+            }
+            if (_enforceAttempts >= MaxEnforceAttempts) return;
+            _enforceAttempts++;
+            int attempts = _enforceAttempts;
+            Apply(settings, true);
+            _enforceAttempts = attempts;
         }
     }
 }

@@ -765,6 +765,9 @@ namespace DescensoCartas3D.Combat
             if (scaler == null) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1600f, 900f);
+            // Expand: en 16:9 es igual que antes; en ultrawide (21:9, 32:9) la UI escala con el alto y nunca
+            // pierde espacio vertical (con un término medio 0,5 el canvas se quedaba en ~640 de alto a 32:9).
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             scaler.matchWidthOrHeight = 0.5f;
             EnsureRaycaster(canvas);
         }

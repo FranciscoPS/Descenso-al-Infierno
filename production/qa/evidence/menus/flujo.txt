@@ -1,0 +1,11 @@
+PASS VOLVER cierra Opciones
+PASS la selección de personajes está apagada en el menú
+PASS JUGAR entra directo a MesaAuto (escena activa: MesaAuto)
+PASS el botón de pausa abre la pausa nueva
+PASS DefeatScreenUI muestra el menú de derrota nuevo
+PASS VictoryScreenUI muestra el menú de victoria nuevo
+PASS el registro de combate deja sitio al contador
+PASS CONTINUAR cierra la pausa
+PASS MENÚ PRINCIPAL vuelve al menú
+PASS al volver se ve el menú y no la selección
+PASS la ruta vieja a la selección (ChangeMenuScreens 2) entra a la mesa

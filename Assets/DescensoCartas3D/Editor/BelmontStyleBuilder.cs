@@ -449,14 +449,22 @@ namespace DescensoCartas3D.EditorTools
                 foreach (Canvas canvas in root.GetComponentsInChildren<Canvas>(true))
                 {
                     RectTransform canvasRect = (RectTransform)canvas.transform;
+                    // Los menús rediseñados (MenusInstaller) ya tienen su aspecto: no se vuelven a vestir.
                     foreach (Image image in canvas.GetComponentsInChildren<Image>(true))
-                        SkinImage(image, canvasRect, dark, crimson, slate, inset);
+                        if (!IsRedesignedMenu(image)) SkinImage(image, canvasRect, dark, crimson, slate, inset);
                     foreach (Text text in canvas.GetComponentsInChildren<Text>(true))
-                        SkinText(text, title, body);
+                        if (!IsRedesignedMenu(text)) SkinText(text, title, body);
                     foreach (TMP_Text text in canvas.GetComponentsInChildren<TMP_Text>(true))
-                        SkinTmpText(text, tmpTitle, tmpBody);
+                        if (!IsRedesignedMenu(text)) SkinTmpText(text, tmpTitle, tmpBody);
                 }
             }
+        }
+
+        private static bool IsRedesignedMenu(Component component)
+        {
+            return component.GetComponentInParent<DescensoCartas3D.Menus.MenuScreen>(true) != null
+                   || component.GetComponentInParent<DescensoCartas3D.Menus.MenuButtonFx>(true) != null
+                   || component.GetComponentInParent<DescensoCartas3D.Menus.FpsCounter>(true) != null;
         }
 
         private static readonly string[] SkipNames = { "Fill", "Ghost", "Flash", "Darken", "Darkener", "TopAccent", "Timer", "HealthBar", "Slat", "Border", "Icon", "Image" };

@@ -1,3 +1,4 @@
+using DescensoCartas3D.Menus;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -21,20 +22,27 @@ namespace DescensoCartas3D
             BoardPointerHitService.Reset();
             Physics.simulationMode = SimulationMode.Script;
             GameDisplaySettings.ConfigureStartup();
-            ConfigureFramePacing();
+            ApplyPacing(PlanFor(GameSettings.Current, PacingState.Active, false));
             CreateFramePacingGovernor();
         }
 
-        internal static double ConfigureFramePacing(int target = GamePerformancePolicy.ActiveFps, bool softwareOnly = false)
+        /// <summary>Aplica un plan de FPS (VSync y límite) y devuelve la frecuencia del monitor.</summary>
+        internal static double ApplyPacing(FramePacingPlan plan)
         {
             double refreshRate = Screen.currentResolution.refreshRateRatio.value;
-            // Game View has its own VSync switch; quality VSync alone did not cap the Editor.
-            QualitySettings.vSyncCount = GamePerformancePolicy.VSyncDivisor(refreshRate, target,
-                Application.isEditor || Application.isMobilePlatform || softwareOnly);
-            // Keep a finite fallback even when the Player currently uses hardware pacing.
-            Application.targetFrameRate = target;
+            QualitySettings.vSyncCount = plan.VSyncCount;
+            // A finite target stays as a fallback even when VSync paces the Player (-1 = the player chose no limit).
+            Application.targetFrameRate = plan.TargetFrameRate;
             OnDemandRendering.renderFrameInterval = 1;
             return refreshRate;
+        }
+
+        /// <summary>El plan para unas opciones y un momento dados, con la frecuencia actual del monitor.</summary>
+        internal static FramePacingPlan PlanFor(GameSettingsData settings, PacingState state, bool vSyncUnreliable)
+        {
+            double refreshRate = Screen.currentResolution.refreshRateRatio.value;
+            return DisplayOptions.Plan(settings, state, refreshRate,
+                Application.isEditor || Application.isMobilePlatform, vSyncUnreliable);
         }
 
         private static void CreateFramePacingGovernor()
@@ -92,6 +100,12 @@ namespace DescensoCartas3D
         }
     }
 
+    /// <summary>
+    /// Ajusta los FPS cada cuadro según Opciones y el momento: activo (lo elegido en Opciones), reposo (30 si
+    /// "Ahorro en reposo" está activo) y segundo plano (15). El movimiento del puntero, el teclado o una animación
+    /// que lo pida (<see cref="PerformanceFrameBudget"/>) devuelven el ritmo activo. Si el controlador ignora el
+    /// VSync, pasa al límite por software durante la sesión.
+    /// </summary>
     [DisallowMultipleComponent]
     internal sealed class FramePacingGovernor : MonoBehaviour
     {
@@ -102,12 +116,20 @@ namespace DescensoCartas3D
         private bool _pointerInitialized;
         private bool _focused;
         private bool _paused;
-        private int _appliedTarget;
+        private bool _hasPlan;
+        private PacingState _state;
+        private FramePacingPlan _plan;
         private double _refreshRate;
         private float _nextRefreshCheck;
         private float _measurementStarted;
         private int _measurementFrames;
-        private bool _softwareOnly;
+        private bool _vSyncUnreliable;
+
+        /// <summary>FPS que se esperan ahora mismo (0 = sin tope conocido). El contador de FPS colorea según esto.</summary>
+        public static int ExpectedFps { get; private set; }
+
+        /// <summary>El momento en que está el juego (activo, reposo o segundo plano).</summary>
+        public static PacingState CurrentState { get; private set; }
 
         private void Awake()
         {
@@ -116,7 +138,8 @@ namespace DescensoCartas3D
             _lastPointerPosition = Input.mousePosition;
             _pointerInitialized = true;
             PerformanceFrameBudget.RequestFullRate(1f);
-            ApplyTarget(GamePerformancePolicy.ActiveFps);
+            GameSettings.Changed += OnSettingsChanged;
+            Apply(PacingState.Active, true);
         }
 
         private void Update()
@@ -125,10 +148,7 @@ namespace DescensoCartas3D
             if (!Application.isEditor && Input.GetKeyDown(KeyCode.F11)) GameDisplaySettings.ToggleFullscreen();
             if (HasInputActivity()) PerformanceFrameBudget.RequestFullRate(InputHoldDuration);
 
-            int target = !_focused || _paused
-                ? GamePerformancePolicy.BackgroundFps
-                : PerformanceFrameBudget.NeedsFullRate(now) ? GamePerformancePolicy.ActiveFps : GamePerformancePolicy.IdleFps;
-            ApplyTarget(target);
+            Apply(CurrentStateAt(now), false);
             CheckEffectiveFrameRate(now);
 
             if (now < _nextRefreshCheck) return;
@@ -136,27 +156,41 @@ namespace DescensoCartas3D
             GameDisplaySettings.ApplyResolutionBudget();
             double refreshRate = Screen.currentResolution.refreshRateRatio.value;
             if (System.Math.Abs(refreshRate - _refreshRate) <= 0.1d) return;
-            _refreshRate = GamePerformanceBootstrap.ConfigureFramePacing(_appliedTarget, _softwareOnly);
-            ResetMeasurement(now);
+            _refreshRate = refreshRate;
+            Apply(_state, true);
         }
 
         private void OnApplicationFocus(bool focused)
         {
             _focused = focused;
             if (focused && !_paused) PerformanceFrameBudget.RequestFullRate(1f);
-            ApplyTarget(focused && !_paused ? GamePerformancePolicy.ActiveFps : GamePerformancePolicy.BackgroundFps);
+            Apply(CurrentStateAt(Time.realtimeSinceStartup), false);
         }
 
         private void OnApplicationPause(bool paused)
         {
             _paused = paused;
             if (!paused && _focused) PerformanceFrameBudget.RequestFullRate(1f);
-            ApplyTarget(!paused && _focused ? GamePerformancePolicy.ActiveFps : GamePerformancePolicy.BackgroundFps);
+            Apply(CurrentStateAt(Time.realtimeSinceStartup), false);
         }
 
         private void OnDestroy()
         {
+            GameSettings.Changed -= OnSettingsChanged;
             OnDemandRendering.renderFrameInterval = 1;
+        }
+
+        private void OnSettingsChanged(GameSettingsData settings)
+        {
+            // Un cambio en Opciones se ve al momento, a ritmo completo.
+            PerformanceFrameBudget.RequestFullRate(1f);
+            Apply(CurrentStateAt(Time.realtimeSinceStartup), true);
+        }
+
+        private PacingState CurrentStateAt(float now)
+        {
+            if (!_focused || _paused) return PacingState.Background;
+            return PerformanceFrameBudget.NeedsFullRate(now) ? PacingState.Active : PacingState.Idle;
         }
 
         private bool HasInputActivity()
@@ -172,11 +206,16 @@ namespace DescensoCartas3D
                    || Input.touchCount > 0;
         }
 
-        private void ApplyTarget(int target)
+        private void Apply(PacingState state, bool force)
         {
-            if (_appliedTarget == target) return;
-            _appliedTarget = target;
-            _refreshRate = GamePerformanceBootstrap.ConfigureFramePacing(target, _softwareOnly);
+            FramePacingPlan plan = GamePerformanceBootstrap.PlanFor(GameSettings.Current, state, _vSyncUnreliable);
+            CurrentState = state;
+            if (!force && _hasPlan && state == _state && plan.Equals(_plan)) return;
+            _hasPlan = true;
+            _state = state;
+            _plan = plan;
+            ExpectedFps = plan.ExpectedFps;
+            _refreshRate = GamePerformanceBootstrap.ApplyPacing(plan);
             ResetMeasurement(Time.realtimeSinceStartup);
         }
 
@@ -192,10 +231,12 @@ namespace DescensoCartas3D
             float elapsed = now - _measurementStarted;
             if (elapsed < 1f) return;
             // Some display/driver combinations ignore VSync. Detect actual runaway work.
-            if (!_softwareOnly && QualitySettings.vSyncCount > 0 && _measurementFrames / elapsed > _appliedTarget * 1.25f)
+            int expected = _plan.ExpectedFps > 0 ? _plan.ExpectedFps : Application.targetFrameRate;
+            if (!_vSyncUnreliable && QualitySettings.vSyncCount > 0 && expected > 0
+                && _measurementFrames / elapsed > expected * 1.25f)
             {
-                _softwareOnly = true;
-                _refreshRate = GamePerformanceBootstrap.ConfigureFramePacing(_appliedTarget, true);
+                _vSyncUnreliable = true;
+                Apply(_state, true);
                 Debug.LogWarning("[DESCENSO_PERF] VSync no limitó los FPS; se activa el límite por software.");
             }
             ResetMeasurement(now);

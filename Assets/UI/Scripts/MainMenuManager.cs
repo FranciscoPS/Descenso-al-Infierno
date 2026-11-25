@@ -40,6 +40,10 @@ public class MainMenuManager : MonoBehaviour
         {
             Destroy(this);
         }
+
+        // La selección de personajes ya no se muestra nunca: Jugar entra directo a la partida.
+        if (characterSelectPanel != null) characterSelectPanel.SetActive(false);
+        if (mainMenuPanel != null) mainMenuPanel.SetActive(true);
     }
 
     public void ChangeMenuScreens(int screen)
@@ -49,31 +53,47 @@ public class MainMenuManager : MonoBehaviour
         switch (screen)
         {
             case 0: //MainMenu
-                mainMenuPanel.SetActive(true);
-                ajustesPanel.SetActive(false);
-                characterSelectPanel.SetActive(false);
-                UI_CardSelectionController.Instance.selectedCharacters.Clear();
-                UI_CardSelectionController.Instance.confirmSelectionButton.SetActive(false);
-                dpsCardDarkener.SetActive(false);
-                tnkCardDarkener.SetActive(false);
-                hlrCardDarkener.SetActive(false);
+                if (mainMenuPanel != null) mainMenuPanel.SetActive(true);
+                CloseOptions();
+                if (characterSelectPanel != null) characterSelectPanel.SetActive(false);
+                if (UI_CardSelectionController.Instance != null)
+                {
+                    UI_CardSelectionController.Instance.selectedCharacters.Clear();
+                    if (UI_CardSelectionController.Instance.confirmSelectionButton != null)
+                        UI_CardSelectionController.Instance.confirmSelectionButton.SetActive(false);
+                }
+                if (dpsCardDarkener != null) dpsCardDarkener.SetActive(false);
+                if (tnkCardDarkener != null) tnkCardDarkener.SetActive(false);
+                if (hlrCardDarkener != null) hlrCardDarkener.SetActive(false);
                 break;
 
-            case 1: //Ajustes
-                mainMenuPanel.SetActive(false);
-                ajustesPanel.SetActive(true);
-                characterSelectPanel.SetActive(false);
+            case 1: //Opciones: se abren encima del menú principal
+                OpenOptions();
                 break;
 
-            case 2: //Character Select
-                mainMenuPanel.SetActive(false);
-                ajustesPanel.SetActive(false);
-                characterSelectPanel.SetActive(true);
+            case 2: //Jugar: directo a la partida, sin selección de personajes
+                LoadGameScene();
                 break;
             case 4: //Exit
                 Application.Quit();
                 break;
         }
+    }
+
+    private void OpenOptions()
+    {
+        var options = ajustesPanel != null ? ajustesPanel.GetComponent<DescensoCartas3D.Menus.OptionsPanel>() : null;
+        if (options == null) options = FindAnyObjectByType<DescensoCartas3D.Menus.OptionsPanel>(FindObjectsInactive.Include);
+        if (options != null) options.Open();
+        else if (ajustesPanel != null) ajustesPanel.SetActive(true);
+    }
+
+    private void CloseOptions()
+    {
+        if (ajustesPanel == null) return;
+        var options = ajustesPanel.GetComponent<DescensoCartas3D.Menus.OptionsPanel>();
+        if (options != null) options.Close();
+        else ajustesPanel.SetActive(false);
     }
 
     public void ScreenDarkenControl(bool interruptor)
@@ -157,6 +177,7 @@ public class MainMenuManager : MonoBehaviour
         }
     }
 
+    /// <summary>Carga la partida. Es lo único que hace Jugar: la selección de personajes ya no se muestra.</summary>
     public void LoadGameScene()
     {
         SceneManager.LoadScene("MesaAuto");

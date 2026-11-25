@@ -55,6 +55,9 @@ public sealed class PerformanceProbe : MonoBehaviour
     }
     private IEnumerator Run()
     {
+        // The budgets below are the defaults of Options (60/30/15, no VSync): measure with them even if this
+        // Editor saved other options in its PlayerPrefs.
+        DescensoCartas3D.Menus.GameSettings.SetForSession(DescensoCartas3D.Menus.GameSettingsData.Defaults);
         governor = Object.FindAnyObjectByType<FramePacingGovernor>();
         Require(governor != null, "Missing pacing governor");
         Require(Object.FindAnyObjectByType<GamePerformanceDiagnostics>() == null, "Diagnostics must be opt-in");

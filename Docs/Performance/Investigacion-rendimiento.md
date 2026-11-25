@@ -82,6 +82,17 @@ Las cadenas conservan su pulso y posición a 30 Hz. Envolver, tensar o romper la
 
 La política actual arranca el Player de escritorio en pantalla completa sin bordes (`FullScreenWindow`), con render fijo de 1920 × 1080 y `defaultIsNativeResolution=0`. Unity amplía el resultado al monitor y conserva 16:9 con bandas cuando hace falta. F11 alterna ventana y pantalla completa. `-screen-fullscreen 0` permite pedir explícitamente un arranque en ventana; `-descenso-native-resolution` desactiva el presupuesto para comparar nitidez/coste. No se necesita otra cámara ni un render adicional para escalar el resultado. [^4]
 
+**Actualización del 25-11-2026 (Opciones, para las pruebas en monitores ultrawide).** Lo anterior sigue siendo el valor por defecto, pero ahora el jugador lo cambia en Opciones y la elección se guarda:
+
+- **Resolución:** nativa o cualquier modo del monitor.
+- **Pantalla completa.**
+- **VSync:** con él manda la frecuencia del monitor.
+- **Límite de FPS:** 30 a 240, la frecuencia del monitor o sin límite.
+- **Ahorro en reposo:** los 30 FPS con la mesa quieta.
+- **Contador de FPS.**
+
+Con los valores por defecto el presupuesto medido arriba no cambia: 60/30/15, sin VSync. Hay una diferencia en el Player: con VSync apagado el juego ya no lo enciende por su cuenta cuando un divisor da el objetivo. Una resolución nativa en un ultrawide de 3440 × 1440 dibuja 2,39 veces los píxeles de 1080p, y una de 5120 × 1440, 3,56 veces: es una elección del jugador, no el valor por defecto. Detalle en el README, sección "Rendimiento y decisiones técnicas".
+
 Game View tiene su propia configuración. **Tools → Descenso al Infierno → Pantalla → Game a 1080p maximizado (F11)** fija 1920 × 1080 y maximiza la vista existente dentro del editor, sin crear una segunda vista. **Preparar Game a 1080p al jugar** deja preparada esa resolución y Play Maximized para los siguientes Play. La automatización de Game usa API interna de Unity, comprobada en 6000.3.5f2; en una versión incompatible muestra la alternativa manual. La pantalla completa sin los menús del editor es la del ejecutable.
 
 En el editor, seleccionar una **resolución fija de 1600 × 900 o 1920 × 1080** en Game View evita que el tamaño Retina de la ventana decida el trabajo por frame. Elegir solamente “16:9” conserva la proporción, pero no fija el número de píxeles. El zoom visual de Game View tampoco debe confundirse con su resolución de render. Unity ofrece además `Low Resolution Aspect Ratios` para reducir la densidad de píxeles al usar proporciones. [^2]
