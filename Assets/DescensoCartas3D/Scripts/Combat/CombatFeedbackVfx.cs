@@ -29,6 +29,12 @@ namespace DescensoCartas3D.Combat
     [DefaultExecutionOrder(200)] // project after camera shake and card reactions moved things
     public sealed class CombatFeedbackVfx : MonoBehaviour
     {
+        /// <summary>
+        /// Raised when the announcement of a new boss phase starts on screen, with the phase's index (0 = the first new
+        /// phase). The scenery listens to escalate with the fight (EscaladaJuez cracks the island open).
+        /// </summary>
+        public static event Action<int> BossPhasePresented;
+
         // Belmont's Curse palette: crimson for the Judge, gold for the sinners, teal soul fire for healing,
         // ice for shields, violet for items and slots; ink and cream are the two tones every flat shape uses.
         // These are the defaults; the catalogue (Resources/Vfx/CatalogoVfx, "Colores de lectura") overrides them.
@@ -339,13 +345,19 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>
-        /// The padlock of a chained sinner: it stays on the card, following it, until the charged strike lands or the
-        /// rules free the hero. It never ends by itself.
+        /// The chains of a sinner: they stay on the card, following it, until the charged strike lands or the rules free
+        /// the hero. It never ends by itself. With chains that animate (<see cref="VfxCadenas"/>: two chains crossing the
+        /// card, staked to the table, and a padlock) they wrap the card when bound, pull tight during the Judge's charge
+        /// and fly apart when broken; the actor lives until the last link has fallen.
         /// </summary>
         private sealed class ChainLockActor : PrefabActor
         {
             public bool Broken { get; private set; }
             private float _endAt = float.PositiveInfinity;
+            private bool _instant;
+            private bool _bound;
+            private float _tightenFor;
+            private VfxCadenas _chains;
 
             protected override void Choose(VfxCatalogo catalog) { Prefab = catalog.candado; Loop = true; }
 
@@ -353,13 +365,41 @@ namespace DescensoCartas3D.Combat
             {
                 Started = clock;
                 Duration = float.MaxValue;
+                _instant = instant;
             }
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                base.Draw(fx, now, delta);
+                if (Instance == null) return;
+                if (_chains == null) _chains = Instance.GetComponent<VfxCadenas>();
+                if (_chains == null) return;
+                if (!_bound)
+                {
+                    _bound = true;
+                    if (Broken) _chains.Romper(false);
+                    else _chains.Atar(_instant);
+                }
+                if (_tightenFor > 0f)
+                {
+                    _chains.Tensar(_tightenFor);
+                    _tightenFor = 0f;
+                }
+            }
+
+            /// <summary>The Judge gathers its strike: the chains pull tight for <paramref name="seconds"/>.</summary>
+            public void Tighten(float seconds) => _tightenFor = Mathf.Max(_tightenFor, seconds);
 
             public void Break(float clock, bool violent)
             {
                 if (Broken) return;
                 Broken = true;
-                _endAt = clock + 0.05f;
+                if (_chains != null)
+                {
+                    _chains.Romper(violent);
+                    _endAt = clock + _chains.DuracionRomper;
+                }
+                else _endAt = clock + 0.05f;
             }
 
             public override bool IsFinished(float now) => Broken && now >= _endAt;
@@ -371,12 +411,19 @@ namespace DescensoCartas3D.Combat
         {
             public readonly List<ChainLockActor> Locks = new List<ChainLockActor>();
             private bool _burst;
+            private bool _tightened;
 
             protected override void Choose(VfxCatalogo catalog) { Prefab = catalog.carga; Loop = true; }
 
             public override void Draw(CombatFeedbackVfx fx, float now, float delta)
             {
                 base.Draw(fx, now, delta);
+                if (!_tightened)
+                {
+                    // The sinners' chains pull tight while the Judge gathers the strike that will break them.
+                    _tightened = true;
+                    foreach (ChainLockActor chainLock in Locks) chainLock?.Tighten(Mathf.Max(0.2f, Duration));
+                }
                 if (_burst || Elapsed(now) < Duration - 0.08f || fx._catalog == null || Anchor == null) return;
                 _burst = true;
                 Spawn(fx._catalog, fx._catalog.estallidoCarga, Anchor, Vector3.zero, fx._catalog.escalaGolpes);
@@ -1698,6 +1745,8 @@ namespace DescensoCartas3D.Combat
                 Title(b, 0f, Name(combatEvent.Source) + " ENTRA EN " + phase + dice + chains, AttackColor, VfxIcon.Warning, AnnouncementStyle.Major);
                 At(b, 0f, () =>
                 {
+                    // The arena answers the new phase (the island cracks open): whoever listens changes the scenery now.
+                    BossPhasePresented?.Invoke(boss != null ? Mathf.Max(0, boss.PhaseIndex) : 0);
                     Add(new VignetteActor { Color = new Color(0.5f, 0.02f, 0.02f, 1f), Peak = 0.6f, Duration = b.Duration });
                     Add(new ScreenFlashActor { Color = AttackColor, Peak = 0.18f, Duration = 0.45f });
                     Anchor origin = Capture(combatEvent.Source);

@@ -6,11 +6,21 @@ namespace DescensoCartas3D.Combat
     /// <summary>
     /// Vista del tooltip de palabras clave (Resources/UI/TooltipPalabraClave): una sección de 3 × 2 casillas
     /// con el Juez arriba (el frente), la carta del héroe y las casillas que se encienden según la palabra.
-    /// Solo dibujo, sin texto. Tamaños, colores y posiciones se editan en el prefab.
+    /// Solo dibujo, sin texto. Tamaños, colores y posiciones se editan en el prefab, siempre en la pose de la
+    /// sección de abajo (Juez arriba); al jugar, el dibujo gira para que el Juez quede del lado en que se ve
+    /// desde la carta abierta.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatKeywordTooltipView : MonoBehaviour
     {
+        [Tooltip("Contenedor de todo el dibujo. Gira de a 90° para que el frente quede del lado del Juez según la sección de la carta. Vacío = el dibujo no gira.")]
+        public RectTransform dibujo;
+        [Tooltip("Piezas del dibujo que se mantienen derechas cuando el dibujo gira (el retrato del Juez, su marco y la carta del héroe).")]
+        public RectTransform[] derechos = new RectTransform[0];
+        [Tooltip("El retrato del Juez y su marco: con el dibujo de lado se achican para caber entre el borde del panel y la línea del frente.")]
+        public RectTransform[] jefe = new RectTransform[0];
+        [Tooltip("Escala del retrato del Juez con el dibujo de lado (1 = igual que arriba).")]
+        [Range(0.4f, 1f)] public float escalaJefeDeLado = 0.74f;
         [Tooltip("Las 6 casillas: primero la fila de delante (junto al jefe) de izquierda a derecha, luego la de atrás.")]
         public Image[] cells = new Image[6];
         [Tooltip("La carta del héroe; se coloca sobre su casilla.")]

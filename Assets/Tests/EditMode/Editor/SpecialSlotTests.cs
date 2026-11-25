@@ -101,5 +101,31 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(hero.Health, Is.EqualTo(DefaultHeroHealth + 1));
             Assert.That(hero.MaxHealth, Is.EqualTo(DefaultHeroHealth));
         }
+
+        // El latido de las casillas especiales: una respiración lenta, apagada al empezar el ciclo, arriba a la mitad,
+        // y la misma fase cada período (todas las casillas leen el mismo reloj).
+        [TestCase(0f, 0f)]
+        [TestCase(2.25f, 1f)]
+        [TestCase(1.125f, 0.5f)]
+        [TestCase(4.5f, 0f)]
+        public void LatidoEn_PeriodOfFourAndAHalf_BreathesFromOffToFullAndBack(float time, float expected)
+        {
+            // Act
+            float wave = BoardSlot.LatidoEn(time, 4.5f);
+
+            // Assert
+            Assert.That(wave, Is.EqualTo(expected).Within(1e-4f));
+        }
+
+        [Test]
+        public void LatidoEn_OnePeriodLater_RepeatsTheSamePhase()
+        {
+            // Act
+            float now = BoardSlot.LatidoEn(1.7f, 4.5f);
+            float later = BoardSlot.LatidoEn(1.7f + 4.5f * 3f, 4.5f);
+
+            // Assert
+            Assert.That(later, Is.EqualTo(now).Within(1e-4f));
+        }
     }
 }

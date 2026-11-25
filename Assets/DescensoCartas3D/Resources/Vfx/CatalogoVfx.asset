@@ -106,7 +106,7 @@ MonoBehaviour:
   lineaApuntado: {fileID: 5702357790591771443, guid: 23a2a4a48d1f34f4db991f92de5a4129, type: 3}
   arranque: {fileID: 3237219588021655306, guid: 92453b1b236554942a4b2cdcf6f81cf8, type: 3}
   cadena: {fileID: 659449252210064519, guid: 8e846b61fcc3ede469752080991e74ff, type: 3}
-  candado: {fileID: 5617456327947849473, guid: 9b1a92fc207250a46879987afb214c40, type: 3}
+  candado: {fileID: 1320376263313707862, guid: b7d270cc8f944f747a7e8cbc15ebc3b7, type: 3}
   carga: {fileID: 762153850185817264, guid: cbd351c25fd0a9a4287faf14770c3171, type: 3}
   estallidoCarga: {fileID: 3557105995556476736, guid: 3a86890278a3a78438bde2ba0826fb5d, type: 3}
   casillaNace: {fileID: 6350759714968456611, guid: 00973d61fe4dc2b4498e40cc15170ef3, type: 3}

@@ -35,6 +35,8 @@ namespace DescensoCartas3D
         private bool _colorDirty;
 
         private bool _moving;
+        // The rest pose and the last written position live in the parent's space, so a reaction ends where the card
+        // stands now even when the table under it moves (the island floats).
         private Vector3 _restPosition;
         private Quaternion _restRotation;
         private Vector3 _lastWritten;
@@ -199,7 +201,7 @@ namespace DescensoCartas3D
                 EndMotion(false);
                 return;
             }
-            if ((transform.position - _lastWritten).sqrMagnitude > 0.0004f)
+            if ((transform.position - ParentPoint(_lastWritten)).sqrMagnitude > 0.0004f)
             {
                 EndMotion(false);
                 return;
@@ -239,12 +241,16 @@ namespace DescensoCartas3D
                 else active = true;
             }
 
-            _lastWritten = _restPosition + offset;
-            transform.position = _lastWritten;
-            transform.rotation = _restRotation;
+            Transform parent = transform.parent;
+            _lastWritten = _restPosition + (parent != null ? parent.InverseTransformVector(offset) : offset);
+            transform.localPosition = _lastWritten;
+            transform.localRotation = _restRotation;
             PhysicsQuerySync.MarkTransformsDirty();
             if (!active) EndMotion(true);
         }
+
+        private Vector3 ParentPoint(Vector3 local)
+            => transform.parent != null ? transform.parent.TransformPoint(local) : local;
 
         private bool BeginMotion()
         {
@@ -252,8 +258,8 @@ namespace DescensoCartas3D
             if (_card != null && !_card.IsResting) return false;
             if (_moving) return true;
             _moving = true;
-            _restPosition = transform.position;
-            _restRotation = transform.rotation;
+            _restPosition = transform.localPosition;
+            _restRotation = transform.localRotation;
             _lastWritten = _restPosition;
             _shakeAmplitude = 0f;
             _hopHeight = 0f;
@@ -270,7 +276,7 @@ namespace DescensoCartas3D
             _lungeDistance = 0f;
             if (restore)
             {
-                transform.SetPositionAndRotation(_restPosition, _restRotation);
+                transform.SetLocalPositionAndRotation(_restPosition, _restRotation);
                 PhysicsQuerySync.MarkTransformsDirty();
             }
         }

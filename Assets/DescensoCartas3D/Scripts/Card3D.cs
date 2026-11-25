@@ -20,8 +20,12 @@ namespace DescensoCartas3D
 
         public BoardSlot Slot { get; internal set; }
         public event System.Action PoseChanged;
-        public Vector3 HomePos { get; private set; }
-        public Quaternion HomeRot { get; private set; }
+        /// <summary>
+        /// Where the card waits in the hand. Kept in the parent's space, so the hand moves with the table when the
+        /// island floats and a card sent home lands where the hand is now.
+        /// </summary>
+        public Vector3 HomePos => _cachedTransform != null && _cachedTransform.parent != null ? _cachedTransform.parent.TransformPoint(_homeLocalPos) : _homeLocalPos;
+        public Quaternion HomeRot => _cachedTransform != null && _cachedTransform.parent != null ? _cachedTransform.parent.rotation * _homeLocalRot : _homeLocalRot;
         public bool IsResting => !_isMoving;
         /// <summary>La ilustración de esta carta (la misma que lleva pintada), para mostrarla en grande en la interfaz.</summary>
         public Sprite CardImage => cardImage;
@@ -38,6 +42,8 @@ namespace DescensoCartas3D
         }
 
         private Transform _cachedTransform;
+        private Vector3 _homeLocalPos;
+        private Quaternion _homeLocalRot = Quaternion.identity;
         private Collider[] _colliders;
         private bool[] _colliderStates;
         private Vector3 _targetPos;
@@ -53,8 +59,10 @@ namespace DescensoCartas3D
             _colliders = GetComponentsInChildren<Collider>(true);
             _colliderStates = new bool[_colliders.Length];
             if (TryGetComponent(out Rigidbody rb)) rb.isKinematic = true;
-            HomePos = _targetPos = _cachedTransform.position;
-            HomeRot = _targetRot = _cachedTransform.rotation;
+            _homeLocalPos = _cachedTransform.localPosition;
+            _homeLocalRot = _cachedTransform.localRotation;
+            _targetPos = _cachedTransform.position;
+            _targetRot = _cachedTransform.rotation;
             _isMoving = false;
             ApplyCardImage();
             if (enabled) enabled = false;

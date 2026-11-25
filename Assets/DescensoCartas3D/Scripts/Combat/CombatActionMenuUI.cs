@@ -595,6 +595,8 @@ namespace DescensoCartas3D.Combat
 
             if (_detailView == null) _detailView = detailRoot.GetComponentInChildren<CombatCardDetailView>(true);
             if (_detailView != null) _detailView.Mostrar(_selectedCard != null ? _selectedCard.CardImage : null);
+            // "Frente", "detrás" and "adyacentes" are drawn from where this card stands: the boss is always the front.
+            CombatKeywordTooltipUI.UseCard(_selectedCard);
             detailNameText.text = definition.DisplayName;
             detailRoleText.text = definition.Role;
             // The red gem says life and the blue one shield: only the numbers go on them.
@@ -614,6 +616,13 @@ namespace DescensoCartas3D.Combat
             moveButton.interactable = controller.CanMove(_selectedCard, out _);
             // The ability button carries its own cooldown clock, so the turns left read on the button too.
             if (_detailView != null && _detailView.recargaHabilidad != null) _detailView.recargaHabilidad.Mostrar(cooldown);
+            // A chained sinner cannot move: the Move button wears the same chains as the card on the table.
+            if (_detailView != null && _detailView.cadenasMover != null)
+            {
+                bool chained = controller != null && controller.TryGetHero(_selectedCard, out HeroCombatantState chainedHero)
+                               && chainedHero.IsAlive && chainedHero.IsChained;
+                _detailView.cadenasMover.Mostrar(chained);
+            }
         }
 
         private static string CooldownText(int remaining, int baseTurns)
@@ -655,6 +664,7 @@ namespace DescensoCartas3D.Combat
         {
             _fadeStartedAt = -1f;
             _selectedCard = null;
+            CombatKeywordTooltipUI.UseCard(null);
             if (detailRoot != null && detailRoot.gameObject.activeSelf) detailRoot.gameObject.SetActive(false);
             SetDetailVisibility(1f, true);
             // A card still flying home keeps the hand aside until it lands.

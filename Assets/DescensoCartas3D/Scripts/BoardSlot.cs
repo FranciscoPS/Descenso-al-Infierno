@@ -19,13 +19,20 @@ namespace DescensoCartas3D
         [SerializeField, Range(0f, 1.5f)] private float emissionIntensity = 0.35f;
 
         [Header("Halo de casillas especiales (vfx por fuera de la casilla)")]
-        [Tooltip("Cuánto más grande que la casilla es el halo (múltiplo del tamaño de la casilla).")]
+        [Tooltip("Cuánto más grande que la casilla es el halo (múltiplo del tamaño de la casilla). Solo para el halo creado al jugar; el del prefab conserva su tamaño.")]
         [SerializeField, Min(1f)] private float auraScale = 1.5f;
         [Tooltip("Opacidad mínima y máxima del halo durante el latido. Todas las casillas especiales laten sincronizadas (mismo reloj, sin desfase).")]
-        [SerializeField, Range(0f, 1f)] private float auraAlphaLow = 0.16f;
-        [SerializeField, Range(0f, 1f)] private float auraAlphaHigh = 0.4f;
-        [Tooltip("Velocidad del latido del halo.")]
-        [SerializeField, Min(0.05f)] private float auraPulseSpeed = 1.1f;
+        [SerializeField, Range(0f, 1f)] private float auraAlphaLow = 0.1f;
+        [SerializeField, Range(0f, 1f)] private float auraAlphaHigh = 0.75f;
+
+        [Header("Latido de las casillas especiales")]
+        [Tooltip("Segundos de un latido completo (sube y baja): muy lento, solo para que se note que la casilla es especial.")]
+        [SerializeField, Min(0.5f)] private float latidoSegundos = 4.5f;
+        [Tooltip("Brillo de la casilla en lo más bajo y en lo más alto del latido (multiplica la emisión). Mientras se resalta para colocar una carta manda ese resaltado.")]
+        [SerializeField, Min(0f)] private float latidoBrilloMin = 0.45f;
+        [SerializeField, Min(0f)] private float latidoBrilloMax = 1.9f;
+        [Tooltip("Cuánto crece el halo en lo alto del latido (1 = no crece).")]
+        [SerializeField, Min(1f)] private float latidoCrecimiento = 1.08f;
 
         [Header("Piezas del prefab")]
         [Tooltip("Renderer de la casilla (el que recibe el color de estado). Vacío = el primero que se encuentre.")]
@@ -65,6 +72,7 @@ namespace DescensoCartas3D
         private Renderer _auraRenderer;
         private MaterialPropertyBlock _auraBlock;
         private bool _auraUsesTint;
+        private Vector3 _auraBaseScale = Vector3.one;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -273,6 +281,7 @@ namespace DescensoCartas3D
             if (halo != null)
             {
                 _aura = halo.transform;
+                _auraBaseScale = _aura.localScale;
                 _auraRenderer = halo;
                 _auraUsesTint = halo.sharedMaterial != null && halo.sharedMaterial.HasProperty(TintColorId);
                 _auraBlock = new MaterialPropertyBlock();
@@ -296,6 +305,7 @@ namespace DescensoCartas3D
             go.transform.localPosition = new Vector3(0f, centerY - halfHeight, 0f);
             // El primitivo Plane mide 10x10 unidades en escala 1.
             go.transform.localScale = new Vector3(footprintX * auraScale / 10f, 1f, footprintZ * auraScale / 10f);
+            _auraBaseScale = go.transform.localScale;
 
             _auraRenderer = go.GetComponent<MeshRenderer>();
             _auraRenderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -315,17 +325,37 @@ namespace DescensoCartas3D
             _aura = go.transform;
         }
 
+        /// <summary>
+        /// El latido lento de una casilla especial: la casilla y su halo respiran juntos (brillo, opacidad y un poco de
+        /// tamaño del halo). Todas leen el mismo reloj, así laten a la vez en todo el tablero.
+        /// </summary>
         private void UpdateAuraPulse()
         {
+            float wave = LatidoEn(Time.time, latidoSegundos);
+            if (_state == Highlight.Normal)
+            {
+                Color body = ActiveSpecialEffectColor;
+                Apply(body, body * (emissionIntensity * Mathf.Lerp(latidoBrilloMin, latidoBrilloMax, wave)));
+            }
+
             if (_aura == null || _auraRenderer == null) return;
             if (!_aura.gameObject.activeSelf) _aura.gameObject.SetActive(true);
-
-            float wave = 0.5f + 0.5f * Mathf.Sin(Time.time * auraPulseSpeed);
-            float alpha = Mathf.Lerp(auraAlphaLow, auraAlphaHigh, wave);
             Color c = ActiveSpecialEffectColor;
-            c.a = alpha;
+            c.a = Mathf.Lerp(auraAlphaLow, auraAlphaHigh, wave);
             _auraBlock.SetColor(_auraUsesTint ? TintColorId : ColorId, c);
             _auraRenderer.SetPropertyBlock(_auraBlock);
+            _aura.localScale = _auraBaseScale * Mathf.Lerp(1f, latidoCrecimiento, wave);
+        }
+
+        /// <summary>
+        /// Fase del latido (0 = apagado, 1 = lo más alto) en el instante <paramref name="time"/>: sube y baja con una curva
+        /// suave que se detiene un momento arriba y abajo, como una respiración, una vez cada <paramref name="period"/> segundos.
+        /// </summary>
+        internal static float LatidoEn(float time, float period)
+        {
+            float cycle = Mathf.Repeat(time / Mathf.Max(0.01f, period), 1f);
+            float wave = 0.5f - 0.5f * Mathf.Cos(cycle * Mathf.PI * 2f);
+            return wave * wave * (3f - 2f * wave);
         }
 
         private static Material GetSharedAuraMaterial()

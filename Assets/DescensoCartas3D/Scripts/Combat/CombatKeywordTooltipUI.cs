@@ -3,10 +3,13 @@ using UnityEngine;
 namespace DescensoCartas3D.Combat
 {
     /// <summary>
-    /// The drawing of a keyword, next to the pointer: a 3 × 2 section with the boss on top (the front), the
+    /// The drawing of a keyword, next to the pointer: a 3 × 2 section with the boss at the front, the
     /// hero's card and the cells the word refers to blinking. "Adyacentes" lights the cells to the sides and
     /// behind the card (never the diagonals), "detrás" the cell behind it, "frente" the row next to the boss.
-    /// The panel is the prefab Resources/UI/TooltipPalabraClave (<see cref="CombatKeywordTooltipView"/>).
+    /// The front is always where the boss is: for a card in the bottom section the boss is on top, for one in
+    /// the right section it is on the left (so "detrás" is to the right), as the camera sees the table
+    /// (<see cref="UseCard"/>). The panel is the prefab Resources/UI/TooltipPalabraClave
+    /// (<see cref="CombatKeywordTooltipView"/>).
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(CombatKeywordTooltipView))]
@@ -17,6 +20,8 @@ namespace DescensoCartas3D.Combat
         private const float ScreenMargin = 6f;
 
         private static CombatKeywordTooltipUI _instance;
+        /// <summary>Quarter turns (counterclockwise) of the drawing for the card being read; 0 = boss on top.</summary>
+        private static int _quarterTurns;
 
         private readonly bool[] _lit = new bool[6];
         private CombatKeywordTooltipView _view;
@@ -41,6 +46,44 @@ namespace DescensoCartas3D.Combat
         public static void Hide()
         {
             if (_instance != null && _instance.gameObject.activeSelf) _instance.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// The card whose text is being read (the open hero card). Its section decides where the front is: the
+        /// direction away from the boss ("detrás") is taken as the main camera sees it from that slot, so the drawing
+        /// matches the table. A card that is not on the board (or no card) leaves the boss on top.
+        /// </summary>
+        public static void UseCard(Card3D card)
+        {
+            int turns = QuarterTurnsFor(card, Camera.main);
+            if (turns == _quarterTurns) return;
+            _quarterTurns = turns;
+            if (_instance != null && _instance.gameObject.activeSelf) _instance.Configure(_instance._keyword);
+        }
+
+        private static int QuarterTurnsFor(Card3D card, Camera camera)
+        {
+            BoardSlot slot = card != null ? card.Slot : null;
+            BoardSection section = slot != null ? slot.Section : null;
+            if (section == null) return 0;
+            Vector3 outward = BoardSection.SideToDirection(section.SectionSide);
+            if (camera == null) return QuarterTurns(new Vector2(outward.x, outward.z));
+            Vector3 from = camera.WorldToScreenPoint(slot.transform.position);
+            Vector3 to = camera.WorldToScreenPoint(slot.transform.position + outward);
+            if (from.z <= 0f || to.z <= 0f) return QuarterTurns(new Vector2(outward.x, outward.z));
+            return QuarterTurns(new Vector2(to.x - from.x, to.y - from.y));
+        }
+
+        /// <summary>
+        /// Quarter turns (counterclockwise, 0–3) that bring the drawing's "detrás", which points down in the prefab,
+        /// onto <paramref name="behindOnScreen"/>: down 0, right 1, up 2, left 3. The nearest of the four wins.
+        /// </summary>
+        internal static int QuarterTurns(Vector2 behindOnScreen)
+        {
+            if (behindOnScreen.sqrMagnitude < 1e-8f) return 0;
+            float degrees = Mathf.Atan2(behindOnScreen.y, behindOnScreen.x) * Mathf.Rad2Deg + 90f;
+            int turns = Mathf.RoundToInt(degrees / 90f) % 4;
+            return turns < 0 ? turns + 4 : turns;
         }
 
         private static CombatKeywordTooltipUI Resolve(Canvas canvas)
@@ -95,6 +138,7 @@ namespace DescensoCartas3D.Combat
         private void Configure(CombatKeyword keyword)
         {
             _keyword = keyword;
+            Orient();
             System.Array.Clear(_lit, 0, _lit.Length);
             _heroCell = -1;
             switch (keyword)
@@ -124,6 +168,25 @@ namespace DescensoCartas3D.Combat
                 if (hasHero) _view.hero.position = _view.cells[_heroCell].rectTransform.position;
             }
             if (_view.bossGlow != null) _view.bossGlow.gameObject.SetActive(keyword == CombatKeyword.Front);
+        }
+
+        /// <summary>
+        /// Turns the drawing so the boss sits where the table shows it; the pieces that must read upright (the
+        /// Judge's portrait and frame, the hero's card) turn back. Done before the hero is placed on its cell.
+        /// </summary>
+        private void Orient()
+        {
+            if (_view.dibujo == null) return;
+            float degrees = 90f * _quarterTurns;
+            _view.dibujo.localRotation = Quaternion.Euler(0f, 0f, degrees);
+            if (_view.derechos != null)
+                for (int i = 0; i < _view.derechos.Length; i++)
+                    if (_view.derechos[i] != null) _view.derechos[i].localRotation = Quaternion.Euler(0f, 0f, -degrees);
+            // On its side the panel is narrower where the Judge sits: its landscape portrait shrinks to fit.
+            float judgeScale = (_quarterTurns & 1) == 1 ? _view.escalaJefeDeLado : 1f;
+            if (_view.jefe != null)
+                for (int i = 0; i < _view.jefe.Length; i++)
+                    if (_view.jefe[i] != null) _view.jefe[i].localScale = Vector3.one * judgeScale;
         }
 
         private static int Cell(int column, int row) => row * Columns + column;

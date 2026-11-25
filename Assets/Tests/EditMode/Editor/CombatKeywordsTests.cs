@@ -152,5 +152,43 @@ namespace DescensoCartas3D.Tests.EditMode
                 Object.DestroyImmediate(catalog);
             }
         }
+
+        // El dibujo del tooltip gira para que "detrás" (hacia abajo en el prefab) apunte adonde se ve en pantalla:
+        // sección de abajo → sin giro; derecha → un cuarto (el Juez a la izquierda); izquierda → tres cuartos.
+        [TestCase(0f, -1f, 0)]
+        [TestCase(1f, 0f, 1)]
+        [TestCase(0f, 1f, 2)]
+        [TestCase(-1f, 0f, 3)]
+        public void QuarterTurns_BehindOnScreen_TurnsTheDrawingToMatch(float x, float y, int expected)
+        {
+            // Act
+            int turns = CombatKeywordTooltipUI.QuarterTurns(new Vector2(x, y));
+
+            // Assert
+            Assert.That(turns, Is.EqualTo(expected));
+        }
+
+        [TestCase(0.9f, -0.25f, 1)]
+        [TestCase(-0.3f, -0.95f, 0)]
+        [TestCase(-0.95f, 0.2f, 3)]
+        [TestCase(-1f, -0.0001f, 3)]
+        public void QuarterTurns_PerspectiveTilt_PicksTheNearestSide(float x, float y, int expected)
+        {
+            // Act
+            int turns = CombatKeywordTooltipUI.QuarterTurns(new Vector2(x, y));
+
+            // Assert
+            Assert.That(turns, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void QuarterTurns_NoDirection_KeepsTheBossOnTop()
+        {
+            // Act
+            int turns = CombatKeywordTooltipUI.QuarterTurns(Vector2.zero);
+
+            // Assert
+            Assert.That(turns, Is.EqualTo(0));
+        }
     }
 }

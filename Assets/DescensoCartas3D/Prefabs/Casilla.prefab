@@ -223,9 +223,12 @@ MonoBehaviour:
   specialEffectColor: {r: 0.62, g: 0.32, b: 0.88, a: 1}
   emissionIntensity: 0.35
   auraScale: 1.5
-  auraAlphaLow: 0.16
-  auraAlphaHigh: 0.4
-  auraPulseSpeed: 1.1
+  auraAlphaLow: 0.1
+  auraAlphaHigh: 0.75
+  latidoSegundos: 4.5
+  latidoBrilloMin: 0.45
+  latidoBrilloMax: 1.9
+  latidoCrecimiento: 1.08
   cuerpo: {fileID: 4555452055585421809}
   halo: {fileID: 1601875705093525939}
   restHeight: 0.06

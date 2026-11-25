@@ -3616,6 +3616,13 @@ MonoBehaviour:
   tooltipShieldColor: {r: 0.561, g: 0.816, b: 1, a: 1}
   tooltipHintColor: {r: 0.722, g: 0.627, b: 0.533, a: 1}
   tooltipKeywordColor: {r: 1, g: 0.32, b: 0.27, a: 1}
+  cardFlight: 1
+  cardFlightLanding: {fileID: 0}
+  cardFlightSeconds: 0.55
+  cardReturnSeconds: 0.4
+  cardFlightTurns: 1
+  cardFlightArc: 0.05
+  detailFadeSeconds: 0.15
 --- !u!114 &1249887608
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5384,6 +5391,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: c5df7a1a6cec2ee4eb232d718610df84, type: 3}
+--- !u!4 &1674882060 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: c5df7a1a6cec2ee4eb232d718610df84, type: 3}
+  m_PrefabInstance: {fileID: 1674882059}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1716416332
 GameObject:
   m_ObjectHideFlags: 0
@@ -5726,6 +5738,59 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1794111106}
   m_CullTransparentMesh: 1
+--- !u!1 &1795740055
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1795740057}
+  - component: {fileID: 1795740056}
+  m_Layer: 0
+  m_Name: Flotacion_Isla
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1795740056
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1795740055}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6d09ec32511b524584f4f8650f07dee, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Entorno.IslaFlotante
+  piezas:
+  - {fileID: 1004205777}
+  - {fileID: 502048927}
+  - {fileID: 697498502}
+  - {fileID: 1674882060}
+  - {fileID: 1912547262}
+  amplitud: 0.15
+  periodo: 9
+  respetarMovimientoReducido: 1
+--- !u!4 &1795740057
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1795740055}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1796175588
 GameObject:
   m_ObjectHideFlags: 0
@@ -8050,6 +8115,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+--- !u!4 &1912547262 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2880104117605980087, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
+  m_PrefabInstance: {fileID: 1912547261}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1920382684
 GameObject:
   m_ObjectHideFlags: 0
@@ -10613,3 +10683,4 @@ SceneRoots:
   - {fileID: 1674882059}
   - {fileID: 1912547261}
   - {fileID: 1796175590}
+  - {fileID: 1795740057}

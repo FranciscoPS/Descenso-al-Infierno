@@ -13,11 +13,13 @@ namespace DescensoCartas3D.EditorTools
 {
     /// <summary>
     /// Partida guiada para revisar los efectos con volumen en el juego de verdad (Play, con la cámara, el director de
-    /// cámara, el ritmo y la UI del combate). Coloca a los tres héroes juntos en la sección de abajo, acepta las
-    /// recompensas y juega dos rondas: en la primera el Mago ataca, el Ahorcado usa Ofrenda y el Golem Muralla de
-    /// Piedra; en la segunda el Mago usa Pacto Arcano y los otros dos atacan; el Juez actúa entre medias. Captura
-    /// cuadros de cada acción en Logs/BelmontCaptures/vj_*.png y escribe Logs/BelmontCaptures/vfx_partida.txt con los
-    /// errores de ejecución que hayan salido. Batch:
+    /// cámara, el ritmo y la UI del combate). Coloca a los tres héroes juntos en la sección de la derecha (o en otra si
+    /// allí no caben), acepta las recompensas y juega dos rondas: en la primera los tres usan su habilidad; en la segunda
+    /// atacan, y antes del primer ataque el Juez queda justo por encima de la mitad de su vida, así el golpe lo lleva a
+    /// su segunda fase y la isla se parte. Captura cuadros de cada acción en Logs/BelmontCaptures/vj_*.png, además del
+    /// latido de las casillas especiales (apagadas y encendidas), el detalle de un héroe encadenado (las cadenas en el
+    /// botón Mover), el dibujo de las palabras clave orientado a su sección y la fase 2; mide cuánto flota la isla. Escribe
+    /// Logs/BelmontCaptures/vfx_partida.txt con los errores de ejecución que hayan salido y la flotación medida. Batch:
     /// <c>-executeMethod DescensoCartas3D.EditorTools.VfxPartida.Grabar</c> (sale con 1 si hubo errores).
     /// </summary>
     [InitializeOnLoad]
@@ -29,6 +31,10 @@ namespace DescensoCartas3D.EditorTools
         private static readonly Stack<IEnumerator> Rutinas = new Stack<IEnumerator>();
         private static readonly List<string> Errores = new List<string>();
         private static double _esperaHasta;
+        // La flotación medida: altura del tablero (min, max) a lo largo de la partida.
+        private static Transform _tableroMedido;
+        private static float _alturaMin = float.MaxValue, _alturaMax = float.MinValue;
+        private static string _fase = "sin provocar";
 
         static VfxPartida()
         {
@@ -51,6 +57,10 @@ namespace DescensoCartas3D.EditorTools
             if (estado != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Bandera, false)) return;
             SessionState.SetBool(Bandera, false);
             Errores.Clear();
+            _tableroMedido = null;
+            _alturaMin = float.MaxValue;
+            _alturaMax = float.MinValue;
+            _fase = "sin provocar";
             Application.logMessageReceived -= AlRegistrar;
             Application.logMessageReceived += AlRegistrar;
             Rutinas.Clear();
@@ -67,6 +77,12 @@ namespace DescensoCartas3D.EditorTools
         {
             if (Rutinas.Count == 0) return;
             if (!EditorApplication.isPlaying) { Rutinas.Clear(); return; }
+            if (_tableroMedido != null)
+            {
+                float y = _tableroMedido.position.y;
+                _alturaMin = Mathf.Min(_alturaMin, y);
+                _alturaMax = Mathf.Max(_alturaMax, y);
+            }
             if (EditorApplication.timeSinceStartup < _esperaHasta) return;
             try
             {
@@ -93,7 +109,10 @@ namespace DescensoCartas3D.EditorTools
             Rutinas.Clear();
             Application.logMessageReceived -= AlRegistrar;
             Directory.CreateDirectory(Salida);
-            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n\n" + string.Join("\n\n", Errores);
+            string flota = _alturaMax >= _alturaMin
+                ? $"flotación del tablero: y entre {_alturaMin:F3} y {_alturaMax:F3} ({(_alturaMax - _alturaMin) * 100f:F1} cm de recorrido)"
+                : "flotación del tablero: sin medir";
+            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\nfase 2 del Juez: {_fase}\n\n" + string.Join("\n\n", Errores);
             File.WriteAllText(Path.Combine(Salida, "vfx_partida.txt"), informe);
             Debug.Log("[VfxPartida] " + informe.Split('\n')[0]);
             EditorApplication.Exit(bien && Errores.Count == 0 ? 0 : 1);
@@ -106,16 +125,20 @@ namespace DescensoCartas3D.EditorTools
             CombatController controlador = Object.FindAnyObjectByType<CombatController>();
             BoardManager3D tablero = Object.FindAnyObjectByType<BoardManager3D>();
             if (controlador == null || tablero == null) throw new InvalidOperationException("Sin CombatController o BoardManager3D en MesaAuto");
+            GameObject tableroGo = GameObject.Find("Tablero");
+            _tableroMedido = tableroGo != null ? tableroGo.transform : null;
             Colocar(tablero);
             yield return 0.4f;
             ReadyController listo = Object.FindAnyObjectByType<ReadyController>();
             if (listo != null) listo.SendMessage("OnReadyPressed");
             yield return Esperar(controlador, 120f);
+            yield return CapturarLatido();
 
             // Ronda 1: los tres usan su habilidad (el Pacto se prueba aunque el Juez mate luego al Mago). Ronda 2: atacan.
             var vueltas = new Dictionary<string, int>();
-            bool recargaCapturada = false;
-            for (int turno = 0; turno < 6; turno++)
+            bool recargaCapturada = false, cadenasCapturadas = false, tooltipCapturado = false, faseProvocada = false;
+            // Siete turnos: el séptimo es el primero de la ronda 3, cuando el Juez en su segunda fase ya encadenó a dos.
+            for (int turno = 0; turno < 7; turno++)
             {
                 yield return Esperar(controlador, 120f);
                 if (controlador.Session.IsTerminal) break;
@@ -124,6 +147,18 @@ namespace DescensoCartas3D.EditorTools
                 string id = heroe.Definition != null ? heroe.Definition.Id : heroe.DisplayName;
                 vueltas.TryGetValue(id, out int vuelta);
                 vueltas[id] = vuelta + 1;
+                if (!tooltipCapturado)
+                {
+                    // El dibujo de las palabras clave, orientado a la sección de la carta abierta.
+                    yield return CapturarDetalle(controlador, heroe, $"vj_{turno + 1}_{id}_detalle", true);
+                    tooltipCapturado = true;
+                }
+                if (!cadenasCapturadas && heroe.IsChained)
+                {
+                    // Encadenado: el botón Mover lleva las mismas cadenas que su carta en la mesa.
+                    yield return CapturarDetalle(controlador, heroe, $"vj_{turno + 1}_{id}_detalle_cadenas");
+                    cadenasCapturadas = true;
+                }
                 if (!recargaCapturada && heroe.AbilityCooldownRemaining > 0)
                 {
                     // El botón Habilidad con su reloj de recarga y los turnos que faltan.
@@ -131,8 +166,17 @@ namespace DescensoCartas3D.EditorTools
                     recargaCapturada = true;
                 }
                 bool ataque = vuelta > 0;
+                bool provocar = ataque && !faseProvocada && controlador.Session.Boss != null && controlador.Session.Boss.PhaseIndex < 0;
+                if (provocar)
+                {
+                    // El Juez queda justo por encima de la mitad: este golpe lo lleva a su segunda fase.
+                    BossCombatantState juez = controlador.Session.Boss;
+                    juez.SetHealth(Mathf.Min(juez.Health, juez.MaxHealth / 2 + 1));
+                    faseProvocada = true;
+                }
                 yield return Accion(controlador, ataque, $"vj_{turno + 1}_{id}_{(ataque ? "ataque" : "habilidad")}",
                     ataque ? new[] { 0.35f, 0.85f, 1.25f, 1.7f, 2.4f } : new[] { 0.5f, 1.2f, 2f, 2.5f, 3.1f, 3.8f, 4.6f });
+                if (provocar) yield return CapturarFase(controlador);
                 yield return Esperar(controlador, 60f);
                 controlador.EndTurn();
                 yield return 0.2f;
@@ -142,14 +186,17 @@ namespace DescensoCartas3D.EditorTools
             BelmontBatch.Capture("vj_fin");
         }
 
-        /// <summary>Los tres héroes juntos en la sección de abajo: dos en la fila de delante y uno detrás (para Ofrenda y Muralla).</summary>
+        /// <summary>
+        /// Los tres héroes juntos en una sección, dos en la fila de delante y uno detrás (para Ofrenda y Muralla). Primero
+        /// la de la derecha: allí "detrás" queda a la derecha en pantalla y se ve el dibujo de las palabras clave girado.
+        /// </summary>
         private static void Colocar(BoardManager3D tablero)
         {
             Card3D[] cartas = Object.FindObjectsByType<Card3D>(FindObjectsSortMode.None).OrderBy(c => c.CardKey).ToArray();
             List<BoardSlot> libres = tablero.Slots.Where(s => s != null && s.gameObject.activeInHierarchy).ToList();
             BoardSlot Buscar(string seccion, int x, int y) => libres.FirstOrDefault(s => s.Section != null && s.Section.name == seccion && s.GridPosition == new Vector2Int(x, y));
             BoardSlot[] elegidas = null;
-            foreach (string seccion in new[] { "Seccion_Abajo", "Seccion_Izquierda", "Seccion_Derecha" })
+            foreach (string seccion in new[] { "Seccion_Derecha", "Seccion_Abajo", "Seccion_Izquierda" })
             {
                 for (int x = 0; x < 2 && elegidas == null; x++)
                 {
@@ -192,8 +239,11 @@ namespace DescensoCartas3D.EditorTools
             }
         }
 
-        /// <summary>Abre la carta en grande del héroe (como un clic sobre ella), captura y la cierra.</summary>
-        private static IEnumerator CapturarDetalle(CombatController controlador, HeroCombatantState heroe, string nombre)
+        /// <summary>
+        /// Abre la carta en grande del héroe (como un clic sobre ella), captura y la cierra. Con <paramref name="palabras"/>,
+        /// muestra además el dibujo de cada palabra clave (detrás, adyacentes, frente) y lo captura.
+        /// </summary>
+        private static IEnumerator CapturarDetalle(CombatController controlador, HeroCombatantState heroe, string nombre, bool palabras = false)
         {
             CombatActionMenuUI menu = Object.FindAnyObjectByType<CombatActionMenuUI>();
             Card3D carta = Object.FindObjectsByType<Card3D>(FindObjectsSortMode.None)
@@ -205,8 +255,55 @@ namespace DescensoCartas3D.EditorTools
             abrir.Invoke(menu, new object[] { carta });
             yield return 1.2f;
             BelmontBatch.Capture(nombre);
+            if (palabras)
+            {
+                CombatCardDetailView vista = Object.FindAnyObjectByType<CombatCardDetailView>();
+                Canvas lienzo = vista != null ? vista.GetComponentInParent<Canvas>() : null;
+                var punto = new Vector2(Screen.width * 0.36f, Screen.height * 0.62f);
+                foreach ((CombatKeyword palabra, string sufijo) in new[] { (CombatKeyword.Behind, "detras"), (CombatKeyword.Adjacent, "adyacentes"), (CombatKeyword.Front, "frente") })
+                {
+                    CombatKeywordTooltipUI.Show(palabra, punto, lienzo);
+                    yield return 0.6f;
+                    BelmontBatch.Capture($"{nombre}_palabra_{sufijo}");
+                }
+                CombatKeywordTooltipUI.Hide();
+            }
             cerrar.Invoke(menu, null);
             yield return 0.5f;
+        }
+
+        /// <summary>
+        /// Las casillas especiales laten todas con el mismo reloj (BoardSlot.LatidoEn): un cuadro al empezar el ciclo
+        /// (apagadas) y otro a la mitad (encendidas).
+        /// </summary>
+        private static IEnumerator CapturarLatido()
+        {
+            const float Periodo = 4.5f;
+            float hastaApagado = Periodo - Mathf.Repeat(Time.time, Periodo);
+            yield return hastaApagado;
+            BelmontBatch.Capture("vj_casillas_apagadas");
+            yield return Periodo * 0.5f;
+            BelmontBatch.Capture("vj_casillas_encendidas");
+        }
+
+        /// <summary>El anuncio de la segunda fase del Juez y la isla que se parte: un cuadro cada 0,4 s mientras dura.</summary>
+        private static IEnumerator CapturarFase(CombatController controlador)
+        {
+            float inicio = Time.time;
+            int cuadro = 0;
+            while (cuadro < 18 && Time.time - inicio < 14f)
+            {
+                BossCombatantState juez = controlador.Session.Boss;
+                bool enFase = juez != null && juez.PhaseIndex >= 0;
+                if (enFase && _fase == "sin provocar") _fase = "provocada";
+                if (enFase && Time.time - inicio > cuadro * 0.4f)
+                {
+                    BelmontBatch.Capture($"vj_fase2_{++cuadro:00}");
+                    if (_fase == "provocada") _fase = "provocada y grabada";
+                }
+                if (!controlador.IsPresentationBusy && cuadro > 0 && Time.time - inicio > 6f) break;
+                yield return null;
+            }
         }
 
         private static IEnumerator TurnoDelJuez(CombatController controlador, int turno)

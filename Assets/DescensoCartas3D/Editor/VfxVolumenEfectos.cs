@@ -46,6 +46,8 @@ namespace DescensoCartas3D.EditorTools
             CrearAhorcado();
             CrearJuez();
             CrearReacciones();
+            CrearCadenas();
+            CrearDesprendimiento();
         }
 
         // ================================================================ ayudas
@@ -723,6 +725,8 @@ namespace DescensoCartas3D.EditorTools
             catalogo.sangre.impacto = Poner(catalogo.sangre.impacto, "Vol_Juez_Impacto");
             catalogo.carga = Poner(catalogo.carga, "Vol_Juez_Carga");
             catalogo.estallidoCarga = Poner(catalogo.estallidoCarga, "Vol_Juez_Estallido");
+            // Las cadenas del pecador: cruzan su carta clavadas a la mesa, con el candado en el cruce.
+            catalogo.candado = Poner(catalogo.candado, "Vol_Cadenas");
 
             catalogo.sangreHeroe = Poner(catalogo.sangreHeroe, "Vol_Sangre");
             catalogo.icorJuez = Poner(catalogo.icorJuez, "Vol_Icor");

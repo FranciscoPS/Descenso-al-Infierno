@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using DescensoCartas3D.Entorno;
 using DescensoCartas3D.Vfx;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -39,8 +40,13 @@ namespace DescensoCartas3D.EditorTools
             public ParticleSystem[] Sistemas;
             public VfxProyectil Proyectil;
             public VfxGiro[] Giros;
+            public VfxCadenas[] Cadenas;
             public bool Empezado;
         }
+
+        // La isla que se parte (prueba isla_fase2): su escalada y sus brasas se avanzan a mano, cuadro a cuadro.
+        private static EscaladaJuez _escalada;
+        private static ParticleSystem[] _sistemasEscalada = new ParticleSystem[0];
 
         private sealed class Paso
         {
@@ -253,7 +259,45 @@ namespace DescensoCartas3D.EditorTools
             carga.A(2.1f, () => Lanzar(_catalogo.estallidoCarga, jefe, Vector3.zero, Cuerpo(jefe)));
             carga.A(2.15f, DetenerBucles);
             lista.Add(carga);
+
+            // Las cadenas del Juez sobre una carta: se atan, reposan, se tensan con la carga y se rompen con el golpe.
+            var cadenas = new Prueba { Nombre = "cadenas", Duracion = 4f, Clave = 1.5f }.Mira(0f, AnchoCerca, ahorcado);
+            cadenas.A(0f, () => Encadenar(ahorcado));
+            cadenas.A(1.8f, () => CadaCadena(c => c.Tensar(1f)));
+            cadenas.A(2.9f, () => CadaCadena(c => c.Romper(true)));
+            lista.Add(cadenas);
+
+            // La segunda fase del Juez: la isla se parte. Va la última: deja la isla rota (la escena no se guarda).
+            Transform isla = GameObject.Find("Entorno_Abismo")?.transform.Find("Isla");
+            EscaladaJuez escalada = isla != null ? isla.GetComponent<EscaladaJuez>() : null;
+            if (escalada != null)
+            {
+                var fase = new Prueba { Nombre = "isla_fase2", Duracion = 3.6f, Clave = 3.2f }.Mira(0f, AnchoRender, jefe);
+                fase.A(0.1f, () =>
+                {
+                    _escalada = escalada;
+                    escalada.Entrar(0);
+                    Transform grietas = isla.Find("Grietas");
+                    _sistemasEscalada = grietas != null ? grietas.GetComponentsInChildren<ParticleSystem>(true) : new ParticleSystem[0];
+                });
+                lista.Add(fase);
+            }
             return lista;
+        }
+
+        /// <summary>Las cadenas del catálogo sobre una carta, atándose (en el juego lo hace el actor del candado).</summary>
+        private static void Encadenar(Transform carta)
+        {
+            Lanzar(_catalogo.candado, carta, Vector3.zero);
+            CadaCadena(c => c.Atar(false));
+        }
+
+        private static void CadaCadena(Action<VfxCadenas> accion)
+        {
+            foreach (Vivo vivo in Vivos)
+                if (vivo.Cadenas != null)
+                    foreach (VfxCadenas cadena in vivo.Cadenas)
+                        if (cadena != null) accion(cadena);
         }
 
         private static Prueba AtaqueHeroe(string nombre, Transform heroe, Transform jefe, string id)
@@ -389,12 +433,22 @@ namespace DescensoCartas3D.EditorTools
                 Go = go,
                 Sistemas = go.GetComponentsInChildren<ParticleSystem>(true),
                 Proyectil = go.GetComponent<VfxProyectil>(),
-                Giros = go.GetComponentsInChildren<VfxGiro>(true)
+                Giros = go.GetComponentsInChildren<VfxGiro>(true),
+                Cadenas = go.GetComponentsInChildren<VfxCadenas>(true)
             });
         }
 
         private static void Avanzar(float dt)
         {
+            if (_escalada != null)
+            {
+                _escalada.Avanzar(dt);
+                foreach (ParticleSystem sistema in _sistemasEscalada)
+                    if (sistema != null && sistema.gameObject.activeInHierarchy) sistema.Simulate(dt, false, false, false);
+                // Los trozos que se desprenden del borde los lanza la escalada: se registran para simularlos.
+                foreach (VfxCel efecto in Object.FindObjectsByType<VfxCel>(FindObjectsSortMode.None))
+                    if (efecto.name.StartsWith("Vol_Isla_Desprendimiento") && !Vivos.Exists(v => v.Go == efecto.gameObject)) Registrar(efecto.gameObject);
+            }
             foreach (Vivo vivo in Vivos)
             {
                 if (vivo.Go == null) continue;
@@ -402,6 +456,8 @@ namespace DescensoCartas3D.EditorTools
                 float paso = vivo.Empezado ? dt : 0f;
                 foreach (VfxGiro giro in vivo.Giros)
                     if (giro != null) giro.Avanzar(paso);
+                foreach (VfxCadenas cadena in vivo.Cadenas)
+                    if (cadena != null) cadena.Avanzar(paso);
                 foreach (ParticleSystem sistema in vivo.Sistemas)
                     if (sistema != null && sistema.gameObject.activeInHierarchy) sistema.Simulate(vivo.Empezado ? dt : 0.0001f, false, !vivo.Empezado, false);
                 vivo.Empezado = true;
@@ -457,6 +513,8 @@ namespace DescensoCartas3D.EditorTools
                 foreach (Vivo vivo in Vivos)
                     if (vivo.Go != null) Object.DestroyImmediate(vivo.Go);
                 Vivos.Clear();
+                _escalada = null;
+                _sistemasEscalada = new ParticleSystem[0];
                 Object.DestroyImmediate(hoja);
                 rt.Release();
                 Object.DestroyImmediate(rt);

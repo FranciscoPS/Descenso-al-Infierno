@@ -151,6 +151,8 @@ namespace DescensoCartas3D.EditorTools
             GuardarMalla("Vfx_Losa_A", () => Losa(5, 0.24f, 0.14f, 1f, 23));
             GuardarMalla("Vfx_Losa_B", () => Losa(6, 0.2f, 0.16f, 1f, 41));
             GuardarMalla("Vfx_Losa_C", () => Losa(5, 0.27f, 0.12f, 1f, 67));
+            CrearMallasCadenas();
+            CrearMallasIsla();
         }
 
         /// <summary>Esfera de radio 0,5 con normales suaves y UV (U alrededor, V de abajo arriba).</summary>
@@ -545,6 +547,8 @@ namespace DescensoCartas3D.EditorTools
             Estela("MV_Estela_Sangre", "FFB4A8", "E0182A", "8C0A1C", "3A0410");
             Estela("MV_Estela_Luz", "FFFFFF", "FFE58A", "F2A93B", "7A4A10");
             Estela("MV_Estela_Curacion", "F4FFE8", "7BF0A4", "28B46E", "0E5A38");
+            CrearMaterialesCadenas();
+            CrearMaterialesIsla();
         }
 
         // ================================================================== capas

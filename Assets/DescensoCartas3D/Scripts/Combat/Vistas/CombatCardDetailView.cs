@@ -16,6 +16,8 @@ namespace DescensoCartas3D.Combat
         public Sprite ilustracionPorDefecto;
         [Tooltip("Reloj con los turnos que faltan, sobre el botón Habilidad (solo se ve mientras la habilidad está en recarga).")]
         public CombatRecargaView recargaHabilidad;
+        [Tooltip("Las cadenas del Juez sobre el botón Mover (solo se ven mientras el héroe está encadenado).")]
+        public CombatCadenasBotonView cadenasMover;
 
         public void Mostrar(Sprite sprite)
         {
