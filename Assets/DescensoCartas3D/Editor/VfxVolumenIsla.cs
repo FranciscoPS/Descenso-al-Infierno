@@ -22,7 +22,18 @@ namespace DescensoCartas3D.EditorTools
         private const string RutaLlamaCarmesi = "Assets/DescensoCartas3D/Materials/EfectosCel/M_Cel_LlamaPlana_Sangre_Mundo.mat";
         private const string RutaHaloCarmesi = "Assets/DescensoCartas3D/Materials/Entorno/M_Halo_Carmesi.mat";
         /// <summary>Altura de las grietas: un pelo sobre la losa (que está en y = -0,03).</summary>
-        private const float AlturaGrieta = -0.026f;
+        private const float AlturaGrieta = -0.024f;
+        /// <summary>
+        /// Las ramas van por debajo de la grieta de la que nacen: donde se solapan, la principal las tapa siempre (a la
+        /// misma altura, las dos se peleaban por el mismo píxel y parpadeaban).
+        /// </summary>
+        private const float BajadaRama = 0.003f;
+        /// <summary>Cuánto sube cada tramo sobre el anterior: si dos tramos de una cinta se solapan en un giro, gana siempre el mismo.</summary>
+        private const float SubidaPorTramo = 0.0004f;
+        /// <summary>La luz carmesí tumbada sobre cada grieta: por encima del tramo más alto, para sumar su brillo a toda la grieta.</summary>
+        private const float AlturaLuz = -0.012f;
+        /// <summary>Cuánto del ancho de cada grieta se dibuja: Francisco las pidió más delgadas (la mitad) el 24-11-2026.</summary>
+        private const float GrosorGrietas = 0.5f;
         /// <summary>Radio hasta el que llegan las grietas: el borde de la losa (polígono de radio ~5,7).</summary>
         private const float RadioBorde = 5.6f;
 
@@ -45,12 +56,52 @@ namespace DescensoCartas3D.EditorTools
             new GrietaIsla(new Vector2(0.05f, 1.05f), new Vector2(-0.3f, 5.58f), 53, 0.2f),
         };
 
+        // El derrumbe del 25 %: grietas a otros puntos del borde, desde los lados de fuera de las secciones laterales, desde
+        // media grieta de delante hacia los costados de delante, y una detrás.
+        private static readonly GrietaIsla[] GrietasDerrumbe =
+        {
+            new GrietaIsla(new Vector2(-4.15f, 0.35f), new Vector2(-5.6f, -0.15f), 61, 0.22f),
+            new GrietaIsla(new Vector2(4.15f, -0.35f), new Vector2(5.6f, 0.2f), 67, 0.22f),
+            new GrietaIsla(new Vector2(-2.55f, -2.6f), new Vector2(-2.95f, -4.75f), 71, 0.2f),
+            new GrietaIsla(new Vector2(2.55f, -2.6f), new Vector2(2.95f, -4.75f), 73, 0.2f),
+            new GrietaIsla(new Vector2(-0.2f, 3.2f), new Vector2(1.9f, 5.26f), 79, 0.18f),
+        };
+
+        // El anillo de fuego del derrumbe: cuántas llamas caben alrededor (se quitan las del hueco de delante), a qué radio
+        // (sobre la losa, dentro del borde) y su ancho y alto (más chicas que las de los braseros, 1,8 × 1,1).
+        private const int LlamasDelAnillo = 16;
+        private const float RadioFuego = 5.35f;
+        private static readonly Vector2 TamLlamaAnillo = new Vector2(1.5f, 1.1f);
+        /// <summary>Grados (desde +X hacia +Z) sin llamas: delante, donde taparían la mano y la sección de abajo.</summary>
+        private static readonly Vector2 HuecoDelante = new Vector2(240f, 300f);
+
+        /// <summary>Rehace sólo las mallas de las grietas desde el código, conservando sus GUID (Isla.prefab las sigue usando).</summary>
+        public static void RehacerMallasDeGrietas()
+        {
+            _forzar = true;
+            try
+            {
+                Mallas.Clear();
+                CrearMallasIsla();
+                AssetDatabase.SaveAssets();
+            }
+            finally
+            {
+                _forzar = false;
+            }
+        }
+
         private static void CrearMallasIsla()
         {
             for (int i = 0; i < GrietasIsla.Length; i++)
             {
                 GrietaIsla g = GrietasIsla[i];
                 GuardarMalla("Vfx_Grieta_Isla_" + i, () => MallaGrieta(g));
+            }
+            for (int i = 0; i < GrietasDerrumbe.Length; i++)
+            {
+                GrietaIsla g = GrietasDerrumbe[i];
+                GuardarMalla("Vfx_Grieta_Isla_" + (GrietasIsla.Length + i), () => MallaGrieta(g));
             }
         }
 
@@ -62,8 +113,8 @@ namespace DescensoCartas3D.EditorTools
                 m.SetColor("_ColorTinta", Hex("120305"));
                 m.SetColor("_ColorCarmesi", Hdr("A80C1E", 1.15f));
                 m.SetColor("_ColorBrasa", Hdr("FF7A30", 1.8f));
-                m.SetFloat("_AnchoTinta", 0.52f);
-                m.SetFloat("_AnchoBrasa", 0.13f);
+                m.SetFloat("_AnchoTinta", 0.4f);
+                m.SetFloat("_AnchoBrasa", 0.22f);
                 m.SetFloat("_Avance", 1f);
                 m.SetFloat("_Apertura", 1f);
                 m.SetFloat("_Latido", 0.3f);
@@ -141,10 +192,10 @@ namespace DescensoCartas3D.EditorTools
                 float desvio = (i == 0 || i == tramos) ? 0f : R() * 0.17f * (1f - Mathf.Pow(2f * u - 1f, 2f));
                 puntos.Add(g.Desde + eje * u + perp * desvio);
                 // Estrecha junto al Juez, ancha donde rompe el borde, y desigual: cada lado se abre a su manera.
-                float ancho = g.Ancho * (0.3f + 0.7f * Mathf.SmoothStep(0f, 1f, u / 0.32f)) * (1f - 0.15f * u);
+                float ancho = g.Ancho * GrosorGrietas * (0.3f + 0.7f * Mathf.SmoothStep(0f, 1f, u / 0.32f)) * (1f - 0.15f * u);
                 anchos.Add(new Vector2(ancho * (0.5f + 0.75f * (float)azar.NextDouble()), ancho * (0.5f + 0.75f * (float)azar.NextDouble())));
             }
-            Cinta(puntos, anchos, 0f, 1f, v, n, uv, tri);
+            Cinta(puntos, anchos, 0f, 1f, AlturaGrieta, v, n, uv, tri);
 
             // Dos ramas: nacen a media grieta, salen en ángulo y acaban en punta.
             float[] nacen = { 0.42f, 0.7f };
@@ -170,7 +221,7 @@ namespace DescensoCartas3D.EditorTools
                     ramaAnchos.Add(new Vector2(ancho, ancho));
                 }
                 float u0 = i0 / (float)tramos;
-                Cinta(ramaPuntos, ramaAnchos, u0, Mathf.Min(1f, u0 + largoRama / largo), v, n, uv, tri);
+                Cinta(ramaPuntos, ramaAnchos, u0, Mathf.Min(1f, u0 + largoRama / largo), AlturaGrieta - BajadaRama, v, n, uv, tri);
             }
 
             var mesh = new Mesh { name = "Grieta" };
@@ -183,7 +234,7 @@ namespace DescensoCartas3D.EditorTools
         }
 
         /// <summary>Cinta plana a lo largo de una polilínea en XZ, con medio ancho por lado (izquierdo, derecho) en cada punto.</summary>
-        private static void Cinta(List<Vector2> puntos, List<Vector2> anchos, float u0, float u1, List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> tri)
+        private static void Cinta(List<Vector2> puntos, List<Vector2> anchos, float u0, float u1, float altura, List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> tri)
         {
             int base0 = v.Count;
             for (int i = 0; i < puntos.Count; i++)
@@ -194,8 +245,9 @@ namespace DescensoCartas3D.EditorTools
                 float u = Mathf.Lerp(u0, u1, i / (puntos.Count - 1f));
                 Vector2 izquierda = puntos[i] + normal * anchos[i].x;
                 Vector2 derecha = puntos[i] - normal * anchos[i].y;
-                v.Add(new Vector3(izquierda.x, AlturaGrieta, izquierda.y));
-                v.Add(new Vector3(derecha.x, AlturaGrieta, derecha.y));
+                float y = altura + i * SubidaPorTramo;
+                v.Add(new Vector3(izquierda.x, y, izquierda.y));
+                v.Add(new Vector3(derecha.x, y, derecha.y));
                 n.Add(Vector3.up);
                 n.Add(Vector3.up);
                 uv.Add(new Vector2(u, 1f));
@@ -242,47 +294,10 @@ namespace DescensoCartas3D.EditorTools
 
                 var grupo = new GameObject("Grietas").transform;
                 grupo.SetParent(raiz.transform, false);
-                Mesh quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
                 var grietas = new List<Renderer>();
                 var luces = new List<Renderer>();
                 var bordes = new List<Transform>();
-                for (int i = 0; i < GrietasIsla.Length; i++)
-                {
-                    GrietaIsla g = GrietasIsla[i];
-                    GameObject grieta = Pieza(grupo, "Grieta_" + i, Malla("Vfx_Grieta_Isla_" + i), M("MV_Grieta"), 1f);
-                    Renderer renderer = grieta.GetComponent<Renderer>();
-                    grietas.Add(renderer);
-
-                    // La luz de abajo: un resplandor alargado tumbado sobre la grieta.
-                    Vector2 medio = (g.Desde + g.Hasta) * 0.5f;
-                    Vector2 eje = g.Hasta - g.Desde;
-                    GameObject luz = Pieza(grupo, "Luz_" + i, quad, M("MV_Resplandor_Grieta"), 1f, new Vector3(medio.x, -0.02f, medio.y));
-                    luz.transform.localRotation = Quaternion.Euler(90f, -Mathf.Atan2(eje.y, eje.x) * Mathf.Rad2Deg, 0f);
-                    luz.transform.localScale = new Vector3(eje.magnitude * 1.15f, g.Ancho * 7f, 1f);
-                    luces.Add(luz.GetComponent<Renderer>());
-
-                    // Brasas que suben de la grieta abierta.
-                    var brasas = new CapaV(grieta.transform, "Brasas", M("MV_Cel_Chispas"), 30, Flujo.Cel).Bucle().PorSegundo(5f).Vida(1.1f, 1.9f)
-                        .Tam(0.05f, 0.1f).Celdas(Celda.Brasa).Tinte(RojoClaro, CremaRoja)
-                        .Velocidad(new Vector3(-0.06f, 0.3f, -0.06f), new Vector3(0.06f, 0.75f, 0.06f)).Ruido(0.25f).Erosion(0.5f).Mundo();
-                    DesdeLaGrieta(brasas, renderer);
-
-                    // Gravilla de la losa rota que queda sobre la grieta a medida que se abre, y se queda (flota con la isla:
-                    // espacio local). Pequeña: es grano, no rocas que tapen las cartas. Sin curva de tamaño: vive toda la
-                    // pelea y una clave de entrada tan corta haría que la curva suavizada se disparara con los minutos.
-                    float abre = i * 0.16f;
-                    var escombros = new CapaV(grieta.transform, "Escombros", M("MV_Isla_Trozo"), 19, Flujo.Malla).Malla(Guijarros)
-                        .Tiempo(1f, false, abre + 0.25f).Rafaga(4, 0f, 3, 0.3f).Vida(9999f, 9999f).Tam(0.025f, 0.06f).Giro3D();
-                    DesdeLaGrieta(escombros, renderer);
-
-                    // Donde la grieta rompe el borde se desprende un trozo (+X hacia fuera).
-                    Vector2 fuera = g.Hasta.normalized;
-                    var borde = new GameObject("Borde_" + i).transform;
-                    borde.SetParent(grupo, false);
-                    borde.localPosition = new Vector3(fuera.x * RadioBorde, -0.04f, fuera.y * RadioBorde);
-                    borde.localRotation = VfxCel.RotacionMundo(new Vector3(fuera.x, 0f, fuera.y), null);
-                    bordes.Add(borde);
-                }
+                ConstruirGrietas(grupo, GrietasIsla, 0, grietas, luces, bordes);
                 grupo.gameObject.SetActive(false);
 
                 var llamas = new List<Renderer>();
@@ -299,22 +314,158 @@ namespace DescensoCartas3D.EditorTools
 
                 EscaladaJuez escalada = raiz.GetComponent<EscaladaJuez>();
                 if (escalada == null) escalada = raiz.AddComponent<EscaladaJuez>();
-                escalada.etapas = new[]
+                var etapa = new EscaladaJuez.Etapa
+                {
+                    nombre = "Veredicto final: se parte la isla",
+                    disparo = DisparoEtapa.FaseDelJuez,
+                    fase = 0,
+                    encender = new[] { grupo.gameObject },
+                    grietas = grietas.ToArray(),
+                    resplandores = luces.ToArray(),
+                    desprendimiento = Cargar<VfxCel>("Vol_Isla_Desprendimiento"),
+                    bordes = bordes.ToArray(),
+                    llamas = llamas.ToArray(),
+                    llamaNueva = AssetDatabase.LoadAssetAtPath<Material>(RutaLlamaCarmesi),
+                    halos = halos.ToArray(),
+                    haloNuevo = AssetDatabase.LoadAssetAtPath<Material>(RutaHaloCarmesi)
+                };
+                // Rehacer esta etapa conserva las que vienen después (el derrumbe del 25 %).
+                var etapas = new List<EscaladaJuez.Etapa>(escalada.etapas ?? new EscaladaJuez.Etapa[0]);
+                if (etapas.Count == 0) etapas.Add(etapa);
+                else etapas[0] = etapa;
+                escalada.etapas = etapas.ToArray();
+                PrefabUtility.SaveAsPrefabAsset(raiz, RutaIsla);
+                return true;
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(raiz);
+            }
+        }
+
+        /// <summary>
+        /// Cada grieta con su luz carmesí tumbada encima, sus brasas, su gravilla y el punto del borde donde se desprende un
+        /// trozo. <paramref name="primerIndice"/> numera los objetos y las mallas (Vfx_Grieta_Isla_N).
+        /// </summary>
+        private static void ConstruirGrietas(Transform grupo, GrietaIsla[] definiciones, int primerIndice, List<Renderer> grietas, List<Renderer> luces, List<Transform> bordes)
+        {
+            Mesh quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            for (int j = 0; j < definiciones.Length; j++)
+            {
+                int i = primerIndice + j;
+                GrietaIsla g = definiciones[j];
+                GameObject grieta = Pieza(grupo, "Grieta_" + i, Malla("Vfx_Grieta_Isla_" + i), M("MV_Grieta"), 1f);
+                Renderer renderer = grieta.GetComponent<Renderer>();
+                grietas.Add(renderer);
+
+                // La luz de abajo: un resplandor alargado tumbado sobre la grieta.
+                Vector2 medio = (g.Desde + g.Hasta) * 0.5f;
+                Vector2 eje = g.Hasta - g.Desde;
+                GameObject luz = Pieza(grupo, "Luz_" + i, quad, M("MV_Resplandor_Grieta"), 1f, new Vector3(medio.x, AlturaLuz, medio.y));
+                luz.transform.localRotation = Quaternion.Euler(90f, -Mathf.Atan2(eje.y, eje.x) * Mathf.Rad2Deg, 0f);
+                luz.transform.localScale = new Vector3(eje.magnitude * 1.15f, g.Ancho * GrosorGrietas * 9f, 1f);
+                luces.Add(luz.GetComponent<Renderer>());
+
+                // Brasas que suben de la grieta abierta.
+                var brasas = new CapaV(grieta.transform, "Brasas", M("MV_Cel_Chispas"), 30, Flujo.Cel).Bucle().PorSegundo(5f).Vida(1.1f, 1.9f)
+                    .Tam(0.05f, 0.1f).Celdas(Celda.Brasa).Tinte(RojoClaro, CremaRoja)
+                    .Velocidad(new Vector3(-0.06f, 0.3f, -0.06f), new Vector3(0.06f, 0.75f, 0.06f)).Ruido(0.25f).Erosion(0.5f).Mundo();
+                DesdeLaGrieta(brasas, renderer);
+
+                // Gravilla de la losa rota que queda sobre la grieta a medida que se abre, y se queda (flota con la isla:
+                // espacio local). Pequeña: es grano, no rocas que tapen las cartas. Sin curva de tamaño: vive toda la
+                // pelea y una clave de entrada tan corta haría que la curva suavizada se disparara con los minutos.
+                float abre = j * 0.16f;
+                var escombros = new CapaV(grieta.transform, "Escombros", M("MV_Isla_Trozo"), 19, Flujo.Malla).Malla(Guijarros)
+                    .Tiempo(1f, false, abre + 0.25f).Rafaga(4, 0f, 3, 0.3f).Vida(9999f, 9999f).Tam(0.025f, 0.06f).Giro3D();
+                DesdeLaGrieta(escombros, renderer);
+
+                // Donde la grieta rompe el borde se desprende un trozo (+X hacia fuera).
+                Vector2 fuera = g.Hasta.normalized;
+                var borde = new GameObject("Borde_" + i).transform;
+                borde.SetParent(grupo, false);
+                borde.localPosition = new Vector3(fuera.x * RadioBorde, -0.04f, fuera.y * RadioBorde);
+                borde.localRotation = VfxCel.RotacionMundo(new Vector3(fuera.x, 0f, fuera.y), null);
+                bordes.Add(borde);
+            }
+        }
+
+        /// <summary>
+        /// Instala en Isla.prefab la segunda etapa: al 25 % de vida del Juez la isla se desmorona (cinco grietas más hasta otros
+        /// puntos del borde, con sus trozos que caen) y brota un anillo de fuego carmesí por el borde, con la misma llama de
+        /// papel de los braseros, salvo delante (donde la mano y el tablero quedarían tapados). Los seis braseros dan una
+        /// llamarada. Si el grupo "Derrumbe" ya existe, no toca nada.
+        /// </summary>
+        public static bool InstalarDerrumbeEnIsla()
+        {
+            GameObject raiz = PrefabUtility.LoadPrefabContents(RutaIsla);
+            try
+            {
+                EscaladaJuez escalada = raiz.GetComponent<EscaladaJuez>();
+                if (escalada == null || raiz.transform.Find("Derrumbe") != null) return false;
+                Transform llamaJuez = raiz.transform.Find("Brasero_Juez_Izq/Llama");
+                if (llamaJuez == null) throw new System.InvalidOperationException("Isla.prefab no tiene Brasero_Juez_Izq/Llama");
+
+                var grupo = new GameObject("Derrumbe").transform;
+                grupo.SetParent(raiz.transform, false);
+                var grietas = new List<Renderer>();
+                var luces = new List<Renderer>();
+                var bordes = new List<Transform>();
+                ConstruirGrietas(grupo, GrietasDerrumbe, GrietasIsla.Length, grietas, luces, bordes);
+
+                // El anillo de fuego: llamas de pie sobre el borde, cada una con su semilla (la llama de papel la toma de su
+                // posición), más chicas que las de los braseros y alternando tamaño para que no parezca una valla.
+                var fuego = new GameObject("Fuego").transform;
+                fuego.SetParent(grupo, false);
+                var brotan = new List<Transform>();
+                for (int k = 0; k < LlamasDelAnillo; k++)
+                {
+                    float grados = (k + 0.5f) * 360f / LlamasDelAnillo;
+                    if (grados > HuecoDelante.x && grados < HuecoDelante.y) continue;
+                    float a = grados * Mathf.Deg2Rad;
+                    GameObject llama = Object.Instantiate(llamaJuez.gameObject, fuego, false);
+                    llama.name = "Llama_" + k;
+                    llama.transform.localPosition = new Vector3(Mathf.Cos(a) * RadioFuego, 0f, Mathf.Sin(a) * RadioFuego);
+                    float tam = (k % 2 == 0) ? 1f : 0.78f;
+                    llama.transform.localScale = new Vector3(TamLlamaAnillo.x * tam, TamLlamaAnillo.y * tam, 1f);
+                    brotan.Add(llama.transform);
+                }
+                // Brasas que suben de todo el anillo.
+                var brasas = new CapaV(fuego, "Brasas_Anillo", M("MV_Cel_Chispas"), 30, Flujo.Cel).Bucle().PorSegundo(14f).Vida(1.4f, 2.4f)
+                    .Tam(0.06f, 0.12f).CirculoPlano(RadioFuego, 0.08f).Celdas(Celda.Brasa).Tinte(RojoClaro, CremaRoja)
+                    .Velocidad(new Vector3(-0.1f, 0.5f, -0.1f), new Vector3(0.1f, 1.1f, 0.1f)).Ruido(0.3f).Erosion(0.5f).Mundo();
+                brotan.Add(brasas.Go.transform);
+                grupo.gameObject.SetActive(false);
+
+                var llamas = new List<Renderer>();
+                foreach (string brasero in new[] { "Brasero_0", "Brasero_1", "Brasero_2", "Brasero_3", "Brasero_Juez_Izq", "Brasero_Juez_Der" })
+                {
+                    Transform llama = raiz.transform.Find(brasero + "/Llama");
+                    if (llama != null && llama.GetComponent<Renderer>() != null) llamas.Add(llama.GetComponent<Renderer>());
+                }
+
+                var etapas = new List<EscaladaJuez.Etapa>(escalada.etapas ?? new EscaladaJuez.Etapa[0])
                 {
                     new EscaladaJuez.Etapa
                     {
-                        nombre = "Veredicto final: se parte la isla",
+                        nombre = "25 % de vida: la isla se desmorona y arde",
+                        disparo = DisparoEtapa.VidaDelJuez,
+                        vida = 0.25f,
                         encender = new[] { grupo.gameObject },
                         grietas = grietas.ToArray(),
                         resplandores = luces.ToArray(),
+                        escalonado = 0.2f,
                         desprendimiento = Cargar<VfxCel>("Vol_Isla_Desprendimiento"),
                         bordes = bordes.ToArray(),
                         llamas = llamas.ToArray(),
-                        llamaNueva = AssetDatabase.LoadAssetAtPath<Material>(RutaLlamaCarmesi),
-                        halos = halos.ToArray(),
-                        haloNuevo = AssetDatabase.LoadAssetAtPath<Material>(RutaHaloCarmesi)
+                        llamarada = 1.7f,
+                        duracionLlamarada = 0.9f,
+                        brotan = brotan.ToArray(),
+                        duracionBrote = 0.55f,
+                        escalonadoBrote = 0.09f
                     }
                 };
+                escalada.etapas = etapas.ToArray();
                 PrefabUtility.SaveAsPrefabAsset(raiz, RutaIsla);
                 return true;
             }

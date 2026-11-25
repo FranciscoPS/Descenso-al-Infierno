@@ -273,16 +273,28 @@ namespace DescensoCartas3D.EditorTools
             if (escalada != null)
             {
                 var fase = new Prueba { Nombre = "isla_fase2", Duracion = 3.6f, Clave = 3.2f }.Mira(0f, AnchoRender, jefe);
-                fase.A(0.1f, () =>
-                {
-                    _escalada = escalada;
-                    escalada.Entrar(0);
-                    Transform grietas = isla.Find("Grietas");
-                    _sistemasEscalada = grietas != null ? grietas.GetComponentsInChildren<ParticleSystem>(true) : new ParticleSystem[0];
-                });
+                fase.A(0.1f, () => Escalar(escalada, isla, 0));
                 lista.Add(fase);
+                // El 25 % de vida: con la isla ya partida, se desmorona y brota el anillo de fuego.
+                var vida = new Prueba { Nombre = "isla_vida25", Duracion = 4f, Clave = 3.6f }.Mira(0f, AnchoRender, jefe);
+                vida.A(0.1f, () => Escalar(escalada, isla, 1));
+                lista.Add(vida);
             }
             return lista;
+        }
+
+        /// <summary>Entra en una etapa de la isla (las anteriores quedan aplicadas) y registra sus partículas para avanzarlas.</summary>
+        private static void Escalar(EscaladaJuez escalada, Transform isla, int etapa)
+        {
+            _escalada = escalada;
+            escalada.EntrarEtapa(etapa);
+            var sistemas = new List<ParticleSystem>();
+            foreach (string grupo in new[] { "Grietas", "Derrumbe" })
+            {
+                Transform t = isla.Find(grupo);
+                if (t != null) sistemas.AddRange(t.GetComponentsInChildren<ParticleSystem>(true));
+            }
+            _sistemasEscalada = sistemas.ToArray();
         }
 
         /// <summary>Las cadenas del catálogo sobre una carta, atándose (en el juego lo hace el actor del candado).</summary>

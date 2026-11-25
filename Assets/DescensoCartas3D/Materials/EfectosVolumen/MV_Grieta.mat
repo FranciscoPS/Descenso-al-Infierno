@@ -25,8 +25,8 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _AnchoBrasa: 0.13
-    - _AnchoTinta: 0.52
+    - _AnchoBrasa: 0.22
+    - _AnchoTinta: 0.4
     - _Apertura: 1
     - _Avance: 1
     - _Latido: 0.3

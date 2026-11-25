@@ -32,7 +32,8 @@ namespace DescensoCartas3D.EditorTools
         private static readonly List<string> Errores = new List<string>();
         private static double _esperaHasta;
         // La flotación medida: altura del tablero (min, max) a lo largo de la partida.
-        private static Transform _tableroMedido;
+        private static Transform _tableroMedido, _jefeMedido;
+        private static float _jefeSobreIsla;
         private static float _alturaMin = float.MaxValue, _alturaMax = float.MinValue;
         private static string _fase = "sin provocar";
 
@@ -58,6 +59,7 @@ namespace DescensoCartas3D.EditorTools
             SessionState.SetBool(Bandera, false);
             Errores.Clear();
             _tableroMedido = null;
+            _jefeMedido = null;
             _alturaMin = float.MaxValue;
             _alturaMax = float.MinValue;
             _fase = "sin provocar";
@@ -112,7 +114,11 @@ namespace DescensoCartas3D.EditorTools
             string flota = _alturaMax >= _alturaMin
                 ? $"flotación del tablero: y entre {_alturaMin:F3} y {_alturaMax:F3} ({(_alturaMax - _alturaMin) * 100f:F1} cm de recorrido)"
                 : "flotación del tablero: sin medir";
-            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\nfase 2 del Juez: {_fase}\n\n" + string.Join("\n\n", Errores);
+            // El Juez debe quedar donde empezó respecto de la isla (sus reacciones no pueden comerse el vaivén).
+            string juez = _jefeMedido != null && _tableroMedido != null
+                ? $"desfase final del Juez respecto de la isla: {((_jefeMedido.position.y - _tableroMedido.position.y) - _jefeSobreIsla) * 100f:F1} cm"
+                : "desfase del Juez: sin medir";
+            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\n{juez}\nfase 2 del Juez: {_fase}\n\n" + string.Join("\n\n", Errores);
             File.WriteAllText(Path.Combine(Salida, "vfx_partida.txt"), informe);
             Debug.Log("[VfxPartida] " + informe.Split('\n')[0]);
             EditorApplication.Exit(bien && Errores.Count == 0 ? 0 : 1);
@@ -127,6 +133,9 @@ namespace DescensoCartas3D.EditorTools
             if (controlador == null || tablero == null) throw new InvalidOperationException("Sin CombatController o BoardManager3D en MesaAuto");
             GameObject tableroGo = GameObject.Find("Tablero");
             _tableroMedido = tableroGo != null ? tableroGo.transform : null;
+            GameObject jefeGo = GameObject.Find("Jefe");
+            _jefeMedido = jefeGo != null ? jefeGo.transform : null;
+            if (_jefeMedido != null && _tableroMedido != null) _jefeSobreIsla = _jefeMedido.position.y - _tableroMedido.position.y;
             Colocar(tablero);
             yield return 0.4f;
             ReadyController listo = Object.FindAnyObjectByType<ReadyController>();

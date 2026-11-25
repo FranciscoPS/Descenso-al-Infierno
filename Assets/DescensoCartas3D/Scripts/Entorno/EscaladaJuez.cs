@@ -5,17 +5,28 @@ using UnityEngine;
 
 namespace DescensoCartas3D.Entorno
 {
+    /// <summary>Qué dispara una etapa del escenario.</summary>
+    public enum DisparoEtapa
+    {
+        /// <summary>El anuncio de una fase nueva del Juez (índice de la fase: 0 = la primera nueva, Veredicto final).</summary>
+        FaseDelJuez,
+        /// <summary>Un golpe que deja al Juez con esta fracción de vida o menos (se ve en su placa).</summary>
+        VidaDelJuez
+    }
+
     /// <summary>
-    /// El escenario acompaña la pelea: cada vez que el Juez entra en una fase nueva, la isla cambia y se queda así hasta
-    /// el final. Cada etapa (una por fase nueva, en orden) se dispara mientras se anuncia la fase:
+    /// El escenario acompaña la pelea: según avanza contra el Juez, la isla cambia y se queda así hasta el final. Cada etapa
+    /// dice cuándo se dispara (una fase nueva del Juez o un umbral de su vida) y qué hace mientras se ve:
     /// <list type="bullet">
-    /// <item>grietas que corren por la losa desde el Juez hasta el borde, con luz carmesí desde abajo y brasas que suben;</item>
+    /// <item>grietas que corren por la losa hasta el borde, con luz carmesí desde abajo, brasas y gravilla;</item>
     /// <item>donde cada grieta llega al borde se desprende un trozo de la isla que cae al abismo;</item>
-    /// <item>los braseros cambian de fuego (las llamas cian pasan a carmesí) con una llamarada.</item>
+    /// <item>llamas que cambian de fuego (los braseros cian pasan a carmesí) con una llamarada;</item>
+    /// <item>cosas que brotan creciendo, una tras otra (el anillo de fuego del borde).</item>
     /// </list>
-    /// Va en la raíz de Isla.prefab y todo lo que mueve es hijo de la isla, así que flota con ella. Lo dispara el anuncio
-    /// de fase de <see cref="CombatFeedbackVfx"/>; el banco de pruebas lo llama a mano con <see cref="Entrar"/> y
-    /// <see cref="Avanzar"/>. Todo lo que se ve (grietas, brasas, materiales de las llamas) se edita en el prefab.
+    /// Las etapas van en orden: si se dispara una cuando la anterior aún no se vio (un golpe que salta dos umbrales), la
+    /// anterior queda aplicada al momento. Va en la raíz de Isla.prefab y todo lo que mueve es hijo de la isla, así que
+    /// flota con ella. La disparan los avisos de <see cref="CombatFeedbackVfx"/> (fase anunciada, golpe al Juez); el banco
+    /// de pruebas la llama a mano con <see cref="EntrarEtapa"/> y <see cref="Avanzar"/>. Todo se edita en el prefab.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class EscaladaJuez : MonoBehaviour
@@ -25,6 +36,16 @@ namespace DescensoCartas3D.Entorno
         {
             [Tooltip("Solo para leer en el Inspector.")]
             public string nombre = "Veredicto final: se parte la isla";
+
+            [Header("Cuándo")]
+            [Tooltip("Fase nueva del Juez o umbral de su vida.")]
+            public DisparoEtapa disparo = DisparoEtapa.FaseDelJuez;
+            [Tooltip("Con Fase del Juez: qué fase nueva (0 = la primera, Veredicto final).")]
+            [Min(0)] public int fase;
+            [Tooltip("Con Vida del Juez: fracción de vida (0–1) a la que se dispara.")]
+            [Range(0f, 1f)] public float vida = 0.25f;
+
+            [Header("Grietas")]
             [Tooltip("Lo que se enciende y se queda (el grupo de las grietas, con sus brasas y su luz).")]
             public GameObject[] encender = new GameObject[0];
             [Tooltip("Las grietas (material Descenso/VFX/Grieta): corren desde su origen y se abren, una tras otra.")]
@@ -39,6 +60,8 @@ namespace DescensoCartas3D.Entorno
             public VfxCel desprendimiento;
             [Tooltip("Dónde se desprende cada trozo: el final de cada grieta en el borde (en el orden de las grietas).")]
             public Transform[] bordes = new Transform[0];
+
+            [Header("Llamas")]
             [Tooltip("Llamas que cambian de fuego al entrar en la etapa, y el material que toman.")]
             public Renderer[] llamas = new Renderer[0];
             public Material llamaNueva;
@@ -48,9 +71,16 @@ namespace DescensoCartas3D.Entorno
             [Tooltip("Cuánto crece cada llama en la llamarada del cambio (1 = no crece) y cuánto dura.")]
             [Min(1f)] public float llamarada = 1.45f;
             [Min(0.05f)] public float duracionLlamarada = 0.75f;
+
+            [Header("Lo que brota")]
+            [Tooltip("Piezas que brotan creciendo desde cero, una tras otra (las llamas del anillo de fuego).")]
+            public Transform[] brotan = new Transform[0];
+            [Tooltip("Segundos que tarda cada pieza en brotar y retraso entre una y la siguiente.")]
+            [Min(0.05f)] public float duracionBrote = 0.6f;
+            [Min(0f)] public float escalonadoBrote = 0.07f;
         }
 
-        [Tooltip("Una etapa por fase nueva del Juez, en orden: la primera es su segunda fase (Veredicto final).")]
+        [Tooltip("Las etapas en el orden en que llegan: la segunda fase del Juez (se parte la isla) y su 25 % de vida (se desmorona y arde).")]
         public Etapa[] etapas = new Etapa[0];
 
         private static readonly int AvanceId = Shader.PropertyToID("_Avance");
@@ -66,6 +96,7 @@ namespace DescensoCartas3D.Entorno
         private float _t;
         private bool[] _desprendido = new bool[0];
         private Vector3[] _escalaLlamas = new Vector3[0];
+        private Vector3[] _escalaBrotes = new Vector3[0];
         private Color[] _colorResplandor = new Color[0];
         private MaterialPropertyBlock _bloque;
 
@@ -76,29 +107,63 @@ namespace DescensoCartas3D.Entorno
             for (int i = 0; i < etapas.Length; i++) Preparar(etapas[i]);
         }
 
-        private void OnEnable() => CombatFeedbackVfx.BossPhasePresented += Entrar;
-        private void OnDisable() => CombatFeedbackVfx.BossPhasePresented -= Entrar;
+        private void OnEnable()
+        {
+            CombatFeedbackVfx.BossPhasePresented += Entrar;
+            CombatFeedbackVfx.BossHealthPresented += AlVerVida;
+        }
+
+        private void OnDisable()
+        {
+            CombatFeedbackVfx.BossPhasePresented -= Entrar;
+            CombatFeedbackVfx.BossHealthPresented -= AlVerVida;
+        }
 
         private void Update()
         {
             if (_animando >= 0) Avanzar(Time.deltaTime);
         }
 
+        /// <summary>Se anunció la fase nueva número <paramref name="fase"/> del Juez (0 = la primera).</summary>
+        public void Entrar(int fase) => EntrarEtapa(EtapaDeFase(etapas, fase));
+
+        /// <summary>Un golpe dejó al Juez con <paramref name="fraccion"/> de su vida.</summary>
+        public void AlVerVida(float fraccion) => EntrarEtapa(UltimaEtapaPorVida(etapas, fraccion));
+
         /// <summary>
-        /// El Juez entró en su fase nueva número <paramref name="fase"/> (0 = la primera). Las etapas anteriores que no se
-        /// vieron (dos fases de golpe) quedan aplicadas al momento; la de esta fase se anima.
+        /// Entra en la etapa <paramref name="indice"/> (en el orden de <see cref="etapas"/>): las anteriores que no se vieron
+        /// quedan aplicadas al momento y esta se anima. Una etapa ya vista no se repite.
         /// </summary>
-        public void Entrar(int fase)
+        public void EntrarEtapa(int indice)
         {
+            if (indice < _aplicadas || indice >= etapas.Length) return;
             if (_bloque == null) _bloque = new MaterialPropertyBlock();
-            if (fase < _aplicadas || fase >= etapas.Length) return;
             if (_animando >= 0) Terminar(etapas[_animando]);
-            while (_aplicadas < fase) Terminar(etapas[_aplicadas++]);
-            _animando = fase;
-            _aplicadas = fase + 1;
+            while (_aplicadas < indice) Terminar(etapas[_aplicadas++]);
+            _animando = indice;
+            _aplicadas = indice + 1;
             _t = 0f;
-            Comenzar(etapas[fase]);
+            Comenzar(etapas[indice]);
             Avanzar(0f);
+        }
+
+        /// <summary>Índice de la etapa que dispara la fase nueva <paramref name="fase"/>, o -1.</summary>
+        internal static int EtapaDeFase(Etapa[] etapas, int fase)
+        {
+            if (etapas == null) return -1;
+            for (int i = 0; i < etapas.Length; i++)
+                if (etapas[i] != null && etapas[i].disparo == DisparoEtapa.FaseDelJuez && etapas[i].fase == fase) return i;
+            return -1;
+        }
+
+        /// <summary>Índice de la última etapa por vida cuyo umbral alcanza <paramref name="fraccion"/>, o -1.</summary>
+        internal static int UltimaEtapaPorVida(Etapa[] etapas, float fraccion)
+        {
+            int indice = -1;
+            if (etapas == null) return indice;
+            for (int i = 0; i < etapas.Length; i++)
+                if (etapas[i] != null && etapas[i].disparo == DisparoEtapa.VidaDelJuez && fraccion <= etapas[i].vida) indice = i;
+            return indice;
         }
 
         /// <summary>Avanza la etapa en curso <paramref name="segundos"/>. Lo llama Update; el banco de pruebas, cuadro a cuadro.</summary>
@@ -127,7 +192,26 @@ namespace DescensoCartas3D.Entorno
                 if (etapa.llamas[i] != null) etapa.llamas[i].transform.localScale = _escalaLlamas[i] * crece;
             fin = Mathf.Max(fin, etapa.duracionLlamarada);
 
+            for (int i = 0; i < etapa.brotan.Length && i < _escalaBrotes.Length; i++)
+            {
+                Transform brote = etapa.brotan[i];
+                if (brote == null) continue;
+                float inicio = i * etapa.escalonadoBrote;
+                float k = Mathf.Clamp01((_t - inicio) / etapa.duracionBrote);
+                fin = Mathf.Max(fin, inicio + etapa.duracionBrote);
+                if (brote.gameObject.activeSelf != k > 0f) brote.gameObject.SetActive(k > 0f);
+                brote.localScale = _escalaBrotes[i] * Rebote(k);
+            }
+
             if (_t >= fin + 0.1f) Terminar(etapa);
+        }
+
+        /// <summary>Sale un poco por encima de su tamaño y vuelve: lo que brota lo hace con un empujón.</summary>
+        private static float Rebote(float k)
+        {
+            const float c = 1.6f;
+            float x = k - 1f;
+            return 1f + (c + 1f) * x * x * x + c * x * x;
         }
 
         /// <summary>Estado inicial de una etapa: apagada, con las grietas cerradas.</summary>
@@ -157,6 +241,13 @@ namespace DescensoCartas3D.Entorno
             }
             if (etapa.haloNuevo != null)
                 foreach (Renderer halo in etapa.halos) if (halo != null) halo.sharedMaterial = etapa.haloNuevo;
+            _escalaBrotes = new Vector3[etapa.brotan.Length];
+            for (int i = 0; i < etapa.brotan.Length; i++)
+            {
+                if (etapa.brotan[i] == null) continue;
+                _escalaBrotes[i] = etapa.brotan[i].localScale;
+                etapa.brotan[i].gameObject.SetActive(false);
+            }
         }
 
         /// <summary>La etapa queda en su estado final (abierta del todo) y deja de animarse.</summary>
@@ -168,6 +259,12 @@ namespace DescensoCartas3D.Entorno
             for (int i = 0; i < etapa.resplandores.Length; i++) Encender(etapa.resplandores[i], i, 1f);
             for (int i = 0; i < etapa.llamas.Length && i < _escalaLlamas.Length; i++)
                 if (etapa.llamas[i] != null) etapa.llamas[i].transform.localScale = _escalaLlamas[i];
+            for (int i = 0; i < etapa.brotan.Length && i < _escalaBrotes.Length; i++)
+            {
+                if (etapa.brotan[i] == null) continue;
+                etapa.brotan[i].localScale = _escalaBrotes[i];
+                etapa.brotan[i].gameObject.SetActive(true);
+            }
             if (_animando >= 0 && etapas[_animando] == etapa) _animando = -1;
         }
 

@@ -35,11 +35,9 @@ namespace DescensoCartas3D
         private bool _colorDirty;
 
         private bool _moving;
-        // The rest pose and the last written position live in the parent's space, so a reaction ends where the card
-        // stands now even when the table under it moves (the island floats).
-        private Vector3 _restPosition;
-        private Quaternion _restRotation;
-        private Vector3 _lastWritten;
+        // The offset this reaction has added to the card (in the parent's space). Each frame it is swapped for the new
+        // one and at the end it is taken away, so the card ends wherever it stands now even if something else moved it.
+        private Vector3 _appliedOffset;
         private Vector3 _shakeAxis;
         private float _shakeAmplitude;
         private float _shakeDuration;
@@ -201,11 +199,6 @@ namespace DescensoCartas3D
                 EndMotion(false);
                 return;
             }
-            if ((transform.position - ParentPoint(_lastWritten)).sqrMagnitude > 0.0004f)
-            {
-                EndMotion(false);
-                return;
-            }
 
             Vector3 offset = Vector3.zero;
             bool active = false;
@@ -241,16 +234,15 @@ namespace DescensoCartas3D
                 else active = true;
             }
 
+            // Only the reaction's own offset is swapped: whatever else moves the card meanwhile (the floating island
+            // moves the Judge, which hangs from no one) keeps its say instead of being overwritten.
             Transform parent = transform.parent;
-            _lastWritten = _restPosition + (parent != null ? parent.InverseTransformVector(offset) : offset);
-            transform.localPosition = _lastWritten;
-            transform.localRotation = _restRotation;
+            Vector3 local = parent != null ? parent.InverseTransformVector(offset) : offset;
+            transform.localPosition += local - _appliedOffset;
+            _appliedOffset = local;
             PhysicsQuerySync.MarkTransformsDirty();
             if (!active) EndMotion(true);
         }
-
-        private Vector3 ParentPoint(Vector3 local)
-            => transform.parent != null ? transform.parent.TransformPoint(local) : local;
 
         private bool BeginMotion()
         {
@@ -258,9 +250,7 @@ namespace DescensoCartas3D
             if (_card != null && !_card.IsResting) return false;
             if (_moving) return true;
             _moving = true;
-            _restPosition = transform.localPosition;
-            _restRotation = transform.localRotation;
-            _lastWritten = _restPosition;
+            _appliedOffset = Vector3.zero;
             _shakeAmplitude = 0f;
             _hopHeight = 0f;
             _lungeDistance = 0f;
@@ -274,11 +264,13 @@ namespace DescensoCartas3D
             _shakeAmplitude = 0f;
             _hopHeight = 0f;
             _lungeDistance = 0f;
-            if (restore)
+            // A real move took over (restore = false): its target decides where the card ends, so nothing is undone.
+            if (restore && _appliedOffset != Vector3.zero)
             {
-                transform.SetLocalPositionAndRotation(_restPosition, _restRotation);
+                transform.localPosition -= _appliedOffset;
                 PhysicsQuerySync.MarkTransformsDirty();
             }
+            _appliedOffset = Vector3.zero;
         }
 
         private void Suppress(bool suppressed)

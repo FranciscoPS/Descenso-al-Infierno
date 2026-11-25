@@ -35,6 +35,15 @@ namespace DescensoCartas3D.Combat
         /// </summary>
         public static event Action<int> BossPhasePresented;
 
+        /// <summary>
+        /// Raised when a blow on the boss lands on screen (its plate shows the new health), with the fraction of health it
+        /// has left (0–1). The scenery listens to escalate at health thresholds (EscaladaJuez: the island crumbles at 25 %).
+        /// </summary>
+        public static event Action<float> BossHealthPresented;
+
+        /// <summary>Publishes <see cref="BossHealthPresented"/> (also used by the test bench to simulate a blow).</summary>
+        internal static void NotifyBossHealth(float fraction) => BossHealthPresented?.Invoke(Mathf.Clamp01(fraction));
+
         // Belmont's Curse palette: crimson for the Judge, gold for the sinners, teal soul fire for healing,
         // ice for shields, violet for items and slots; ink and cream are the two tones every flat shape uses.
         // These are the defaults; the catalogue (Resources/Vfx/CatalogoVfx, "Colores de lectura") overrides them.
@@ -2425,6 +2434,8 @@ namespace DescensoCartas3D.Combat
 
         private void ReleaseStatus(CombatantState combatant)
         {
+            // The Judge's plate shows its new health now: the scenery may answer how hurt it looks.
+            if (combatant is BossCombatantState boss && boss.MaxHealth > 0) NotifyBossHealth(boss.Health / (float)boss.MaxHealth);
             CombatCardStatusUI status = _controller != null ? _controller.GetStatusView(combatant) : null;
             if (status == null) return;
             status.ReleasePresentation();
