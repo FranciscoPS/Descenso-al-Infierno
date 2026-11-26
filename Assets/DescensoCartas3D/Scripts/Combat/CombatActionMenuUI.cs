@@ -120,6 +120,9 @@ namespace DescensoCartas3D.Combat
             UnbindButtons();
         }
 
+        /// <summary>Si el detalle de una carta está abierto o la carta está volando hacia él o de vuelta (Escape lo cierra; no pausa).</summary>
+        public bool IsDetailOpen => _flight != null || (detailRoot != null && detailRoot.gameObject.activeSelf);
+
         private void Update()
         {
             RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.ActionMenu);

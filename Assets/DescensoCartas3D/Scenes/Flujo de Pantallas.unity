@@ -5545,6 +5545,17 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 5951955972831188114, guid: 1696c6c7fca014694837f419698eb745, type: 3}
   m_PrefabInstance: {fileID: 776468585}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &776468588 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1064936558841024974, guid: 1696c6c7fca014694837f419698eb745, type: 3}
+  m_PrefabInstance: {fileID: 776468585}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 776468587}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c7418186c7c47c786fb7c78daad8f36, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Menus.OptionsPanel
 --- !u!1 &778339578
 GameObject:
   m_ObjectHideFlags: 0
@@ -8501,6 +8512,7 @@ GameObject:
   - component: {fileID: 1368167874}
   - component: {fileID: 1368167873}
   - component: {fileID: 1368167872}
+  - component: {fileID: 1368167876}
   m_Layer: 5
   m_Name: Canvas
   m_TagString: Untagged
@@ -8594,6 +8606,21 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
+--- !u!114 &1368167876
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1368167871}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 190726be253c4cccbf47048dc641535d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Menus.MenuEscapeKey
+  pauseMenu: {fileID: 0}
+  options: {fileID: 776468588}
+  blockers: []
 --- !u!1 &1375986440
 GameObject:
   m_ObjectHideFlags: 0

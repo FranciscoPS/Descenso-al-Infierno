@@ -24,10 +24,10 @@ namespace DescensoCartas3D.EditorTools
     /// <c>MenuVictoria</c>) y <c>Resources/UI/ContadorFPS</c>, y pone en <c>RegistroCombate</c> el componente que lo
     /// baja cuando se ve el contador;</item>
     /// <item><b>Flujo de Pantallas:</b> el canvas escala igual en cualquier proporción, el menú principal nuevo (Jugar
-    /// entra directo a <c>MesaAuto</c>), Opciones, y la selección de personajes queda apagada;</item>
+    /// entra directo a <c>MesaAuto</c>), Opciones (Escape lo cierra), y la selección de personajes queda apagada;</item>
     /// <item><b>MesaAuto:</b> el canvas <c>UI</c> escala igual, la pausa, la derrota y la victoria nuevas (con sus
-    /// enlaces: botón de pausa, <c>DefeatScreenUI</c>, <c>VictoryScreenUI</c>), Opciones y el botón de pausa con la
-    /// misma animación.</item>
+    /// enlaces: <c>DefeatScreenUI</c>, <c>VictoryScreenUI</c>), Opciones y la tecla Escape (<see cref="MenuEscapeKey"/>),
+    /// que abre y cierra la pausa: el botón de pausa se quita.</item>
     /// </list>
     /// Solo crea lo que falta: un prefab que ya existe no se rehace (se edita en el Inspector) y un menú que ya es el
     /// nuevo no se vuelve a colocar. <b>Rehacer los prefabs de menús</b> los regenera desde el código conservando sus
@@ -1020,6 +1020,8 @@ namespace DescensoCartas3D.EditorTools
                 backdropCamera.gameObject.AddComponent<BackdropAspectFit>();
                 changes++;
             }
+            // En el menú principal Escape solo cierra Opciones.
+            changes += InstallEscapeKey(canvas.gameObject, null, options.GetComponent<OptionsPanel>(), new MenuScreen[0]);
             var manager = Object.FindAnyObjectByType<MainMenuManager>(FindObjectsInactive.Include);
             if (manager != null)
             {
@@ -1063,13 +1065,14 @@ namespace DescensoCartas3D.EditorTools
             var victoryUi = Object.FindAnyObjectByType<VictoryScreenUI>(FindObjectsInactive.Include);
             if (victoryUi != null) Set(victoryUi, "victoryScreen", victory.gameObject);
 
+            // La pausa se abre y se cierra con Escape (pedido del 25-11-2026): el botón de pausa sobra.
             Transform pauseButton = ui.transform.Find("Pause_Btn");
             if (pauseButton != null)
             {
-                changes += DressPauseButton(pauseButton);
-                OnClick(pauseButton.GetComponent<Button>(), pause.Open);
+                Object.DestroyImmediate(pauseButton.gameObject);
+                changes++;
             }
-            else Debug.LogWarning("[Menús] MesaAuto no tiene Pause_Btn: la pausa no tiene botón.");
+            changes += InstallEscapeKey(ui.gameObject, pause, options.GetComponent<OptionsPanel>(), new[] { defeat, victory });
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
@@ -1084,38 +1087,20 @@ namespace DescensoCartas3D.EditorTools
             return Replace(parent, name, prefabName, false).GetComponent<MenuScreen>();
         }
 
-        /// <summary>El botón de pausa de MesaAuto con placa de tinta, dos barras doradas y la animación de los menús.</summary>
-        private static int DressPauseButton(Transform pauseButton)
+        /// <summary>La tecla Escape de la escena (en su canvas, que siempre está activo), con sus enlaces al día.</summary>
+        private static int InstallEscapeKey(GameObject host, MenuScreen pause, OptionsPanel options, MenuScreen[] blockers)
         {
-            if (pauseButton.GetComponent<MenuButtonFx>() != null) return 0;
-            Kit k = _kit;
-            var rect = (RectTransform)pauseButton;
-            Image hit = pauseButton.GetComponent<Image>();
-            if (hit != null)
+            int changes = 0;
+            var key = host.GetComponent<MenuEscapeKey>();
+            if (key == null)
             {
-                hit.sprite = null;
-                hit.color = new Color(1f, 1f, 1f, 0f);
-                hit.raycastTarget = true;
+                key = host.AddComponent<MenuEscapeKey>();
+                changes++;
             }
-            Transform oldLabel = pauseButton.Find("Text (TMP)");
-            if (oldLabel != null) oldLabel.gameObject.SetActive(false);
-            RectTransform body = Stretch(Node("Cuerpo", rect));
-            RawImage halo = AddRaw(Place(Node("Halo", body), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(150f, 150f)), k.Glow,
-                new Color(1f, 0.78f, 0.4f, 0f), k.Additive);
-            Image plate = AddImage(Stretch(Node("Placa", body)), k.PlateDark, Color.white, sliced: true, pixelsPerUnit: 1.4f);
-            AddImage(Place(Node("Barra_Izq", body), new Vector2(0.5f, 0.5f), new Vector2(-9f, 0f), new Vector2(10f, 32f)), null, CombatUITheme.GoldLight);
-            AddImage(Place(Node("Barra_Der", body), new Vector2(0.5f, 0.5f), new Vector2(9f, 0f), new Vector2(10f, 32f)), null, CombatUITheme.GoldLight);
-            Image flash = AddImage(Stretch(Node("Destello", body), 5f), null, new Color(1f, 0.86f, 0.62f, 0f), material: k.Additive);
-            var button = pauseButton.GetComponent<Button>();
-            button.targetGraphic = plate;
-            var fx = pauseButton.gameObject.AddComponent<MenuButtonFx>();
-            Set(fx, "body", body);
-            Set(fx, "plate", plate);
-            Set(fx, "halo", halo);
-            Set(fx, "flash", flash);
-            SetFloat(fx, "hoverScale", 1.12f);
-            SetFloat(fx, "haloHover", 0.7f);
-            return 1;
+            Set(key, "pauseMenu", pause);
+            Set(key, "options", options);
+            SetArray(key, "blockers", blockers);
+            return changes;
         }
     }
 }

@@ -37,6 +37,9 @@ namespace DescensoCartas3D.Menus
 
         private MenuScreen Menu => _screen != null ? _screen : _screen = GetComponent<MenuScreen>();
 
+        /// <summary>Si el panel está abierto (y no cerrándose).</summary>
+        public bool IsOpen => Menu.IsOpen;
+
         /// <summary>Abre el panel (con su entrada).</summary>
         public void Open() => Menu.Open();
 
