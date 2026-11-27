@@ -2648,7 +2648,7 @@ Camera:
   m_TargetDisplay: 0
   m_TargetEye: 3
   m_HDR: 0
-  m_AllowMSAA: 0
+  m_AllowMSAA: 1
   m_AllowDynamicResolution: 0
   m_ForceIntoRT: 0
   m_OcclusionCulling: 0
@@ -5201,7 +5201,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7235370202056303429, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.w
-      value: -0.8547507
+      value: -0.85475063
       objectReference: {fileID: 0}
     - target: {fileID: 7235370202056303429, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.x
@@ -5209,7 +5209,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7235370202056303429, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0.2370434
+      value: -0.23704338
       objectReference: {fileID: 0}
     - target: {fileID: 7235370202056303429, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.z
@@ -5217,7 +5217,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7258560746650897520, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.w
-      value: -0.52502763
+      value: -0.5250277
       objectReference: {fileID: 0}
     - target: {fileID: 7258560746650897520, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.x
@@ -5225,7 +5225,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7258560746650897520, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0.72098637
+      value: -0.7209864
       objectReference: {fileID: 0}
     - target: {fileID: 7258560746650897520, guid: b5991862c7ecc9c408ea1ee8e2934115, type: 3}
       propertyPath: m_LocalRotation.z

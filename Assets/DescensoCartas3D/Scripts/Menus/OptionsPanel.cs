@@ -7,9 +7,10 @@ namespace DescensoCartas3D.Menus
     /// El panel de Opciones (prefab <c>Opciones</c>, el mismo en el menú principal y en la pausa). Cada control
     /// aplica y guarda su valor al momento (<see cref="GameSettings.Set"/>):
     /// <list type="bullet">
-    /// <item><b>Resolución:</b> la nativa primero y después las del monitor. En el editor se ve gris con el tamaño de
-    /// la vista Game (ahí la resolución la decide esa vista).</item>
+    /// <item><b>Resolución:</b> las del monitor de menor a mayor (◄ más pequeña, ► más grande), con la nativa al final.
+    /// En el editor se ve gris con el tamaño de la vista Game (ahí la resolución la decide esa vista).</item>
     /// <item><b>Pantalla completa</b> y <b>VSync:</b> grises en el editor, por la misma razón.</item>
+    /// <item><b>Antialiasing:</b> MSAA desactivado, 2×, 4× u 8×. Funciona también en el editor.</item>
     /// <item><b>Límite de FPS:</b> con VSync se ve gris y muestra la frecuencia del monitor, que es la que manda.</item>
     /// <item><b>Ahorro en reposo</b> (30 FPS con la mesa quieta) y <b>Mostrar FPS</b> (contador arriba a la izquierda).</item>
     /// </list>
@@ -20,6 +21,7 @@ namespace DescensoCartas3D.Menus
     {
         [SerializeField] private OptionSelector resolution;
         [SerializeField] private OptionSwitch fullscreen;
+        [SerializeField] private OptionSelector antiAliasing;
         [SerializeField] private OptionSwitch vSync;
         [SerializeField] private OptionSelector fpsLimit;
         [SerializeField] private OptionSwitch idleSaver;
@@ -32,6 +34,7 @@ namespace DescensoCartas3D.Menus
         private bool _refreshing;
         private readonly List<ResolutionChoice> _resolutions = new List<ResolutionChoice>();
         private readonly List<int> _fps = new List<int>();
+        private readonly List<int> _antiAliasing = new List<int>();
         private readonly List<string> _labels = new List<string>();
         private readonly List<string> _details = new List<string>();
 
@@ -54,6 +57,7 @@ namespace DescensoCartas3D.Menus
             _wired = true;
             if (resolution != null) resolution.Changed += OnResolution;
             if (fpsLimit != null) fpsLimit.Changed += OnFpsLimit;
+            if (antiAliasing != null) antiAliasing.Changed += OnAntiAliasing;
             if (fullscreen != null)
                 fullscreen.Changed += value =>
                 {
@@ -115,6 +119,14 @@ namespace DescensoCartas3D.Menus
             Save(settings);
         }
 
+        private void OnAntiAliasing(int index)
+        {
+            if (index < 0 || index >= _antiAliasing.Count) return;
+            GameSettingsData settings = GameSettings.Current;
+            settings.antiAliasing = _antiAliasing[index];
+            Save(settings);
+        }
+
         /// <summary>Pone cada control con el valor en uso y decide cuáles se pueden usar.</summary>
         public void Refresh()
         {
@@ -156,6 +168,20 @@ namespace DescensoCartas3D.Menus
                 {
                     fullscreen.SetValue(settings.fullscreen, true);
                     fullscreen.SetInteractable(canDisplay);
+                }
+                if (antiAliasing != null)
+                {
+                    _antiAliasing.Clear();
+                    _antiAliasing.AddRange(DisplayOptions.BuildAntiAliasingChoices());
+                    _labels.Clear();
+                    _details.Clear();
+                    foreach (int samples in _antiAliasing)
+                    {
+                        _labels.Add(DisplayOptions.AntiAliasingLabel(samples));
+                        _details.Add(DisplayOptions.AntiAliasingDetail(samples));
+                    }
+                    antiAliasing.SetOptions(_labels, _details, DisplayOptions.IndexOfAntiAliasing(_antiAliasing, settings.antiAliasing));
+                    antiAliasing.SetInteractable(true);
                 }
                 if (vSync != null)
                 {

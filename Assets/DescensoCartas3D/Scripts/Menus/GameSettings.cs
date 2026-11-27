@@ -6,19 +6,28 @@ namespace DescensoCartas3D.Menus
 {
     /// <summary>
     /// Lo que el jugador elige en Opciones. Solo valores: <see cref="GameSettings"/> los guarda entre sesiones y avisa
-    /// a quien los aplica (<see cref="GameDisplaySettings"/> la pantalla, <see cref="FramePacingGovernor"/> los FPS,
-    /// <see cref="FpsCounter"/> el contador).
+    /// a quien los aplica (<see cref="GameDisplaySettings"/> la pantalla y el antialiasing,
+    /// <see cref="FramePacingGovernor"/> los FPS, <see cref="FpsCounter"/> el contador).
     /// </summary>
     [Serializable]
     public struct GameSettingsData : IEquatable<GameSettingsData>
     {
-        /// <summary>Resolución de arranque mientras el jugador no elija otra (la de siempre del proyecto).</summary>
+        /// <summary>
+        /// Tamaño de respaldo: la ventana cuando se elige "nativa" sin pantalla completa, y el tamaño que se ofrece
+        /// siempre en el selector. El arranque por defecto es la nativa (<see cref="Defaults"/>).
+        /// </summary>
         public const int DefaultWidth = 1920;
         public const int DefaultHeight = 1080;
-        /// <summary>FPS por defecto con VSync apagado: el mismo presupuesto activo que tenía el juego antes de Opciones.</summary>
-        public const int DefaultFpsLimit = 60;
+        /// <summary>FPS por defecto con VSync apagado: 0 = sin límite.</summary>
+        public const int DefaultFpsLimit = 0;
+        /// <summary>Frecuencia que se supone cuando el monitor no la informa (VSync y color del contador).</summary>
+        public const int AssumedMonitorFps = 60;
         public const int MinFpsLimit = 15;
         public const int MaxFpsLimit = 1000;
+        /// <summary>Muestras de MSAA por defecto (4×): las cartas y los bordes de la mesa sin dientes de sierra.</summary>
+        public const int DefaultAntiAliasing = 4;
+        /// <summary>Valores de MSAA que acepta Unity (<c>QualitySettings.antiAliasing</c>), de menos a más: 0 = desactivado.</summary>
+        public static readonly int[] AntiAliasingLevels = { 0, 2, 4, 8 };
 
         /// <summary>Usar la resolución nativa del monitor. Se resuelve en cada arranque, así sirve en cualquier pantalla.</summary>
         public bool nativeResolution;
@@ -36,19 +45,34 @@ namespace DescensoCartas3D.Menus
         public bool idleSaver;
         /// <summary>Mostrar el contador de FPS arriba a la izquierda.</summary>
         public bool showFps;
+        /// <summary>Muestras de MSAA (0, 2, 4 u 8; 0 = sin antialiasing).</summary>
+        public int antiAliasing;
 
-        /// <summary>Lo que usa el juego la primera vez: 1920 × 1080 a pantalla completa, sin VSync, 60 FPS, ahorro en reposo.</summary>
+        /// <summary>
+        /// Lo que usa el juego la primera vez (pedido del 27-11-2026): resolución nativa a pantalla completa, sin VSync,
+        /// sin límite de FPS, sin ahorro en reposo, sin contador y con MSAA 4×.
+        /// </summary>
         public static GameSettingsData Defaults => new GameSettingsData
         {
-            nativeResolution = false,
+            nativeResolution = true,
             width = DefaultWidth,
             height = DefaultHeight,
             fullscreen = true,
             vSync = false,
             fpsLimit = DefaultFpsLimit,
-            idleSaver = true,
-            showFps = false
+            idleSaver = false,
+            showFps = false,
+            antiAliasing = DefaultAntiAliasing
         };
+
+        /// <summary>El nivel de MSAA válido más cercano por debajo (3 → 2, 16 → 8); negativo → desactivado.</summary>
+        public static int SnapAntiAliasing(int samples)
+        {
+            int result = AntiAliasingLevels[0];
+            foreach (int level in AntiAliasingLevels)
+                if (samples >= level) result = level;
+            return result;
+        }
 
         /// <summary>Corrige valores imposibles (tamaños nulos, límites negativos o absurdos) sin tocar los válidos.</summary>
         public GameSettingsData Sanitized()
@@ -61,6 +85,7 @@ namespace DescensoCartas3D.Menus
             }
             if (s.fpsLimit < 0) s.fpsLimit = DefaultFpsLimit;
             else if (s.fpsLimit > 0) s.fpsLimit = Mathf.Clamp(s.fpsLimit, MinFpsLimit, MaxFpsLimit);
+            s.antiAliasing = SnapAntiAliasing(s.antiAliasing);
             return s;
         }
 
@@ -68,7 +93,7 @@ namespace DescensoCartas3D.Menus
         {
             return nativeResolution == other.nativeResolution && width == other.width && height == other.height
                    && fullscreen == other.fullscreen && vSync == other.vSync && fpsLimit == other.fpsLimit
-                   && idleSaver == other.idleSaver && showFps == other.showFps;
+                   && idleSaver == other.idleSaver && showFps == other.showFps && antiAliasing == other.antiAliasing;
         }
 
         public override bool Equals(object obj) => obj is GameSettingsData other && Equals(other);
@@ -84,7 +109,8 @@ namespace DescensoCartas3D.Menus
                 hash = hash * 31 + (vSync ? 1 : 0);
                 hash = hash * 31 + fpsLimit;
                 hash = hash * 31 + (idleSaver ? 1 : 0);
-                return hash * 31 + (showFps ? 1 : 0);
+                hash = hash * 31 + (showFps ? 1 : 0);
+                return hash * 31 + antiAliasing;
             }
         }
 
@@ -93,7 +119,7 @@ namespace DescensoCartas3D.Menus
             string size = nativeResolution ? "nativa" : width + "x" + height;
             return $"{size}, {(fullscreen ? "pantalla completa" : "ventana")}, VSync {(vSync ? "sí" : "no")}, "
                    + $"límite {(fpsLimit > 0 ? fpsLimit.ToString() : "sin límite")}, ahorro {(idleSaver ? "sí" : "no")}, "
-                   + $"contador {(showFps ? "sí" : "no")}";
+                   + $"contador {(showFps ? "sí" : "no")}, MSAA {(antiAliasing > 0 ? antiAliasing + "x" : "no")}";
         }
     }
 
@@ -141,12 +167,25 @@ namespace DescensoCartas3D.Menus
         public const string FpsLimitKey = Prefix + "LimiteFps";
         public const string IdleSaverKey = Prefix + "AhorroReposo";
         public const string ShowFpsKey = Prefix + "MostrarFps";
+        public const string AntiAliasingKey = Prefix + "Antialiasing";
+        public const string VersionKey = Prefix + "Version";
 
-        /// <summary>Lee las opciones; lo que falte toma el valor por defecto y lo imposible se corrige.</summary>
+        /// <summary>
+        /// Versión de los valores por defecto. Opciones guarda todos los valores juntos, así que lo guardado con una
+        /// versión anterior repite en su mayoría los valores por defecto de entonces: al subir la versión se descarta
+        /// una vez y se arranca con los nuevos. 2 = nativa, sin límite, sin ahorro y MSAA 4× (27-11-2026).
+        /// </summary>
+        public const int CurrentVersion = 2;
+
+        /// <summary>
+        /// Lee las opciones; lo que falte toma el valor por defecto y lo imposible se corrige. Lo guardado con una
+        /// versión anterior a <see cref="CurrentVersion"/> se ignora: se usan los valores por defecto actuales.
+        /// </summary>
         public static GameSettingsData Load(ISettingsStore store)
         {
             GameSettingsData d = GameSettingsData.Defaults;
             if (store == null) return d;
+            if (store.GetInt(VersionKey, 1) < CurrentVersion) return d;
             d.nativeResolution = store.GetInt(NativeKey, d.nativeResolution ? 1 : 0) != 0;
             d.width = store.GetInt(WidthKey, d.width);
             d.height = store.GetInt(HeightKey, d.height);
@@ -155,6 +194,7 @@ namespace DescensoCartas3D.Menus
             d.fpsLimit = store.GetInt(FpsLimitKey, d.fpsLimit);
             d.idleSaver = store.GetInt(IdleSaverKey, d.idleSaver ? 1 : 0) != 0;
             d.showFps = store.GetInt(ShowFpsKey, d.showFps ? 1 : 0) != 0;
+            d.antiAliasing = store.GetInt(AntiAliasingKey, d.antiAliasing);
             return d.Sanitized();
         }
 
@@ -170,6 +210,8 @@ namespace DescensoCartas3D.Menus
             store.SetInt(FpsLimitKey, data.fpsLimit);
             store.SetInt(IdleSaverKey, data.idleSaver ? 1 : 0);
             store.SetInt(ShowFpsKey, data.showFps ? 1 : 0);
+            store.SetInt(AntiAliasingKey, data.antiAliasing);
+            store.SetInt(VersionKey, CurrentVersion);
             store.Save();
         }
     }

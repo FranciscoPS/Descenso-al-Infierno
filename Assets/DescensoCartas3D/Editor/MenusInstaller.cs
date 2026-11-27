@@ -22,7 +22,8 @@ namespace DescensoCartas3D.EditorTools
     /// <item>crea los prefabs que falten en <c>Prefabs/UI/Menus</c> (<c>BotonMenu</c>, <c>Selector</c>,
     /// <c>Interruptor</c>, <c>Opciones</c>, <c>MenuPrincipal</c>, <c>MenuPausa</c>, <c>MenuDerrota</c>,
     /// <c>MenuVictoria</c>) y <c>Resources/UI/ContadorFPS</c>, y pone en <c>RegistroCombate</c> el componente que lo
-    /// baja cuando se ve el contador;</item>
+    /// baja cuando se ve el contador; a un <c>Opciones</c> anterior al 27-11-2026 le añade la fila de antialiasing
+    /// sin rehacerlo;</item>
     /// <item><b>Flujo de Pantallas:</b> el canvas escala igual en cualquier proporción, el menú principal nuevo (Jugar
     /// entra directo a <c>MesaAuto</c>), Opciones (Escape lo cierra), y la selección de personajes queda apagada;</item>
     /// <item><b>MesaAuto:</b> el canvas <c>UI</c> escala igual, la pausa, la derrota y la victoria nuevas (con sus
@@ -51,6 +52,13 @@ namespace DescensoCartas3D.EditorTools
         private const string AdditivePath = BelmontFolder + "/M_UI_Aditivo.mat";
 
         private const int OptionsOrder = 300;
+        /// <summary>Opciones: alto del panel (siete filas), alto del que cuelgan las filas y la nota del editor.</summary>
+        internal const float OptionsPanelHeight = 948f;
+        internal const float OptionsNoteY = -812f;
+        internal const string AntiAliasingRowLabel = "Antialiasing";
+        internal const string AntiAliasingRowCaption = "Suaviza los bordes";
+        /// <summary>Altura (desde arriba del panel) de la fila <paramref name="index"/> de Opciones.</summary>
+        internal static float OptionsRowY(int index) => -210f - 88f * index;
         private const int PauseOrder = 200;
         private const int EndOrder = 210;
         private const int CounterOrder = 1000;
@@ -87,6 +95,23 @@ namespace DescensoCartas3D.EditorTools
         /// <summary>Entrada para -executeMethod que regenera los prefabs.</summary>
         public static void RehacerBatch() => Aplicar(true);
 
+        /// <summary>
+        /// Solo añade la fila de antialiasing a un prefab <c>Opciones</c> anterior al 27-11-2026, sin abrir ni tocar
+        /// escenas (las instancias la reciben solas). Entrada para -executeMethod; la instalación normal también lo hace.
+        /// </summary>
+        public static void AnadirAntialiasingBatch()
+        {
+            var kit = new Kit();
+            if (!kit.Ready)
+            {
+                Debug.LogError("[Menús] Faltan " + string.Join(", ", kit.Missing()) + ": no se cambia nada.");
+                return;
+            }
+            bool added = EnsureAntiAliasingRow(kit);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Menús] Fila de antialiasing " + (added ? "añadida a Opciones." : "ya estaba en Opciones."));
+        }
+
         private static void Aplicar(bool rebuild)
         {
             var kit = new Kit();
@@ -100,12 +125,14 @@ namespace DescensoCartas3D.EditorTools
             // Los prefabs se construyen en una escena vacía para no ensuciar la que esté abierta.
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             int prefabs = BuildPrefabs(kit, rebuild);
+            bool antiAliasingRow = EnsureAntiAliasingRow(kit);
             bool clearance = AddLogClearance();
             // Un prefab rehecho tiene objetos nuevos: las instancias de las escenas se vuelven a colocar y enlazar.
             int menu = InstallInMenuScene(kit, rebuild);
             int mesa = InstallInMesaAuto(kit, rebuild);
             AssetDatabase.SaveAssets();
-            Debug.Log($"[Menús] Prefabs creados: {prefabs}; registro {(clearance ? "con" : "ya tenía")} sitio para el contador; "
+            Debug.Log($"[Menús] Prefabs creados: {prefabs}; fila de antialiasing {(antiAliasingRow ? "añadida" : "ya estaba")}; "
+                      + $"registro {(clearance ? "con" : "ya tenía")} sitio para el contador; "
                       + $"Flujo de Pantallas: {menu} cambios; MesaAuto: {mesa} cambios.");
         }
 
@@ -693,6 +720,95 @@ namespace DescensoCartas3D.EditorTools
             return root;
         }
 
+        /// <summary>
+        /// Una fila de Opciones: banda, etiqueta (con nota pequeña si hay <paramref name="caption"/>) y el control
+        /// anidado (prefab <c>Selector</c> o <c>Interruptor</c>) a la derecha. Devuelve la fila y el componente del control.
+        /// </summary>
+        private static (RectTransform row, Component control) OptionsRow(RectTransform panel, int index, string text, string caption, string control)
+        {
+            Kit k = _kit;
+            RectTransform row = Place(Node("Fila_" + index, panel), new Vector2(0.5f, 1f), new Vector2(0f, OptionsRowY(index)), new Vector2(900f, 80f));
+            AddImage(Stretch(Node("Banda", row)), k.PlateInset, new Color(1f, 1f, 1f, 0.38f), sliced: true, pixelsPerUnit: 1.5f);
+            bool hasCaption = !string.IsNullOrEmpty(caption);
+            AddText(Place(Node("Etiqueta", row), new Vector2(0f, 0.5f), new Vector2(34f, hasCaption ? 11f : 0f), new Vector2(420f, 40f), new Vector2(0f, 0.5f)),
+                text, k.AlegreyaBold, null, 30f, CombatUITheme.Ivory, TextAlignmentOptions.MidlineLeft);
+            if (hasCaption)
+                AddText(Place(Node("Nota", row), new Vector2(0f, 0.5f), new Vector2(34f, -19f), new Vector2(420f, 26f), new Vector2(0f, 0.5f)),
+                    caption, k.AlegreyaRegular, null, 20f, CombatUITheme.Muted, TextAlignmentOptions.MidlineLeft);
+            GameObject widget = Nest(control, row, "Control");
+            var rect = (RectTransform)widget.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(1f, 0.5f);
+            rect.anchoredPosition = new Vector2(-24f - 240f, 0f);
+            Touch(rect);
+            Component component = control == "Selector" ? (Component)widget.GetComponent<OptionSelector>() : widget.GetComponent<OptionSwitch>();
+            return (row, component);
+        }
+
+        /// <summary>
+        /// Añade la fila de antialiasing (tercera, tras Pantalla completa) a un prefab <c>Opciones</c> hecho antes de
+        /// que existiera, sin rehacerlo: baja las filas siguientes, alarga el panel y su resplandor, baja la nota del
+        /// editor, enlaza <c>OptionsPanel.antiAliasing</c> y la añade a la entrada escalonada de <c>MenuScreen</c>.
+        /// Los objetos que ya estaban se conservan, así que las instancias de las escenas no pierden nada.
+        /// Devuelve false si el prefab no existe o ya tiene la fila.
+        /// </summary>
+        private static bool EnsureAntiAliasingRow(Kit kit)
+        {
+            string path = PrefabPath("Opciones");
+            if (!Exists(path)) return false;
+            _kit = kit;
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var options = root.GetComponent<OptionsPanel>();
+                var screen = root.GetComponent<MenuScreen>();
+                var panel = root.transform.Find("Panel") as RectTransform;
+                if (options == null || screen == null || panel == null)
+                {
+                    Debug.LogWarning("[Menús] El prefab Opciones no tiene la forma esperada: no se añade el antialiasing.");
+                    return false;
+                }
+                var optionsSo = new SerializedObject(options);
+                if (optionsSo.FindProperty("antiAliasing").objectReferenceValue != null) return false;
+
+                const int insertAt = 2;
+                var later = new List<RectTransform>();
+                for (int i = insertAt; panel.Find("Fila_" + i) != null; i++) later.Add((RectTransform)panel.Find("Fila_" + i));
+                for (int i = later.Count - 1; i >= 0; i--)
+                {
+                    RectTransform row = later[i];
+                    row.name = "Fila_" + (insertAt + i + 1);
+                    row.anchoredPosition = new Vector2(row.anchoredPosition.x, OptionsRowY(insertAt + i + 1));
+                }
+
+                (RectTransform newRow, Component selector) = OptionsRow(panel, insertAt, AntiAliasingRowLabel, AntiAliasingRowCaption, "Selector");
+                Transform previous = panel.Find("Fila_" + (insertAt - 1));
+                if (previous != null) newRow.SetSiblingIndex(previous.GetSiblingIndex() + 1);
+
+                float grow = OptionsPanelHeight - panel.sizeDelta.y;
+                panel.sizeDelta = new Vector2(panel.sizeDelta.x, OptionsPanelHeight);
+                if (panel.Find("Resplandor") is RectTransform glow) glow.sizeDelta += new Vector2(0f, grow);
+                if (panel.Find("NotaEditor") is RectTransform note) note.anchoredPosition = new Vector2(note.anchoredPosition.x, OptionsNoteY);
+
+                optionsSo.FindProperty("antiAliasing").objectReferenceValue = selector;
+                optionsSo.ApplyModifiedPropertiesWithoutUndo();
+
+                var screenSo = new SerializedObject(screen);
+                SerializedProperty items = screenSo.FindProperty("items");
+                var ordered = new List<Object>();
+                for (int i = 0; i < items.arraySize; i++) ordered.Add(items.GetArrayElementAtIndex(i).objectReferenceValue);
+                int before = previous != null ? ordered.IndexOf(previous) : -1;
+                ordered.Insert(before >= 0 ? before + 1 : Mathf.Min(insertAt, ordered.Count), newRow);
+                SetArray(screen, "items", ordered);
+
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+                return true;
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
         private static RectTransform BuildOptions()
         {
             Kit k = _kit;
@@ -700,36 +816,25 @@ namespace DescensoCartas3D.EditorTools
             OwnCanvas(root.gameObject, OptionsOrder);
             root.gameObject.AddComponent<CanvasGroup>();
             Image veil = Veil(root, new Color(CombatUITheme.Ink.r, CombatUITheme.Ink.g, CombatUITheme.Ink.b, 0.74f));
-            var parts = FramedPanel(root, new Vector2(1000f, 860f), Vector2.zero, "OPCIONES", 58f, -70f,
+            var parts = FramedPanel(root, new Vector2(1000f, OptionsPanelHeight), Vector2.zero, "OPCIONES", 58f, -70f,
                 new Color(0.9f, 0.16f, 0.22f, 0.32f), CombatUITheme.GoldLight, CombatUITheme.Gold);
 
             var rows = new List<Object>();
             Component Row(int index, string text, string caption, string control)
             {
-                RectTransform row = Place(Node("Fila_" + index, parts.panel), new Vector2(0.5f, 1f), new Vector2(0f, -210f - 88f * index), new Vector2(900f, 80f));
-                AddImage(Stretch(Node("Banda", row)), k.PlateInset, new Color(1f, 1f, 1f, 0.38f), sliced: true, pixelsPerUnit: 1.5f);
-                bool hasCaption = !string.IsNullOrEmpty(caption);
-                AddText(Place(Node("Etiqueta", row), new Vector2(0f, 0.5f), new Vector2(34f, hasCaption ? 11f : 0f), new Vector2(420f, 40f), new Vector2(0f, 0.5f)),
-                    text, k.AlegreyaBold, null, 30f, CombatUITheme.Ivory, TextAlignmentOptions.MidlineLeft);
-                if (hasCaption)
-                    AddText(Place(Node("Nota", row), new Vector2(0f, 0.5f), new Vector2(34f, -19f), new Vector2(420f, 26f), new Vector2(0f, 0.5f)),
-                        caption, k.AlegreyaRegular, null, 20f, CombatUITheme.Muted, TextAlignmentOptions.MidlineLeft);
-                GameObject widget = Nest(control, row, "Control");
-                var rect = (RectTransform)widget.transform;
-                rect.anchorMin = rect.anchorMax = new Vector2(1f, 0.5f);
-                rect.anchoredPosition = new Vector2(-24f - 240f, 0f);
-                Touch(rect);
+                (RectTransform row, Component widget) = OptionsRow(parts.panel, index, text, caption, control);
                 rows.Add(row);
-                return control == "Selector" ? (Component)widget.GetComponent<OptionSelector>() : widget.GetComponent<OptionSwitch>();
+                return widget;
             }
             var resolution = (OptionSelector)Row(0, "Resolución", null, "Selector");
             var fullscreen = (OptionSwitch)Row(1, "Pantalla completa", null, "Interruptor");
-            var vSync = (OptionSwitch)Row(2, "VSync", null, "Interruptor");
-            var fpsLimit = (OptionSelector)Row(3, "Límite de FPS", null, "Selector");
-            var idleSaver = (OptionSwitch)Row(4, "Ahorro en reposo", "30 FPS con la mesa quieta", "Interruptor");
-            var showFps = (OptionSwitch)Row(5, "Mostrar FPS", "Arriba a la izquierda", "Interruptor");
+            var antiAliasing = (OptionSelector)Row(2, AntiAliasingRowLabel, AntiAliasingRowCaption, "Selector");
+            var vSync = (OptionSwitch)Row(3, "VSync", null, "Interruptor");
+            var fpsLimit = (OptionSelector)Row(4, "Límite de FPS", null, "Selector");
+            var idleSaver = (OptionSwitch)Row(5, "Ahorro en reposo", "30 FPS con la mesa quieta", "Interruptor");
+            var showFps = (OptionSwitch)Row(6, "Mostrar FPS", "Arriba a la izquierda", "Interruptor");
 
-            TextMeshProUGUI note = AddText(Place(Node("NotaEditor", parts.panel), new Vector2(0.5f, 1f), new Vector2(0f, -724f), new Vector2(900f, 30f)),
+            TextMeshProUGUI note = AddText(Place(Node("NotaEditor", parts.panel), new Vector2(0.5f, 1f), new Vector2(0f, OptionsNoteY), new Vector2(900f, 30f)),
                 "En el editor, la resolución, la pantalla completa y el VSync los decide la vista Game: se prueban en el ejecutable.",
                 k.AlegreyaRegular, null, 20f, CombatUITheme.Muted, TextAlignmentOptions.Center);
             Button back = MenuButton(parts.panel, "Btn_Volver", "VOLVER", new Vector2(0.5f, 0f), new Vector2(0f, 62f), new Vector2(360f, 84f), 34f, false);
@@ -746,6 +851,7 @@ namespace DescensoCartas3D.EditorTools
             SetFloat(screen, "itemsStagger", 0.05f);
             Set(panel, "resolution", resolution);
             Set(panel, "fullscreen", fullscreen);
+            Set(panel, "antiAliasing", antiAliasing);
             Set(panel, "vSync", vSync);
             Set(panel, "fpsLimit", fpsLimit);
             Set(panel, "idleSaver", idleSaver);

@@ -5,10 +5,10 @@ using UnityEngine;
 namespace DescensoCartas3D
 {
     /// <summary>
-    /// Resolución y modo de ventana del ejecutable de escritorio, según Opciones (<see cref="GameSettings"/>).
-    /// Por defecto 1920 × 1080 a pantalla completa sin bordes: Unity escala la imagen al monitor y añade bandas si
-    /// la proporción no es 16:9. Con "nativa" se dibuja a la resolución del monitor (ultrawide sin bandas).
-    /// En el editor no hace nada: el tamaño lo decide la vista Game.
+    /// Resolución, modo de ventana y antialiasing según Opciones (<see cref="GameSettings"/>).
+    /// Por defecto, la resolución nativa a pantalla completa sin bordes (ultrawide sin bandas). Con un tamaño menor,
+    /// Unity escala la imagen al monitor y añade bandas si la proporción difiere.
+    /// En el editor la resolución y la ventana no se tocan (las decide la vista Game); el antialiasing sí se aplica.
     /// </summary>
     public static class GameDisplaySettings
     {
@@ -50,8 +50,20 @@ namespace DescensoCartas3D
             if (overridden) GameSettings.SetForSession(settings);
             GameSettings.Changed -= OnSettingsChanged;
             GameSettings.Changed += OnSettingsChanged;
+            ApplyAntiAliasing(GameSettings.Current);
             // Unity recuerda el último modo de ventana; se aplica explícitamente lo elegido en Opciones.
             Apply(GameSettings.Current, true);
+        }
+
+        /// <summary>
+        /// MSAA elegido en Opciones (<c>QualitySettings.antiAliasing</c>: 0, 2, 4 u 8 muestras). También en el editor,
+        /// donde la vista Game lo respeta. Solo alisa lo que dibujan las cámaras con <c>Allow MSAA</c> marcado en la
+        /// escena (la cámara principal de MesaAuto y la del fondo del menú).
+        /// </summary>
+        internal static void ApplyAntiAliasing(GameSettingsData settings)
+        {
+            int samples = GameSettingsData.SnapAntiAliasing(settings.antiAliasing);
+            if (QualitySettings.antiAliasing != samples) QualitySettings.antiAliasing = samples;
         }
 
         /// <summary><c>-screen-fullscreen 0</c>: arrancar en ventana (útil para capturas automáticas).</summary>
@@ -119,7 +131,11 @@ namespace DescensoCartas3D
             GameSettings.Set(settings);
         }
 
-        private static void OnSettingsChanged(GameSettingsData settings) => Apply(settings, false);
+        private static void OnSettingsChanged(GameSettingsData settings)
+        {
+            ApplyAntiAliasing(settings);
+            Apply(settings, false);
+        }
 
         private static void Apply(GameSettingsData settings, bool force)
         {

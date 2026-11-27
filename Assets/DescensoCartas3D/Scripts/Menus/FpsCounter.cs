@@ -173,7 +173,7 @@ namespace DescensoCartas3D.Menus
             if (expected <= 0)
             {
                 int monitor = DisplayOptions.MonitorFps(Screen.currentResolution.refreshRateRatio.value);
-                expected = monitor > 0 ? monitor : GameSettingsData.DefaultFpsLimit;
+                expected = monitor > 0 ? monitor : GameSettingsData.AssumedMonitorFps;
             }
             float fraction = fps / expected;
             if (fraction >= goodFraction) return good;

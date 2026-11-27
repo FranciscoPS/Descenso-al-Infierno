@@ -6,8 +6,8 @@ using UnityEngine;
 namespace DescensoCartas3D.Tests.EditMode
 {
     /// <summary>
-    /// Reglas de Opciones sin pantalla: qué resoluciones se ofrecen (con la nativa primero, para los monitores
-    /// ultrawide), cómo se llaman, qué tamaño de render piden unas opciones y qué límites de FPS se ofrecen.
+    /// Reglas de Opciones sin pantalla: qué resoluciones se ofrecen (de menor a mayor, con la nativa al final), cómo se
+    /// llaman, qué tamaño de render piden unas opciones y qué límites de FPS y niveles de antialiasing se ofrecen.
     /// </summary>
     public class DisplayOptionsTests
     {
@@ -21,14 +21,15 @@ namespace DescensoCartas3D.Tests.EditMode
         };
 
         [Test]
-        public void BuildResolutionChoices_UltrawideMonitor_PutsNativeFirst()
+        public void BuildResolutionChoices_UltrawideMonitor_PutsNativeLast()
         {
             // Act
             List<ResolutionChoice> choices = DisplayOptions.BuildResolutionChoices(UltrawideModes(), Ultrawide);
 
-            // Assert
-            Assert.That(choices[0].IsNative, Is.True);
-            Assert.That(choices[0].Size, Is.EqualTo(Ultrawide));
+            // Assert: la flecha derecha lleva a la más grande, que es la nativa.
+            Assert.That(choices[choices.Count - 1].IsNative, Is.True);
+            Assert.That(choices[choices.Count - 1].Size, Is.EqualTo(Ultrawide));
+            Assert.That(choices.FindAll(c => c.IsNative).Count, Is.EqualTo(1));
         }
 
         [Test]
@@ -53,15 +54,34 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void BuildResolutionChoices_OthersAfterNative_GoFromTallestToShortest()
+        public void BuildResolutionChoices_Ultrawide_GoFromSmallestToLargest()
         {
             // Act
             List<ResolutionChoice> choices = DisplayOptions.BuildResolutionChoices(UltrawideModes(), Ultrawide);
 
-            // Assert: 2560 × 1440, 2560 × 1080, 1920 × 1080, 1280 × 720.
-            var expected = new[] { new Vector2Int(2560, 1440), new Vector2Int(2560, 1080), new Vector2Int(1920, 1080), new Vector2Int(1280, 720) };
-            Assert.That(choices.Count, Is.EqualTo(expected.Length + 1));
-            for (int i = 0; i < expected.Length; i++) Assert.That(choices[i + 1].Size, Is.EqualTo(expected[i]));
+            // Assert: ◄ 1280 × 720, 1920 × 1080, 2560 × 1080, 2560 × 1440, 3440 × 1440 (nativa) ►.
+            var expected = new[]
+            {
+                new Vector2Int(1280, 720), new Vector2Int(1920, 1080), new Vector2Int(2560, 1080),
+                new Vector2Int(2560, 1440), Ultrawide
+            };
+            Assert.That(choices.Count, Is.EqualTo(expected.Length));
+            for (int i = 0; i < expected.Length; i++) Assert.That(choices[i].Size, Is.EqualTo(expected[i]));
+        }
+
+        [Test]
+        public void BuildResolutionChoices_SameHeight_NarrowerComesFirst()
+        {
+            // Arrange: un 32:9 lista 1920 × 1080, 2560 × 1080 y 3840 × 1080 (todas del mismo alto).
+            var modes = new List<Vector2Int> { new Vector2Int(3840, 1080), new Vector2Int(1920, 1080), new Vector2Int(2560, 1080) };
+
+            // Act
+            List<ResolutionChoice> choices = DisplayOptions.BuildResolutionChoices(modes, new Vector2Int(5120, 1440));
+
+            // Assert
+            Assert.That(choices[0].Size, Is.EqualTo(new Vector2Int(1920, 1080)));
+            Assert.That(choices[1].Size, Is.EqualTo(new Vector2Int(2560, 1080)));
+            Assert.That(choices[2].Size, Is.EqualTo(new Vector2Int(3840, 1080)));
         }
 
         [Test]
@@ -106,7 +126,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void IndexOf_DefaultSettings_SelectsFullHd()
+        public void IndexOf_DefaultSettings_SelectsNative()
         {
             // Arrange
             List<ResolutionChoice> choices = DisplayOptions.BuildResolutionChoices(UltrawideModes(), Ultrawide);
@@ -115,15 +135,31 @@ namespace DescensoCartas3D.Tests.EditMode
             int index = DisplayOptions.IndexOf(choices, GameSettingsData.Defaults);
 
             // Assert
-            Assert.That(choices[index].Size, Is.EqualTo(new Vector2Int(1920, 1080)));
+            Assert.That(choices[index].IsNative, Is.True);
         }
 
         [Test]
-        public void IndexOf_SavedSizeMissingOnThisMonitor_FallsBackToFullHd()
+        public void IndexOf_ChosenSize_SelectsThatSize()
+        {
+            // Arrange
+            List<ResolutionChoice> choices = DisplayOptions.BuildResolutionChoices(UltrawideModes(), Ultrawide);
+            GameSettingsData settings = DisplayOptions.WithResolution(GameSettingsData.Defaults, new ResolutionChoice(2560, 1080, false));
+
+            // Act
+            int index = DisplayOptions.IndexOf(choices, settings);
+
+            // Assert
+            Assert.That(choices[index].Size, Is.EqualTo(new Vector2Int(2560, 1080)));
+            Assert.That(choices[index].IsNative, Is.False);
+        }
+
+        [Test]
+        public void IndexOf_SavedSizeMissingOnThisMonitor_FallsBackToNative()
         {
             // Arrange: se guardó 3840 × 1600 en otro monitor.
             List<ResolutionChoice> choices = DisplayOptions.BuildResolutionChoices(UltrawideModes(), Ultrawide);
             GameSettingsData settings = GameSettingsData.Defaults;
+            settings.nativeResolution = false;
             settings.width = 3840;
             settings.height = 1600;
 
@@ -131,7 +167,7 @@ namespace DescensoCartas3D.Tests.EditMode
             int index = DisplayOptions.IndexOf(choices, settings);
 
             // Assert
-            Assert.That(choices[index].Size, Is.EqualTo(new Vector2Int(1920, 1080)));
+            Assert.That(choices[index].IsNative, Is.True);
         }
 
         [Test]
@@ -204,10 +240,23 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void TargetSize_DefaultSettings_IsFullHd()
+        public void TargetSize_DefaultSettings_IsTheMonitor()
         {
-            // Act
+            // Act: por defecto, nativa a pantalla completa.
             Vector2Int size = DisplayOptions.TargetSize(GameSettingsData.Defaults, Ultrawide);
+
+            // Assert
+            Assert.That(size, Is.EqualTo(Ultrawide));
+        }
+
+        [Test]
+        public void TargetSize_ChosenSizeInFullscreen_IsThatSize()
+        {
+            // Arrange
+            GameSettingsData settings = DisplayOptions.WithResolution(GameSettingsData.Defaults, new ResolutionChoice(1920, 1080, false));
+
+            // Act
+            Vector2Int size = DisplayOptions.TargetSize(settings, Ultrawide);
 
             // Assert
             Assert.That(size, Is.EqualTo(new Vector2Int(1920, 1080)));
@@ -218,6 +267,7 @@ namespace DescensoCartas3D.Tests.EditMode
         {
             // Arrange
             GameSettingsData settings = GameSettingsData.Defaults;
+            settings.nativeResolution = false;
             settings.width = 5120;
             settings.height = 1440;
 
@@ -296,6 +346,53 @@ namespace DescensoCartas3D.Tests.EditMode
             float backdrop = Mathf.Tan(18f * Mathf.Deg2Rad) * 1.85f;
             Assert.That(seen, Is.EqualTo(backdrop).Within(1e-4f));
             Assert.That(fov, Is.LessThan(36f));
+        }
+
+        [Test]
+        public void BuildAntiAliasingChoices_GoFromOffTo8x()
+        {
+            // Act
+            List<int> choices = DisplayOptions.BuildAntiAliasingChoices();
+
+            // Assert
+            Assert.That(choices, Is.EqualTo(new List<int> { 0, 2, 4, 8 }));
+        }
+
+        [TestCase(0, "Desactivado", "")]
+        [TestCase(2, "2×", "MSAA")]
+        [TestCase(4, "4×", "MSAA")]
+        [TestCase(8, "8×", "MSAA")]
+        public void AntiAliasingLabel_EachLevel_HasItsName(int samples, string label, string detail)
+        {
+            // Act + Assert
+            Assert.That(DisplayOptions.AntiAliasingLabel(samples), Is.EqualTo(label));
+            Assert.That(DisplayOptions.AntiAliasingDetail(samples), Is.EqualTo(detail));
+        }
+
+        [Test]
+        public void IndexOfAntiAliasing_Defaults_Picks4x()
+        {
+            // Arrange
+            List<int> choices = DisplayOptions.BuildAntiAliasingChoices();
+
+            // Act
+            int index = DisplayOptions.IndexOfAntiAliasing(choices, GameSettingsData.Defaults.antiAliasing);
+
+            // Assert
+            Assert.That(choices[index], Is.EqualTo(4));
+        }
+
+        [Test]
+        public void IndexOfAntiAliasing_UnsupportedLevel_PicksTheOneBelow()
+        {
+            // Arrange
+            List<int> choices = DisplayOptions.BuildAntiAliasingChoices();
+
+            // Act
+            int index = DisplayOptions.IndexOfAntiAliasing(choices, 6);
+
+            // Assert
+            Assert.That(choices[index], Is.EqualTo(4));
         }
 
         [Test]

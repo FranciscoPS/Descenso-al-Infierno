@@ -64,7 +64,8 @@ namespace DescensoCartas3D.Menus
 
     /// <summary>
     /// Reglas puras de Opciones (sin tocar la pantalla): qué resoluciones ofrecer y cómo se llaman, qué límites de FPS
-    /// ofrecer, qué tamaño de render corresponde a unas opciones y cómo se limitan los FPS en cada momento.
+    /// y niveles de antialiasing ofrecer, qué tamaño de render corresponde a unas opciones y cómo se limitan los FPS en
+    /// cada momento.
     /// Probadas en EditMode (<c>DisplayOptionsTests</c>).
     /// </summary>
     public static class DisplayOptions
@@ -78,21 +79,18 @@ namespace DescensoCartas3D.Menus
 
         // ------------------------------------------------------------ resolución
         /// <summary>
-        /// La lista del selector: primero la nativa; después el resto sin repetir (los modos que solo cambian la
-        /// frecuencia son el mismo tamaño), de más alto a más bajo y, a igual alto, de más ancho a más estrecho.
+        /// La lista del selector, de menor a mayor como se recorre con las flechas (◄ más pequeña, ► más grande):
+        /// los tamaños sin repetir (los modos que solo cambian la frecuencia son el mismo tamaño), de más bajo a más
+        /// alto y, a igual alto, de más estrecho a más ancho; la nativa, que es la mayor, va al final.
         /// Se descartan los más pequeños que <see cref="MinWidth"/> × <see cref="MinHeight"/> y los que no caben en el
-        /// monitor. 1920 × 1080 (la resolución por defecto) se ofrece siempre que quepa.
+        /// monitor. 1920 × 1080 se ofrece siempre que quepa (es el tamaño de la ventana con "nativa").
         /// </summary>
         public static List<ResolutionChoice> BuildResolutionChoices(IEnumerable<Vector2Int> available, Vector2Int native)
         {
             var result = new List<ResolutionChoice>();
             bool hasNative = native.x > 0 && native.y > 0;
             var seen = new HashSet<long>();
-            if (hasNative)
-            {
-                result.Add(new ResolutionChoice(native.x, native.y, true));
-                seen.Add(Key(native.x, native.y));
-            }
+            if (hasNative) seen.Add(Key(native.x, native.y));
 
             var others = new List<Vector2Int>();
             void Consider(Vector2Int size)
@@ -107,27 +105,26 @@ namespace DescensoCartas3D.Menus
                 foreach (Vector2Int size in available) Consider(size);
             Consider(new Vector2Int(GameSettingsData.DefaultWidth, GameSettingsData.DefaultHeight));
 
-            others.Sort((a, b) => a.y != b.y ? b.y.CompareTo(a.y) : b.x.CompareTo(a.x));
+            others.Sort((a, b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
             foreach (Vector2Int size in others) result.Add(new ResolutionChoice(size.x, size.y, false));
+            if (hasNative) result.Add(new ResolutionChoice(native.x, native.y, true));
             return result;
         }
 
         /// <summary>
         /// Qué entrada de la lista corresponde a las opciones: la nativa si se eligió "nativa"; si no, la del mismo
-        /// tamaño (también la nativa, si mide lo mismo); si el tamaño guardado no está, 1920 × 1080; y si tampoco, la
-        /// primera. -1 si la lista está vacía.
+        /// tamaño (también la nativa, si mide lo mismo); si el tamaño guardado no está (se eligió en otro monitor), la
+        /// nativa, que es lo que se usa por defecto; y si no hay nativa, la mayor (la última). -1 si la lista está vacía.
         /// </summary>
         public static int IndexOf(IReadOnlyList<ResolutionChoice> choices, GameSettingsData settings)
         {
             if (choices == null || choices.Count == 0) return -1;
-            if (settings.nativeResolution)
+            if (!settings.nativeResolution)
                 for (int i = 0; i < choices.Count; i++)
-                    if (choices[i].IsNative) return i;
+                    if (choices[i].Width == settings.width && choices[i].Height == settings.height) return i;
             for (int i = 0; i < choices.Count; i++)
-                if (choices[i].Width == settings.width && choices[i].Height == settings.height) return i;
-            for (int i = 0; i < choices.Count; i++)
-                if (choices[i].Width == GameSettingsData.DefaultWidth && choices[i].Height == GameSettingsData.DefaultHeight) return i;
-            return 0;
+                if (choices[i].IsNative) return i;
+            return choices.Count - 1;
         }
 
         /// <summary>Las opciones con la resolución elegida.</summary>
@@ -245,6 +242,27 @@ namespace DescensoCartas3D.Menus
         /// <summary>"60" o "Sin límite".</summary>
         public static string FpsLabel(int fps) => fps > 0 ? fps.ToString(CultureInfo.InvariantCulture) : "Sin límite";
 
+        // --------------------------------------------------------- antialiasing
+        /// <summary>Los niveles del selector de antialiasing, de menos a más: desactivado, 2×, 4× y 8×.</summary>
+        public static List<int> BuildAntiAliasingChoices() => new List<int>(GameSettingsData.AntiAliasingLevels);
+
+        /// <summary>La entrada del nivel guardado (el válido más cercano por debajo si no está).</summary>
+        public static int IndexOfAntiAliasing(IReadOnlyList<int> choices, int samples)
+        {
+            if (choices == null || choices.Count == 0) return -1;
+            int snapped = GameSettingsData.SnapAntiAliasing(samples);
+            for (int i = 0; i < choices.Count; i++)
+                if (choices[i] == snapped) return i;
+            return 0;
+        }
+
+        /// <summary>"Desactivado", "2×", "4×" u "8×".</summary>
+        public static string AntiAliasingLabel(int samples) =>
+            samples > 0 ? samples.ToString(CultureInfo.InvariantCulture) + "×" : "Desactivado";
+
+        /// <summary>La línea pequeña bajo el nivel: "MSAA" si está activo; nada si no.</summary>
+        public static string AntiAliasingDetail(int samples) => samples > 0 ? "MSAA" : string.Empty;
+
         /// <summary>
         /// Cuántos FPS y con qué mecanismo, según las opciones y el momento:
         /// <list type="bullet">
@@ -263,7 +281,7 @@ namespace DescensoCartas3D.Menus
             int monitor = MonitorFps(refreshRate);
             bool vSyncWanted = settings.vSync && !editor;
             bool hardware = vSyncWanted && !vSyncUnreliable;
-            int active = vSyncWanted ? (monitor > 0 ? monitor : GameSettingsData.DefaultFpsLimit) : settings.fpsLimit;
+            int active = vSyncWanted ? (monitor > 0 ? monitor : GameSettingsData.AssumedMonitorFps) : settings.fpsLimit;
 
             int expected;
             switch (state)

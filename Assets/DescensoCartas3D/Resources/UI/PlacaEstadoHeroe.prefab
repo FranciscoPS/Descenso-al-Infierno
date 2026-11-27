@@ -187,6 +187,7 @@ MonoBehaviour:
   marcaAtaque: {r: 1, g: 0.55, b: 0.3, a: 1}
   marcaTirada: {r: 0.98, g: 0.84, b: 0.32, a: 1}
   marcaVeneno: {r: 0.5, g: 0.92, b: 0.38, a: 1}
+  marcaAccionExtra: {r: 1, g: 0.84, b: 0.4, a: 1}
 --- !u!114 &4249200670336769895
 MonoBehaviour:
   m_ObjectHideFlags: 0
