@@ -164,6 +164,7 @@ namespace DescensoCartas3D.Combat
                         ? $"{combatEvent.Target.DisplayName} queda encadenado: no puede moverse."
                         : combatEvent.Message;
                 case CombatEventType.PhaseChange:
+                case CombatEventType.BossQuake:
                     return combatEvent.Message;
                 case CombatEventType.Death:
                 case CombatEventType.Victory:

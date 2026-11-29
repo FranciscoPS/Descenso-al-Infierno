@@ -144,6 +144,15 @@ namespace DescensoCartas3D.Vfx
             Avanzar(0f);
         }
 
+        /// <summary>Las suelta sin romperlas: se esconden hasta el próximo <see cref="Atar"/> (la carta despega en el golpe del Juez).</summary>
+        public void Soltar()
+        {
+            _pedido = true;
+            Construir();
+            _estado = Estado.Suelta;
+            Avanzar(0f);
+        }
+
         /// <summary>Las cadenas se tensan durante <paramref name="segundos"/>: tiemblan y la cerradura arde.</summary>
         public void Tensar(float segundos) => _tenso = Mathf.Max(_tenso, segundos);
 

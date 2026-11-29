@@ -23,6 +23,11 @@ backlog de Jira:
 - DAI-6 — Arreglar texturas de las piedras volando y del fondo del escenario → `story-001-dai-6-texturas-piedras-y-fondo.md` (Complete)
 - DAI-24 — El escenario en tonos sólidos, sin texturas, como las rocas → `story-003-dai-24-tonos-solidos-sin-texturas.md` (Complete)
 
+Del feedback de playtest del 2026-11-28:
+
+- DAI-29 — Cadenas 3D que encadenan las piedras del fondo, sobre la composición actual de la escena → sin historia todavía
+- DAI-31 — La isla se rompe de verdad en 3D, a la vez que aparecen las grietas de `EscaladaJuez` → sin historia todavía
+
 ## Definition of Done
 
 - Cada historia implementada, revisada y cerrada con `/story-done`

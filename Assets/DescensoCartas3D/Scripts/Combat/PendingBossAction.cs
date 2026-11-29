@@ -10,7 +10,9 @@ namespace DescensoCartas3D.Combat
         /// <summary>Bind the victims of the next turn's charged strike; no dice.</summary>
         Chain,
         /// <summary>Guaranteed hit on every chained sinner with a single roll; the chains break after it.</summary>
-        ChargedStrike
+        ChargedStrike,
+        /// <summary>Free step on entering a phase that strikes the ground: every living card flies to a new slot; no dice, no damage (DAI-27).</summary>
+        Quake
     }
 
     /// <summary>
@@ -25,11 +27,13 @@ namespace DescensoCartas3D.Combat
         public DiceRoll Roll { get; }
         public string Purpose { get; }
         public int ActionNumber { get; }
+        /// <summary>For <see cref="BossActionKind.Quake"/>: where each card lands, decided when the action is prepared.</summary>
+        public IReadOnlyList<HeroRelocation> Relocations { get; }
 
         internal int PoisonModifier { get; }
 
         internal PendingBossAction(BossCombatantState actor, BossActionKind kind, HeroCombatantState[] targets,
-            DiceRoll roll, string purpose, int actionNumber, int poisonModifier)
+            DiceRoll roll, string purpose, int actionNumber, int poisonModifier, HeroRelocation[] relocations = null)
         {
             Actor = actor;
             Kind = kind;
@@ -38,6 +42,7 @@ namespace DescensoCartas3D.Combat
             Purpose = purpose;
             ActionNumber = actionNumber;
             PoisonModifier = poisonModifier;
+            Relocations = relocations != null ? Array.AsReadOnly(relocations) : Array.Empty<HeroRelocation>();
         }
     }
 }

@@ -107,7 +107,8 @@ namespace DescensoCartas3D.Combat
                 "Juicio Encadenado",
                 3,
                 1,
-                new BossPhaseDefinition("Veredicto final", 0.5f, new DiceSpec(3, 8), 2));
+                "Golpe del Veredicto",
+                new BossPhaseDefinition("Veredicto final", 0.5f, new DiceSpec(3, 8), 2, quakeOnEnter: true, cardsOnSpecial: 1));
         }
 
         private static SlotEffectDefinition[] CreateDefaultSlotEffects()

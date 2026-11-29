@@ -201,6 +201,10 @@ namespace DescensoCartas3D.Combat
                         : FromBeat(bossShot);
                     return true;
 
+                case CombatBeatKind.Quake:
+                    // Every card flies: the whole table, never a close-up.
+                    return Follow(options.FollowBoss, CameraShotKind.Table, null, out request);
+
                 case CombatBeatKind.Travel:
                     if (!options.FollowBoss) return false;
                     request = singleHeroTarget

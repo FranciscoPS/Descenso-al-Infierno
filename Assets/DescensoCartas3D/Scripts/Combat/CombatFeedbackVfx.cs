@@ -78,7 +78,7 @@ namespace DescensoCartas3D.Combat
         }
 
         // -------------------------------------------------------------------- beats
-        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge, SlotSpawn }
+        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge, SlotSpawn, Quake }
 
         private struct Step
         {
@@ -370,6 +370,23 @@ namespace DescensoCartas3D.Combat
 
             protected override void Choose(VfxCatalogo catalog) { Prefab = catalog.candado; Loop = true; }
 
+            private bool _lifted;
+
+            /// <summary>The card takes off (the Judge's ground strike): chains and padlock are put away, unbroken, while it flies.</summary>
+            public void Lift()
+            {
+                _lifted = true;
+                if (_chains != null) _chains.Soltar();
+            }
+
+            /// <summary>The card landed: the stakes are driven in again around its new slot.</summary>
+            public void Land()
+            {
+                _lifted = false;
+                _bound = false;
+                _instant = false;
+            }
+
             public void Bind(float clock, bool instant)
             {
                 Started = clock;
@@ -381,8 +398,12 @@ namespace DescensoCartas3D.Combat
             {
                 base.Draw(fx, now, delta);
                 if (Instance == null) return;
-                if (_chains == null) _chains = Instance.GetComponent<VfxCadenas>();
-                if (_chains == null) return;
+                if (_chains == null)
+                {
+                    _chains = Instance.GetComponent<VfxCadenas>();
+                    if (_chains != null && _lifted) _chains.Soltar(); // lifted before the prefab existed
+                }
+                if (_chains == null || _lifted) return;
                 if (!_bound)
                 {
                     _bound = true;
@@ -413,6 +434,146 @@ namespace DescensoCartas3D.Combat
 
             public override bool IsFinished(float now) => Broken && now >= _endAt;
             public override bool NeedsFullRate(float now) => false;
+        }
+
+        /// <summary>
+        /// A card thrown by the Judge's ground strike (DAI-27) flying along an arc to its new slot. Purely visual:
+        /// the rules already put the card there. Disposing the actor (even if the presentation is cut short) leaves
+        /// the card on its slot.
+        /// </summary>
+        private sealed class CardFlightActor : Actor
+        {
+            public Card3D Card;
+            public HeroCombatantState Hero;
+            public float Arc;
+            /// <summary>Whole end-over-end turns in the air.</summary>
+            public int Flips;
+            /// <summary>Whole turns around the vertical, like a spinning top.</summary>
+            public int Spins;
+            /// <summary>+1 or −1: neighbouring cards tumble the opposite way, so they do not move in step.</summary>
+            public float Direction = 1f;
+            /// <summary>Horizontal offset at the top of the jump, toward the camera: keeps back-row cards on screen.</summary>
+            public Vector3 TowardCamera;
+            // The island floats: the take-off pose is kept in the card's parent space and the landing is read live from
+            // the slot, so the card ends exactly on the slot's current place point.
+            private Vector3 _fromLocal;
+            private Quaternion _fromLocalRotation;
+            private bool _lifted;
+            private bool _snapped;
+            private bool _landed;
+            private float _landedAt;
+            // The name-and-health plate tumbling with the card reads upside down: it fades out on take-off and back in
+            // once the card is down.
+            private readonly List<CanvasGroup> _plates = new List<CanvasGroup>();
+            private const float PlateFadeOut = 0.12f;
+            private const float PlateFadeIn = 0.25f;
+
+            public override bool IsFinished(float now)
+                => Card == null || (_landed && (_plates.Count == 0 || now - _landedAt >= PlateFadeIn));
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (Card == null) return;
+                if (_landed)
+                {
+                    SetPlateAlpha(Mathf.Clamp01((now - _landedAt) / PlateFadeIn));
+                    return;
+                }
+                BoardSlot slot = Card.Slot;
+                if (slot == null)
+                {
+                    _landed = true;
+                    return;
+                }
+                Transform pose = Card.transform;
+                Transform parent = pose.parent;
+                if (!_lifted)
+                {
+                    _lifted = true;
+                    fx.Visual(Hero)?.CancelMotion(); // an active shake or hop would be undone on top of the flight
+                    _fromLocal = parent != null ? parent.InverseTransformPoint(pose.position) : pose.position;
+                    _fromLocalRotation = parent != null ? Quaternion.Inverse(parent.rotation) * pose.rotation : pose.rotation;
+                    fx.LiftLock(Hero);
+                    fx._cameraShake?.Shake(0.18f, 0.3f);
+                    CollectPlates();
+                }
+                float t = Progress(now);
+                if (t >= 1f)
+                {
+                    Land(fx);
+                    _landedAt = now;
+                    SetPlateAlpha(0f);
+                    return;
+                }
+                SetPlateAlpha(1f - Mathf.Clamp01(t * Duration / PlateFadeOut));
+                Vector3 from = parent != null ? parent.TransformPoint(_fromLocal) : _fromLocal;
+                Quaternion fromRotation = parent != null ? parent.rotation * _fromLocalRotation : _fromLocalRotation;
+                Vector3 to = slot.PlacePoint;
+                // Height: a flattened arch, steep at both ends. The card is blasted up, hangs at the top and drops
+                // like a stone. It travels sideways mostly while it is up there, so it leaves and lands almost vertically.
+                float jump = Mathf.Pow(Mathf.Sin(t * Mathf.PI), 0.6f);
+                float travel = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.1f, 0.85f, t));
+                Vector3 position = Vector3.Lerp(from, to, travel) + (Vector3.up * Arc + TowardCamera) * jump;
+                // Tumble: whole turns end over end (across the way it travels) and around the vertical. They whirl off
+                // fast and slow down to land, and being whole turns the card always lands flat and face up.
+                Vector3 across = to - from;
+                across.y = 0f;
+                Vector3 tumbleAxis = across.sqrMagnitude > 1e-6f ? Vector3.Cross(Vector3.up, across.normalized) : Vector3.right;
+                float turn = 1f - (1f - t) * (1f - t) * (1f - t);
+                Quaternion whirl = Quaternion.AngleAxis(Direction * 360f * Spins * turn, Vector3.up)
+                                   * Quaternion.AngleAxis(Direction * 360f * Flips * turn, tumbleAxis);
+                Card.SetTargetImmediate(position, whirl * Quaternion.Slerp(fromRotation, slot.PlaceRotation, travel));
+            }
+
+            /// <summary>Final pose on the slot's live place point and the lock tied again; no effects.</summary>
+            private void Snap(CombatFeedbackVfx fx)
+            {
+                if (_snapped) return;
+                _snapped = true;
+                BoardSlot slot = Card != null ? Card.Slot : null;
+                if (slot != null) Card.SetTargetImmediate(slot.PlacePoint, slot.PlaceRotation);
+                fx.LandLock(Hero);
+            }
+
+            /// <summary>Normal landing: snap, dust and shakes. The shake restores its own offset, so it ends on the place point.</summary>
+            private void Land(CombatFeedbackVfx fx)
+            {
+                if (_landed) return;
+                _landed = true;
+                Snap(fx);
+                if (Card == null) return;
+                if (fx._anchors.TryGetValue(Card.transform, out Anchor stale)) stale.Frame = -1; // the old pose would place the dust
+                Anchor anchor = fx.Capture(Hero);
+                if (anchor != null) fx.Add(new ShockwaveActor { Anchor = anchor, Color = AttackColor, Duration = 0.9f, Waves = 2f, Size = 6f });
+                fx.Visual(Hero)?.Shake(0.2f, 0.45f);
+                fx._cameraShake?.Shake(0.32f, 0.35f);
+            }
+
+            /// <summary>Cut short (Clear, disable): only the final pose and the plate shown again, no effects.</summary>
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                Snap(fx);
+                SetPlateAlpha(1f);
+            }
+
+            /// <summary>The card's plate canvases (world space), each given a CanvasGroup the first time it flies.</summary>
+            private void CollectPlates()
+            {
+                _plates.Clear();
+                foreach (Canvas canvas in Card.GetComponentsInChildren<Canvas>())
+                {
+                    if (!canvas.isRootCanvas) continue;
+                    CanvasGroup group = canvas.GetComponent<CanvasGroup>();
+                    if (group == null) group = canvas.gameObject.AddComponent<CanvasGroup>();
+                    _plates.Add(group);
+                }
+            }
+
+            private void SetPlateAlpha(float alpha)
+            {
+                for (int i = 0; i < _plates.Count; i++)
+                    if (_plates[i] != null) _plates[i].alpha = alpha;
+            }
         }
 
         /// <summary>The Judge gathering power: a looping prefab on its slab that ends in a burst at the climax.</summary>
@@ -801,6 +962,7 @@ namespace DescensoCartas3D.Combat
                 case BeatKind.Chain: return CombatBeatKind.Chain;
                 case BeatKind.Charge: return CombatBeatKind.Charge;
                 case BeatKind.SlotSpawn: return CombatBeatKind.SlotSpawn;
+                case BeatKind.Quake: return CombatBeatKind.Quake;
             }
             switch (beat.Label)
             {
@@ -1029,6 +1191,132 @@ namespace DescensoCartas3D.Combat
             };
             Enqueue(beat);
             while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+        }
+
+        /// <summary>
+        /// The Judge gathers power and strikes the table (DAI-27): the charge, the one-line title with the strike's name
+        /// and the blow on the ground. The cards fly afterwards, in <see cref="QuakeFlight"/>.
+        /// </summary>
+        public IEnumerator Quake(CombatantState source, IReadOnlyList<HeroCombatantState> targets, string strikeName)
+        {
+            if (!isActiveAndEnabled) yield break;
+            EnsureView();
+            int generation = _generation;
+            var beat = new Beat { Kind = BeatKind.Quake, Source = source, Duration = CombatPacing.Readable(CombatPacing.QuakeCharge) + 0.45f, Label = "quake" };
+            SetTargets(beat, targets);
+            beat.Build = b =>
+            {
+                Anchor origin = Capture(source);
+                int count = targets?.Count ?? 0;
+                string strike = string.IsNullOrWhiteSpace(strikeName) ? "SU GOLPE" : strikeName.ToUpperInvariant();
+                Title(b, 0f, Name(source) + " DESCARGA " + strike, AttackColor, VfxIcon.Warning, AnnouncementStyle.Major);
+                float climax = b.Duration - 0.45f;
+                At(b, 0f, () =>
+                {
+                    Add(new VignetteActor { Color = new Color(0.5f, 0.02f, 0.02f, 1f), Peak = 0.6f, Duration = b.Duration + 0.5f });
+                    if (origin == null) return;
+                    Add(new ChargeActor { Anchor = origin, Color = AttackColor, Duration = climax, BlockUntil = climax });
+                    Add(new AuraActor { Anchor = origin, Color = AttackColor, Duration = b.Duration, Strength = 1.2f });
+                    Visual(source)?.Flash(Color.Lerp(AttackColor, Color.white, 0.2f), 1.2f, 0.7f);
+                    _cameraShake?.Punch(-1.5f, 1f);
+                });
+                for (int step = 1; step <= 6; step++)
+                {
+                    float strength = step / 6f;
+                    At(b, climax * step / 7f, () =>
+                    {
+                        Visual(source)?.Shake(0.08f + 0.3f * strength, 0.7f);
+                        _cameraShake?.Shake(0.12f + 0.45f * strength, 0.8f);
+                        for (int i = 0; i < count; i++) Visual(targets[i])?.Shake(0.04f + 0.1f * strength, 0.6f);
+                    });
+                }
+                At(b, climax, () =>
+                {
+                    _hitStop = Mathf.Min(0.1f, CombatPacing.HitStop);
+                    Add(new ScreenFlashActor { Color = Color.white, Peak = 0.3f, Duration = 0.45f });
+                    _cameraShake?.Shake(1.3f, 1f);
+                    _cameraShake?.Punch(-7f, 0.5f);
+                    if (origin != null)
+                    {
+                        Add(new ShockwaveActor { Anchor = origin, Color = AttackColor, Duration = 1.4f, Waves = 2f, Size = 12f });
+                        Visual(source)?.Hop(0.5f, 0.45f);
+                    }
+                    for (int i = 0; i < count; i++) Visual(targets[i])?.Hop(0.25f, 0.4f);
+                });
+            };
+            Enqueue(beat);
+            while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+        }
+
+        /// <summary>
+        /// The cards of the ground strike fly along arcs from where they stood to their new slots, one after another
+        /// (call it once the session has resolved the strike). Chains and padlocks of chained cards are put away at
+        /// take-off and tied again around the new slot on landing. Returns when the last card has landed and the
+        /// board has been read for <see cref="CombatPacing.QuakeLandHold"/>.
+        /// </summary>
+        public IEnumerator QuakeFlight(IReadOnlyList<HeroCombatantState> heroes)
+        {
+            if (!isActiveAndEnabled) yield break;
+            EnsureView();
+            int generation = _generation;
+            // Only cards that are not already on their slot fly: if the strike was not applied, nothing takes off.
+            var flying = new List<Card3D>();
+            var flyingHeroes = new List<HeroCombatantState>();
+            for (int i = 0; heroes != null && i < heroes.Count; i++)
+            {
+                Card3D card = _controller != null ? _controller.GetCombatantVisual(heroes[i])?.GetComponent<Card3D>() : null;
+                if (card == null || card.Slot == null) continue;
+                if ((card.transform.position - card.Slot.PlacePoint).sqrMagnitude < QuakeSameSlotDistanceSqr) continue;
+                flying.Add(card);
+                flyingHeroes.Add(heroes[i]);
+            }
+            int count = flying.Count;
+            if (count == 0) yield break;
+            Camera view = _camera != null ? _camera : Camera.main;
+            Vector3 towardCamera = view != null ? -view.transform.forward : Vector3.back;
+            towardCamera.y = 0f;
+            towardCamera = towardCamera.sqrMagnitude > 1e-6f
+                ? towardCamera.normalized * (CombatPacing.QuakeArc * CombatPacing.QuakeTowardCamera)
+                : Vector3.zero;
+            float flightEnd = CombatPacing.QuakeStagger * (count - 1) + CombatPacing.QuakeFlight;
+            var beat = new Beat { Kind = BeatKind.Quake, Duration = flightEnd + CombatPacing.QuakeLandHold, Label = "quake-flight" };
+            SetTargets(beat, flyingHeroes);
+            beat.Build = b =>
+            {
+                At(b, 0f, () =>
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        Add(new CardFlightActor
+                        {
+                            Card = flying[i], Hero = flyingHeroes[i], Color = AttackColor,
+                            Arc = CombatPacing.QuakeArc,
+                            Flips = CombatPacing.QuakeFlips,
+                            Spins = CombatPacing.QuakeSpins,
+                            Direction = i % 2 == 0 ? 1f : -1f,
+                            TowardCamera = towardCamera,
+                            Started = _clock + CombatPacing.QuakeStagger * i,
+                            Duration = CombatPacing.QuakeFlight,
+                            BlockUntil = CombatPacing.QuakeFlight
+                        });
+                    }
+                });
+            };
+            Enqueue(beat);
+            while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+        }
+
+        /// <summary>A card closer than this (squared, metres) to its slot's place point is already there and does not fly.</summary>
+        private const float QuakeSameSlotDistanceSqr = 0.01f;
+
+        private void LiftLock(CombatantState combatant)
+        {
+            if (combatant != null && _locks.TryGetValue(combatant, out ChainLockActor chainLock) && !chainLock.Broken) chainLock.Lift();
+        }
+
+        private void LandLock(CombatantState combatant)
+        {
+            if (combatant != null && _locks.TryGetValue(combatant, out ChainLockActor chainLock) && !chainLock.Broken) chainLock.Land();
         }
 
         /// <summary>Finish the projectile flight before the controller commits damage. No text: the impact beat carries it.</summary>

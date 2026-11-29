@@ -40,7 +40,9 @@ namespace DescensoCartas3D.Combat
         Death,
         Victory,
         Defeat,
-        Warning
+        Warning,
+        /// <summary>The Judge's ground strike threw a hero's card to another slot (one event per card).</summary>
+        BossQuake
     }
 
     public enum DamageType
@@ -604,5 +606,13 @@ namespace DescensoCartas3D.Combat
         SlotEffectDefinition ConsumeEffect(HeroCombatantState hero);
         string GetLocation(HeroCombatantState hero);
         void ClearEffects();
+        /// <summary>Lists every slot a card could stand on, for the Judge's ground strike (DAI-27).</summary>
+        void FillQuakeSlots(List<QuakeSlot> results);
+        /// <summary>
+        /// Moves all these heroes at once: every card is lifted before any is placed, so one may land where
+        /// another stood. Only the board's bookkeeping changes; moving the card in 3D is the presentation's job.
+        /// False (and nothing moves) when a move is invalid.
+        /// </summary>
+        bool Relocate(IReadOnlyList<HeroRelocation> moves);
     }
 }

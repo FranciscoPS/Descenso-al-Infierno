@@ -126,6 +126,9 @@ namespace DescensoCartas3D
             PerformanceFrameBudget.RequestFullRate(duration + 0.1f);
         }
 
+        /// <summary>Drops any shake, hop or lunge in progress, undoing its offset, before something else takes over the card's pose.</summary>
+        public void CancelMotion() => EndMotion(true);
+
         /// <summary>Restore colours and pose; used before hiding a fallen card.</summary>
         public void ResetAll()
         {

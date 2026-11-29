@@ -231,6 +231,8 @@ namespace DescensoCartas3D.EditorTools
             public SlotEffectDefinition ConsumeEffect(HeroCombatantState hero) => null;
             public string GetLocation(HeroCombatantState hero) => "prueba";
             public void ClearEffects() { }
+            public void FillQuakeSlots(List<QuakeSlot> results) => results.Clear();
+            public bool Relocate(IReadOnlyList<HeroRelocation> moves) => false;
         }
     }
 }

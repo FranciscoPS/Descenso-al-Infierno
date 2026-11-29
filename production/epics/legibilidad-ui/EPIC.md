@@ -26,6 +26,15 @@ Del brief, paso 0 del Build order, en el orden del backlog de Jira:
 - DAI-13 — La vida como solo un número con brillo, más legible
 - DAI-14 — Las cartas de ítems se enciman sobre la carta
 - DAI-15 — Quitar "DPS" y el tipo de carta en los personajes
+- DAI-25 — Que funcione en cualquier resolución, sobre todo ultrawide
+
+DAI-7, DAI-11, DAI-12 y DAI-18 están hechos en el código (iteraciones de legibilidad,
+commits `ad0f343` y `ebbc0b6`), pero se trabajaron sin historia y siguen abiertos en Jira.
+DAI-14 y DAI-15 están por confirmar con Francisco.
+
+Del feedback de playtest del 2026-11-28:
+
+- DAI-26 — El juego no muestra que el héroe puede moverse y además actuar → sin historia todavía
 
 ## Definition of Done
 

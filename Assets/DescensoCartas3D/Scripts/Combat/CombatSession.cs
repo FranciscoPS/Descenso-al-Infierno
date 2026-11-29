@@ -72,6 +72,11 @@ namespace DescensoCartas3D.Combat
         private int _bossActionBudget;
         private int _bossActionsExecuted;
         private bool _bossChainStepDone;
+        // DAI-27: a phase that strikes the ground was entered and the strike is still owed (once per phase, however many thresholds one blow crosses).
+        private bool _quakePending;
+        private int _quakeCardsOnSpecial;
+        private readonly List<QuakeSlot> _quakeSlots = new List<QuakeSlot>();
+        private readonly List<HeroRelocation> _quakePlan = new List<HeroRelocation>();
         private int _nextBossRollModifier;
         private bool _resolvingBossAction;
         private bool _movementUsesBonus;
@@ -402,6 +407,9 @@ namespace DescensoCartas3D.Combat
             if (_resolvingBossAction)
                 return CombatCommandResult.Failure("El jefe está resolviendo su acción.");
             if (PendingBossAction != null) return CombatCommandResult.Success();
+            // Free step, before anything else of the turn: the ground strike. It costs no action
+            // (ActionNumber 0). DAI-28 (burning slots) chains another free step right after it here.
+            if (_quakePending && TryPrepareQuake()) return CombatCommandResult.Success();
             if (_bossActionsExecuted >= _bossActionBudget)
             {
                 // Chain turns close with a free step after every action: binding the next victims.
@@ -463,11 +471,12 @@ namespace DescensoCartas3D.Combat
             _resolvingBossAction = true;
             PendingBossAction = null;
             bool chainStep = pending.Kind == BossActionKind.Chain;
+            bool freeStep = chainStep || pending.Kind == BossActionKind.Quake;
             if (chainStep) _bossChainStepDone = true;
-            else _bossActionsExecuted++;
+            else if (!freeStep) _bossActionsExecuted++;
             try
             {
-                if (!chainStep)
+                if (!freeStep)
                     Publish(
                         CombatEventType.State,
                         $"Acción del jefe {_bossActionsExecuted}/{_bossActionBudget}.",
@@ -482,6 +491,9 @@ namespace DescensoCartas3D.Combat
                 {
                     case BossActionKind.Chain:
                         ApplyChains(pending);
+                        break;
+                    case BossActionKind.Quake:
+                        ApplyQuake(pending);
                         break;
                     case BossActionKind.ChargedStrike:
                         Publish(CombatEventType.State,
@@ -1260,6 +1272,48 @@ namespace DescensoCartas3D.Combat
             }
         }
 
+        /// <summary>
+        /// Plans the ground strike (DAI-27): every living hero, chained ones included, gets a landing slot.
+        /// With no board slots to land on (or no way to give each a different one) the strike is dropped.
+        /// </summary>
+        private bool TryPrepareQuake()
+        {
+            _quakePending = false;
+            var flyers = new List<HeroCombatantState>();
+            for (int i = 0; i < _heroes.Count; i++)
+                if (_heroes[i].IsAlive) flyers.Add(_heroes[i]);
+            if (flyers.Count == 0) return false;
+
+            _quakeSlots.Clear();
+            _spatial.FillQuakeSlots(_quakeSlots);
+            if (!BossQuakeRule.TryPlan(_quakeSlots, flyers, _quakeCardsOnSpecial, _random, _quakePlan)) return false;
+
+            var order = new HeroRelocation[_quakePlan.Count];
+            _quakePlan.CopyTo(order);
+            var targets = new HeroCombatantState[order.Length];
+            for (int i = 0; i < order.Length; i++) targets[i] = order[i].Hero;
+            PendingBossAction = new PendingBossAction(Boss, BossActionKind.Quake, targets, null,
+                Boss.Definition.QuakeName, 0, 0, order);
+            return true;
+        }
+
+        /// <summary>Applies the planned landings. No damage, no shields, no actions spent; chains stay on.</summary>
+        private void ApplyQuake(PendingBossAction pending)
+        {
+            Publish(CombatEventType.State, $"{Boss.DisplayName} descarga {pending.Purpose}: las cartas salen despedidas.", Boss);
+            if (!_spatial.Relocate(pending.Relocations))
+            {
+                Publish(CombatEventType.Warning, $"{pending.Purpose}: no se pudo recolocar las cartas.", Boss);
+                return;
+            }
+
+            for (int i = 0; i < pending.Relocations.Count; i++)
+            {
+                HeroCombatantState hero = pending.Relocations[i].Hero;
+                Publish(CombatEventType.BossQuake, $"{hero.DisplayName} cae en {_spatial.GetLocation(hero)}.", Boss, hero);
+            }
+        }
+
         private void ApplyChains(PendingBossAction pending)
         {
             for (int i = 0; i < pending.Targets.Count; i++)
@@ -1377,6 +1431,11 @@ namespace DescensoCartas3D.Combat
                 BossPhaseDefinition phase = _bossPhases[nextIndex];
                 if (Boss.ApplyPhase(nextIndex, phase))
                 {
+                    if (phase.QuakeOnEnter)
+                    {
+                        _quakePending = true;
+                        _quakeCardsOnSpecial = phase.CardsOnSpecial;
+                    }
                     Publish(
                         CombatEventType.PhaseChange,
                         $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Ataca con {phase.AttackDice.Notation} y encadena a {phase.ChainTargets}.",

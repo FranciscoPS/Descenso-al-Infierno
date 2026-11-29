@@ -142,6 +142,7 @@ MonoBehaviour:
     chargedStrikeName: Juicio Encadenado
     chargedStrikeInterval: 3
     chainTargets: 1
+    quakeName: Golpe del Veredicto
     phases:
     - displayName: Veredicto final
       healthThreshold: 0.5
@@ -151,6 +152,8 @@ MonoBehaviour:
         bonus: 0
       attackBonus: 0
       chainTargets: 2
+      quakeOnEnter: 1
+      cardsOnSpecial: 1
   slotEffects:
   - id: potencia
     displayName: Potencia

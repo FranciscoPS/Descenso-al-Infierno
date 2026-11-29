@@ -880,6 +880,9 @@ namespace DescensoCartas3D.Combat
                         case BossActionKind.Chain:
                             yield return _feedback.Chain(action.Actor, action.Targets, action.ActionNumber, session.BossActionBudget);
                             break;
+                        case BossActionKind.Quake:
+                            yield return _feedback.Quake(action.Actor, action.Targets, action.Purpose);
+                            break;
                         case BossActionKind.ChargedStrike:
                             yield return _feedback.Charge(action.Actor, action.Targets, action.Purpose, action.ActionNumber, session.BossActionBudget);
                             break;
@@ -906,6 +909,10 @@ namespace DescensoCartas3D.Combat
                 if (!IsCurrentBossAction(session, action)) break;
                 Report(session.ResolvePendingBossAction(action));
                 _presentedBossAction = null;
+                // The rules already moved the cards; they now fly (visually only) to their new slots. The next free
+                // step of the turn (DAI-28, burning slots) is presented the same way, one iteration of this loop later.
+                if (_feedback != null && action.Kind == BossActionKind.Quake)
+                    yield return _feedback.QuakeFlight(action.Targets);
                 if (_bossDiceStage != null) _bossDiceStage.Clear();
                 while (_feedback != null && _feedback.IsBusy) yield return null;
                 FinalizeVictoryVisuals();

@@ -1,6 +1,6 @@
 # Epics Index
 
-Last Updated: 2026-11-19
+Last Updated: 2026-11-28
 Engine: Unity 6000.3.5f2
 
 Los épicos reflejan el backlog de Jira del proyecto `DAI` (tablero 68); cada uno
@@ -8,8 +8,8 @@ existe también como épico en Jira y cada historia lleva la clave de su ticket.
 
 | Epic | Layer | System | GDD | Stories | Status |
 |------|-------|--------|-----|---------|--------|
-| Entorno y VFX de la mesa (DAI-19) | Presentation | Entorno y VFX | design/game-brief.md | 3 — story-001 (DAI-6) Complete; story-002 (DAI-5 + DAI-4) Complete; story-003 (DAI-24) Complete | Ready |
-| Legibilidad de la UI de combate (DAI-20) | Presentation | UI de combate | design/game-brief.md | Not yet created | Ready |
-| Cámara y animación de cartas (DAI-21) | Presentation | Cámara y vistas de carta | design/game-brief.md | Not yet created | Ready |
-| Gameplay: carta del Juez (DAI-22) | Feature | Combate | design/game-brief.md | 1 — story-001 (DAI-9) Complete | Ready |
+| Entorno y VFX de la mesa (DAI-19) | Presentation | Entorno y VFX | design/game-brief.md | 3 — story-001 (DAI-6) Complete; story-002 (DAI-5 + DAI-4) Complete; story-003 (DAI-24) Complete. Sin historia: DAI-29, DAI-31 | Ready |
+| Legibilidad de la UI de combate (DAI-20) | Presentation | UI de combate | design/game-brief.md | Not yet created (pendientes: DAI-26, DAI-13, DAI-25) | Ready |
+| Cámara y animación de cartas (DAI-21) | Presentation | Cámara y vistas de carta | design/game-brief.md | Not yet created (pendiente: DAI-30) | Ready |
+| Gameplay: carta del Juez (DAI-22) | Feature | Combate | design/game-brief.md | 2 — story-001 (DAI-9) Complete; story-002 (DAI-27) Ready. Sin historia: DAI-28 | Ready |
 | Playtest (DAI-23) | Presentation | Registro de combate | design/game-brief.md | Not yet created | Ready |

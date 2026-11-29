@@ -37,7 +37,9 @@ namespace DescensoCartas3D.Combat
         /// <summary>The boss enters a new phase.</summary>
         Phase,
         /// <summary>Victory or defeat.</summary>
-        Outcome
+        Outcome,
+        /// <summary>The Judge strikes the ground and the cards fly to new slots: the whole table is in play.</summary>
+        Quake
     }
 
     /// <summary>The beat on screen right now: who acts, on whom, and how far along it is.</summary>

@@ -60,6 +60,24 @@ namespace DescensoCartas3D.Combat
         [Tooltip("Velocidad de reproducción de los dados físicos (1 = tiempo real). La física y el resultado son los mismos; solo se ven rodar más deprisa.")]
         [Range(1f, 2.5f)] public float diceSpeed = 1.4f;
 
+        [Header("Golpe al suelo (DAI-27)")]
+        [Tooltip("Carga del Juez hasta que su golpe cae sobre la mesa (se alarga al mínimo de lectura).")]
+        [Min(0.5f)] public float quakeCharge = 2f;
+        [Tooltip("Vuelo de cada carta hasta su casilla nueva: despegue, vueltas en lo alto y caída.")]
+        [Min(0.2f)] public float quakeFlight = 1.5f;
+        [Tooltip("Retraso entre el despegue de una carta y el de la siguiente.")]
+        [Min(0f)] public float quakeStagger = 0.18f;
+        [Tooltip("Altura del arco del vuelo, en unidades de mesa.")]
+        [Min(0f)] public float quakeArc = 2.2f;
+        [Tooltip("Cuánto salta la carta hacia la cámara mientras sube, en proporción a la altura. Compensa la subida en pantalla (las cartas de la fila de atrás no se salen por arriba) y la hace crecer en el aire.")]
+        [Range(0f, 1.5f)] public float quakeTowardCamera = 0.9f;
+        [Tooltip("Volteretas completas de punta a punta en el aire. Siempre enteras: la carta cae plana y boca arriba.")]
+        [Range(0, 6)] public int quakeFlips = 2;
+        [Tooltip("Giros completos sobre sí misma (como una peonza) en el aire.")]
+        [Range(0, 6)] public int quakeSpins = 1;
+        [Tooltip("Pausa tras el último aterrizaje para ver dónde cayó cada carta.")]
+        [Min(0f)] public float quakeLandHold = 1f;
+
         public void Apply()
         {
             CombatPacing.Apply(this);
@@ -86,6 +104,14 @@ namespace DescensoCartas3D.Combat
         public static float DiceOpening { get; private set; } = 0.35f;
         public static float DiceClosing { get; private set; } = 0.25f;
         public static float DiceSpeed { get; private set; } = 1.4f;
+        public static float QuakeCharge { get; private set; } = 2f;
+        public static float QuakeFlight { get; private set; } = 1.5f;
+        public static float QuakeStagger { get; private set; } = 0.18f;
+        public static float QuakeArc { get; private set; } = 2.2f;
+        public static float QuakeTowardCamera { get; private set; } = 0.9f;
+        public static int QuakeFlips { get; private set; } = 2;
+        public static int QuakeSpins { get; private set; } = 1;
+        public static float QuakeLandHold { get; private set; } = 1f;
 
         public static void Apply(CombatPacingProfile profile)
         {
@@ -108,6 +134,14 @@ namespace DescensoCartas3D.Combat
             DiceOpening = Mathf.Max(0.1f, profile.diceOpening);
             DiceClosing = Mathf.Max(0.1f, profile.diceClosing);
             DiceSpeed = Mathf.Clamp(profile.diceSpeed, 1f, 2.5f);
+            QuakeCharge = Mathf.Max(0.5f, profile.quakeCharge);
+            QuakeFlight = Mathf.Max(0.2f, profile.quakeFlight);
+            QuakeStagger = Mathf.Max(0f, profile.quakeStagger);
+            QuakeArc = Mathf.Max(0f, profile.quakeArc);
+            QuakeTowardCamera = Mathf.Clamp(profile.quakeTowardCamera, 0f, 1.5f);
+            QuakeFlips = Mathf.Clamp(profile.quakeFlips, 0, 6);
+            QuakeSpins = Mathf.Clamp(profile.quakeSpins, 0, 6);
+            QuakeLandHold = Mathf.Max(0f, profile.quakeLandHold);
         }
 
         /// <summary>A beat that shows text never ends before the read hold.</summary>

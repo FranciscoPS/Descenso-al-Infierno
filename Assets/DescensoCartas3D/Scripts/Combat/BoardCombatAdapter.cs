@@ -24,6 +24,7 @@ namespace DescensoCartas3D.Combat
         private readonly List<SlotEffectSpawn> _roundSpawns = new List<SlotEffectSpawn>();
 
         private const int EffectsPerGrid = 2;
+        private BoardSlot[] _quakeSnapshot;
 
         public BoardCombatAdapter(BoardManager3D board)
         {
@@ -161,6 +162,67 @@ namespace DescensoCartas3D.Combat
             _activeEffects.Remove(slot);
             slot.ClearSpecialEffect();
             return consumed;
+        }
+
+        /// <summary>Every active slot, with who stands on it and whether it still holds an effect. The id is the index in the board's slot list.</summary>
+        public void FillQuakeSlots(List<QuakeSlot> results)
+        {
+            if (results == null) throw new ArgumentNullException(nameof(results));
+            results.Clear();
+            // The board's list is alive and compacts when slots come and go; the ids are positions in this snapshot,
+            // which Relocate resolves against even if the strike is resolved seconds later.
+            IReadOnlyList<BoardSlot> slots = _board.Slots;
+            _quakeSnapshot = new BoardSlot[slots.Count];
+            for (int i = 0; i < slots.Count; i++)
+            {
+                BoardSlot slot = slots[i];
+                _quakeSnapshot[i] = slot;
+                if (slot == null || !slot.isActiveAndEnabled) continue;
+                HeroCombatantState occupant = GetHero(slot.Occupant);
+                bool blocked = slot.IsOccupied && occupant == null;
+                results.Add(new QuakeSlot(i, occupant, blocked, _activeEffects.ContainsKey(slot)));
+            }
+        }
+
+        /// <summary>
+        /// Lifts every moving card off the board first and places them afterwards, so a card can land where
+        /// another stood. The cards' transforms are untouched: the flight is the presentation's. If a
+        /// placement fails, every card goes back to where it was.
+        /// </summary>
+        public bool Relocate(IReadOnlyList<HeroRelocation> moves)
+        {
+            if (moves == null) throw new ArgumentNullException(nameof(moves));
+            BoardSlot[] slots = _quakeSnapshot;
+            if (slots == null) return false;
+            var cards = new Card3D[moves.Count];
+            var origins = new BoardSlot[moves.Count];
+            var targets = new BoardSlot[moves.Count];
+            for (int i = 0; i < moves.Count; i++)
+            {
+                cards[i] = GetCard(moves[i].Hero);
+                int id = moves[i].SlotId;
+                if (cards[i] == null || cards[i].Slot == null || id < 0 || id >= slots.Length || slots[id] == null) return false;
+                origins[i] = cards[i].Slot;
+                targets[i] = slots[id];
+            }
+
+            // Revalidate every destination before lifting anything: it must still be active and free
+            // (or held by one of the cards that fly, which leave first).
+            var landing = new HashSet<BoardSlot>();
+            for (int i = 0; i < targets.Length; i++)
+            {
+                bool free = !targets[i].IsOccupied || Array.IndexOf(cards, targets[i].Occupant) >= 0;
+                if (!targets[i].isActiveAndEnabled || !free || !landing.Add(targets[i])) return false;
+            }
+
+            for (int i = 0; i < cards.Length; i++) _board.Remove(cards[i]);
+            bool placed = true;
+            for (int i = 0; i < cards.Length && placed; i++) placed = _board.TryPlace(cards[i], targets[i]);
+            if (placed) return true;
+
+            for (int i = 0; i < cards.Length; i++) _board.Remove(cards[i]);
+            for (int i = 0; i < cards.Length; i++) _board.TryPlace(cards[i], origins[i]);
+            return false;
         }
 
         public string GetLocation(HeroCombatantState hero)

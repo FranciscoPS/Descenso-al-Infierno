@@ -277,15 +277,27 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private int attackBonus;
         [Tooltip("Cuántos pecadores encadena antes de su golpe cargado en esta fase.")]
         [SerializeField, Min(1)] private int chainTargets;
+        [Tooltip("Al entrar en esta fase, el Juez golpea el suelo en su primer turno y todas las cartas de héroes vivos caen en otra casilla (DAI-27).")]
+        [SerializeField] private bool quakeOnEnter;
+        [Tooltip("Cuántas cartas caen en una casilla especial con efecto disponible; las demás caen en casillas sin efecto.")]
+        [SerializeField, Min(0)] private int cardsOnSpecial = 1;
 
         public string DisplayName => displayName;
+        public bool QuakeOnEnter => quakeOnEnter;
+        public int CardsOnSpecial => Mathf.Max(0, cardsOnSpecial);
         public float HealthThreshold => Mathf.Clamp01(healthThreshold);
         public DiceSpec AttackDice => attackDice;
         public int AttackBonus => attackBonus;
         public int ChainTargets => Mathf.Max(1, chainTargets);
 
-        public BossPhaseDefinition(string displayName, float healthThreshold, DiceSpec attackDice, int chainTargets, int attackBonus = 0)
+        /// <summary>Needed by serialization: phases saved before the ground strike existed keep <c>cardsOnSpecial = 1</c>.</summary>
+        public BossPhaseDefinition() { }
+
+        public BossPhaseDefinition(string displayName, float healthThreshold, DiceSpec attackDice, int chainTargets, int attackBonus = 0,
+            bool quakeOnEnter = false, int cardsOnSpecial = 1)
         {
+            this.quakeOnEnter = quakeOnEnter;
+            this.cardsOnSpecial = Mathf.Max(0, cardsOnSpecial);
             this.displayName = displayName;
             this.healthThreshold = Mathf.Clamp01(healthThreshold);
             this.attackDice = attackDice;
@@ -314,9 +326,12 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Min(1)] private int chargedStrikeInterval;
         [Tooltip("Cuántos pecadores encadena en la fase base.")]
         [SerializeField, Min(1)] private int chainTargets;
+        [Tooltip("Nombre del golpe al suelo que reacomoda las cartas al cambiar de fase (título de una línea).")]
+        [SerializeField] private string quakeName = "Golpe del Veredicto";
         [SerializeField] private BossPhaseDefinition[] phases;
 
         public string Id => id;
+        public string QuakeName => string.IsNullOrWhiteSpace(quakeName) ? "Golpe al suelo" : quakeName;
         public string DisplayName => displayName;
         public int MaxHealth => Mathf.Max(1, maxHealth);
         public DiceSpec BasicAttackDice => basicAttackDice;
@@ -334,7 +349,22 @@ namespace DescensoCartas3D.Combat
             int chargedStrikeInterval,
             int chainTargets,
             params BossPhaseDefinition[] phases)
+            : this(id, displayName, maxHealth, basicAttackDice, chargedStrikeName, chargedStrikeInterval, chainTargets, (string)null, phases)
         {
+        }
+
+        public BossDefinition(
+            string id,
+            string displayName,
+            int maxHealth,
+            DiceSpec basicAttackDice,
+            string chargedStrikeName,
+            int chargedStrikeInterval,
+            int chainTargets,
+            string quakeName,
+            params BossPhaseDefinition[] phases)
+        {
+            if (!string.IsNullOrWhiteSpace(quakeName)) this.quakeName = quakeName;
             this.id = id;
             this.displayName = displayName;
             this.maxHealth = Mathf.Max(1, maxHealth);

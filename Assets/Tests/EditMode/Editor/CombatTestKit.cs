@@ -172,6 +172,8 @@ namespace DescensoCartas3D.Tests.EditMode
             public virtual SlotEffectDefinition ConsumeEffect(HeroCombatantState hero) => null;
             public string GetLocation(HeroCombatantState hero) => "prueba";
             public virtual void ClearEffects() { }
+            public virtual void FillQuakeSlots(List<QuakeSlot> results) => results.Clear();
+            public virtual bool Relocate(IReadOnlyList<HeroRelocation> moves) => false;
         }
 
         /// <summary>
@@ -205,6 +207,60 @@ namespace DescensoCartas3D.Tests.EditMode
             public override void ClearEffects() => _active.Clear();
 
             public void Place(HeroCombatantState hero, SlotEffectDefinition effect) => _active[hero] = effect;
+        }
+
+        /// <summary>
+        /// Un tablero de N casillas numeradas en memoria para el golpe al suelo del Juez (DAI-27): guarda dónde está
+        /// cada héroe, qué casillas tienen efecto y cuáles están bloqueadas, y recoloca a todos a la vez.
+        /// </summary>
+        public sealed class QuakeBoard : EmptyBoard
+        {
+            private readonly int _slotCount;
+            private readonly Dictionary<HeroCombatantState, int> _position = new Dictionary<HeroCombatantState, int>();
+            private readonly Dictionary<int, SlotEffectDefinition> _effects = new Dictionary<int, SlotEffectDefinition>();
+
+            /// <summary>Veces que la sesión consumió el efecto de la casilla de un héroe.</summary>
+            public int ConsumedCount { get; private set; }
+            public override bool HasActiveSlotEffect => _effects.Count > 0;
+
+            public QuakeBoard(int slotCount) => _slotCount = slotCount;
+
+            public void Put(HeroCombatantState hero, int slot) => _position[hero] = slot;
+            public void AddEffect(int slot, SlotEffectDefinition effect) => _effects[slot] = effect;
+            public int SlotOf(HeroCombatantState hero) => _position[hero];
+            public bool HasEffectAt(int slot) => _effects.ContainsKey(slot);
+
+            public override SlotEffectDefinition ConsumeEffect(HeroCombatantState hero)
+            {
+                if (hero == null || !_position.TryGetValue(hero, out int slot) || !_effects.TryGetValue(slot, out SlotEffectDefinition effect))
+                    return null;
+                _effects.Remove(slot);
+                ConsumedCount++;
+                return effect;
+            }
+
+            public override void ClearEffects() => _effects.Clear();
+
+            public override void FillQuakeSlots(List<QuakeSlot> results)
+            {
+                results.Clear();
+                for (int id = 0; id < _slotCount; id++)
+                {
+                    HeroCombatantState occupant = null;
+                    foreach (KeyValuePair<HeroCombatantState, int> entry in _position)
+                        if (entry.Value == id) occupant = entry.Key;
+                    results.Add(new QuakeSlot(id, occupant, false, _effects.ContainsKey(id)));
+                }
+            }
+
+            public override bool Relocate(IReadOnlyList<HeroRelocation> moves)
+            {
+                var landing = new HashSet<int>();
+                for (int i = 0; i < moves.Count; i++)
+                    if (moves[i].SlotId < 0 || moves[i].SlotId >= _slotCount || !landing.Add(moves[i].SlotId)) return false;
+                for (int i = 0; i < moves.Count; i++) _position[moves[i].Hero] = moves[i].SlotId;
+                return true;
+            }
         }
     }
 }
