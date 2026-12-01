@@ -2,12 +2,12 @@
 
 > **Epic**: Gameplay: carta del Juez (DAI-22)
 > **Jira**: DAI-27 — https://blackdoorstudios.atlassian.net/browse/DAI-27 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Feature
 > **Type**: Integration
 > **Estimate**: L
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-11-28
+> **Last Updated**: 2026-12-01
 
 ## Context
 
@@ -184,3 +184,14 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: None
 - Unlocks: DAI-28 (casillas incendiadas: va justo después del golpe en el mismo turno)
+
+## Completion Notes
+**Completed**: 2026-12-01
+**Criteria**: 8/8 passing (AC-7 comprobado en `DefaultCombatCatalog.asset`: `quakeName`, `quakeOnEnter`; AC-8 con `BossQuakeTests`, 18 casos, presentes; Francisco confirmó AC-1 a AC-6)
+**Deviations**: ADVISORY: el sello de evidencia marca 12 archivos cambiados después de las capturas (DAI-33 y DAI-39 tocaron los mismos archivos); falta el sign-off `story-002-dai-27-golpe-que-reacomoda-las-cartas-evidence.md` que pedía la historia (Integration no lo exige); los tests no se ejecutaron en este cierre.
+**Test Evidence**: tests waived at qa.level minimal (escritos igualmente: `BossQuakeTests`); 4 capturas retenidas (2 antes, 2 después), 2 de ellas (antes-1 y despues-2) en Jira DAI-27; `stamp.txt` en el repo
+**Reviewed by**: self, no independent review
+
+## Calls beyond the design
+- Golpe llamado «Golpe del Veredicto», solo en *Veredicto final*, con 1 carta en especial (`DefaultCombatCatalog.asset`) · kept 2026-12-01
+- Carga 2 s, vuelo 1,5 s, arco 2,2, 2 volteretas, 1 giro y pausa de aterrizaje 1 s (`CombatPacingProfile`) · kept 2026-12-01

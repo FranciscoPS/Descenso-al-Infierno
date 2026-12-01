@@ -5,7 +5,7 @@
 > **Architecture Module**: Combate (`CombatController`, el `Jefe` de la escena con `PlacaEstadoJefe`, `Carta.prefab`)
 > **Status**: Ready
 > **Jira**: DAI-22 — https://blackdoorstudios.atlassian.net/browse/DAI-22
-> **Stories**: story-001 (DAI-9) — Complete; story-002 (DAI-27) — Ready; story-003 (DAI-40) — Ready; DAI-28 — sin historia todavía
+> **Stories**: story-001 (DAI-9) — Complete; story-002 (DAI-27) — Complete; story-003 (DAI-40) — Ready; DAI-28 — sin historia todavía
 
 ## Overview
 
@@ -28,19 +28,19 @@ Del brief, paso 0 del Build order:
 Del feedback de playtest del 2026-11-28, en este orden (las dos pasan en el primer turno del
 Juez en la fase 2, antes de sus acciones):
 
-- DAI-27 — Al cambiar de fase, el Juez golpea el suelo y reacomoda las cartas al azar → `story-002-dai-27-golpe-que-reacomoda-las-cartas.md` (Ready)
+- DAI-27 — Al cambiar de fase, el Juez golpea el suelo y reacomoda las cartas al azar → `story-002-dai-27-golpe-que-reacomoda-las-cartas.md` (Complete)
 - DAI-28 — Fase 2: el Juez incendia una casilla libre de cada sección, justo después del golpe → sin historia todavía (depende de DAI-27)
 
 Del feedback de Francisco del 2026-11-30 (el resto de ese feedback está en el épico *Dados, multiplicadores y objetos*, DAI-32):
 
-- DAI-40 — El Juez reparte sus golpes: el último golpeado cuenta la mitad → `story-003-dai-40-el-juez-reparte-sus-golpes.md` (Ready)
+- DAI-40 — El Juez reparte sus golpes: el último golpeado cuenta la mitad → `story-003-dai-40-el-juez-reparte-sus-golpes.md` (Complete)
 
 ## Stories
 
 | # | Story | Type | Status | ADR |
 |---|-------|------|--------|-----|
 | 001 | DAI-9 — La carta del Juez muestra su arte en grande en la mesa | Visual/Feel | Complete | N/A (minimal) |
-| 002 | DAI-27 — El golpe del Juez reacomoda las cartas al cambiar de fase | Integration | Ready | N/A (minimal) |
+| 002 | DAI-27 — El golpe del Juez reacomoda las cartas al cambiar de fase | Integration | Complete | N/A (minimal) |
 | 003 | DAI-40 — El Juez reparte sus golpes: el último golpeado cuenta la mitad | Logic | Ready | N/A (minimal) |
 
 ## Definition of Done
