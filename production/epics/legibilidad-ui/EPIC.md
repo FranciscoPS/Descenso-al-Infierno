@@ -5,7 +5,7 @@
 > **Architecture Module**: UI de combate (`Scripts/Combat/*UI.cs`, `Scripts/Combat/Vistas/`, prefabs en `Resources/UI`, `CombatUITheme`)
 > **Status**: Ready
 > **Jira**: DAI-20 — https://blackdoorstudios.atlassian.net/browse/DAI-20
-> **Stories**: Not yet created — run `/create-stories legibilidad-ui`
+> **Stories**: story-001 (DAI-41) — Ready; story-002 (DAI-42) — Ready; el resto del alcance, sin historia todavía
 
 ## Overview
 
@@ -35,6 +35,18 @@ DAI-14 y DAI-15 están por confirmar con Francisco.
 Del feedback de playtest del 2026-11-28:
 
 - DAI-26 — El juego no muestra que el héroe puede moverse y además actuar → sin historia todavía
+
+Del feedback de Francisco del 2026-11-30 (el resto de ese feedback está en el épico *Dados, multiplicadores y objetos*, DAI-32):
+
+- DAI-41 — Cerrar ventanas con clic afuera y con un botón [X] → `story-001-dai-41-cerrar-ventanas-con-x.md` (Ready). Va antes de DAI-37, que usa su cierre.
+- DAI-42 — Marcas de umbral en la barra de vida del Juez → `story-002-dai-42-marcas-en-la-barra-del-juez.md` (Ready)
+
+## Stories
+
+| # | Story | Type | Status | ADR |
+|---|-------|------|--------|-----|
+| 001 | DAI-41 — Cerrar ventanas con clic afuera y con un botón [X] | UI | Ready | N/A (minimal) |
+| 002 | DAI-42 — Marcas de umbral en la barra de vida del Juez | UI | Ready | N/A (minimal) |
 
 ## Definition of Done
 
