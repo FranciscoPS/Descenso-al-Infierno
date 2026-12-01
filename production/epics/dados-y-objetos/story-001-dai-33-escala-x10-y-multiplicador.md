@@ -117,7 +117,6 @@ Propuesta de partida (la decide `/dev-story`):
 - Assets/DescensoCartas3D/Resources/UI/PlacaEstadoJefe.prefab
 - Assets/DescensoCartas3D/Resources/UI/TeatroDados.prefab
 - Assets/DescensoCartas3D/Resources/UI/VentanaTirada.prefab
-- Assets/DescensoCartas3D/Scripts/Combat/CombatActionMenuUI.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatCatalog.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatCommands.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatData.cs
