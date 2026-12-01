@@ -74,6 +74,11 @@ namespace DescensoCartas3D.Combat
         private bool _initialized;
 
         public CombatDiceView DiceView => diceView;
+        /// <summary>
+        /// Asked on every launch (first throw, retry and reroll alike) for the seed and, with fair dice on, the faces
+        /// of the throw (DAI-39). Unset: free physics with a seed from the system's entropy.
+        /// </summary>
+        public Func<DiceSpec, DiceThrowPlan> ThrowPlanner { get; set; }
         public event Action PresentationChanged;
         public bool IsBusy => _phase == StagePhase.Opening || _phase == StagePhase.Rolling
             || _phase == StagePhase.Closing;
@@ -238,7 +243,8 @@ namespace DescensoCartas3D.Combat
         {
             _phase = StagePhase.Rolling;
             int generation = _generation;
-            diceView.Begin(_roll.Spec, _color, faces =>
+            DiceThrowPlan plan = ThrowPlanner != null ? ThrowPlanner(_roll.Spec) : DiceThrowPlan.Free();
+            diceView.Begin(_roll.Spec, _color, plan, faces =>
             {
                 if (generation != _generation) return;
                 Action<IReadOnlyList<int>> settled = _onSettled;

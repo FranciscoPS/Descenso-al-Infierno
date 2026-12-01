@@ -26,6 +26,7 @@ namespace DescensoCartas3D.Combat
         private readonly bool[] _sliding;
         private readonly bool[] _settled;
         private readonly int[] _values;
+        private readonly Quaternion[] _labelRotations;
         private int _settledCount;
         private float _elapsed;
         private bool _disposed;
@@ -39,8 +40,39 @@ namespace DescensoCartas3D.Combat
         public Vector2 Size { get; }
         public bool IsComplete { get; private set; }
         public bool HasFailed { get; private set; }
+        /// <summary>How the labels of each die are turned: a symmetry of the solid, identity in free physics.</summary>
+        public IReadOnlyList<Quaternion> LabelRotations => _labelRotations;
+        /// <summary>The faces the deck dealt for this throw, or null in free physics.</summary>
+        public IReadOnlyList<int> PlannedFaces { get; private set; }
 
-        public PhysicalDiceArena(DiceSpec spec, int seed)
+        /// <summary>
+        /// A tray whose dice come to rest showing <paramref name="targetFaces"/> (DAI-39, AC-5). A scout tray plays
+        /// the same seed first; then only the labels of each die are turned, by the symmetry that puts the dealt number
+        /// on the face that ends on top. Bodies and launch are the ones of the seed, so the throw is the scouted one.
+        /// If the scout does not settle the tray comes back with free physics: nothing is relaunched or corrected.
+        /// </summary>
+        public static PhysicalDiceArena CreateForFaces(DiceSpec spec, int seed, IReadOnlyList<int> targetFaces)
+        {
+            Quaternion[] rotations = null;
+            using (var scout = new PhysicalDiceArena(spec, seed))
+            {
+                while (!scout.IsComplete && !scout.HasFailed) scout.Step();
+                if (scout.IsComplete)
+                {
+                    rotations = new Quaternion[spec.Count];
+                    for (int i = 0; i < rotations.Length; i++)
+                        rotations[i] = scout.Geometry.SymmetryMapping(targetFaces[i], scout.Values[i]);
+                }
+            }
+            if (rotations == null) return new PhysicalDiceArena(spec, seed);
+            return new PhysicalDiceArena(spec, seed, rotations) { PlannedFaces = targetFaces };
+        }
+
+        /// <summary>
+        /// Launches the dice of <paramref name="spec"/> from <paramref name="seed"/> in a physics scene of their own.
+        /// <paramref name="labelRotations"/> turns the numbers of each die (not the die); null leaves them as built.
+        /// </summary>
+        public PhysicalDiceArena(DiceSpec spec, int seed, IReadOnlyList<Quaternion> labelRotations = null)
         {
             if (!Application.isPlaying) throw new InvalidOperationException("La bandeja física requiere Play Mode.");
             if (spec.Count > 20) throw new ArgumentOutOfRangeException(nameof(spec), "Máximo 20 dados por bandeja.");
@@ -52,6 +84,9 @@ namespace DescensoCartas3D.Combat
             _sliding = new bool[spec.Count];
             _settled = new bool[spec.Count];
             _values = new int[spec.Count];
+            _labelRotations = new Quaternion[spec.Count];
+            for (int i = 0; i < spec.Count; i++)
+                _labelRotations[i] = labelRotations != null ? labelRotations[i] : Quaternion.identity;
             Size = new Vector2(Mathf.Max(6.6f, Mathf.Min(5, spec.Count) * 1.9f + 0.8f),
                 Mathf.Max(4.4f, Mathf.Ceil(spec.Count / 5f) * 1.8f + 1.8f));
             _scene = SceneManager.CreateScene($"DicePhysics_{Guid.NewGuid():N}",
@@ -180,7 +215,8 @@ namespace DescensoCartas3D.Combat
 
                 // Latch each physical result as soon as it is valid. Sleep alone is not enough:
                 // another rolling die can wake it and change its face while the tray is waiting.
-                _values[i] = value;
+                // Rest is judged on the bare solid above; the result is the number its labels show on that face.
+                _values[i] = Geometry.LabelOn(value, _labelRotations[i]);
                 _settled[i] = true;
                 _settledCount++;
                 body.linearVelocity = Vector3.zero;

@@ -88,13 +88,21 @@ namespace DescensoCartas3D.Combat
         int NextInclusive(int minimum, int maximum);
     }
 
+    /// <summary>Seeds that do not come from the clock (DAI-39): combats started close together no longer share their luck.</summary>
+    public static class CombatRandomSeed
+    {
+        /// <summary>A seed from the operating system's entropy, never 0 (0 asks <see cref="SystemRandomSource"/> to pick one).</summary>
+        public static int FromSystemEntropy()
+            => System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, int.MaxValue);
+    }
+
     public sealed class SystemRandomSource : IRandomSource
     {
         private readonly System.Random _random;
 
         public SystemRandomSource(int seed)
         {
-            _random = new System.Random(seed == 0 ? Environment.TickCount : seed);
+            _random = new System.Random(seed == 0 ? CombatRandomSeed.FromSystemEntropy() : seed);
         }
 
         public int NextInclusive(int minimum, int maximum)

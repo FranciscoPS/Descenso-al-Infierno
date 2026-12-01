@@ -1,0 +1,14 @@
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/FairDiceDeck.cs c2b41f62bef639001adb1c5a0270ca8d6465fe92
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/PhysicalDiceArena.cs 3bfe207f736058027eb58cc421dc6b9fae8a63a6
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/DiceGeometry.cs 1f55136df1751638c67b5e5470effece13a8a3bd
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatDiceView.cs cc3fce85d72f2603fb1a2e9f0671ee172c139c5f
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatDiceStageUI.cs 9b715c152b136fc2cadf9b444e442d16f9e3eca2
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatRollUI.cs a48075229dff3d4f755d044c888ef15f66494af3
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatController.cs 3de5d4bb96a6bb261f067fd433ceb8a8e06f8c65
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatDomain.cs ed18fd07e5b04ed7c67541788dc5d6f746220ec1
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/DiceFairnessReport.cs a496c3f07e8248751f0655536f7a914a81cf263b
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/DiceValidation.cs 3b1ebac49a1d45ecd74b6ff90d6923dd675cdb30
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/FairDiceDeckTests.cs e174da64331edebd9c96bd3841fbcf17eae2798c
+Reviewed-Content-Hash: Docs/Azar/medicion-dados.md 8edaf945e8e54cdbe642248fc59d9adcd2da496a
+Reviewed-Content-Hash: README.md 4da405196295ea66e6a639d5729b1bd8350d398c
+Reviewed-Content-Hash: Tools/PerformanceValidation/PerformanceProbe.cs 16a2555a38fef6d9276eb83996c4c7de69923953

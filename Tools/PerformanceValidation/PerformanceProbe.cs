@@ -455,7 +455,12 @@ public sealed class PerformanceProbe : MonoBehaviour
         var go = new GameObject("TenDiceProbe", typeof(RectTransform), typeof(RawImage), typeof(CombatDiceView));
         var view = go.GetComponent<CombatDiceView>();
         bool settled = false;
-        view.Begin(new DiceSpec(10, 10), Color.yellow, values => settled = values.Count == 10);
+        // Fair dice, as the game throws by default (DAI-39): the scout simulation runs inside this probe too.
+        var spec = new DiceSpec(10, 10);
+        var fairDice = new FairDiceSettings();
+        var deck = new FairDiceDeck(new SystemRandomSource(0), fairDice.copiesPerFace, fairDice.repeatWeight);
+        view.Begin(spec, Color.yellow, new DiceThrowPlan(CombatRandomSeed.FromSystemEntropy(), deck.Draw(spec)),
+            values => settled = values.Count == 10);
         float deadline = Time.realtimeSinceStartup + 40f;
         while (view.IsBusy)
         {

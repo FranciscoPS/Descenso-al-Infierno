@@ -44,7 +44,7 @@ Del mismo feedback, en otros épicos: DAI-40 (gameplay-juez), DAI-41 y DAI-42 (l
 | 004 | DAI-36 — Dos objetos por umbral | Integration | Ready | N/A (minimal) |
 | 005 | DAI-37 — Salvación ante un golpe letal | Integration | Ready | N/A (minimal) |
 | 006 | DAI-38 — Dado pequeño en las casillas | Visual/Feel | Ready | N/A (minimal) |
-| 007 | DAI-39 — Azar que se sienta justo | Logic | Ready | N/A (minimal) |
+| 007 | DAI-39 — Azar que se sienta justo | Logic | Complete | N/A (minimal) |
 
 ## Definition of Done
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -35,13 +36,19 @@ namespace DescensoCartas3D.Combat
         public bool IsBusy => _rolling || _flashRemaining > 0f;
         public bool HasFailed { get; private set; }
 
-        public void Begin(DiceSpec spec, Color color, Action<IReadOnlyList<int>> onSettled)
+        /// <summary>
+        /// Throws the dice of <paramref name="spec"/> as <paramref name="plan"/> says: its seed launches them and,
+        /// when it brings faces (fair dice, DAI-39), the tray is built so the dice come to rest on them.
+        /// </summary>
+        public void Begin(DiceSpec spec, Color color, DiceThrowPlan plan, Action<IReadOnlyList<int>> onSettled)
         {
             Clear();
             HasFailed = false;
             try
             {
-                _arena = new PhysicalDiceArena(spec, unchecked(Environment.TickCount * 397 + GetInstanceID()));
+                _arena = plan.TargetFaces != null
+                    ? PhysicalDiceArena.CreateForFaces(spec, plan.Seed, plan.TargetFaces)
+                    : new PhysicalDiceArena(spec, plan.Seed);
                 _onSettled = onSettled;
                 _color = color;
                 BuildView();
@@ -90,6 +97,11 @@ namespace DescensoCartas3D.Combat
                             _arena.Bodies[i].position.z);
                         _halos[i].SetActive(true);
                     }
+                    // AC-5: a throw that did not repeat its scout is recorded, and the physical result stands.
+                    if (_arena.PlannedFaces != null && !_arena.PlannedFaces.SequenceEqual(_arena.Values))
+                        Debug.LogWarning($"[DadosJustos] {_arena.Values.Count}d{_arena.Geometry.Faces.Count}: el mazo repartió "
+                            + $"{string.Join(", ", _arena.PlannedFaces)} y los dados cayeron en {string.Join(", ", _arena.Values)}; "
+                            + "vale el resultado físico.", this);
                     _onSettled?.Invoke(_arena.Values);
                     _onSettled = null;
                 }
@@ -154,14 +166,19 @@ namespace DescensoCartas3D.Combat
                 if (box.name == "FrontRail") box.GetComponent<Renderer>().enabled = false;
             }
 
-            foreach (Rigidbody body in _arena.Bodies)
+            for (int i = 0; i < _arena.Bodies.Count; i++)
             {
+                Rigidbody body = _arena.Bodies[i];
                 body.gameObject.AddComponent<MeshFilter>().sharedMesh = _arena.Mesh;
                 body.gameObject.AddComponent<MeshRenderer>().sharedMaterial = _bodyMaterial;
+                // Fair dice turn the numbers, never the die: the labels hang from a pivot turned by a symmetry of the solid.
+                var labels = new GameObject("Labels") { layer = 2 };
+                labels.transform.SetParent(body.transform, false);
+                labels.transform.localRotation = _arena.LabelRotations[i];
                 foreach (DiceGeometry.Face face in _arena.Geometry.Faces)
                 {
                     var label = new GameObject($"Face_{face.Value}") { layer = 2 };
-                    label.transform.SetParent(body.transform, false);
+                    label.transform.SetParent(labels.transform, false);
                     label.transform.localPosition = face.Center + face.Normal * 0.008f;
                     label.transform.localRotation = Quaternion.LookRotation(-face.Normal, face.Up);
                     var text = label.AddComponent<TextMesh>();

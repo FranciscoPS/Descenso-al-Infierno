@@ -483,6 +483,7 @@ namespace DescensoCartas3D.Combat
             if (canvas == null) canvas = CombatUIFactory.FindOrCreateCanvas();
             _diceStage = CombatDiceStageUI.Create(canvas, OnRetry);
             if (_diceStage == null) return;
+            _diceStage.ThrowPlanner = spec => controller != null ? controller.PlanThrow(spec, false) : DiceThrowPlan.Free();
             _diceView = _diceStage.DiceView;
             _diceStage.PresentationChanged += OnPresentationChanged;
         }

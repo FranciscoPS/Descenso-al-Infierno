@@ -27,11 +27,14 @@ namespace DescensoCartas3D.Combat
 
         public IReadOnlyList<Face> Faces { get; }
         public IReadOnlyList<Vector3> Vertices { get; }
+        /// <summary>The rotations that carry the solid onto itself, identity included: 24 for the d6 and the d8, 10 for the d10.</summary>
+        public IReadOnlyList<Quaternion> Symmetries { get; }
 
-        private DiceGeometry(List<Face> faces, List<Vector3> vertices)
+        private DiceGeometry(List<Face> faces, List<Vector3> vertices, List<Quaternion> symmetries)
         {
             Faces = faces;
             Vertices = vertices;
+            Symmetries = symmetries;
         }
 
         public static bool Supports(int sides) => sides == 6 || sides == 8 || sides == 10;
@@ -114,7 +117,63 @@ namespace DescensoCartas3D.Combat
                 faces.Add(new Face(values[i], normal, center * scale, up, polygon.ToArray()));
             }
             for (int i = 0; i < vertices.Count; i++) vertices[i] *= scale;
-            return new DiceGeometry(faces, vertices);
+
+            // Symmetries: every rotation that takes one pair of normals to another pair at the same angle and
+            // lands every normal on a normal (the last test drops the mirrored pairs of the d10).
+            Vector3 axis = normals[0];
+            Vector3 guide = normals.Find(candidate => Mathf.Abs(Vector3.Dot(axis, candidate)) < 0.999f);
+            float guideDot = Vector3.Dot(axis, guide);
+            Quaternion fromFrame = Quaternion.LookRotation(axis, guide);
+            var symmetries = new List<Quaternion>();
+            for (int i = 0; i < normals.Count; i++)
+            for (int j = 0; j < normals.Count; j++)
+            {
+                if (i == j || Mathf.Abs(Vector3.Dot(normals[i], normals[j]) - guideDot) >= 0.0001f) continue;
+                Quaternion rotation = Quaternion.LookRotation(normals[i], normals[j]) * Quaternion.Inverse(fromFrame);
+                bool ontoItself = normals.TrueForAll(source =>
+                    normals.Exists(target => Vector3.Dot(rotation * source, target) > 0.999f));
+                if (ontoItself && !symmetries.Exists(known => Quaternion.Angle(known, rotation) < 0.1f))
+                    symmetries.Add(rotation);
+            }
+            return new DiceGeometry(faces, vertices, symmetries);
+        }
+
+        /// <summary>
+        /// The symmetry that carries the face numbered <paramref name="fromValue"/> onto the face numbered
+        /// <paramref name="toValue"/>. Labels turned by it show <paramref name="fromValue"/> where the die has
+        /// <paramref name="toValue"/>, and the solid itself does not change.
+        /// </summary>
+        public Quaternion SymmetryMapping(int fromValue, int toValue)
+        {
+            if (fromValue == toValue) return Quaternion.identity;
+            Vector3 from = NormalOf(fromValue);
+            Vector3 to = NormalOf(toValue);
+            foreach (Quaternion symmetry in Symmetries)
+                if (Vector3.Dot(symmetry * from, to) > 0.999f) return symmetry;
+            throw new InvalidOperationException($"El d{Faces.Count} no tiene una simetría de la cara {fromValue} a la {toValue}.");
+        }
+
+        /// <summary>The number seen on the physical face <paramref name="faceValue"/> when the labels are turned by <paramref name="symmetry"/>.</summary>
+        public int LabelOn(int faceValue, Quaternion symmetry)
+        {
+            Vector3 unturned = Quaternion.Inverse(symmetry) * NormalOf(faceValue);
+            float best = float.NegativeInfinity;
+            int label = 0;
+            foreach (Face face in Faces)
+            {
+                float alignment = Vector3.Dot(face.Normal, unturned);
+                if (alignment <= best) continue;
+                best = alignment;
+                label = face.Value;
+            }
+            return label;
+        }
+
+        private Vector3 NormalOf(int value)
+        {
+            foreach (Face face in Faces)
+                if (face.Value == value) return face.Normal;
+            throw new ArgumentOutOfRangeException(nameof(value));
         }
 
         public Mesh CreateMesh()

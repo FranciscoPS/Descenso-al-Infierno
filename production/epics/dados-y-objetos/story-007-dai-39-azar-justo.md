@@ -2,12 +2,12 @@
 
 > **Epic**: Dados, multiplicadores y objetos (DAI-32)
 > **Jira**: DAI-39 — https://blackdoorstudios.atlassian.net/browse/DAI-39 (Tarea)
-> **Status**: Ready
+> **Status**: Complete
 > **Layer**: Feature
 > **Type**: Logic
 > **Estimate**: L
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-11-30
+> **Last Updated**: 2026-12-01
 
 ## Context
 
@@ -102,20 +102,20 @@ Propuesta de partida (la decide `/dev-story`):
 
 ## Files
 
+- Assets/DescensoCartas3D/Scripts/Combat/FairDiceDeck.cs (nuevo)
 - Assets/DescensoCartas3D/Scripts/Combat/PhysicalDiceArena.cs
+- Assets/DescensoCartas3D/Scripts/Combat/DiceGeometry.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatDiceView.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatDiceStageUI.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatRollUI.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatController.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatDomain.cs
-- Assets/DescensoCartas3D/Scripts/Combat/DiceGeometry.cs
-- Assets/DescensoCartas3D/Scripts/Combat/FairDiceDeck.cs (nuevo)
 - Assets/DescensoCartas3D/Editor/DiceFairnessReport.cs (nuevo)
 - Assets/DescensoCartas3D/Editor/DiceValidation.cs
 - Assets/Tests/EditMode/Editor/FairDiceDeckTests.cs (nuevo)
 - Docs/Azar/medicion-dados.md (nuevo)
 - README.md
-
----
+- Tools/PerformanceValidation/PerformanceProbe.cs
 
 ## QA Test Cases
 
@@ -139,7 +139,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 - Tests EditMode nuevos (`FairDiceDeckTests`) en verde, con el resto de la suite; `DiceValidation` en PASS en los dos modos.
 - El informe `Docs/Azar/medicion-dados.md`, con la medición inicial y la final.
 
-**Status**: [ ] Not yet created
+**Status**: [x] Tests y validación en verde el 2026-12-01; informe en `Docs/Azar/medicion-dados.md` (capturas de los dados en Jira DAI-39)
 
 ---
 
@@ -147,3 +147,18 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: None (va mejor después de DAI-33 para medir con la escala nueva, pero no lo necesita)
 - Unlocks: None
+
+## Completion Notes
+**Completed**: 2026-12-01
+**Criteria**: 7/7 passing (diferidos a una sesión de juego: el Rebobinador sacando caras nuevas con dados justos, de AC-4, y jugar con el interruptor apagado, de AC-6; AC-3 quedó sin trabajo porque la medición no encontró sesgo y el lanzamiento no se tocó)
+**Deviations**: ADVISORY: la validación de rendimiento completa no se ejecutó, porque `Tools/PerformanceValidation/OverhealValidation.cs` no compila contra `main` desde DAI-27 (anterior a esta historia); el coste de simular antes se midió aparte (unos 6 ms con uno o dos dados, 12 ms con 10d10). La repetición exacta de PhysX solo se midió en el editor de una Mac, no en Windows ni en un build. Ocultar el escenario de dados a mitad de tirada desactiva la bandeja y el dado puede no caer en la cara del mazo: vale el resultado físico y queda el aviso `[DadosJustos]`; sin medir. OUT OF SCOPE: se tocaron `CombatRollUI.cs` (aprobado por Francisco con el conjunto) y `Tools/PerformanceValidation/PerformanceProbe.cs`, fuera de la lista provisional.
+**Test Evidence**: tests waived at qa.level minimal (se escribieron igualmente porque AC-7 los pide: 270/270 en verde, 19 casos nuevos en `FairDiceDeckTests`); `DiceValidation` PASS con 108 tiradas libres y 108 de dados justos; informe `Docs/Azar/medicion-dados.md` con la medición inicial y la final (1800 de 1800 dados en la cara del mazo); dos partidas guionizadas en `MesaAuto` (36 tiradas) sin avisos `[DadosJustos]`; 5 capturas de dados justos (2 en Jira DAI-39), sello de 14 archivos sin cambios
+**Reviewed by**: self, no independent review (revisión de motor de `unity-specialist`: ninguna API obsoleta ni mal usada)
+
+## Calls beyond the design
+- El mazo también reparte los dados sin bandeja de los héroes: casillas y retroceso del cañón (`FairDiceRoller` en `FairDiceDeck.cs`, `CombatController.EnsureRandomStreams`) · kept 2026-12-01
+- El 10d10 del Cañón de cristal sale del mazo: falla 25 % en vez de 32 % y casi nunca pasa de 70 (`Docs/Azar/medicion-dados.md`). Queda como decisión de diseño pendiente si se quieren conservar sus golpes extremos · kept 2026-12-01
+- La memoria de la última cara cruza el relleno del mazo; aun así cabe una racha de tres (`FairDiceDeck.Draw`) · kept 2026-12-01
+- Las cartas de un lanzamiento atascado o rebobinado se gastan: cada lanzamiento pide un plan nuevo (`CombatDiceStageUI.StartDice`, `CombatController.PlanThrow`) · kept 2026-12-01
+- Interruptor y parámetros en `CombatController` → *Fair Dice* (`FairDiceSettings`: encendido, 2 copias por cara, peso de repetir 0,5), leídos al empezar el combate · kept 2026-12-01
+- El dado cae en la cara del mazo girando sus números con una simetría del sólido, no el cuerpo (`PhysicalDiceArena.CreateForFaces`, `DiceGeometry.Symmetries`) · kept 2026-12-01

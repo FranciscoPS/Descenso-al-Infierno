@@ -42,9 +42,12 @@ namespace DescensoCartas3D.EditorTools
                     }
                 }
             }
+            // The loop above is fair dice off (free physics); this one is fair dice on.
+            int fairThrows = ValidateFairDice();
             Require(Physics.simulationMode == previousMode, "La bandeja cambió la física del tablero.");
             ValidateSession();
-            Debug.Log($"[DiceValidation] PASS: geometría d6/d8/d10, {throws} tiradas físicas (1/2/10 dados), "
+            Debug.Log($"[DiceValidation] PASS: geometría y simetrías d6/d8/d10, {throws} tiradas físicas (1/2/10 dados), "
+                + $"{fairThrows} tiradas de dados justos que cayeron en la cara del mazo, "
                 + "sin relanzamientos automáticos, reposo individual resistente a choques tardíos, "
                 + "atascos sin resultados inventados, bloqueo de aceptación/objetos, valores inválidos, callbacks obsoletos, "
                 + "bonos y repetición de tirada. Física global intacta.");
@@ -154,6 +157,54 @@ namespace DescensoCartas3D.EditorTools
             }
             if (sides == 6)
                 Require(!geometry.TryReadTopFace(Quaternion.Euler(0f, 0f, 45f), out _), "Se aceptó una arista como resultado.");
+
+            // Labels turned by any symmetry must still be a legal numbering of the same die.
+            Require(geometry.Symmetries.Count == (sides == 10 ? 10 : 24), "Número de simetrías incorrecto.");
+            foreach (Quaternion symmetry in geometry.Symmetries)
+            {
+                var labels = new HashSet<int>();
+                foreach (DiceGeometry.Face face in geometry.Faces)
+                {
+                    int label = geometry.LabelOn(face.Value, symmetry);
+                    Require(labels.Add(label) && label >= 1 && label <= sides, "Una simetría rompe la numeración.");
+                    Require(label + geometry.LabelOn(sides + 1 - face.Value, symmetry) == sides + 1,
+                        "Una simetría separa las caras opuestas.");
+                }
+            }
+        }
+
+        // Fair dice on (DAI-39, AC-5): only the labels are turned before the launch, and each die rests on its dealt face.
+        private static int ValidateFairDice()
+        {
+            var settings = new FairDiceSettings();
+            int throws = 0;
+            foreach (int sides in new[] { 6, 8, 10 })
+            {
+                foreach (int count in new[] { 1, 2, 10 })
+                {
+                    for (int seed = 1; seed <= 12; seed++)
+                    {
+                        var spec = new DiceSpec(count, sides);
+                        var deck = new FairDiceDeck(new SystemRandomSource(seed), settings.copiesPerFace, settings.repeatWeight);
+                        using (PhysicalDiceArena arena = PhysicalDiceArena.CreateForFaces(spec, seed * 7919, deck.Draw(spec)))
+                        {
+                            for (int step = 0; step < 1201 && !arena.IsComplete && !arena.HasFailed; step++) arena.Step();
+                            string name = $"Dados justos, {count}d{sides}, semilla {seed}";
+                            Require(arena.IsComplete, $"{name}: no se estabilizó.");
+                            Require(arena.PlannedFaces != null, $"{name}: la bandeja exploradora no se estabilizó.");
+                            for (int i = 0; i < count; i++)
+                            {
+                                Require(arena.Values[i] == arena.PlannedFaces[i], $"{name}: el dado no cayó en la cara del mazo.");
+                                Require(arena.Geometry.TryReadTopFace(arena.Bodies[i].rotation, out int top)
+                                    && arena.Values[i] == arena.Geometry.LabelOn(top, arena.LabelRotations[i]),
+                                    $"{name}: el resultado no es la etiqueta de la cara superior.");
+                            }
+                            throws++;
+                        }
+                    }
+                }
+            }
+            return throws;
         }
 
         private static void ValidateSession()

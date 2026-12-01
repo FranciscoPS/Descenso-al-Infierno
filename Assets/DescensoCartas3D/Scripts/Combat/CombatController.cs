@@ -19,6 +19,9 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private CombatCatalog catalog;
         [SerializeField] private GameObject bossVisual;
         [SerializeField] private int randomSeed;
+        [Tooltip("Dados justos (DAI-39): las caras salen de un mazo por tipo de dado, uno para los héroes y otro para el Juez. "
+            + "Apagado, decide la física como antes. Se lee al empezar el combate.")]
+        [SerializeField] private FairDiceSettings fairDice = new FairDiceSettings();
         [Tooltip("Duraciones de la presentación del combate (telegrafiado, proyectil, impacto, avisos...).")]
         [SerializeField] private CombatPacingProfile pacing = new CombatPacingProfile();
 
@@ -34,6 +37,9 @@ namespace DescensoCartas3D.Combat
         private IRandomSource _spatialRandom;
         private IRandomSource _rewardRandom;
         private IDiceRoller _diceRoller;
+        private IRandomSource _launchRandom;
+        private FairDiceDeck _heroDeck;
+        private FairDiceDeck _bossDeck;
         private bool _sessionEventsBound;
         private bool _ownsCatalog;
         private bool _firstRoundEffectPrepared;
@@ -441,12 +447,39 @@ namespace DescensoCartas3D.Combat
 
         private void EnsureRandomStreams()
         {
-            if (_targetRandom != null && _spatialRandom != null && _rewardRandom != null && _diceRoller != null) return;
-            int seed = randomSeed == 0 ? Environment.TickCount : randomSeed;
+            if (_targetRandom != null && _spatialRandom != null && _rewardRandom != null && _diceRoller != null
+                && _launchRandom != null) return;
+            int seed = randomSeed == 0 ? CombatRandomSeed.FromSystemEntropy() : randomSeed;
             _targetRandom = new SystemRandomSource(MixSeed(seed, 1));
             _spatialRandom = new SystemRandomSource(MixSeed(seed, 2));
-            _diceRoller = new SeededDiceRoller(new SystemRandomSource(MixSeed(seed, 3)));
             _rewardRandom = new SystemRandomSource(MixSeed(seed, 4));
+            // DAI-39: stream 5 seeds every physical launch; 6 and 7 are the decks, one per side so the Judge's
+            // throws never thin the heroes' pile. Stream 3 stays the free automatic dice when fair dice are off.
+            _launchRandom = new SystemRandomSource(MixSeed(seed, 5));
+            if (fairDice == null) fairDice = new FairDiceSettings();
+            if (fairDice.enabled)
+            {
+                _heroDeck = new FairDiceDeck(new SystemRandomSource(MixSeed(seed, 6)), fairDice.copiesPerFace, fairDice.repeatWeight);
+                _bossDeck = new FairDiceDeck(new SystemRandomSource(MixSeed(seed, 7)), fairDice.copiesPerFace, fairDice.repeatWeight);
+                _diceRoller = new FairDiceRoller(_heroDeck);
+            }
+            else
+            {
+                _heroDeck = null;
+                _bossDeck = null;
+                _diceRoller = new SeededDiceRoller(new SystemRandomSource(MixSeed(seed, 3)));
+            }
+        }
+
+        /// <summary>
+        /// The plan of one physical throw (DAI-39): a launch seed from its own stream and, with fair dice on, one card
+        /// per die from the deck of whoever throws. With fair dice off it brings no faces and the physics decides.
+        /// </summary>
+        public DiceThrowPlan PlanThrow(DiceSpec spec, bool bossThrow)
+        {
+            EnsureRandomStreams();
+            return new DiceThrowPlan(_launchRandom.NextInclusive(1, int.MaxValue - 1),
+                (bossThrow ? _bossDeck : _heroDeck)?.Draw(spec));
         }
 
         private void PrepareFirstRoundEffect()
@@ -506,7 +539,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        private static int MixSeed(int seed, int stream)
+        internal static int MixSeed(int seed, int stream)
         {
             int mixed = unchecked(seed * 486187739 + stream * 16777619);
             return mixed == 0 ? stream : mixed;
@@ -939,6 +972,7 @@ namespace DescensoCartas3D.Combat
             if (_bossDiceStage != null) return;
             _bossDiceStage = CombatDiceStageUI.Create(CombatUIFactory.FindOrCreateCanvas(), RetryBossThrow);
             _bossDiceStage.name = "BossDiceStage";
+            _bossDiceStage.ThrowPlanner = spec => PlanThrow(spec, true);
             _bossDiceStage.PresentationChanged += RefreshPresentationState;
         }
 
