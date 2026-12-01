@@ -2,12 +2,12 @@
 
 > **Epic**: Dados, multiplicadores y objetos (DAI-32)
 > **Jira**: DAI-33 — https://blackdoorstudios.atlassian.net/browse/DAI-33 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Feature
 > **Type**: Integration
 > **Estimate**: L
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-11-30
+> **Last Updated**: 2026-12-01
 
 ## Context
 
@@ -169,3 +169,16 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: None
 - Unlocks: `production/epics/dados-y-objetos/story-002-dai-34-casillas-furia-y-amparo.md`, `story-003-dai-35-diez-objetos-nuevos.md`, `story-005-dai-37-salvacion-ante-golpe-letal.md`, `story-006-dai-38-dado-pequeno-en-casillas.md`
+
+## Completion Notes
+**Completed**: 2026-12-01
+**Criteria**: 12/12 passing (AC-4 del Juez y AC-10 se vieron en capturas del clon y en tests; no hay deferidos)
+**Deviations**: ADVISORY: `BossPresentationValidation` ya fallaba antes de la historia (le sobraba una llamada a `ConfirmItemUse`); se corrigió. `DiceValidation` no se ejecutó (exige Play Mode). OUT OF SCOPE: se tocaron `CombatRollView`, `UIPrefabBuilder`, `TeatroDados.prefab` y `BossQuakeTests`, fuera de la lista provisional. Riesgos de datos anotados por la revisión de motor, sin arreglar: un objeto o tramo del cañón añadido desde el Inspector empieza a cero, y los tramos no se validan ni se acotan.
+**Test Evidence**: tests waived at qa.level minimal (se escribieron igualmente: 251/251 en verde); 2 capturas «antes» y 3 «después» en `production/qa/evidence/story-001-dai-33-escala-x10-y-multiplicador/`, sello de 32 archivos sin cambios
+**Reviewed by**: self, no independent review (revisión de motor de `unity-specialist` sobre el código y los prefabs: sin problemas que rompan)
+
+## Calls beyond the design
+- Cifras de Fragmento de luz (10 PV), Un paso atrás (100) y cañón en cada `CombatItemDefinition`, no en el catálogo (`CombatData.cs`, `DefaultCombatCatalog.asset`) · kept 2026-12-01
+- «×N = M» multiplica solo las caras, a la mitad del tamaño de «RESULTADO N», y el teatro de dados sube 24 px (`CombatDiceStageUI.cs`, `TeatroDados.prefab`) · kept 2026-12-01
+- Ficha del multiplicador siempre presente, de 120 px con 2+ orígenes, rótulos «Origen ×N / +N / −N» y «Sello del oscuro» (`CombatRollUI.cs`, `CombatDomain.cs`) · kept 2026-12-01
+- Fragmento deja 10 PV aunque el héroe tuviera menos, tramos del cañón en datos, tiradas sueltas en ×1 (solo `CombatSession.CreateRoll` pone la base) y textos de objetos simples sin multiplicador (`CombatDomain.cs`, `CombatData.cs`, `CombatSession.cs`) · kept 2026-12-01

@@ -13,4 +13,4 @@ existe también como épico en Jira y cada historia lleva la clave de su ticket.
 | Cámara y animación de cartas (DAI-21) | Presentation | Cámara y vistas de carta | design/game-brief.md | Not yet created (pendiente: DAI-30) | Ready |
 | Gameplay: carta del Juez (DAI-22) | Feature | Combate | design/game-brief.md | 3 — story-001 (DAI-9) Complete; story-002 (DAI-27) Ready; story-003 (DAI-40) Ready. Sin historia: DAI-28 | Ready |
 | Playtest (DAI-23) | Presentation | Registro de combate | design/game-brief.md | Not yet created | Ready |
-| Dados, multiplicadores y objetos (DAI-32) | Feature | Combate: tiradas, objetos y recompensas | design/game-brief.md + Confluence (*Cambios de diseño · 2026-11-30*) | 7 — story-001 (DAI-33) a story-007 (DAI-39), todas Ready | Ready |
+| Dados, multiplicadores y objetos (DAI-32) | Feature | Combate: tiradas, objetos y recompensas | design/game-brief.md + Confluence (*Cambios de diseño · 2026-11-30*) | 7 — story-001 (DAI-33) Complete; story-002 (DAI-34) a story-007 (DAI-39) Ready | Ready |
