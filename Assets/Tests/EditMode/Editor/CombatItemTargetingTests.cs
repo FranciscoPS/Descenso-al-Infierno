@@ -70,8 +70,28 @@ namespace DescensoCartas3D.Tests.EditMode
             // Assert
             Succeeds(result, "Elegir héroe");
             Assert.That(target.HasDeathWard, Is.True);
+            Assert.That(target.DeathWardHealth, Is.EqualTo(10), "Fragmento de luz deja 10 PV (dato del catálogo).");
             Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
             Assert.That(session.GetItemUses(CombatItemKind.LightFragment), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void LightFragment_LeavesTheCatalogHealthWhenAHitWouldKill()
+        {
+            // Arrange
+            CombatSession session = Start(_catalog, DefaultParty(), PassiveBoss());
+            Succeeds(session.Execute(new UseItemCommand(CombatItemKind.LightFragment)), "Usar Fragmento de luz");
+            HeroCombatantState target = session.Heroes[2];
+            Succeeds(session.SelectItemTarget(target.PartyIndex), "Elegir héroe");
+            int savedHealth = new CombatItemDefinition(CombatItemKind.LightFragment).SavedHealth;
+
+            // Act: un golpe mucho mayor que su vida
+            session.ApplyDamage(session.Boss, target, target.Health * 10, DamageType.Normal);
+
+            // Assert
+            Assert.That(target.IsAlive, Is.True);
+            Assert.That(target.Health, Is.EqualTo(savedHealth));
+            Assert.That(savedHealth, Is.EqualTo(10));
         }
 
         [Test]

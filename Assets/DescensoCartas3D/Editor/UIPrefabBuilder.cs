@@ -791,9 +791,24 @@ namespace DescensoCartas3D.EditorTools
             Place(icon.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, 24f), new Vector2(8f, -8f));
             Text value = Label("Valor", rect, total ? "12" : "+4", TextRole.Number, valueSize, TextAnchor.MiddleCenter);
             AddHardShadow(value.gameObject);
-            Band(value.rectTransform, new Vector2(0f, 0.28f), Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, -6f));
+            // A long number or a multi-line origin shrinks to fit its chip: best fit with wrap, and Truncate so that it really
+            // shrinks (with Overflow nothing is cut and best fit never fires). The total's number keeps a band tall enough for its size.
+            value.resizeTextForBestFit = true;
+            value.resizeTextMinSize = total ? 40 : 26;
+            value.resizeTextMaxSize = valueSize;
+            value.horizontalOverflow = HorizontalWrapMode.Wrap;
+            value.verticalOverflow = VerticalWrapMode.Truncate;
+            Band(value.rectTransform, new Vector2(0f, total ? 0.2f : 0.28f), Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, -6f));
             Text caption = Label("Leyenda", rect, total ? "TOTAL" : "BONO", TextRole.BodyBold, captionSize, TextAnchor.MiddleCenter);
             caption.horizontalOverflow = HorizontalWrapMode.Overflow;
+            if (!total)
+            {
+                caption.resizeTextForBestFit = true;
+                caption.resizeTextMinSize = 8;
+                caption.resizeTextMaxSize = captionSize;
+                caption.horizontalOverflow = HorizontalWrapMode.Wrap;
+                caption.verticalOverflow = VerticalWrapMode.Truncate;
+            }
             Band(caption.rectTransform, Vector2.zero, new Vector2(1f, 0.3f), new Vector2(4f, 4f), new Vector2(-4f, 0f));
 
             view.background = background;

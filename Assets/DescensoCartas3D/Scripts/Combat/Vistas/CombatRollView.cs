@@ -41,6 +41,8 @@ namespace DescensoCartas3D.Combat
         [Tooltip("Plantilla (inactiva) del operador entre fichas (+, ×, =).")]
         public Text operatorTemplate;
         public float equationGap = 10f;
+        [Tooltip("Alto de la ficha del multiplicador cuando su leyenda lleva varios orígenes (una línea cada uno); con uno solo mide lo mismo que las demás.")]
+        public float multiplierChipHeight = 120f;
 
         [Header("Efecto")]
         public RawImage effectIcon;

@@ -121,15 +121,28 @@ namespace DescensoCartas3D.Combat
         private readonly int[] _faces;
         private readonly List<RollModifier> _modifiers = new List<RollModifier>();
         private readonly List<string> _multiplierLabels = new List<string>();
-        private int _multiplier = 1;
+        private int _baseMultiplier = 1;
+        private int _multiplierSum;
+        private int _multiplierFactor = 1;
         private int _minimum;
         private string _minimumLabel;
 
         public DiceSpec Spec { get; }
         public IReadOnlyList<int> Faces => _faces;
         public IReadOnlyList<RollModifier> Modifiers => _modifiers;
+        /// <summary>Where each change to the multiplier came from, in the order it was made ("Sello del oscuro ×2", "Furia +5").</summary>
         public IReadOnlyList<string> MultiplierLabels => _multiplierLabels;
-        public int Multiplier => _multiplier;
+        /// <summary>What the roll starts at: the catalog's base (×10 in the game). A roll made on its own starts at ×1.</summary>
+        public int BaseMultiplier => _baseMultiplier;
+        /// <summary>What <see cref="AddMultiplier"/> has added to the base so far (negative when it took away).</summary>
+        public int MultiplierSum => _multiplierSum;
+        /// <summary>The product of every <see cref="Multiply"/> factor so far (1 when there is none).</summary>
+        public int MultiplierFactor => _multiplierFactor;
+        /// <summary>
+        /// (base + sums) × factors, never below ×1. Sums and factors are kept apart, so the order in which items
+        /// changed it does not matter: +5 and ×2 make ×30 either way (DAI-33).
+        /// </summary>
+        public int Multiplier => Mathf.Max(1, (_baseMultiplier + _multiplierSum) * _multiplierFactor);
         public int Minimum => _minimum;
         public string MinimumLabel => _minimumLabel;
         public bool IsResolved { get; private set; }
@@ -167,18 +180,30 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        public int Total
-        {
-            get
-            {
-                return Mathf.Max(0, AdjustedSubtotal * _multiplier);
-            }
-        }
+        /// <summary>(faces + bonuses) × multiplier, never below zero.</summary>
+        public int Total => ProjectTotal();
 
         public DiceRoll(DiceSpec spec)
         {
             Spec = spec;
             _faces = new int[spec.Count];
+        }
+
+        /// <summary>
+        /// The total this roll would have with one more modifier and one more factor, without changing it: what an item's
+        /// confirmation shows before it is used. The roll's own rule, so no view multiplies on its own.
+        /// </summary>
+        public int ProjectTotal(int extraModifier = 0, int extraFactor = 1)
+        {
+            int adjusted = Mathf.Max(_minimum, Subtotal + extraModifier);
+            int multiplier = Mathf.Max(1, (_baseMultiplier + _multiplierSum) * _multiplierFactor * Mathf.Max(1, extraFactor));
+            return Mathf.Max(0, adjusted * multiplier);
+        }
+
+        /// <summary>Sets what the roll's multiplier starts at. The session does it once, to every roll it creates, from the catalog.</summary>
+        internal void SetBaseMultiplier(int baseMultiplier)
+        {
+            _baseMultiplier = Mathf.Max(1, baseMultiplier);
         }
 
         public void Roll(IRandomSource random)
@@ -214,12 +239,21 @@ namespace DescensoCartas3D.Combat
             _modifiers.Add(new RollModifier(label, value));
         }
 
+        /// <summary>A factor of the multiplier (the Sello del oscuro doubles it: ×10 becomes ×20). Factors below 1 do nothing.</summary>
         public void Multiply(int multiplier, string label = null)
         {
             int applied = Mathf.Max(1, multiplier);
-            _multiplier *= applied;
+            _multiplierFactor *= applied;
             if (applied > 1 && !string.IsNullOrWhiteSpace(label))
                 _multiplierLabels.Add($"{label} ×{applied}");
+        }
+
+        /// <summary>A sum on the multiplier, applied before the factors (+5 on ×10 makes ×15). Can be negative; the result never goes below ×1.</summary>
+        public void AddMultiplier(int amount, string label = null)
+        {
+            _multiplierSum += amount;
+            if (amount != 0 && !string.IsNullOrWhiteSpace(label))
+                _multiplierLabels.Add($"{label} {(amount > 0 ? "+" : "−")}{Mathf.Abs(amount)}");
         }
 
         public void SetMinimum(int minimum, string label = null)
@@ -250,7 +284,7 @@ namespace DescensoCartas3D.Combat
             }
 
             if (_minimum > 0) builder.Append(" min ").Append(_minimum);
-            if (_multiplier > 1) builder.Append(" x").Append(_multiplier);
+            builder.Append(" x").Append(Multiplier);
             builder.Append(" = ").Append(Total);
             return builder.ToString();
         }
@@ -296,6 +330,8 @@ namespace DescensoCartas3D.Combat
         public bool IsAlive => Health > 0;
         /// <summary>Persists until a lethal hit consumes it, including across turns and rounds.</summary>
         public bool HasDeathWard { get; private set; }
+        /// <summary>The health the ward leaves a hero with when it saves them (Fragmento de luz: 10 PV, from the catalog).</summary>
+        public int DeathWardHealth { get; private set; }
         public bool IsDamageImmune { get; private set; }
 
         protected CombatantState(string id, string displayName, int maxHealth)
@@ -322,13 +358,15 @@ namespace DescensoCartas3D.Combat
             Shield = Mathf.Max(0, Shield + amount);
         }
 
-        internal void GrantDeathWard()
+        internal void GrantDeathWard(int healthOnSave)
         {
             HasDeathWard = true;
+            DeathWardHealth = Mathf.Max(1, healthOnSave);
         }
 
-        internal bool TryConsumeDeathWard()
+        internal bool TryConsumeDeathWard(out int healthOnSave)
         {
+            healthOnSave = DeathWardHealth;
             if (!HasDeathWard) return false;
             HasDeathWard = false;
             IsDamageImmune = true;
@@ -550,9 +588,9 @@ namespace DescensoCartas3D.Combat
             int nextHealth = target.Health - healthDamage;
             bool deathPrevented = false;
 
-            if (nextHealth <= 0 && target.TryConsumeDeathWard())
+            if (nextHealth <= 0 && target.TryConsumeDeathWard(out int healthOnSave))
             {
-                nextHealth = 1;
+                nextHealth = healthOnSave;
                 deathPrevented = true;
             }
 
@@ -561,7 +599,8 @@ namespace DescensoCartas3D.Combat
             return new DamageResult(
                 amount,
                 absorbed,
-                previousHealth - target.Health,
+                // A ward can leave a hero with more health than the blow found (Fragmento de luz: 10 PV): that is no loss.
+                Mathf.Max(0, previousHealth - target.Health),
                 false,
                 deathPrevented,
                 previousHealth > 0 && !target.IsAlive);

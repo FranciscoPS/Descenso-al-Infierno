@@ -14,7 +14,8 @@ namespace DescensoCartas3D.Tests.EditMode
     /// </summary>
     internal static class CombatTestKit
     {
-        public const int DefaultHeroHealth = 100;
+        /// <summary>×10 como la vida del juego (DAI-33): los héroes de prueba aguantan lo mismo que antes frente a tiradas ×10.</summary>
+        public const int DefaultHeroHealth = 1000;
 
         /// <summary>Un héroe de prueba sin habilidad: 1d6 de ataque salvo que se indique otro dado.</summary>
         public static HeroDefinition Hero(string id, int speed, int health = DefaultHeroHealth, DiceSpec? attack = null, AbilityDefinition ability = null)

@@ -14,6 +14,9 @@ namespace DescensoCartas3D.EditorTools
     /// </summary>
     public static class CombatRulesValidation
     {
+        /// <summary>Health of the validation's heroes, at the x10 scale of DAI-33.</summary>
+        private const int HeroHealth = 1000;
+
         [MenuItem("Tools/Descenso al Infierno/Validar objetos y casillas especiales")]
         public static void Run()
         {
@@ -36,9 +39,12 @@ namespace DescensoCartas3D.EditorTools
         /// </summary>
         private static void ValidateGlassCannonModifiers(CombatCatalog catalog)
         {
+            // Base totals (the sum of the 10d10) and the damage each one deals at the x10 scale of DAI-33: the modified total is the
+            // base times the multiplier (x10, or x20 with the Sello), so the line between miss and hit is 500.
+            int scale = catalog.BaseMultiplier;
             int[] totals = { 25, 26, 30, 50, 51, 53, 60, 61, 70, 71, 80, 81, 90, 91, 100 };
-            int[] doubledDamage = { 0, 15, 15, 15, 15, 15, 15, 25, 25, 35, 35, 50, 50, 70, 70 };
-            int[] rawDamage = { 0, 0, 0, 0, 15, 15, 15, 25, 25, 35, 35, 50, 50, 70, 70 };
+            int[] doubledDamage = { 0, 150, 150, 150, 150, 150, 150, 250, 250, 350, 350, 500, 500, 700, 700 };
+            int[] rawDamage = { 0, 0, 0, 0, 150, 150, 150, 250, 250, 350, 350, 500, 500, 700, 700 };
             foreach (bool physical in new[] { false, true })
             for (int i = 0; i < totals.Length; i++)
             {
@@ -48,15 +54,15 @@ namespace DescensoCartas3D.EditorTools
                 session = CreateCannonSession(catalog, totals[i], physical);
                 PendingRoll pending = session.PendingRoll;
                 string projected = ItemImpact(session, CombatItemKind.DarkSeal);
-                Require(projected.Contains($"{totals[i]} → {totals[i] * 2}"), "La vista previa no duplica el resultado.");
+                Require(projected.Contains($"{totals[i] * scale} → {totals[i] * scale * 2}"), "La vista previa no duplica el resultado.");
                 Require(projected.Contains(doubledDamage[i] == 0 ? "retroceso" : $"{doubledDamage[i]} de daño al jefe"),
                     "La vista previa del objeto confunde el resultado modificado con el daño del cañón.");
-                Require(pending.Roll.Total == totals[i], "Consultar la vista previa modificó la tirada.");
+                Require(pending.Roll.Total == totals[i] * scale, "Consultar la vista previa modificó la tirada.");
                 Require(session.Execute(new UseItemCommand(CombatItemKind.DarkSeal)).Succeeded
                     && session.CancelItemUse().Succeeded && session.GetItemUses(CombatItemKind.DarkSeal) == 1,
                     "Cancelar el sello consumió el objeto.");
                 UseItem(session, CombatItemKind.DarkSeal);
-                Require(pending.Roll.BaseTotal == totals[i] && pending.Roll.Total == totals[i] * 2,
+                Require(pending.Roll.BaseTotal == totals[i] && pending.Roll.Total == totals[i] * scale * 2,
                     "El sello debe duplicar el resultado sin cambiar la tirada base.");
                 Require(session.GetItemUses(CombatItemKind.DarkSeal) == 0, "El sello no consumió exactamente un uso.");
                 RequireCannonOutcome(session, doubledDamage[i]);
@@ -64,8 +70,8 @@ namespace DescensoCartas3D.EditorTools
 
             CombatSession loaded = CreateCannonSession(catalog, 48, true);
             UseItem(loaded, CombatItemKind.LoadedDie);
-            Require(loaded.PendingRoll.Roll.Total == 52, "Dado trucado no convirtió el fallo en acierto.");
-            RequireCannonOutcome(loaded, 15);
+            Require(loaded.PendingRoll.Roll.Total == (48 + 4) * scale, "Dado trucado no convirtió el fallo en acierto.");
+            RequireCannonOutcome(loaded, 150);
 
             CombatSession reroll = CreateCannonSession(catalog, 53, true);
             UseItem(reroll, CombatItemKind.DarkSeal);
@@ -76,13 +82,13 @@ namespace DescensoCartas3D.EditorTools
                 "Rebobinador debe esperar los nuevos dados.");
             Require(!reroll.CompletePhysicalRoll(repeated, oldRevision, FacesForTotal(53)), "Se aceptó la tirada obsoleta.");
             Require(reroll.CompletePhysicalRoll(repeated, repeated.Roll.Revision, FacesForTotal(71))
-                && repeated.Roll.Total == 142, "Rebobinador perdió el multiplicador.");
-            RequireCannonOutcome(reroll, 35);
+                && repeated.Roll.Total == 71 * scale * 2, "Rebobinador perdió el multiplicador.");
+            RequireCannonOutcome(reroll, 350);
 
             CombatSession stepBack = CreateCannonSession(catalog, 60, true);
             GrantItem(stepBack, CombatItemKind.StepBack);
             UseItem(stepBack, CombatItemKind.StepBack);
-            Require(stepBack.PendingRoll.Roll.Total == 50, "Un paso atrás no modificó la tirada del cañón.");
+            Require(stepBack.PendingRoll.Roll.Total == (60 - 10) * scale, "Un paso atrás no modificó la tirada del cañón.");
             RequireCannonOutcome(stepBack, 0, healsActor: true);
 
             // Ordinary attacks still use the full modified result as damage.
@@ -160,7 +166,7 @@ namespace DescensoCartas3D.EditorTools
                 Require(session.CompletePhysicalRoll(pending, pending.Roll.Revision, FacesForTotal(total)),
                     "No se pudo completar la tirada física del cañón.");
             }
-            Require(session.PendingRoll.Roll.Total == total, "El escenario no produjo el total esperado.");
+            Require(session.PendingRoll.Roll.Total == total * session.PendingRoll.Roll.BaseMultiplier, "El escenario no produjo el total esperado.");
             return session;
         }
 
@@ -168,13 +174,16 @@ namespace DescensoCartas3D.EditorTools
         {
             int bossHealth = session.Boss.Health;
             HeroCombatantState actor = session.CurrentHero;
+            // The backlash is a 1d6 whose face is at its minimum (1), times the multiplier; Un paso atrás gives back its catalog amount.
+            int backlash = session.PendingRoll.Roll.BaseMultiplier;
+            int healing = session.GetItemDefinition(CombatItemKind.StepBack).Healing;
             string preview = (string)typeof(PendingRoll).GetMethod("BuildPreview", BindingFlags.Instance | BindingFlags.NonPublic)
                 .Invoke(session.PendingRoll, new object[] { session, null });
             Require(preview.Contains(damage == 0 ? "retroceso" : $"{damage} de daño al jefe"), "Vista previa incorrecta.");
             Require(session.ConfirmPendingRoll().Succeeded && session.Boss.Health == bossHealth - damage,
                 "El daño real no coincide con el efecto del cañón.");
             foreach (HeroCombatantState hero in session.Heroes)
-                Require(hero.Health == 100 - (damage == 0 ? 1 : 0) + (healsActor && hero == actor ? 10 : 0),
+                Require(hero.Health == HeroHealth - (damage == 0 ? backlash : 0) + (healsActor && hero == actor ? healing : 0),
                     "El retroceso compartido o la curación posterior del cañón es incorrecto.");
             Require(!session.ConfirmPendingRoll().Succeeded && session.Boss.Health == bossHealth - damage,
                 "Se aplicó el daño del cañón dos veces.");
@@ -270,7 +279,7 @@ namespace DescensoCartas3D.EditorTools
             var heroes = new List<HeroCombatantState>();
             for (int i = 0; i < 3; i++)
                 heroes.Add(new HeroCombatantState(new HeroDefinition("item" + i, "item" + i, "Pecador " + i,
-                    "prueba", 100, 3 - i, new DiceSpec(1, 6), null, Color.white), i));
+                    "prueba", HeroHealth, 3 - i, new DiceSpec(1, 6), null, Color.white), i));
             Require(session.Start(heroes, new BossCombatantState(catalog.Boss)).Succeeded, "No inició la sesión.");
             AcceptRewards(session);
             return session;

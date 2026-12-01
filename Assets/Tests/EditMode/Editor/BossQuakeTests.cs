@@ -192,9 +192,9 @@ namespace DescensoCartas3D.Tests.EditMode
             "potencia_test", "Potencia", UnityEngine.Color.magenta, new DiceSpec(1, 2),
             new CombatEffectDefinition(CombatEffectKind.NextRollBonus, EffectAmountMode.Fixed, 2));
 
-        /// <summary>h0 pega 60 con azar máximo; los otros dos, 6. Salud alta para que nadie caiga.</summary>
+        /// <summary>h0 pega 600 (1d60 × 10) con azar máximo; los otros dos, 60. Salud alta (×10 también) para que nadie caiga.</summary>
         private static List<HeroCombatantState> StrongParty()
-            => Party(Hero("h0", 3, 500, new DiceSpec(1, 60)), Hero("h1", 2, 500), Hero("h2", 1, 500));
+            => Party(Hero("h0", 3, 5000, new DiceSpec(1, 60)), Hero("h1", 2, 5000), Hero("h2", 1, 5000));
 
         private static QuakeBoard BoardFor(List<HeroCombatantState> party, bool withSpecials = true)
         {
@@ -250,7 +250,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(1000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
 
             // Act
             PendingBossAction quake = Prepare(session);
@@ -272,7 +272,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(1000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
 
             // Act
             Succeeds(session.ResolvePendingBossAction(Prepare(session)), "Golpe al suelo");
@@ -287,7 +287,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party, withSpecials: false);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(1000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
 
             // Act
             PendingBossAction quake = Prepare(session);
@@ -305,7 +305,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(1000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
             party[2].SetHealth(0);
 
             // Act
@@ -325,7 +325,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(1000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
             int consumedBefore = board.ConsumedCount;
 
             // Act: el golpe
@@ -350,7 +350,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange: intervalo 4 -> el jefe encadena en su turno 3 y el Juicio cae en el 4, ya con la fase aplicada.
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(1000, 4, QuakePhase(0.75f)));
+            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 4, QuakePhase(0.75f)));
             HeroCombatantState victim = party.Single(h => h.IsChained);
             int originBefore = board.SlotOf(victim);
 
@@ -374,7 +374,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(1000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
             int[] health = party.Select(h => h.Health).ToArray();
             int[] shield = party.Select(h => h.Shield).ToArray();
             int bossHealth = session.Boss.Health;
@@ -400,7 +400,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange: el primer golpe de h0 (60 de 1000) cruza 0.97 y 0.95 a la vez.
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            BossDefinition boss = QuakeBoss(1000, 1000, QuakePhase(0.97f), QuakePhase(0.95f));
+            BossDefinition boss = QuakeBoss(10000, 1000, QuakePhase(0.97f), QuakePhase(0.95f));
             CombatSession session = StartAtFirstBossTurnOfPhase(party, board, boss);
             Assert.That(session.Boss.PhaseIndex, Is.EqualTo(1));
 
@@ -421,7 +421,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(1000, 1000, QuakePhase(0.75f, quake: false)));
+            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f, quake: false)));
 
             // Act
             List<BossActionKind> turn = RunBossTurnKinds(session);
@@ -454,7 +454,7 @@ namespace DescensoCartas3D.Tests.EditMode
         {
             // Arrange
             List<HeroCombatantState> party = StrongParty();
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, new EmptyBoard(), QuakeBoss(1000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartAtFirstBossTurnOfPhase(party, new EmptyBoard(), QuakeBoss(10000, 1000, QuakePhase(0.75f)));
 
             // Act
             List<BossActionKind> turn = RunBossTurnKinds(session);

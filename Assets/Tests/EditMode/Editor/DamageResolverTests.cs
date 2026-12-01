@@ -6,7 +6,7 @@ namespace DescensoCartas3D.Tests.EditMode
 {
     /// <summary>
     /// Daño, escudo, Fragmento de luz y curación sobre un combatiente aislado: el daño normal
-    /// consume primero el escudo, el verdadero lo ignora, la protección deja 1 PV e inmunidad por
+    /// consume primero el escudo, el verdadero lo ignora, la protección deja los PV del objeto (10) e inmunidad por
     /// el resto del turno, y toda curación permite sobrecuración sin revivir.
     /// </summary>
     public class DamageResolverTests
@@ -51,11 +51,13 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void Apply_DeathWardLeavesOneHealthAndImmunityUntilTheTurnEnds()
+        public void Apply_DeathWardLeavesItsHealthAndImmunityUntilTheTurnEnds()
         {
             // Arrange
             HeroCombatantState hero = NewHero();
-            hero.GrantDeathWard();
+            int savedHealth = new CombatItemDefinition(CombatItemKind.LightFragment).SavedHealth;
+            Assert.That(savedHealth, Is.EqualTo(10), "Fragmento de luz deja 10 PV, no 1.");
+            hero.GrantDeathWard(savedHealth);
 
             // Act: el golpe letal
             DamageResult lethal = DamageResolver.Apply(hero, 50, DamageType.Normal);
@@ -63,18 +65,18 @@ namespace DescensoCartas3D.Tests.EditMode
             // Assert
             Assert.That(lethal.DeathPrevented, Is.True);
             Assert.That(lethal.Died, Is.False);
-            Assert.That(hero.Health, Is.EqualTo(1));
+            Assert.That(hero.Health, Is.EqualTo(savedHealth));
             Assert.That(hero.HasDeathWard, Is.False, "La protección se consume con el golpe.");
             Assert.That(hero.IsDamageImmune, Is.True);
 
             // Act: otro impacto en el mismo turno
             DamageResult blocked = DamageResolver.Apply(hero, 50, DamageType.True);
             Assert.That(blocked.PreventedByImmunity, Is.True);
-            Assert.That(hero.Health, Is.EqualTo(1));
+            Assert.That(hero.Health, Is.EqualTo(savedHealth));
 
             // Act: al terminar el turno solo expira la inmunidad
             hero.ClearTurnImmunity();
-            DamageResult fatal = DamageResolver.Apply(hero, 1, DamageType.Normal);
+            DamageResult fatal = DamageResolver.Apply(hero, savedHealth, DamageType.Normal);
             Assert.That(fatal.Died, Is.True);
             Assert.That(hero.IsAlive, Is.False);
         }

@@ -77,7 +77,7 @@ namespace DescensoCartas3D.Tests.EditMode
         [Test]
         public void SecondPhase_AtHalfHealthRollsThreeD8AndChainsTwo()
         {
-            // Arrange: El Juez del catálogo (100 PV, 2d8, intervalo 3) y un héroe que le quita 60 de un golpe.
+            // Arrange: El Juez del catálogo (1000 PV, 2d8, intervalo 3) y un héroe que le quita 600 de un golpe (1d60 × 10).
             BossDefinition juez = _catalog.Boss;
             Assert.That(juez.Phases.Count, Is.GreaterThanOrEqualTo(1), "El catálogo por defecto define la fase Veredicto final.");
             List<HeroCombatantState> party = Party(
@@ -96,7 +96,7 @@ namespace DescensoCartas3D.Tests.EditMode
             AcceptRewards(session); // cruza los umbrales de recompensa de camino al 40 %
 
             // Assert: la fase cambia en cuanto la vida cruza el umbral
-            Assert.That(session.Boss.Health, Is.EqualTo(40));
+            Assert.That(session.Boss.Health, Is.EqualTo(400));
             Assert.That(session.Boss.PhaseIndex, Is.EqualTo(0));
             Assert.That(session.Boss.AttackDice.Count, Is.EqualTo(3));
             Assert.That(session.Boss.AttackDice.Sides, Is.EqualTo(8));

@@ -177,14 +177,12 @@ namespace DescensoCartas3D.Combat
                     case CombatItemKind.Rewinder:
                         return $"{session.PendingRoll.Purpose}: se repite la tirada ({roll.Total}).";
                     case CombatItemKind.DarkSeal:
-                        return BuildModifiedRollImpact(session, roll.Total * 2);
+                        return BuildModifiedRollImpact(session, roll.ProjectTotal(extraFactor: 2));
                     case CombatItemKind.LoadedDie:
-                        int loadedTotal = Mathf.Max(0, Mathf.Max(roll.Minimum, roll.Subtotal + 4) * roll.Multiplier);
-                        return BuildModifiedRollImpact(session, loadedTotal);
+                        return BuildModifiedRollImpact(session, roll.ProjectTotal(extraModifier: 4));
                     case CombatItemKind.StepBack:
-                        int stepBackTotal = Mathf.Max(0, Mathf.Max(roll.Minimum, roll.Subtotal - 10) * roll.Multiplier);
-                        return BuildModifiedRollImpact(session, stepBackTotal)
-                            + "\nDespués: +10 PV a quien tiró.";
+                        return BuildModifiedRollImpact(session, roll.ProjectTotal(extraModifier: -10))
+                            + $"\nDespués: +{session.GetItemDefinition(CombatItemKind.StepBack).Healing} PV a quien tiró.";
                 }
             }
 

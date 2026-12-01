@@ -35,6 +35,8 @@ namespace DescensoCartas3D.Combat
             public Color Color;
             public VfxIcon Icon;
             public bool Total;
+            /// <summary>A chip whose caption has several lines (a multiplier with several origins) is taller, so every line fits.</summary>
+            public bool Tall;
         }
 
         private RectTransform _root;
@@ -249,7 +251,7 @@ namespace DescensoCartas3D.Combat
         /// <summary>
         /// One chip per term that changed the result, left to right in the order the rules
         /// apply them: dice, base bonus, each modifier, the minimum if it kicked in, the
-        /// multiplier, then the total. A roll without modifiers shows the total alone.
+        /// multiplier (always, ×10 at least; each change with its origin), then the total.
         /// </summary>
         private void RefreshEquation(PendingRoll pending)
         {
@@ -282,17 +284,21 @@ namespace DescensoCartas3D.Combat
                 string label = string.IsNullOrWhiteSpace(roll.MinimumLabel) ? "MÍNIMO" : roll.MinimumLabel.ToUpperInvariant();
                 _terms.Add(new Term { Value = "≥ " + roll.Minimum, Caption = label, Operator = "→", Color = view.neutralColor, Icon = VfxIcon.None });
             }
-            if (roll.Multiplier > 1)
+            // Always there (DAI-33): the multiplier is x10 even when nothing changed it, and every change shows with its origin,
+            // one per line and in the order it was made ("SELLO DEL OSCURO ×2").
+            string multiplierCaption = roll.MultiplierLabels.Count > 0
+                ? string.Join("\n", roll.MultiplierLabels).ToUpperInvariant()
+                : "MULTIPLICADOR";
+            _terms.Add(new Term
             {
-                string label = roll.MultiplierLabels.Count > 0 ? roll.MultiplierLabels[0].ToUpperInvariant() : "MULTIPLICADOR";
-                _terms.Add(new Term { Value = "×" + roll.Multiplier, Caption = label, Operator = "×", Color = view.utilityColor, Icon = VfxIcon.Flask });
-            }
-            bool onlyDice = _terms.Count == 1;
-            if (onlyDice) _terms.Clear();
-            _terms.Add(new Term { Value = roll.Total.ToString(), Caption = "TOTAL", Operator = onlyDice ? null : "=", Color = view.totalColor, Icon = VfxIcon.None, Total = true });
+                Value = "×" + roll.Multiplier, Caption = multiplierCaption, Operator = "×", Color = view.utilityColor, Icon = VfxIcon.Flask,
+                Tall = roll.MultiplierLabels.Count > 1
+            });
+            _terms.Add(new Term { Value = roll.Total.ToString(), Caption = "TOTAL", Operator = "=", Color = view.totalColor, Icon = VfxIcon.None, Total = true });
 
             // Layout: chips centred as a row, operators between them. Sizes come from the templates.
             float chipWidth = view.chipTemplate.Rect.rect.width;
+            float chipHeight = view.chipTemplate.Rect.rect.height;
             float totalWidth = view.totalChipTemplate.Rect.rect.width;
             float operatorWidth = view.operatorTemplate != null ? view.operatorTemplate.rectTransform.rect.width : 44f;
             float gap = view.equationGap;
@@ -320,6 +326,8 @@ namespace DescensoCartas3D.Combat
                 CombatRollChipView chip = term.Total ? AcquireChip(_totalChips, view.totalChipTemplate, usedTotals++, "FichaTotal")
                     : AcquireChip(_chips, view.chipTemplate, usedChips++, "Ficha");
                 float chipW = term.Total ? totalWidth : chipWidth;
+                // Pooled chips are reused for other terms: always reset the height (a multiplier with several origins is taller).
+                if (!term.Total) chip.Rect.sizeDelta = new Vector2(chipWidth, term.Tall ? view.multiplierChipHeight : chipHeight);
                 chip.Rect.anchoredPosition = new Vector2(x + chipW * 0.5f, chip.Rect.anchoredPosition.y);
                 x += chipW + gap;
 

@@ -434,16 +434,76 @@ namespace DescensoCartas3D.Combat
         }
     }
 
+    /// <summary>
+    /// One step of the glass cannon's damage ladder (DAI-33): a base roll (the sum of the 10d10, before items and the
+    /// multiplier) of at most <see cref="MaxBaseTotal"/> deals <see cref="Damage"/> to the boss.
+    /// </summary>
+    [Serializable]
+    public struct GlassCannonTier
+    {
+        [Tooltip("Tirada base máxima de este tramo: la suma de los dados, antes de objetos y de multiplicador.")]
+        [SerializeField, Min(0)] private int maxBaseTotal;
+        [Tooltip("Daño al jefe de este tramo.")]
+        [SerializeField, Min(0)] private int damage;
+
+        public int MaxBaseTotal => maxBaseTotal;
+        public int Damage => damage;
+
+        public GlassCannonTier(int maxBaseTotal, int damage)
+        {
+            this.maxBaseTotal = maxBaseTotal;
+            this.damage = damage;
+        }
+    }
+
+    /// <summary>
+    /// The numbers of Cañón de cristal (DAI-33), edited on the item's definition in the catalog: when the shot fails and
+    /// what each tier of base roll deals. The tiers go from the lowest roll to the highest; anything above the last one
+    /// deals <see cref="TopDamage"/>.
+    /// </summary>
+    [Serializable]
+    public sealed class GlassCannonRules
+    {
+        [Tooltip("Falla si el total modificado (caras + bonos, por el multiplicador) es igual o menor.")]
+        [SerializeField, Min(0)] private int failThreshold = 500;
+        [Tooltip("Tramos de daño, de la tirada base más baja a la más alta. Cada uno cubre hasta su tirada base máxima.")]
+        [SerializeField] private GlassCannonTier[] tiers =
+        {
+            new GlassCannonTier(60, 150), new GlassCannonTier(70, 250), new GlassCannonTier(80, 350), new GlassCannonTier(90, 500)
+        };
+        [Tooltip("Daño con una tirada base por encima del último tramo.")]
+        [SerializeField, Min(0)] private int topDamage = 700;
+
+        public int FailThreshold => failThreshold;
+        public IReadOnlyList<GlassCannonTier> Tiers => tiers ?? Array.Empty<GlassCannonTier>();
+        public int TopDamage => topDamage;
+        /// <summary>The least a hit deals: the first tier, or the top damage when there are no tiers.</summary>
+        public int MinimumDamage => Tiers.Count > 0 ? Tiers[0].Damage : topDamage;
+    }
+
     [Serializable]
     public sealed class CombatItemDefinition
     {
         [SerializeField] private CombatItemKind kind;
         [SerializeField] private string displayName;
         [SerializeField, Min(1)] private int startingUses;
+        [Header("Cifras propias del objeto (solo las usa el objeto que las nombra)")]
+        [Tooltip("Fragmento de luz: PV con los que sobrevive el héroe al golpe letal.")]
+        [SerializeField, Min(1)] private int savedHealth = 10;
+        [Tooltip("Un paso atrás: PV que cura a quien tiró, después de resolver la tirada.")]
+        [SerializeField, Min(0)] private int healing = 100;
+        [Tooltip("Cañón de cristal: cuándo falla y cuánto daña cada tramo.")]
+        [SerializeField] private GlassCannonRules glassCannon = new GlassCannonRules();
 
         public CombatItemKind Kind => kind;
         public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? DefaultDisplayName(kind) : displayName;
         public int StartingUses => Mathf.Max(1, startingUses);
+        /// <summary>Fragmento de luz: the health it leaves a hero with.</summary>
+        public int SavedHealth => Mathf.Max(1, savedHealth);
+        /// <summary>Un paso atrás: the health it gives back once the roll resolves.</summary>
+        public int Healing => Mathf.Max(0, healing);
+        /// <summary>Cañón de cristal: its failure threshold and damage tiers.</summary>
+        public GlassCannonRules GlassCannon => glassCannon ?? new GlassCannonRules();
         public bool InfluencesPendingRoll
             => kind == CombatItemKind.Rewinder
                || kind == CombatItemKind.DarkSeal
@@ -458,19 +518,19 @@ namespace DescensoCartas3D.Combat
                     case CombatItemKind.Rewinder:
                         return "Repite la tirada.";
                     case CombatItemKind.DarkSeal:
-                        return "Duplica el total de la tirada.";
+                        return "Duplica el multiplicador de la tirada.";
                     case CombatItemKind.LoadedDie:
-                        return "+4 al total de la tirada.";
+                        return "Agrega +4 al resultado de tu dado.";
                     case CombatItemKind.Poison:
-                        return "−5 a la próxima tirada del jefe.";
+                        return "Resta 5 al resultado del próximo dado del jefe.";
                     case CombatItemKind.StepBack:
-                        return "−10 a la tirada; luego quien tiró se cura 10 PV.";
+                        return $"Resta 10 al resultado de tu dado; después te curas {Healing} PV.";
                     case CombatItemKind.LightFragment:
-                        return "Salva a un héroe de un golpe letal: queda con 1 PV e inmune ese turno.";
+                        return $"Salva a un héroe de un golpe letal: queda con {SavedHealth} PV e inmune ese turno.";
                     case CombatItemKind.ExtraTurn:
                         return "El héroe activo gana otra acción y otro movimiento este turno, y su recarga avanza.";
                     case CombatItemKind.GlassCannon:
-                        return "Tira 10d10. Más de 50: de 15 a 70 de daño al jefe. Si no: 1d6 a todos los héroes.";
+                        return $"Tira 10d10. Más de {GlassCannon.FailThreshold}: de {GlassCannon.MinimumDamage} a {GlassCannon.TopDamage} de daño al jefe. Si no: 1d6 a todos los héroes.";
                     default:
                         return "Objeto de un solo uso.";
                 }
@@ -504,6 +564,9 @@ namespace DescensoCartas3D.Combat
                 }
             }
         }
+
+        /// <summary>Needed by serialization: items saved before their numbers were data keep these defaults.</summary>
+        public CombatItemDefinition() { }
 
         public CombatItemDefinition(CombatItemKind kind, string displayName = null, int startingUses = 1)
         {

@@ -62,10 +62,10 @@ namespace DescensoCartas3D.Tests.EditMode
             DiceRoll roll = session.PendingRoll.Roll;
             Assert.That(roll.Modifiers.Count, Is.EqualTo(1));
             Assert.That(roll.Modifiers[0].Value, Is.EqualTo(2));
-            Assert.That(roll.Total, Is.EqualTo(3), "1d6 mínimo + 2 de la casilla.");
+            Assert.That(roll.Total, Is.EqualTo(30), "(1d6 mínimo + 2 de la casilla) × 10.");
             int bossHealth = session.Boss.Health;
             Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada");
-            Assert.That(session.Boss.Health, Is.EqualTo(bossHealth - 3));
+            Assert.That(session.Boss.Health, Is.EqualTo(bossHealth - 30));
             Assert.That(hero.NextRollBonus, Is.EqualTo(0), "El bono se gasta con la tirada.");
             AcceptRewards(session);
             Succeeds(session.Execute(new EndTurnCommand()), "Terminar turno");
@@ -97,8 +97,8 @@ namespace DescensoCartas3D.Tests.EditMode
             Succeeds(session.Execute(new MoveCommand()), "Mover");
             Succeeds(session.CompleteMovement(), "Completar movimiento");
 
-            // Assert: 1d6 mínimo sobre la vida completa
-            Assert.That(hero.Health, Is.EqualTo(DefaultHeroHealth + 1));
+            // Assert: 1d6 mínimo (1) × 10 sobre la vida completa
+            Assert.That(hero.Health, Is.EqualTo(DefaultHeroHealth + 10));
             Assert.That(hero.MaxHealth, Is.EqualTo(DefaultHeroHealth));
         }
 

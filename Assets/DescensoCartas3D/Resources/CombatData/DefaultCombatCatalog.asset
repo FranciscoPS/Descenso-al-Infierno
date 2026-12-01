@@ -12,12 +12,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 546b3870295f644b9a3834cfca4c1ab9, type: 3}
   m_Name: DefaultCombatCatalog
   m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.CombatCatalog
+  baseMultiplier: 10
   heroes:
   - cardKey: Carta_1
     id: mago
     displayName: El Mago
     role: Atacante
-    maxHealth: 22
+    maxHealth: 220
     speed: 3
     basicAttackDice:
       count: 1
@@ -43,7 +44,7 @@ MonoBehaviour:
     id: ahorcado
     displayName: El Ahorcado
     role: Curador
-    maxHealth: 20
+    maxHealth: 200
     speed: 2
     basicAttackDice:
       count: 1
@@ -66,7 +67,7 @@ MonoBehaviour:
     id: golem
     displayName: El Golem
     role: Tanque
-    maxHealth: 26
+    maxHealth: 260
     speed: 1
     basicAttackDice:
       count: 1
@@ -89,7 +90,7 @@ MonoBehaviour:
     id: pecador_1
     displayName: Pecador 1
     role: Atacante
-    maxHealth: 24
+    maxHealth: 240
     speed: 4
     basicAttackDice:
       count: 1
@@ -112,7 +113,7 @@ MonoBehaviour:
     id: pecador_2
     displayName: Pecador 2
     role: Soporte
-    maxHealth: 24
+    maxHealth: 240
     speed: 1
     basicAttackDice:
       count: 1
@@ -134,7 +135,7 @@ MonoBehaviour:
   boss:
     id: el_juez
     displayName: El Juez
-    maxHealth: 100
+    maxHealth: 1000
     basicAttackDice:
       count: 2
       sides: 8
@@ -192,24 +193,136 @@ MonoBehaviour:
   - kind: 0
     displayName: Rebobinador temporal
     startingUses: 1
+    savedHealth: 10
+    healing: 100
+    glassCannon:
+      failThreshold: 500
+      tiers:
+      - maxBaseTotal: 60
+        damage: 150
+      - maxBaseTotal: 70
+        damage: 250
+      - maxBaseTotal: 80
+        damage: 350
+      - maxBaseTotal: 90
+        damage: 500
+      topDamage: 700
   - kind: 1
     displayName: Sello del oscuro
     startingUses: 1
+    savedHealth: 10
+    healing: 100
+    glassCannon:
+      failThreshold: 500
+      tiers:
+      - maxBaseTotal: 60
+        damage: 150
+      - maxBaseTotal: 70
+        damage: 250
+      - maxBaseTotal: 80
+        damage: 350
+      - maxBaseTotal: 90
+        damage: 500
+      topDamage: 700
   - kind: 2
     displayName: Dado trucado
     startingUses: 1
+    savedHealth: 10
+    healing: 100
+    glassCannon:
+      failThreshold: 500
+      tiers:
+      - maxBaseTotal: 60
+        damage: 150
+      - maxBaseTotal: 70
+        damage: 250
+      - maxBaseTotal: 80
+        damage: 350
+      - maxBaseTotal: 90
+        damage: 500
+      topDamage: 700
   - kind: 3
     displayName: Una pizca de veneno
     startingUses: 1
+    savedHealth: 10
+    healing: 100
+    glassCannon:
+      failThreshold: 500
+      tiers:
+      - maxBaseTotal: 60
+        damage: 150
+      - maxBaseTotal: 70
+        damage: 250
+      - maxBaseTotal: 80
+        damage: 350
+      - maxBaseTotal: 90
+        damage: 500
+      topDamage: 700
   - kind: 4
     displayName: "Un paso atr\xE1s"
     startingUses: 1
+    savedHealth: 10
+    healing: 100
+    glassCannon:
+      failThreshold: 500
+      tiers:
+      - maxBaseTotal: 60
+        damage: 150
+      - maxBaseTotal: 70
+        damage: 250
+      - maxBaseTotal: 80
+        damage: 350
+      - maxBaseTotal: 90
+        damage: 500
+      topDamage: 700
   - kind: 5
     displayName: Fragmento de luz
     startingUses: 1
+    savedHealth: 10
+    healing: 100
+    glassCannon:
+      failThreshold: 500
+      tiers:
+      - maxBaseTotal: 60
+        damage: 150
+      - maxBaseTotal: 70
+        damage: 250
+      - maxBaseTotal: 80
+        damage: 350
+      - maxBaseTotal: 90
+        damage: 500
+      topDamage: 700
   - kind: 6
     displayName: Turno extra
     startingUses: 1
+    savedHealth: 10
+    healing: 100
+    glassCannon:
+      failThreshold: 500
+      tiers:
+      - maxBaseTotal: 60
+        damage: 150
+      - maxBaseTotal: 70
+        damage: 250
+      - maxBaseTotal: 80
+        damage: 350
+      - maxBaseTotal: 90
+        damage: 500
+      topDamage: 700
   - kind: 7
     displayName: "Ca\xF1\xF3n de cristal"
     startingUses: 1
+    savedHealth: 10
+    healing: 100
+    glassCannon:
+      failThreshold: 500
+      tiers:
+      - maxBaseTotal: 60
+        damage: 150
+      - maxBaseTotal: 70
+        damage: 250
+      - maxBaseTotal: 80
+        damage: 350
+      - maxBaseTotal: 90
+        damage: 500
+      topDamage: 700

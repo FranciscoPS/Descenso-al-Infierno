@@ -48,7 +48,7 @@ namespace DescensoCartas3D.Combat
         public override CombatItemKind Kind => CombatItemKind.DarkSeal;
 
         public override void Apply(CombatSession session, HeroCombatantState target)
-            => session.MultiplyPendingRoll(2, "Sello oscuro");
+            => session.MultiplyPendingRoll(2, session.GetItemDefinition(Kind).DisplayName);
     }
 
     internal sealed class LoadedDieItemBehavior : PendingRollItemBehavior
@@ -81,7 +81,7 @@ namespace DescensoCartas3D.Combat
 
         public override void Apply(CombatSession session, HeroCombatantState target)
         {
-            session.ConfigurePendingRoll("Un paso atrás", -10, 0, 10);
+            session.ConfigurePendingRoll("Un paso atrás", -10, 0, session.GetItemDefinition(Kind).Healing);
         }
     }
 
@@ -91,10 +91,11 @@ namespace DescensoCartas3D.Combat
 
         public override void Apply(CombatSession session, HeroCombatantState target)
         {
-            target.GrantDeathWard();
+            int savedHealth = session.GetItemDefinition(Kind).SavedHealth;
+            target.GrantDeathWard(savedHealth);
             session.Publish(
                 CombatEventType.Item,
-                $"{target.DisplayName} queda protegido hasta su próximo golpe letal: sobrevivirá con 1 PV y será inmune al daño el resto del turno en que se active.",
+                $"{target.DisplayName} queda protegido hasta su próximo golpe letal: sobrevivirá con {savedHealth} PV y será inmune al daño el resto del turno en que se active.",
                 session.CurrentHero,
                 target);
         }

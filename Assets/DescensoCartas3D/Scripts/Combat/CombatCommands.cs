@@ -148,25 +148,40 @@ namespace DescensoCartas3D.Combat
 
     internal sealed class GlassCannonResolution : IRollResolution
     {
+        private readonly GlassCannonRules _rules;
+
+        /// <param name="rules">The cannon's numbers, from the item's definition in the catalog.</param>
+        public GlassCannonResolution(GlassCannonRules rules)
+        {
+            _rules = rules;
+        }
+
         public void Resolve(CombatSession session, PendingRoll pending)
         {
-            session.ResolveGlassCannon(pending.Actor, pending.Roll);
+            session.ResolveGlassCannon(pending.Actor, pending.Roll, _rules);
         }
 
         public string BuildPreview(CombatSession session, PendingRoll pending, int total)
         {
-            int damage = ResolveDamage(pending.Roll.BaseTotal, total);
+            int damage = ResolveDamage(_rules, pending.Roll.BaseTotal, total);
             return damage == 0
                 ? "Fallará y todos los héroes recibirán 1d6 de retroceso."
                 : $"Infligirá {damage} de daño al jefe.";
         }
 
-        internal static int ResolveDamage(int baseTotal, int modifiedTotal)
+        internal static int ResolveDamage(GlassCannonRules rules, int baseTotal, int modifiedTotal)
         {
-            // Modifiers can turn a miss into a hit. The base roll alone selects the damage
-            // tier: 53 x 2 succeeds with 15 damage, and a rescued miss also deals the minimum 15.
-            if (modifiedTotal <= 50) return 0;
-            return baseTotal <= 60 ? 15 : baseTotal <= 70 ? 25 : baseTotal <= 80 ? 35 : baseTotal <= 90 ? 50 : 70;
+            // Modifiers can turn a miss into a hit. The base roll alone (the sum of the dice, before items and the
+            // multiplier) selects the damage tier: a base of 53 doubled to 1060 still deals the lowest tier, and a
+            // rescued miss also deals that minimum.
+            if (modifiedTotal <= rules.FailThreshold) return 0;
+            IReadOnlyList<GlassCannonTier> tiers = rules.Tiers;
+            for (int i = 0; i < tiers.Count; i++)
+            {
+                if (baseTotal <= tiers[i].MaxBaseTotal) return tiers[i].Damage;
+            }
+
+            return rules.TopDamage;
         }
     }
 

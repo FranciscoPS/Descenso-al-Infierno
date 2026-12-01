@@ -186,15 +186,15 @@ namespace DescensoCartas3D.EditorTools
                 Require(session.CompletePhysicalRoll(pending, revision, new[] { 3 }), "Rechazó un resultado físico válido.");
                 UseItem(session, CombatItemKind.LoadedDie);
                 UseItem(session, CombatItemKind.DarkSeal);
-                Require(pending.Roll.Total == 14, "No aplicó +4 y x2.");
+                Require(pending.Roll.Total == (3 + 4) * catalog.BaseMultiplier * 2, "No aplicó +4 y x2 sobre el multiplicador base.");
                 UseItem(session, CombatItemKind.Rewinder);
                 Require(!pending.Roll.IsResolved && pending.Roll.Revision != revision, "No invalidó la tirada anterior.");
                 Require(!session.CompletePhysicalRoll(pending, revision, new[] { 10 }), "Aceptó un callback obsoleto.");
                 Require(session.CompletePhysicalRoll(pending, pending.Roll.Revision, new[] { 2 }), "Falló la repetición.");
-                Require(pending.Roll.Total == 12, "La repetición perdió los modificadores.");
+                Require(pending.Roll.Total == (2 + 4) * catalog.BaseMultiplier * 2, "La repetición perdió los modificadores.");
                 Require(!session.CompletePhysicalRoll(pending, pending.Roll.Revision, new[] { 10 }), "Aplicó dos veces el resultado.");
                 int before = session.Boss.Health;
-                Require(session.ConfirmPendingRoll().Succeeded && session.Boss.Health == before - 12,
+                Require(session.ConfirmPendingRoll().Succeeded && session.Boss.Health == before - (2 + 4) * catalog.BaseMultiplier * 2,
                     "El daño no coincide con caras y modificadores.");
                 Require(!session.CompletePhysicalRoll(pending, pending.Roll.Revision, new[] { 1 }), "Aceptó una tirada cerrada.");
 

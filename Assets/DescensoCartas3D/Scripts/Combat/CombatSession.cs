@@ -801,7 +801,7 @@ namespace DescensoCartas3D.Combat
             Publish(CombatEventType.Damage, builder.ToString(), source, target, result.HealthLost, result.Absorbed);
 
             if (result.DeathPrevented)
-                Publish(CombatEventType.Item, $"Fragmento de luz salva a {target.DisplayName} con 1 PV: inmune al daño hasta que termine este turno.", target, target, 1);
+                Publish(CombatEventType.Item, $"Fragmento de luz salva a {target.DisplayName} con {target.Health} PV: inmune al daño hasta que termine este turno.", target, target, target.Health);
 
             if (result.Died)
             {
@@ -923,7 +923,7 @@ namespace DescensoCartas3D.Combat
                 CurrentHero,
                 "Cañón de cristal",
                 roll,
-                new GlassCannonResolution(),
+                new GlassCannonResolution(GetItemDefinition(CombatItemKind.GlassCannon).GlassCannon),
                 false,
                 returnPhase);
             Publish(CombatEventType.Roll, $"Cañón de cristal: {roll.Describe()}.", CurrentHero);
@@ -937,11 +937,23 @@ namespace DescensoCartas3D.Combat
             Publish(CombatEventType.Roll, $"Nueva tirada: {PendingRoll.Roll.Describe()}.", CurrentHero);
         }
 
-        private DiceRoll CreatePlayerRoll(DiceSpec spec)
+        private DiceRoll CreatePlayerRoll(DiceSpec spec) => CreateRoll(spec, _physicalPlayerRolls);
+
+        /// <summary>
+        /// The one place the session makes a roll (DAI-33): attacks, abilities, the cannon, its backlash, slot effects and
+        /// the Judge's attacks all leave here with the catalog's base multiplier. A physical roll waits for its faces; an
+        /// automatic one comes from the dice roller already thrown.
+        /// </summary>
+        private DiceRoll CreateRoll(DiceSpec spec, bool physical)
         {
-            if (!_physicalPlayerRolls) return _dice.Roll(spec);
-            var roll = new DiceRoll(spec);
-            roll.BeginPhysicalRoll();
+            DiceRoll roll;
+            if (physical)
+            {
+                roll = new DiceRoll(spec);
+                roll.BeginPhysicalRoll();
+            }
+            else roll = _dice.Roll(spec);
+            roll.SetBaseMultiplier(_catalog.BaseMultiplier);
             return roll;
         }
 
@@ -1078,6 +1090,19 @@ namespace DescensoCartas3D.Combat
                 CurrentHero);
         }
 
+        /// <summary>The catalog's definition of an item, where its numbers live (Fragmento de luz, Un paso atrás, Cañón de cristal); a default one if the catalog does not list it.</summary>
+        internal CombatItemDefinition GetItemDefinition(CombatItemKind kind)
+        {
+            IReadOnlyList<CombatItemDefinition> items = _catalog.StartingItems;
+            for (int i = 0; i < items.Count; i++)
+            {
+                CombatItemDefinition item = items[i];
+                if (item != null && item.Kind == kind) return item;
+            }
+
+            return new CombatItemDefinition(kind);
+        }
+
         private string GetItemName(CombatItemKind kind)
         {
             IReadOnlyList<CombatItemDefinition> items = _catalog.StartingItems;
@@ -1102,14 +1127,14 @@ namespace DescensoCartas3D.Combat
             behavior.Apply(this, target);
         }
 
-        internal void ResolveGlassCannon(HeroCombatantState actor, DiceRoll roll)
+        internal void ResolveGlassCannon(HeroCombatantState actor, DiceRoll roll, GlassCannonRules rules)
         {
             if (actor == null || !actor.IsAlive) return;
 
-            int damage = GlassCannonResolution.ResolveDamage(roll.BaseTotal, roll.Total);
+            int damage = GlassCannonResolution.ResolveDamage(rules, roll.BaseTotal, roll.Total);
             if (damage == 0)
             {
-                DiceRoll backlash = _dice.Roll(new DiceSpec(1, 6));
+                DiceRoll backlash = CreateRoll(new DiceSpec(1, 6), false);
                 Publish(CombatEventType.Roll, $"El cañón falla. Retroceso compartido: {backlash.Describe()}.", actor);
                 HeroCombatantState[] living = GetLivingHeroesSnapshot();
                 for (int i = 0; i < living.Length && !IsTerminal; i++)
@@ -1250,13 +1275,7 @@ namespace DescensoCartas3D.Combat
 
         private DiceRoll CreateBossAttackRoll()
         {
-            DiceRoll roll;
-            if (_physicalBossRolls)
-            {
-                roll = new DiceRoll(Boss.AttackDice);
-                roll.BeginPhysicalRoll();
-            }
-            else roll = _dice.Roll(Boss.AttackDice);
+            DiceRoll roll = CreateRoll(Boss.AttackDice, _physicalBossRolls);
             if (Boss.AttackBonus != 0) roll.AddModifier("Fase", Boss.AttackBonus);
             if (_nextBossRollModifier != 0)
                 roll.AddModifier("Veneno", _nextBossRollModifier);
@@ -1366,7 +1385,7 @@ namespace DescensoCartas3D.Combat
             int amount;
             if (effect.Effect.AmountMode == EffectAmountMode.RollTotal)
             {
-                DiceRoll roll = _dice.Roll(effect.Dice);
+                DiceRoll roll = CreateRoll(effect.Dice, false);
                 amount = roll.Total;
                 Publish(CombatEventType.Roll, $"{effect.DisplayName}: {roll.Describe()}.", hero);
             }

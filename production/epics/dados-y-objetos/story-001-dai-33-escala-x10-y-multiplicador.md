@@ -2,7 +2,7 @@
 
 > **Epic**: Dados, multiplicadores y objetos (DAI-32)
 > **Jira**: DAI-33 — https://blackdoorstudios.atlassian.net/browse/DAI-33 (Tarea)
-> **Status**: Ready
+> **Status**: In Progress
 > **Layer**: Feature
 > **Type**: Integration
 > **Estimate**: L
@@ -35,6 +35,7 @@ Decisiones del mismo día:
 - **Composición**: multiplicador = (×10 + sumas) × factores, nunca menor que ×1; el orden de uso no cambia el resultado.
 - **Sello del oscuro**: factor ×2 del multiplicador (×10 → ×20).
 - **Fragmento de luz**: deja 10 PV, no 1.
+- **Textos** (decidido al revisar la implementación): las descripciones no mencionan el multiplicador. Nada de «×10» ni «antes de multiplicar»: el ×10 se ve solo en la Puerta de Baldur y en la bandeja. La redacción es simple y directa, por ejemplo «Agrega +4 al resultado de tu dado». La única excepción es el Sello del oscuro, que dice «Duplica el multiplicador de la tirada».
 
 ### Estado actual
 
@@ -68,7 +69,7 @@ Decisiones del mismo día:
 - [ ] **AC-7 Bonos**: no cambian de valor Dado trucado +4, Potencia +2, veneno −5, Pacto Arcano +6, el bono de fase ni Un paso atrás −10. Se multiplican dentro de la tirada.
 - [ ] **AC-8 Porcentajes**: los umbrales no cambian: recompensas a 80/60/40/20 %, fase 2 al 50 % e isla al 25 %.
 - [ ] **AC-9 Lectura**: placas, cifras flotantes, títulos y la ventana muestran números de cuatro cifras sin cortarse ("1000/1000", "−240").
-- [ ] **AC-10 Textos**: las descripciones de héroes, objetos y casillas muestran los números nuevos.
+- [ ] **AC-10 Textos**: las descripciones de héroes, objetos y casillas muestran los números nuevos (10 PV, 100 PV, 500 y de 150 a 700) con redacción simple y sin mencionar el multiplicador. La única excepción es el Sello del oscuro.
 - [ ] **AC-11 Inspector**: el ×10 base se edita en el catálogo.
 - [ ] **AC-12 Tests**: la suite EditMode está actualizada y en verde. Un test nuevo de `DiceRoll` cubre: base ×10, Sello ×2, sumas con factores en ambos órdenes y el mínimo ×1.
 
@@ -107,30 +108,39 @@ Propuesta de partida (la decide `/dev-story`):
 
 ## Files
 
-- Assets/DescensoCartas3D/Scripts/Combat/CombatDomain.cs
-- Assets/DescensoCartas3D/Scripts/Combat/CombatData.cs
-- Assets/DescensoCartas3D/Scripts/Combat/CombatCatalog.cs
-- Assets/DescensoCartas3D/Scripts/Combat/CombatCommands.cs
-- Assets/DescensoCartas3D/Scripts/Combat/CombatSession.cs
-- Assets/DescensoCartas3D/Scripts/Combat/CombatItemBehaviors.cs
-- Assets/DescensoCartas3D/Scripts/Combat/CombatRollUI.cs
-- Assets/DescensoCartas3D/Scripts/Combat/Vistas/CombatRollView.cs
-- Assets/DescensoCartas3D/Scripts/Combat/CombatDiceStageUI.cs
-- Assets/DescensoCartas3D/Scripts/Combat/HeroCardData.cs
-- Assets/DescensoCartas3D/Resources/CombatData/DefaultCombatCatalog.asset
-- Assets/DescensoCartas3D/Resources/UI/PlacaEstadoJefe.prefab
-- Assets/DescensoCartas3D/Resources/UI/PlacaEstadoHeroe.prefab
-- Assets/DescensoCartas3D/Resources/UI/VentanaTirada.prefab
+- Assets/DescensoCartas3D/Editor/BossPresentationValidation.cs
 - Assets/DescensoCartas3D/Editor/CombatRulesValidation.cs
 - Assets/DescensoCartas3D/Editor/DiceValidation.cs
-- Assets/DescensoCartas3D/Editor/BossPresentationValidation.cs
+- Assets/DescensoCartas3D/Editor/UIPrefabBuilder.cs
+- Assets/DescensoCartas3D/Resources/CombatData/DefaultCombatCatalog.asset
+- Assets/DescensoCartas3D/Resources/UI/PlacaEstadoHeroe.prefab
+- Assets/DescensoCartas3D/Resources/UI/PlacaEstadoJefe.prefab
+- Assets/DescensoCartas3D/Resources/UI/TeatroDados.prefab
+- Assets/DescensoCartas3D/Resources/UI/VentanaTirada.prefab
+- Assets/DescensoCartas3D/Scripts/Combat/CombatActionMenuUI.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatCatalog.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatCommands.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatData.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatDiceStageUI.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatDomain.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatItemBehaviors.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatItemConfirmationUI.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatRollUI.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatSession.cs
+- Assets/DescensoCartas3D/Scripts/Combat/Vistas/CombatRollView.cs
+- Assets/Tests/EditMode/Editor/BossCycleTests.cs
+- Assets/Tests/EditMode/Editor/BossQuakeTests.cs
+- Assets/Tests/EditMode/Editor/CombatItemTargetingTests.cs
+- Assets/Tests/EditMode/Editor/CombatSessionFlowTests.cs
 - Assets/Tests/EditMode/Editor/CombatTestKit.cs
+- Assets/Tests/EditMode/Editor/DamageResolverTests.cs
 - Assets/Tests/EditMode/Editor/DiceRollTests.cs
 - Assets/Tests/EditMode/Editor/GlassCannonResolutionTests.cs
-- (los demás tests EditMode con números de vida o daño)
+- Assets/Tests/EditMode/Editor/HeroAbilityTests.cs
+- Assets/Tests/EditMode/Editor/RewardMilestoneTests.cs
+- Assets/Tests/EditMode/Editor/SpecialSlotTests.cs
+- Assets/Tests/EditMode/Editor/TurnFlowTests.cs
 - README.md
-
----
 
 ## QA Test Cases
 

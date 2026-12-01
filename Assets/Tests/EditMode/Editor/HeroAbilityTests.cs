@@ -45,10 +45,10 @@ namespace DescensoCartas3D.Tests.EditMode
             Succeeds(session.Execute(new AbilityCommand()), "Habilidad");
             Assert.That(session.PendingRoll, Is.Not.Null);
             Assert.That(mago.AbilityCooldownRemaining, Is.EqualTo(0), "El cooldown empieza al aceptar la tirada, no al lanzarla.");
-            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 1d6 mínimo = 1 de daño verdadero
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 1d6 mínimo = 1, por el multiplicador: 10 de daño verdadero
 
             // Assert
-            Assert.That(mago.Health, Is.EqualTo(maxHealth - 1));
+            Assert.That(mago.Health, Is.EqualTo(maxHealth - 10));
             Assert.That(mago.NextAttackBonus, Is.EqualTo(6));
             Assert.That(mago.AbilityCooldownRemaining, Is.EqualTo(2));
             Assert.That(session.CanBeginHeroAbility(out string reason), Is.False);
@@ -77,10 +77,10 @@ namespace DescensoCartas3D.Tests.EditMode
             Succeeds(session.Execute(new BasicAttackCommand()), "Ataque básico");
             DiceRoll roll = session.PendingRoll.Roll;
             Assert.That(roll.Modifiers.Any(modifier => modifier.Value == 6), Is.True, "El ataque no incorporó el +6 de Pacto Arcano.");
-            Assert.That(roll.Total, Is.EqualTo(1 + 6), "1d10 mínimo + 6.");
+            Assert.That(roll.Total, Is.EqualTo((1 + 6) * 10), "(1d10 mínimo + 6) × 10: el +6 no cambia de valor y se multiplica dentro de la tirada.");
             int bossHealth = session.Boss.Health;
             Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada");
-            Assert.That(session.Boss.Health, Is.EqualTo(bossHealth - 7));
+            Assert.That(session.Boss.Health, Is.EqualTo(bossHealth - 70));
             Assert.That(mago.NextAttackBonus, Is.EqualTo(0), "El bono se gasta con un ataque.");
             AcceptRewards(session);
             Succeeds(session.Execute(new EndTurnCommand()), "Terminar turno");
@@ -108,10 +108,10 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Act
             Succeeds(session.Execute(new AbilityCommand()), "Habilidad");
-            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 1d6 mínimo = 1
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 1d6 mínimo = 1, por el multiplicador: 10
 
             // Assert: en un tablero vacío no hay aliado detrás, así que solo se escuda él
-            Assert.That(party[0].Shield, Is.EqualTo(1));
+            Assert.That(party[0].Shield, Is.EqualTo(10));
             Assert.That(party[0].AbilityCooldownRemaining, Is.EqualTo(2));
         }
     }

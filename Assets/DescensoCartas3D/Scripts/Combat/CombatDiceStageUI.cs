@@ -54,6 +54,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Range(0.5f, 1f)] private float closedScale = 0.96f;
         [Tooltip("Escala desde la que cae el total al aparecer.")]
         [SerializeField, Min(1f)] private float totalPopScale = 2.1f;
+        [Tooltip("Tamaño de la línea «×N = M» bajo el resultado, como fracción del tamaño del resultado.")]
+        [SerializeField, Range(0.3f, 1f)] private float multiplierLineScale = 0.5f;
         [Tooltip("Mezcla del color del héroe con el dorado en el nombre y el filete.")]
         [SerializeField] private Color accentBlend = new Color(0.850f, 0.640f, 0.255f, 1f);
         [SerializeField] private Color totalBlend = new Color(0.965f, 0.850f, 0.540f, 1f);
@@ -185,7 +187,9 @@ namespace DescensoCartas3D.Combat
                 total.gameObject.SetActive(resolved);
                 if (resolved)
                 {
-                    total.text = ResultLabel(_roll);
+                    // The big number is the sum of the faces; under it, what that comes to with the multiplier ("×10 = 80").
+                    total.text = ResultLabel(_roll)
+                        + "\n<size=" + Mathf.RoundToInt(total.fontSize * multiplierLineScale) + ">" + MultiplierLine(_roll) + "</size>";
                     total.color = Color.Lerp(_color, totalBlend, 0.6f);
                 }
             }
@@ -319,6 +323,13 @@ namespace DescensoCartas3D.Combat
         /// the calculation, and that belongs to the result window that opens next, never before it.
         /// </summary>
         public static string ResultLabel(DiceRoll roll) => roll != null ? "RESULTADO  " + roll.FaceTotal : string.Empty;
+
+        /// <summary>
+        /// Under the faces' sum: what they come to once multiplied ("×10 = 80"), also for the Judge's rolls. Only the dice and the
+        /// multiplier in force, never bonuses or the minimum, which still wait for the result window (DAI-33).
+        /// </summary>
+        public static string MultiplierLine(DiceRoll roll)
+            => roll != null ? $"×{roll.Multiplier} = {roll.FaceTotal * roll.Multiplier}" : string.Empty;
 
         /// <summary>The dice thrown, without the roll's bonus or modifiers ("2D6").</summary>
         public static string DiceLabel(DiceRoll roll) => roll != null ? $"{roll.Spec.Count}D{roll.Spec.Sides}" : string.Empty;

@@ -20,6 +20,49 @@ namespace DescensoCartas3D.Tests.EditMode
         public void TearDown() => UnityEngine.Object.DestroyImmediate(_catalog);
 
         [Test]
+        public void DefaultCatalog_HasHealthScaledByTen()
+        {
+            // Assert: DAI-33, AC-5
+            Assert.That(_catalog.Boss.MaxHealth, Is.EqualTo(1000));
+            Assert.That(_catalog.ResolveHero("Carta_1").MaxHealth, Is.EqualTo(220), "El Mago.");
+            Assert.That(_catalog.ResolveHero("Carta_2").MaxHealth, Is.EqualTo(200), "El Ahorcado.");
+            Assert.That(_catalog.ResolveHero("Carta_3").MaxHealth, Is.EqualTo(260), "El Golem.");
+            Assert.That(_catalog.ResolveHero("Carta_4").MaxHealth, Is.EqualTo(240), "Pecador 1.");
+            Assert.That(_catalog.ResolveHero("Carta_5").MaxHealth, Is.EqualTo(240), "Pecador 2.");
+        }
+
+        [Test]
+        public void DefaultCatalogAsset_MatchesTheRuntimeDefaults()
+        {
+            // Arrange: el asset que juega el juego y los valores por defecto del código deben quedar idénticos (AC-5, AC-6, AC-11).
+            CombatCatalog asset = CombatCatalog.LoadDefault();
+            Assert.That(asset, Is.Not.Null, "No se encontró Resources/CombatData/DefaultCombatCatalog.");
+
+            // Assert
+            Assert.That(asset.BaseMultiplier, Is.EqualTo(_catalog.BaseMultiplier));
+            Assert.That(asset.Boss.MaxHealth, Is.EqualTo(_catalog.Boss.MaxHealth));
+            foreach (HeroDefinition expected in _catalog.Heroes)
+                Assert.That(asset.ResolveHero(expected.CardKey).MaxHealth, Is.EqualTo(expected.MaxHealth), expected.CardKey);
+            foreach (CombatItemDefinition expected in _catalog.StartingItems)
+            {
+                CombatItemDefinition actual = null;
+                foreach (CombatItemDefinition candidate in asset.StartingItems)
+                    if (candidate.Kind == expected.Kind) actual = candidate;
+                Assert.That(actual, Is.Not.Null, expected.Kind.ToString());
+                Assert.That(actual.SavedHealth, Is.EqualTo(expected.SavedHealth), expected.Kind + " PV al salvar");
+                Assert.That(actual.Healing, Is.EqualTo(expected.Healing), expected.Kind + " curación");
+                Assert.That(actual.GlassCannon.FailThreshold, Is.EqualTo(expected.GlassCannon.FailThreshold), expected.Kind + " umbral");
+                Assert.That(actual.GlassCannon.TopDamage, Is.EqualTo(expected.GlassCannon.TopDamage), expected.Kind + " daño máximo");
+                Assert.That(actual.GlassCannon.Tiers.Count, Is.EqualTo(expected.GlassCannon.Tiers.Count), expected.Kind + " tramos");
+                for (int i = 0; i < expected.GlassCannon.Tiers.Count; i++)
+                {
+                    Assert.That(actual.GlassCannon.Tiers[i].MaxBaseTotal, Is.EqualTo(expected.GlassCannon.Tiers[i].MaxBaseTotal));
+                    Assert.That(actual.GlassCannon.Tiers[i].Damage, Is.EqualTo(expected.GlassCannon.Tiers[i].Damage));
+                }
+            }
+        }
+
+        [Test]
         public void Start_RequiresExactlyThreeHeroes()
         {
             // Arrange
@@ -99,7 +142,7 @@ namespace DescensoCartas3D.Tests.EditMode
         [Test]
         public void BossTurn_WithOneHeroAliveKeepsOneActionAndCanEndTheFight()
         {
-            // Arrange: dos héroes de 1 PV caen en el primer turno del jefe (2d8 mínimo = 2 por acción).
+            // Arrange: dos héroes de 1 PV caen en el primer turno del jefe (2d8 mínimo = 2 × 10 = 20 por acción).
             List<HeroCombatantState> party = Party(Hero("fragil0", 3, 1), Hero("fragil1", 2, 1), Hero("firme", 1, 100));
             CombatSession session = Start(_catalog, party, PassiveBoss());
             PlayRound(session);
@@ -122,7 +165,7 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Act
             Succeeds(session.Execute(new BasicAttackCommand()), "Ataque básico");
-            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 1d6 máximo = 6
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 1d6 máximo = 6, por el multiplicador: 60
 
             // Assert
             Assert.That(session.Boss.IsAlive, Is.False);

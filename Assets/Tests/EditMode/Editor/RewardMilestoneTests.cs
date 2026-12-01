@@ -38,10 +38,10 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Act
             Succeeds(session.Execute(new BasicAttackCommand()), "Ataque básico");
-            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 100 -> 70
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 1000 -> 700 (30 × 10 = 300)
 
             // Assert
-            Assert.That(session.Boss.Health, Is.EqualTo(70));
+            Assert.That(session.Boss.Health, Is.EqualTo(700));
             Assert.That(session.Phase, Is.EqualTo(CombatPhase.ItemReward));
             ItemRewardOffer offer = session.ActiveRewardOffer;
             Assert.That(offer.Source, Is.Not.EqualTo(ItemRewardSource.CombatStart));
@@ -63,7 +63,7 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Act
             Succeeds(session.Execute(new BasicAttackCommand()), "Ataque básico");
-            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 100 -> 55: cruza 80 % y 60 %
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada"); // 1000 -> 550 (45 × 10 = 450): cruza 80 % y 60 %
 
             // Assert: primera oferta (80 %)
             Assert.That(session.Phase, Is.EqualTo(CombatPhase.ItemReward));

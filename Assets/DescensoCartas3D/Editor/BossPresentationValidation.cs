@@ -63,7 +63,7 @@ namespace DescensoCartas3D.EditorTools
             Require(!session.CompletePhysicalBossRoll(pending, revision + 1, new[] { 4, 4 }), "Aceptó otra revisión.");
             Require(!session.ResolvePendingBossAction(pending).Succeeded, "Aplicó daño antes de detener los dados.");
             Require(session.CompletePhysicalBossRoll(pending, revision, new[] { 4, 4 }), "Rechazó las caras físicas.");
-            Require(pending.Roll.Total == 6, "No conservó 8 + 3 de fase - 5 de veneno.");
+            Require(pending.Roll.Total == 60, "No conservó (8 + 3 de fase - 5 de veneno) x 10.");
             AssertUnchanged(session, health, 0);
             Require(!session.CompletePhysicalBossRoll(pending, revision, new[] { 8, 8 }), "Aplicó dos veces las caras.");
             bool duplicateAccepted = false;
@@ -75,7 +75,7 @@ namespace DescensoCartas3D.EditorTools
             Require(session.ResolvePendingBossAction(pending).Succeeded, "No resolvió el impacto.");
             Require(!duplicateAccepted && session.BossActionsExecuted == 1, "El impacto duplicó acciones.");
             for (int i = 0; i < session.Heroes.Count; i++)
-                Require(session.Heroes[i].Health == health[i] - (session.Heroes[i] == pending.Targets[0] ? 6 : 0),
+                Require(session.Heroes[i].Health == health[i] - (session.Heroes[i] == pending.Targets[0] ? 60 : 0),
                     "El daño no llegó al objetivo reservado.");
             Require(!session.ResolvePendingBossAction(pending).Succeeded, "Aceptó un impacto ya consumido.");
             Require(session.PrepareNextBossAction().Succeeded, "No preparó la segunda acción.");
@@ -83,7 +83,7 @@ namespace DescensoCartas3D.EditorTools
             Require(!session.CompletePhysicalBossRoll(pending, revision, new[] { 4, 4 }), "Aceptó un callback de la acción anterior.");
             Require(!session.ResolvePendingBossAction(pending).Succeeded, "La acción anterior reemplazó la actual.");
             Require(session.CompletePhysicalBossRoll(next, next.Roll.Revision, new[] { 4, 4 })
-                && next.Roll.Total == 11, "El veneno se consumió más de una vez.");
+                && next.Roll.Total == 110, "El veneno se consumió más de una vez.");
             Require(session.ResolvePendingBossAction(next).Succeeded && session.Phase == CombatPhase.PlayerAction
                 && session.Round == 2, "No terminó el presupuesto de dos acciones.");
             Require(!session.CompletePhysicalBossRoll(next, next.Roll.Revision, new[] { 1, 1 }),
@@ -164,13 +164,13 @@ namespace DescensoCartas3D.EditorTools
             PendingBossAction strike = session.PendingBossAction;
             Require(strike.Kind == BossActionKind.ChargedStrike && strike.Roll != null && strike.Targets.Count == 1
                 && strike.Targets[0] == victim && strike.ActionNumber == 1, "El golpe cargado no apunta al encadenado.");
-            Require(session.CompletePhysicalBossRoll(strike, strike.Roll.Revision, new[] { 5, 3 }) && strike.Roll.Total == 8,
+            Require(session.CompletePhysicalBossRoll(strike, strike.Roll.Revision, new[] { 5, 3 }) && strike.Roll.Total == 80,
                 "No aceptó las caras del golpe cargado.");
             Require(victim.IsChained, "Los dados rompieron las cadenas antes del impacto.");
             Require(session.ResolvePendingBossAction(strike).Succeeded && !victim.IsChained && CountChained(session) == 0,
                 "El golpe cargado no rompió las cadenas.");
             for (int i = 0; i < session.Heroes.Count; i++)
-                Require(session.Heroes[i].Health == health[i] - (session.Heroes[i] == victim ? 8 : 0),
+                Require(session.Heroes[i].Health == health[i] - (session.Heroes[i] == victim ? 80 : 0),
                     "El golpe cargado no dañó solo al encadenado.");
             Require(session.PrepareNextBossAction().Succeeded && session.PendingBossAction.Kind == BossActionKind.Attack
                 && session.PendingBossAction.ActionNumber == 2, "Tras el golpe cargado no siguió un ataque normal.");
@@ -193,7 +193,7 @@ namespace DescensoCartas3D.EditorTools
         private static void ValidateChainedHeroFalls(CombatCatalog catalog)
         {
             var suicide = new AbilityDefinition("Sacrificio", 0, new DiceSpec(1, 6), CombatTargetPattern.Self,
-                new CombatEffectDefinition(CombatEffectKind.TrueDamage, EffectAmountMode.Fixed, 500));
+                new CombatEffectDefinition(CombatEffectKind.TrueDamage, EffectAmountMode.Fixed, 5000));
             var boss = new BossDefinition("chain2", "Encadenador", 1000, new DiceSpec(2, 8), "Juicio", 2, 1);
             CombatSession session = CreateSession(catalog, boss, true, ability: suicide);
             // Interval 2: turn 1 already chains (its last action).
@@ -220,8 +220,8 @@ namespace DescensoCartas3D.EditorTools
         private static void ValidateSecondPhase(CombatCatalog catalog)
         {
             var nuke = new AbilityDefinition("Golpe", 0, new DiceSpec(1, 6), CombatTargetPattern.Boss,
-                new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.Fixed, 60));
-            var boss = new BossDefinition("phase", "Juez de prueba", 100, new DiceSpec(2, 8), "Juicio", 3, 1,
+                new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.Fixed, 600));
+            var boss = new BossDefinition("phase", "Juez de prueba", 1000, new DiceSpec(2, 8), "Juicio", 3, 1,
                 new BossPhaseDefinition("Veredicto", 0.5f, new DiceSpec(3, 8), 2));
             CombatSession session = CreateSession(catalog, boss, true, ability: nuke);
             int phaseChanges = 0;
@@ -234,7 +234,7 @@ namespace DescensoCartas3D.EditorTools
             Require(abilityResult.Succeeded, "No inició la habilidad: " + abilityResult.Error + " fase " + session.Phase);
             CombatCommandResult confirmResult = session.ConfirmPendingRoll();
             Require(confirmResult.Succeeded, "No confirmó la habilidad: " + confirmResult.Error + " fase " + session.Phase);
-            AcceptRewards(session); // 100 → 40 PV crosses the 80%, 60% and 40% item offers
+            AcceptRewards(session); // 1000 → 400 PV crosses the 80%, 60% and 40% item offers
             Require(session.Execute(new EndTurnCommand()).Succeeded, "No terminó el turno tras la habilidad.");
             Require(phaseChanges == 1 && session.Boss.PhaseIndex == 0 && session.Boss.AttackDice.Count == 3
                 && session.Boss.AttackDice.Sides == 8 && session.Boss.ChainTargets == 2, "No entró en la fase 2 al 40%.");
@@ -256,13 +256,13 @@ namespace DescensoCartas3D.EditorTools
             Require(strike.Kind == BossActionKind.ChargedStrike && strike.Targets.Count == 2 && strike.Roll.Spec.Count == 3,
                 "El golpe cargado de fase 2 no usa 3d8 sobre los dos encadenados.");
             Require(!session.CompletePhysicalBossRoll(strike, strike.Roll.Revision, new[] { 4, 4 }), "Aceptó dos caras para 3d8.");
-            Require(session.CompletePhysicalBossRoll(strike, strike.Roll.Revision, new[] { 2, 3, 4 }) && strike.Roll.Total == 9,
+            Require(session.CompletePhysicalBossRoll(strike, strike.Roll.Revision, new[] { 2, 3, 4 }) && strike.Roll.Total == 90,
                 "No aceptó las tres caras.");
             Require(session.ResolvePendingBossAction(strike).Succeeded && CountChained(session) == 0, "No rompió las dos cadenas.");
             for (int i = 0; i < session.Heroes.Count; i++)
             {
                 bool hit = session.Heroes[i] == strike.Targets[0] || session.Heroes[i] == strike.Targets[1];
-                Require(session.Heroes[i].Health == health[i] - (hit ? 9 : 0), "La misma tirada no golpeó a los dos encadenados.");
+                Require(session.Heroes[i].Health == health[i] - (hit ? 90 : 0), "La misma tirada no golpeó a los dos encadenados.");
             }
             Require(session.PrepareNextBossAction().Succeeded && session.PendingBossAction.Kind == BossActionKind.Attack
                 && session.PendingBossAction.Roll.Spec.Count == 3, "El ataque normal de fase 2 no usa 3d8.");
@@ -304,13 +304,16 @@ namespace DescensoCartas3D.EditorTools
 
         private static void ValidateDamageFeedback(CombatCatalog catalog)
         {
+            // Health 20, shield 40 and two blows of 60 (the 2 / 4 / 6 of before, x10); the ward leaves the item's health.
+            int savedHealth = new CombatItemDefinition(CombatItemKind.LightFragment).SavedHealth;
             var ability = new AbilityDefinition("Prueba de protecciones", 0, new DiceSpec(1, 6), CombatTargetPattern.Self,
-                new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.Fixed, 4),
-                new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.Fixed, 6),
-                new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.Fixed, 6));
-            CombatSession session = CreateSession(catalog, catalog.Boss, false, heroHealth: 2, fragment: true, ability: ability);
+                new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.Fixed, 40),
+                new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.Fixed, 60),
+                new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.Fixed, 60));
+            CombatSession session = CreateSession(catalog, catalog.Boss, false, heroHealth: 20, fragment: true, ability: ability);
+            // A hero's item goes straight to choosing the hero (picking is the confirmation): there is no ConfirmItemUse step.
             Require(session.Execute(new UseItemCommand(CombatItemKind.LightFragment)).Succeeded
-                && session.ConfirmItemUse().Succeeded && session.SelectItemTarget(0).Succeeded,
+                && session.SelectItemTarget(0).Succeeded,
                 "No preparó Fragmento de luz para comprobar la inmunidad.");
             var damageEvents = new List<CombatEvent>();
             session.EventRaised += combatEvent =>
@@ -319,10 +322,10 @@ namespace DescensoCartas3D.EditorTools
             };
             Require(session.Execute(new AbilityCommand()).Succeeded && session.ConfirmPendingRoll().Succeeded,
                 "No resolvió la habilidad de prueba.");
-            Require(damageEvents.Count == 2 && damageEvents[0].Amount == 1 && damageEvents[0].AbsorbedAmount == 4
+            Require(damageEvents.Count == 2 && damageEvents[0].Amount == 20 - savedHealth && damageEvents[0].AbsorbedAmount == 40
                 && !damageEvents[0].PreventedByImmunity, "El evento no separó PV perdidos y escudo absorbido.");
             Require(damageEvents[1].Amount == 0 && damageEvents[1].AbsorbedAmount == 0
-                && damageEvents[1].PreventedByImmunity && session.Heroes[0].Health == 1,
+                && damageEvents[1].PreventedByImmunity && session.Heroes[0].Health == savedHealth,
                 "El evento confundió inmunidad con daño cero o bloqueo por escudo.");
             Require(session.Execute(new EndTurnCommand()).Succeeded
                 && !session.Heroes[0].IsDamageImmune && !session.Heroes[0].HasDeathWard,
@@ -331,19 +334,22 @@ namespace DescensoCartas3D.EditorTools
 
         private static void ValidateDeathWard(CombatCatalog catalog, bool physical, bool ally, bool chargedStrike)
         {
-            // At 2 HP the first boss hit is lethal. At 6 HP two nonlethal hits leave 2 HP;
-            // the ward must survive the next round and stop the charged strike instead.
+            // A boss hit with faces of 1 is 2 x the base multiplier (20). With one hit of health the first boss hit is lethal.
+            // With three hits of health, two nonlethal hits leave one hit; the ward must survive the next round and stop the
+            // charged strike instead. Fragmento de luz leaves the health its item says (10), not 1.
+            int hit = 2 * catalog.BaseMultiplier;
+            int savedHealth = new CombatItemDefinition(CombatItemKind.LightFragment).SavedHealth;
             var boss = new BossDefinition("ward", "Jefe de prueba", 1000, new DiceSpec(2, 8), "Juicio",
                 chargedStrike ? 2 : 10, 1);
             CombatSession session = CreateSession(catalog, boss, physical,
-                heroHealth: chargedStrike ? 6 : 2, fragment: true);
+                heroHealth: chargedStrike ? 3 * hit : hit, fragment: true);
             HeroCombatantState protectedHero = session.Heroes[0];
             if (ally)
                 Require(session.Execute(new BasicAttackCommand()).Succeeded && session.ConfirmPendingRoll().Succeeded
                     && session.Execute(new EndTurnCommand()).Succeeded, "No avanzó al aliado que concede la protección.");
             Require(session.CurrentHero == session.Heroes[ally ? 1 : 0], "Otorgante incorrecto en la prueba de protección.");
             Require(session.Execute(new UseItemCommand(CombatItemKind.LightFragment)).Succeeded
-                && session.ConfirmItemUse().Succeeded && session.SelectItemTarget(0).Succeeded
+                && session.SelectItemTarget(0).Succeeded
                 && protectedHero.HasDeathWard && !protectedHero.IsDamageImmune,
                 "Fragmento de luz no dejó una protección pendiente sobre el objetivo.");
             int deaths = 0;
@@ -365,7 +371,7 @@ namespace DescensoCartas3D.EditorTools
                 ResolveWardBossStep(session, physical, BossActionKind.Attack);
                 ResolveWardBossStep(session, physical, BossActionKind.Attack);
                 ResolveWardBossStep(session, physical, BossActionKind.Chain);
-                Require(session.Round == 2 && protectedHero.Health == 2 && protectedHero.IsChained
+                Require(session.Round == 2 && protectedHero.Health == hit && protectedHero.IsChained
                     && protectedHero.HasDeathWard && !protectedHero.IsDamageImmune && saves == 0,
                     "El daño no letal o el cambio de ronda consumió la protección.");
                 AdvancePlayers(session);
@@ -373,12 +379,12 @@ namespace DescensoCartas3D.EditorTools
             }
 
             ResolveWardBossStep(session, physical, chargedStrike ? BossActionKind.ChargedStrike : BossActionKind.Attack);
-            Require(protectedHero.IsAlive && protectedHero.Health == 1 && !protectedHero.HasDeathWard
+            Require(protectedHero.IsAlive && protectedHero.Health == savedHealth && !protectedHero.HasDeathWard
                 && protectedHero.IsDamageImmune && !protectedHero.IsChained && deaths == 0 && saves == 1,
-                "El golpe letal no salvó al héroe con 1 PV e inmunidad, o publicó una muerte falsa.");
+                "El golpe letal no salvó al héroe con los PV del objeto e inmunidad, o publicó una muerte falsa.");
             ResolveWardBossStep(session, physical, BossActionKind.Attack);
-            Require(damage.Count == 2 && damage[0].Amount == 1 && damage[1].Amount == 0
-                && damage[1].PreventedByImmunity && protectedHero.Health == 1 && deaths == 0 && saves == 1,
+            Require(damage.Count == 2 && damage[0].Amount == hit - savedHealth && damage[1].Amount == 0
+                && damage[1].PreventedByImmunity && protectedHero.Health == savedHealth && deaths == 0 && saves == 1,
                 "Un segundo impacto del mismo turno mató al protegido o activó de nuevo el objeto.");
             Require(session.Phase == CombatPhase.PlayerAction && !protectedHero.IsDamageImmune
                 && !protectedHero.HasDeathWard, "La inmunidad del jefe no expiró al terminar su turno.");
@@ -408,7 +414,7 @@ namespace DescensoCartas3D.EditorTools
         }
 
         private static CombatSession CreateSession(CombatCatalog catalog, BossDefinition boss, bool physical,
-            bool poison = false, int heroHealth = 100, bool fragment = false, AbilityDefinition ability = null)
+            bool poison = false, int heroHealth = 1000, bool fragment = false, AbilityDefinition ability = null)
         {
             var session = new CombatSession(catalog, new EmptyBoard(), new FirstRandom(),
                 rewardRandom: fragment ? (IRandomSource)new LastRandom() : new FirstRandom(), physicalBossRolls: physical);

@@ -7,11 +7,18 @@ namespace DescensoCartas3D.Combat
     [CreateAssetMenu(fileName = "DefaultCombatCatalog", menuName = "Descenso/Combat Catalog")]
     public sealed class CombatCatalog : ScriptableObject
     {
+        /// <summary>Base multiplier a roll starts at (DAI-33): ×10, the same scale as health and damage. Only a default; the asset decides.</summary>
+        public const int DefaultBaseMultiplier = 10;
+
+        [Tooltip("Multiplicador con el que empieza toda tirada (la del héroe, la del Juez, las habilidades, las casillas y el retroceso del cañón). Total = (caras + bonos) × multiplicador; los objetos lo suman o lo multiplican, y nunca baja de ×1.")]
+        [SerializeField, Min(1)] private int baseMultiplier = DefaultBaseMultiplier;
         [SerializeField] private HeroDefinition[] heroes;
         [SerializeField] private BossDefinition boss;
         [SerializeField] private SlotEffectDefinition[] slotEffects;
         [SerializeField] private CombatItemDefinition[] startingItems;
 
+        /// <summary>What every roll's multiplier starts at; never below ×1.</summary>
+        public int BaseMultiplier => Mathf.Max(1, baseMultiplier);
         public IReadOnlyList<HeroDefinition> Heroes => heroes ?? Array.Empty<HeroDefinition>();
         public BossDefinition Boss => boss;
         public IReadOnlyList<SlotEffectDefinition> SlotEffects => slotEffects ?? Array.Empty<SlotEffectDefinition>();
@@ -32,6 +39,7 @@ namespace DescensoCartas3D.Combat
 
         public void ConfigureDefaults()
         {
+            baseMultiplier = DefaultBaseMultiplier;
             heroes = CreateDefaultHeroes();
             boss = CreateDefaultBoss();
             slotEffects = CreateDefaultSlotEffects();
@@ -64,32 +72,32 @@ namespace DescensoCartas3D.Combat
             {
                 // The card art decides who is who: Carta_1 is El Mago, Carta_2 El Ahorcado (healer), Carta_3 El Golem (tank).
                 new HeroDefinition(
-                    "Carta_1", "mago", "El Mago", "Atacante", 22, 3, new DiceSpec(1, 10),
+                    "Carta_1", "mago", "El Mago", "Atacante", 220, 3, new DiceSpec(1, 10),
                     new AbilityDefinition(
                         "Pacto Arcano", 2, new DiceSpec(1, 6), CombatTargetPattern.Self,
                         new CombatEffectDefinition(CombatEffectKind.TrueDamage, EffectAmountMode.RollTotal),
                         new CombatEffectDefinition(CombatEffectKind.NextAttackBonus, EffectAmountMode.Fixed, 6)),
                     new Color(0.85f, 0.25f, 0.15f)),
                 new HeroDefinition(
-                    "Carta_2", "ahorcado", "El Ahorcado", "Curador", 20, 2, new DiceSpec(1, 8),
+                    "Carta_2", "ahorcado", "El Ahorcado", "Curador", 200, 2, new DiceSpec(1, 8),
                     new AbilityDefinition(
                         "Ofrenda", 2, new DiceSpec(1, 8), CombatTargetPattern.SelfAndAdjacentAllies,
                         new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal)),
                     new Color(0.92f, 0.75f, 0.25f)),
                 new HeroDefinition(
-                    "Carta_3", "golem", "El Golem", "Tanque", 26, 1, new DiceSpec(1, 6),
+                    "Carta_3", "golem", "El Golem", "Tanque", 260, 1, new DiceSpec(1, 6),
                     new AbilityDefinition(
                         "Muralla de Piedra", 2, new DiceSpec(1, 6), CombatTargetPattern.SelfAndBehind,
                         new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)),
                     new Color(0.25f, 0.55f, 0.95f)),
                 new HeroDefinition(
-                    "Carta_4", "pecador_1", "Pecador 1", "Atacante", 24, 4, new DiceSpec(1, 8),
+                    "Carta_4", "pecador_1", "Pecador 1", "Atacante", 240, 4, new DiceSpec(1, 8),
                     new AbilityDefinition(
                         "Golpe Condenado", 2, new DiceSpec(2, 6), CombatTargetPattern.Boss,
                         new CombatEffectDefinition(CombatEffectKind.Damage, EffectAmountMode.RollTotal)),
                     new Color(0.65f, 0.12f, 0.22f)),
                 new HeroDefinition(
-                    "Carta_5", "pecador_2", "Pecador 2", "Soporte", 24, 1, new DiceSpec(1, 6),
+                    "Carta_5", "pecador_2", "Pecador 2", "Soporte", 240, 1, new DiceSpec(1, 6),
                     new AbilityDefinition(
                         "Pacto de Hierro", 2, new DiceSpec(1, 6), CombatTargetPattern.AdjacentAllies,
                         new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)),
@@ -102,7 +110,7 @@ namespace DescensoCartas3D.Combat
             return new BossDefinition(
                 "el_juez",
                 "El Juez",
-                100,
+                1000,
                 new DiceSpec(2, 8),
                 "Juicio Encadenado",
                 3,

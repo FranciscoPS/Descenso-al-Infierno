@@ -126,8 +126,8 @@ namespace DescensoCartas3D.Tests.EditMode
         [Test]
         public void ExtraTurn_SecondActionSurvivesARewardOffer()
         {
-            // Arrange: con 10 PV, el primer golpe (6) cruza umbrales de recompensa del jefe.
-            CombatSession session = Start(_catalog, DefaultParty(), PassiveBoss(health: 10), random: new MaxRandom());
+            // Arrange: con 100 PV, el primer golpe (6 × 10 = 60) cruza umbrales de recompensa del jefe sin matarlo.
+            CombatSession session = Start(_catalog, DefaultParty(), PassiveBoss(health: 100), random: new MaxRandom());
             HeroCombatantState hero = session.CurrentHero;
             Succeeds(session.Execute(new UseItemCommand(CombatItemKind.ExtraTurn)), "Usar Turno extra");
             Succeeds(session.ConfirmItemUse(), "Confirmar Turno extra");
