@@ -2,7 +2,7 @@
 
 > **Epic**: Dados, multiplicadores y objetos (DAI-32)
 > **Jira**: DAI-34 — https://blackdoorstudios.atlassian.net/browse/DAI-34 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Feature
 > **Type**: Integration
 > **Estimate**: M
@@ -134,3 +134,18 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: `production/epics/dados-y-objetos/story-001-dai-33-escala-x10-y-multiplicador.md` (multiplicador con sumas)
 - Unlocks: None
+
+## Completion Notes
+**Completed**: 2026-12-01
+**Criteria**: 8/8 passing (AC-6: los anuncios cambiaron por decisión de Francisco; ya no dicen «+5 AL MULTIPLICADOR»)
+**Deviations**: fuera de la lista provisional: CombatController.cs, SpecialSlotTooltipUI.cs, CombatCommands.cs, CombatCardStatusUI.cs, CombatSessionFlowTests.cs, DiceRollTests.cs. El commit 95748ba incluyó también 4 atlas TMP `* SDF.asset` ajenos a la historia. El nombre del archivo, el ticket DAI-34 y Confluence siguen diciendo «Amparo».
+**Test Evidence**: waived at qa.level minimal; 285/285 EditMode en el clon; capturas en production/qa/evidence/story-002-dai-34-casillas-furia-y-amparo/
+**Reviewed by**: self, no independent review
+
+## Calls beyond the design
+- Furia roja y Guardia dorada (`CombatCatalog.CreateDefaultSlotEffects` y el asset) · kept 2026-12-01
+- Cifra, marca de la placa y anuncios en porcentaje del multiplicador base, calculado con `CombatCatalog.MultiplierPercent`; anuncio de Guardia «PRÓXIMO GOLPE ENEMIGO» (`CombatFeedbackVfx`, `CombatCardStatusUI`) · kept 2026-12-01
+- «GUARDIA EVITA N» sobre la carta y en el título (`CombatFeedbackVfx`) · kept 2026-12-01
+- La Furia no se gasta con el Cañón de cristal ni con objetos (`CombatSession`) · kept 2026-12-01
+- Un héroe inmune no gasta su Guardia (`CombatSession.ApplyPreparedBossDamage`) · kept 2026-12-01
+- La Puerta de Baldur se queda en puntos, «×15 · FURIA +5» (`CombatRollUI`) · kept 2026-12-01

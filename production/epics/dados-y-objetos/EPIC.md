@@ -39,7 +39,7 @@ Del mismo feedback, en otros épicos: DAI-40 (gameplay-juez), DAI-41 y DAI-42 (l
 | # | Story | Type | Status | ADR |
 |---|-------|------|--------|-----|
 | 001 | DAI-33 — Escala ×10 y multiplicador visible | Integration | Complete | N/A (minimal) |
-| 002 | DAI-34 — Casillas Furia y Amparo | Integration | Ready | N/A (minimal) |
+| 002 | DAI-34 — Casillas Furia y Amparo | Integration | Complete | N/A (minimal) |
 | 003 | DAI-35 — Diez objetos nuevos | Integration | Ready | N/A (minimal) |
 | 004 | DAI-36 — Dos objetos por umbral | Integration | Ready | N/A (minimal) |
 | 005 | DAI-37 — Salvación ante un golpe letal | Integration | Ready | N/A (minimal) |
