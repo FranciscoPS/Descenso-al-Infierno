@@ -20,6 +20,7 @@ namespace DescensoCartas3D.Combat
 
         private CombatController _boundController;
         private RectTransform _root;
+        private ModalDismiss _dismiss;
 
         private void Awake()
         {
@@ -109,8 +110,7 @@ namespace DescensoCartas3D.Combat
                 itemCard.SetRestSiblingIndex(0);
                 itemCard.SetRestPose(Vector2.zero, 0f, 1f, true);
             }
-            if (view.confirmButton != null) view.confirmButton.interactable = true;
-            if (view.cancelButton != null) view.cancelButton.interactable = true;
+            SetButtonsInteractable(true);
         }
 
         /// <summary>Find the authored panel (scene instance or Resources prefab) and hook its buttons. Nothing is built here.</summary>
@@ -132,6 +132,12 @@ namespace DescensoCartas3D.Combat
                 view.cancelButton.onClick.RemoveListener(OnCancel);
                 view.cancelButton.onClick.AddListener(OnCancel);
             }
+            _dismiss = _root.GetComponent<ModalDismiss>();
+            if (_dismiss != null)
+            {
+                _dismiss.Dismissed -= OnCancel;
+                _dismiss.Dismissed += OnCancel;
+            }
             _root.gameObject.SetActive(false);
         }
 
@@ -141,8 +147,10 @@ namespace DescensoCartas3D.Combat
             controller?.ConfirmItemUse();
         }
 
+        /// <summary>Cancelar (también con [X], clic afuera y Escape): el objeto no se gasta.</summary>
         private void OnCancel()
         {
+            if (view.cancelButton != null && !view.cancelButton.interactable) return;
             SetButtonsInteractable(false);
             controller?.CancelItemUse();
         }
@@ -152,6 +160,7 @@ namespace DescensoCartas3D.Combat
             if (view == null) return;
             if (view.confirmButton != null) view.confirmButton.interactable = interactable;
             if (view.cancelButton != null) view.cancelButton.interactable = interactable;
+            if (_dismiss != null) _dismiss.Interactable = interactable;
         }
 
         private CombatItemDefinition ResolveDefinition(CombatItemKind kind)

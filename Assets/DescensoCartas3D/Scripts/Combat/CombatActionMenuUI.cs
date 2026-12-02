@@ -310,6 +310,22 @@ namespace DescensoCartas3D.Combat
             abilityButton.onClick.AddListener(OnAbility);
             moveButton.onClick.AddListener(OnMove);
             returnButton.onClick.AddListener(BeginClose);
+            // [X] y clic afuera hacen lo mismo que Regresar (Escape ya lo atiende Update).
+            ModalDismiss dismiss = detailRoot.GetComponent<ModalDismiss>();
+            if (dismiss != null)
+            {
+                dismiss.Dismissed -= OnDismissDetail;
+                dismiss.Dismissed += OnDismissDetail;
+            }
+        }
+
+        private void OnDismissDetail() => BeginClose();
+
+        /// <summary>La [X] y el clic afuera no se pueden usar mientras la carta vuela (gris).</summary>
+        private void SyncDismissInteractable()
+        {
+            ModalDismiss dismiss = detailRoot != null ? detailRoot.GetComponent<ModalDismiss>() : null;
+            if (dismiss != null) dismiss.Interactable = _flight == null;
         }
 
         private void UnbindButtons()
@@ -318,6 +334,8 @@ namespace DescensoCartas3D.Combat
             if (abilityButton != null) abilityButton.onClick.RemoveListener(OnAbility);
             if (moveButton != null) moveButton.onClick.RemoveListener(OnMove);
             if (returnButton != null) returnButton.onClick.RemoveListener(BeginClose);
+            ModalDismiss dismiss = detailRoot != null ? detailRoot.GetComponent<ModalDismiss>() : null;
+            if (dismiss != null) dismiss.Dismissed -= OnDismissDetail;
         }
 
         private void BindController()
@@ -480,6 +498,7 @@ namespace DescensoCartas3D.Combat
             // The hand steps aside so nothing of the interface crosses the card on its way to the front.
             CoverHand(true);
             _flight = CombatCardFlight.Launch(card, FlightCamera(), FlightLanding(), true, cardFlightSeconds, cardFlightTurns, cardFlightArc);
+            SyncDismissInteractable();
             _flightOpens = true;
             if (_flight == null) SetDetailVisibility(1f, true);
             PerformanceFrameBudget.RequestFullRate(cardFlightSeconds + detailFadeSeconds + 0.2f);
@@ -496,6 +515,7 @@ namespace DescensoCartas3D.Combat
             }
 
             _flight = CombatCardFlight.Launch(card, FlightCamera(), FlightLanding(), false, cardReturnSeconds, cardFlightTurns, cardFlightArc);
+            SyncDismissInteractable();
             if (_flight == null)
             {
                 CloseDetail();
@@ -581,6 +601,7 @@ namespace DescensoCartas3D.Combat
             if (_flight == null) return;
             _flight.Finish();
             _flight = null;
+            SyncDismissInteractable();
         }
 
         private void RefreshDetail()

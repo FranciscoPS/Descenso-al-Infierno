@@ -2,12 +2,12 @@
 
 > **Epic**: Legibilidad de la UI de combate (DAI-20)
 > **Jira**: DAI-41 — https://blackdoorstudios.atlassian.net/browse/DAI-41 (Tarea)
-> **Status**: Ready
+> **Status**: Complete
 > **Layer**: Presentation
 > **Type**: UI
 > **Estimate**: M
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-11-30
+> **Last Updated**: 2026-12-02
 
 ## Context
 
@@ -107,25 +107,23 @@ Propuesta de partida (la decide `/dev-story`):
 
 ## Files
 
-- Assets/DescensoCartas3D/Scripts/Combat/ModalDismiss.cs (nuevo)
+- Assets/DescensoCartas3D/Scripts/Combat/ModalDismiss.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatRollUI.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatItemConfirmationUI.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatItemOfferUI.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatActionMenuUI.cs
-- Assets/DescensoCartas3D/Scripts/Combat/Vistas/CombatCardDetailView.cs
-- Assets/DescensoCartas3D/Scripts/TableInteractionController.cs
 - Assets/DescensoCartas3D/Scripts/Menus/MenuScreen.cs
-- Assets/DescensoCartas3D/Scripts/Menus/OptionsPanel.cs
-- Assets/DescensoCartas3D/Editor/ModalDismissInstaller.cs (nuevo)
+- Assets/DescensoCartas3D/Scripts/Menus/MenuEscapeKey.cs
+- Assets/DescensoCartas3D/Editor/ModalDismissInstaller.cs
+- Assets/DescensoCartas3D/Resources/UI/Belmont/BotonCerrar.prefab
 - Assets/DescensoCartas3D/Resources/UI/VentanaTirada.prefab
 - Assets/DescensoCartas3D/Resources/UI/ConfirmacionObjeto.prefab
 - Assets/DescensoCartas3D/Resources/UI/DetalleCarta.prefab
 - Assets/DescensoCartas3D/Resources/UI/OfertaObjetos.prefab
-- Assets/DescensoCartas3D/Scenes/MesaAuto.unity
-- Assets/Tests/EditMode/Editor/ModalDismissTests.cs (nuevo)
+- Assets/DescensoCartas3D/Prefabs/UI/Menus/MenuPausa.prefab
+- Assets/DescensoCartas3D/Prefabs/UI/Menus/Opciones.prefab
+- Assets/Tests/EditMode/Editor/ModalDismissTests.cs
 - README.md
-
----
 
 ## QA Test Cases
 
@@ -160,3 +158,20 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: None
 - Unlocks: `production/epics/dados-y-objetos/story-005-dai-37-salvacion-ante-golpe-letal.md`
+
+---
+
+## Completion Notes
+**Completed**: 2026-12-02
+**Criteria**: 8/8 passing (AC-3, AC-4 y AC-7 por confirmación de Francisco con el ratón en Play; AC-1, 2, 5, 6 y 8 medidos en una partida en Play con clics simulados y con capturas)
+**Deviations**: Tres archivos fuera de la lista original, autorizados por Francisco el 2026-12-02 y ya en `## Files`: `Prefabs/UI/Menus/MenuPausa.prefab`, `Prefabs/UI/Menus/Opciones.prefab` y `Scripts/Menus/MenuEscapeKey.cs`. `BotonCerrar.prefab` es el prefab que proponía la historia. `TableInteractionController`, `CombatCardDetailView` y `OptionsPanel` no hicieron falta.
+**Test Evidence**: capturas en el comentario de cierre de DAI-41 (ver `production/qa/evidence/story-001-dai-41-cerrar-ventanas-con-x-evidence.md`); 351 de 351 tests EditMode, con los 5 de `ModalDismissTests`
+**Reviewed by**: self, no independent review (`unity-ui-specialist` revisó el uso de la API de Unity; no es la revisión de código del framework)
+
+## Calls beyond the design
+- La [X] mide 60×60 y va centrada sobre la esquina del panel; en la recompensa, a 16 de la esquina de la pantalla (`Editor/ModalDismissInstaller.cs`) · kept 2026-12-02
+- Placa oscura teñida de carmesí con una X en Cinzel 34; pausa y Opciones usan el mismo botón que el combate (`Resources/UI/Belmont/BotonCerrar.prefab`) · kept 2026-12-02
+- VER RECOMPENSA abajo al centro, a 70 de alto (`Resources/UI/OfertaObjetos.prefab`) · kept 2026-12-02
+- Con la recompensa escondida, Esc abre la pausa (`Scripts/Combat/ModalDismiss.cs`, `CombatItemOfferUI.cs`) · kept 2026-12-02
+- Con la Puerta de Baldur abierta, Esc acepta la tirada y no abre la pausa (`Scripts/Menus/MenuEscapeKey.cs`) · kept 2026-12-02
+- La [X] queda gris con una confirmación encima de la tirada y mientras la carta vuela en el detalle (`CombatRollUI.cs`, `CombatActionMenuUI.cs`) · kept 2026-12-02

@@ -1,0 +1,16 @@
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/ModalDismiss.cs 5dcb5ece510ecb77ecabb826e821f358810484ee
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatRollUI.cs 2144f48c88d497780954edea0917d94490acf1cf
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatItemConfirmationUI.cs 250d3caae9f3d3930de6a1d5dbe9f02b2e1e95b6
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatItemOfferUI.cs 85a2055d0657d774adfc9494f783a7957abb76b8
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatActionMenuUI.cs aa29e5da2f009eb82dce6c00f679ad38dc994c17
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Menus/MenuScreen.cs e3ba733906bdea1abbb3a632a6546a5c8d441443
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Menus/MenuEscapeKey.cs 2f3bc1588da06c5c3072deb5e967abb691a07175
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/ModalDismissInstaller.cs 16dcbd5d051417087bb86be3a9b43a3462701007
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/UI/Belmont/BotonCerrar.prefab 527c94437cfa945f6192ad1fbb9dc15333119b4c
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/UI/VentanaTirada.prefab 0a29581c9101e1e16a366602c7b457e082a65701
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/UI/ConfirmacionObjeto.prefab 697e4e668775224b0c9246b97ed1f2d0bf26a721
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/UI/DetalleCarta.prefab c35f9d32d097e86ff9236d9c18e0b9159f4c346d
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/UI/OfertaObjetos.prefab 4877485cad1654092f760ea0a2eddc23d3863d6c
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Prefabs/UI/Menus/MenuPausa.prefab f039d80c175ff0493b10cc5df7e56de4989a1ab4
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Prefabs/UI/Menus/Opciones.prefab c6d5bf0fbca5b87e738d3135f15c9713b7d8022a
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/ModalDismissTests.cs e2943a970df5f9d6ed0568ed54b59207f95c908d

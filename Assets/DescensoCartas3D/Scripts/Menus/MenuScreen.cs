@@ -1,3 +1,4 @@
+using DescensoCartas3D.Combat;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -97,6 +98,9 @@ namespace DescensoCartas3D.Menus
         {
             if (_captured) return;
             _captured = true;
+            // [X] y clic afuera (pausa y Opciones) cierran como el botón Continuar / Volver.
+            ModalDismiss dismiss = GetComponentInChildren<ModalDismiss>(true);
+            if (dismiss != null) dismiss.Dismissed += Close;
             _group = GetComponent<CanvasGroup>();
             if (_group == null) _group = gameObject.AddComponent<CanvasGroup>();
             if (veil != null) _veilColor = veil.color;

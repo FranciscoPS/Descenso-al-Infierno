@@ -12,6 +12,8 @@ namespace DescensoCartas3D.Combat
     public sealed class CombatItemOfferUI : MonoBehaviour
     {
         public const string PrefabName = "OfertaObjetos";
+        /// <summary>Nombre del botón VER RECOMPENSA dentro del prefab (lo crea ModalDismissInstaller).</summary>
+        public const string ShowButtonName = "VerRecompensa";
 
         [SerializeField] private CombatController controller;
         [SerializeField] private Canvas canvas;
@@ -23,6 +25,10 @@ namespace DescensoCartas3D.Combat
         private RectTransform _root;
         private ItemRewardOffer _currentOffer;
         private int _selectedIndex = -1;
+        private bool _hidden;
+        private Button _showButton;
+        private Image _veil;
+        private ModalDismiss _dismiss;
 
         private void Awake()
         {
@@ -48,6 +54,7 @@ namespace DescensoCartas3D.Combat
             if (_root != null) _root.gameObject.SetActive(false);
             _currentOffer = null;
             _selectedIndex = -1;
+            _hidden = false;
         }
 
         private void OnDestroy()
@@ -105,6 +112,8 @@ namespace DescensoCartas3D.Combat
             }
 
             _root.SetAsLastSibling();
+            if (changed) _hidden = false;
+            ApplyHidden();
             if (view.titleText != null) view.titleText.text = offer.Title;
             if (view.promptText != null) view.promptText.text = offer.Prompt;
             RefreshCards(offer, changed);
@@ -182,6 +191,35 @@ namespace DescensoCartas3D.Combat
             RefreshConfirmButton(_currentOffer);
         }
 
+        /// <summary>
+        /// La [X] de la recompensa (y Escape) la esconde para mirar la mesa: el velo y todo el contenido se apagan, sin
+        /// raycasts, y solo queda el botón VER RECOMPENSA. La elección sigue pendiente y el combate espera.
+        /// </summary>
+        private void OnShow() => SetHidden(false);
+
+        private void OnDismiss() => SetHidden(true);
+
+        private void SetHidden(bool hidden)
+        {
+            if (_hidden == hidden) return;
+            _hidden = hidden;
+            ApplyHidden();
+        }
+
+        private void ApplyHidden()
+        {
+            if (_veil != null) _veil.enabled = !_hidden;
+            // Escondida, la ventana deja de contar para Escape: Escape abre la pausa. Al volver, vuelve a contar.
+            if (_dismiss != null) _dismiss.EscapeSuspended = _hidden;
+            for (int i = 0; i < _root.childCount; i++)
+            {
+                Transform child = _root.GetChild(i);
+                bool isShowButton = _showButton != null && child == _showButton.transform;
+                bool active = isShowButton ? _hidden : !_hidden;
+                if (child.gameObject.activeSelf != active) child.gameObject.SetActive(active);
+            }
+        }
+
         private void OnConfirm()
         {
             if (_currentOffer == null || controller == null) return;
@@ -199,6 +237,23 @@ namespace DescensoCartas3D.Combat
             if (view == null) view = CombatUIViews.Resolve<CombatItemOfferView>(canvas.transform, PrefabName);
             if (view == null) return;
             _root = (RectTransform)view.transform;
+            _veil = _root.GetComponent<Image>();
+            Transform show = _root.Find(ShowButtonName);
+            if (show != null)
+            {
+                _showButton = show.GetComponent<Button>();
+                if (_showButton != null)
+                {
+                    _showButton.onClick.RemoveListener(OnShow);
+                    _showButton.onClick.AddListener(OnShow);
+                }
+            }
+            _dismiss = _root.GetComponent<ModalDismiss>();
+            if (_dismiss != null)
+            {
+                _dismiss.Dismissed -= OnDismiss;
+                _dismiss.Dismissed += OnDismiss;
+            }
 
             if (view.cardsRoot != null)
             {

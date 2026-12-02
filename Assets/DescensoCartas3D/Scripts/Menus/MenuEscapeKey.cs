@@ -54,6 +54,9 @@ namespace DescensoCartas3D.Menus
                 if (blocker != null && blocker.isActiveAndEnabled) blocked = true;
             EscapeAction action = Decide(options != null && options.IsOpen, pauseMenu != null,
                 pauseMenu != null && pauseMenu.IsOpen, blocked, CombatUsesEscape());
+            // Una ventana con [X] (Puerta de Baldur, confirmación, recompensa) usa Escape como su [X], salvo con una
+            // pantalla de fin abierta o si el combate ya usa Escape para otra cosa (carta sostenida, detalle, elegir héroe).
+            if (action == EscapeAction.None && !blocked && !CombatUsesEscapeOutsideModals()) ModalDismiss.TryEscape();
             switch (action)
             {
                 case EscapeAction.CloseOptions:
@@ -82,8 +85,11 @@ namespace DescensoCartas3D.Menus
             return EscapeAction.OpenPause;
         }
 
-        /// <summary>Si el combate tiene abierto algo que Escape cierra o cancela.</summary>
-        private bool CombatUsesEscape()
+        /// <summary>Si el combate tiene abierto algo que Escape cierra o cancela (ventanas con [X] incluidas).</summary>
+        private bool CombatUsesEscape() => ModalDismiss.EscapeModalOpen || CombatUsesEscapeOutsideModals();
+
+        /// <summary>Los usos de Escape que no son una ventana con [X]: carta sostenida, detalle abierto, elegir héroe.</summary>
+        private bool CombatUsesEscapeOutsideModals()
         {
             if (!_searched)
             {

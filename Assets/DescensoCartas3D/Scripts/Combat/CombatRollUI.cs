@@ -56,6 +56,7 @@ namespace DescensoCartas3D.Combat
         private bool _wasVisible;
         private bool _hasPhysicalPresentation;
         private float _totalPulse;
+        private ModalDismiss _dismiss;
 
         public bool IsPresentingDice => _displayedRoll != null && _hasPhysicalPresentation
                                          && _diceStage != null && !_diceStage.IsComplete;
@@ -174,7 +175,7 @@ namespace DescensoCartas3D.Combat
                 bool enteringStage = !_diceStage.gameObject.activeSelf;
                 _diceStage.RefreshPresentation();
                 _diceStage.Show();
-                if (view.confirmButton != null) view.confirmButton.interactable = false;
+                SetConfirmInteractable(false);
                 if (enteringStage && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
                 _wasVisible = false;
                 return;
@@ -186,7 +187,7 @@ namespace DescensoCartas3D.Combat
             RefreshEquation(pending);
             RefreshEffect(session, pending);
             RefreshItems(session);
-            if (view.confirmButton != null) view.confirmButton.interactable = !session.PendingItemConfirmation.HasValue;
+            SetConfirmInteractable(!session.PendingItemConfirmation.HasValue);
             if (view.confirmLabel != null) view.confirmLabel.text = $"ACEPTAR  ·  {pending.Roll.Total}";
             if (view.hintText != null)
                 view.hintText.text = _rollItems.Count > 0 ? "Usa un objeto o acepta." : "Acepta para resolver.";
@@ -519,11 +520,21 @@ namespace DescensoCartas3D.Combat
             Refresh();
         }
 
+        /// <summary>[X], clic afuera y Escape: aceptan el resultado tal como está, igual que ACEPTAR.</summary>
+        private void OnDismiss() => OnConfirm();
+
         private void OnConfirm()
         {
             if (view.confirmButton == null || !view.confirmButton.interactable || IsPresentingDice) return;
-            view.confirmButton.interactable = false;
+            SetConfirmInteractable(false);
             controller?.ConfirmRoll();
+        }
+
+        /// <summary>ACEPTAR y la [X] se activan y se apagan juntos (la [X] acepta lo mismo).</summary>
+        private void SetConfirmInteractable(bool interactable)
+        {
+            if (view.confirmButton != null) view.confirmButton.interactable = interactable;
+            if (_dismiss != null) _dismiss.Interactable = interactable;
         }
 
         private CombatItemDefinition ResolveDefinition(CombatItemKind kind)
@@ -585,6 +596,12 @@ namespace DescensoCartas3D.Combat
                 if (view.confirmLabel == null) view.confirmLabel = view.confirmButton.GetComponentInChildren<Text>(true);
                 view.confirmButton.onClick.RemoveListener(OnConfirm);
                 view.confirmButton.onClick.AddListener(OnConfirm);
+            }
+            _dismiss = _root.GetComponent<ModalDismiss>();
+            if (_dismiss != null)
+            {
+                _dismiss.Dismissed -= OnDismiss;
+                _dismiss.Dismissed += OnDismiss;
             }
             _root.gameObject.SetActive(false);
         }
