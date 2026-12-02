@@ -158,7 +158,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 **Completed**: 2026-12-02
 **Criteria**: 7/7 passing (AC-1, AC-3 y AC-5 confirmados por Francisco en el editor)
 **Deviations**: None. Out of scope for awareness: cambios sin commit de DAI-46 (cadenas), la suite y DAI-31
-**Test Evidence**: `StatusMarkTooltipTests` (EditMode 346/346); capturas en `production/qa/evidence/story-003-dai-44-tooltips-de-las-marcas/` (sello sin cambios); sign-off en `story-003-dai-44-tooltips-de-las-marcas-evidence.md`
+**Test Evidence**: `StatusMarkTooltipTests` (EditMode 346/346); capturas en el comentario de cierre de DAI-44 (https://blackdoorstudios.atlassian.net/browse/DAI-44?focusedCommentId=10100); sello sin cambios al cerrar; sign-off en `story-003-dai-44-tooltips-de-las-marcas-evidence.md`
 **Reviewed by**: self, no independent review
 
 ## Calls beyond the design

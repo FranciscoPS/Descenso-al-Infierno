@@ -2,12 +2,12 @@
 
 > **Epic**: Gameplay: carta del Juez (DAI-22)
 > **Jira**: DAI-43 — https://blackdoorstudios.atlassian.net/browse/DAI-43 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Feature
 > **Type**: Integration
 > **Estimate**: M
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-12-01
+> **Last Updated**: 2026-12-02
 
 ## Context
 
@@ -56,24 +56,24 @@ Decisiones del mismo día: aplicar el arreglo tal como se probó, con la marca d
 
 *Del pedido de Francisco del 2026-12-01:*
 
-- [ ] **AC-1 Momento**: el golpe llega cuando termina el turno del héroe cuyo ataque metió al Juez en una fase que golpea:
+- [x] **AC-1 Momento**: el golpe llega cuando termina el turno del héroe cuyo ataque metió al Juez en una fase que golpea:
   - después de que ese héroe se mueva, use objetos y elija la recompensa que haya abierto ese golpe;
   - antes del turno siguiente, sin cambiar la ronda ni el orden.
 
   Si ese héroe era el último de la ronda, el golpe va justo antes del turno del Juez, y ese turno se juega entero y sin otro golpe. Pasa una sola vez por fase, aunque un golpe cruce dos umbrales, y no pasa si el combate ya terminó.
-- [ ] **AC-2 Casillas normales**: todas las cartas de héroes vivos caen en casillas libres sin efecto disponible. Ninguna cae en una casilla especial. Si no hay casillas normales para todas (cada una distinta de la suya), no hay golpe y el turno siguiente empieza enseguida.
-- [ ] **AC-3 Sin coste**: el golpe sigue sin hacer daño ni tocar escudos o PV. No gasta acciones del Juez ni el movimiento de ningún héroe. No adelanta su ciclo de cadenas y Juicio Encadenado. Los encadenados vuelan y siguen encadenados, y los caídos no se mueven.
-- [ ] **AC-4 Lectura**: en la mesa se ve igual que en DAI-27: carga, golpe, vuelo y aterrizaje. El turno siguiente empieza cuando las cartas ya cayeron.
-- [ ] **AC-5 Datos**: `BossPhaseDefinition.cardsOnSpecial` queda en 0 por defecto, en *Veredicto final* (`DefaultCombatCatalog.asset`) y en el generador de valores por defecto (`CombatCatalog`). El campo sigue en el Inspector: con un valor mayor que 0, como mucho esa cantidad de cartas cae en especial.
-- [ ] **AC-6 Tests**: `BossQuakeTests` cubre en EditMode:
+- [x] **AC-2 Casillas normales**: todas las cartas de héroes vivos caen en casillas libres sin efecto disponible. Ninguna cae en una casilla especial. Si no hay casillas normales para todas (cada una distinta de la suya), no hay golpe y el turno siguiente empieza enseguida.
+- [x] **AC-3 Sin coste**: el golpe sigue sin hacer daño ni tocar escudos o PV. No gasta acciones del Juez ni el movimiento de ningún héroe. No adelanta su ciclo de cadenas y Juicio Encadenado. Los encadenados vuelan y siguen encadenados, y los caídos no se mueven.
+- [x] **AC-4 Lectura**: en la mesa se ve igual que en DAI-27: carga, golpe, vuelo y aterrizaje. El turno siguiente empieza cuando las cartas ya cayeron.
+- [x] **AC-5 Datos**: `BossPhaseDefinition.cardsOnSpecial` queda en 0 por defecto, en *Veredicto final* (`DefaultCombatCatalog.asset`) y en el generador de valores por defecto (`CombatCatalog`). El campo sigue en el Inspector: con un valor mayor que 0, como mucho esa cantidad de cartas cae en especial.
+- [x] **AC-6 Tests**: `BossQuakeTests` cubre en EditMode:
   - el golpe al terminar el turno del héroe, antes del turno siguiente;
   - el golpe del último héroe de la ronda, seguido del turno entero del Juez;
   - la recompensa antes del golpe;
   - nadie cae en especial;
   - sin casillas normales, no hay golpe;
   - una sola vez por fase, y nunca tras la victoria.
-- [ ] **AC-7 Placa del Juez**: la marca del veneno («−4», «−5»…) queda debajo de su placa, sobre el borde de su carta. No tapa la barra (con poca vida se ve el relleno que le queda) ni el número, y nada la tapa.
-- [ ] **AC-8 Placa del héroe**:
+- [x] **AC-7 Placa del Juez**: la marca del veneno («−4», «−5»…) queda debajo de su placa, sobre el borde de su carta. No tapa la barra (con poca vida se ve el relleno que le queda) ni el número, y nada la tapa.
+- [x] **AC-8 Placa del héroe**:
   - con los chips de recarga y escudo visibles y cifras ×10 («300/260», escudo 100), el número de vida y las cifras de los chips caben sin encimarse;
   - las marcas (Furia «+50%», Guardia «−50%», bonos, Fragmento de luz) se leen enteras, sin que la carta las tape.
 
@@ -146,7 +146,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
   - «después»: las mismas placas arregladas.
 - Al comentario de cierre de DAI-43 suben como máximo 2 capturas «antes» y 2 «después». Las imágenes no se commitean (ver `Docs/guia-de-trabajo.md`, sección «Evidencia visual y Jira»).
 
-**Status**: [ ] Not yet created
+**Status**: [x] Created
 
 ---
 
@@ -154,3 +154,14 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: DAI-27 (Complete)
 - Unlocks: DAI-28 (va justo después del golpe, en el mismo paso intercalado o en el turno del Juez)
+
+## Completion Notes
+**Completed**: 2026-12-02
+**Criteria**: 8/8 passing (AC-4 confirmed by Francisco in the editor)
+**Deviations**: None. Out of scope for awareness: uncommitted files of DAI-46 (chains) and the suite fixes
+**Test Evidence**: `BossQuakeTests` (EditMode 346/346); capturas de las placas (AC-7, AC-8) en el comentario de cierre de DAI-43 (https://blackdoorstudios.atlassian.net/browse/DAI-43?focusedCommentId=10098); sin sello: no se puede decir si son anteriores al código
+**Reviewed by**: self, no independent review
+
+## Calls beyond the design
+- Vida del héroe con Best Fit 30–43 y ajuste de línea; textos de chips con Best Fit 28–46 (`PlacaEstadoHeroe.prefab`) · kept 2026-12-02
+- Marca del Juez bajo su placa, 420 × 72, −6, z −60 (`PlacaEstadoJefe.prefab`) · kept 2026-12-02

@@ -141,7 +141,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 **Completed**: 2026-12-02
 **Criteria**: 8/8 passing
 **Deviations**: None
-**Test Evidence**: `BossQuakeTests` + `BossCycleTests` (EditMode 346/346); capturas en `production/qa/evidence/story-005-dai-45-cadenas-al-entrar-en-la-fase-2/` (sello sin cambios)
+**Test Evidence**: `BossQuakeTests` + `BossCycleTests` (EditMode 346/346); capturas en el comentario de cierre de DAI-45 (https://blackdoorstudios.atlassian.net/browse/DAI-45?focusedCommentId=10099); sello sin cambios al cerrar
 **Reviewed by**: self, no independent review
 
 ## Calls beyond the design

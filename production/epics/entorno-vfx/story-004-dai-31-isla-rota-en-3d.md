@@ -230,7 +230,7 @@ Tanda en batch sobre el proyecto real, con Unity cerrado:
 **Completed**: 2026-12-02
 **Criteria**: 8/8 passing (AC-1 a AC-5 confirmados por Francisco en el editor; AC-7 por la suite `ALL PASS`, solo mide scripts, no GPU)
 **Deviations**: None. Out of scope for awareness: cambios sin commit de DAI-46 (cadenas) y de la suite
-**Test Evidence**: `IslaRotaTests` + `EscaladaJuezTests` (EditMode 346/346); capturas en `production/qa/evidence/story-004-dai-31-isla-rota-en-3d/` (sello sin cambios); sign-off en `story-004-dai-31-isla-rota-en-3d-evidence.md`
+**Test Evidence**: `IslaRotaTests` + `EscaladaJuezTests` (EditMode 346/346); capturas en el comentario de cierre de DAI-31 (https://blackdoorstudios.atlassian.net/browse/DAI-31?focusedCommentId=10101); sello sin cambios al cerrar; sign-off en `story-004-dai-31-isla-rota-en-3d-evidence.md`
 **Reviewed by**: self, no independent review
 
 ## Calls beyond the design
