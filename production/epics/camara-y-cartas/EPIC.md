@@ -20,12 +20,13 @@ combate (`readHold` 4 s).
 
 Del brief, paso 0 del Build order, en el orden del backlog de Jira:
 
-- DAI-10 — Zoom out de cámara al posicionar una carta
-- DAI-16 — Animación de la carta desde el tablero hasta la vista de acciones
-- DAI-17 — Animación de zoom y focus más cercano a la carta con turno activo
+- DAI-10 — Zoom out de cámara al posicionar una carta (Listo)
+- DAI-16 — Animación de la carta desde el tablero hasta la vista de acciones (Listo)
+- DAI-17 — Animación de zoom y focus más cercano a la carta con turno activo (Listo)
 
 DAI-10, DAI-16 y DAI-17 están hechos en el código (cámara dirigida y vuelo de la carta, commits
-`b1e04a9`, `ad0f343` y `730f522`), pero se trabajaron sin historia y siguen abiertos en Jira.
+`b1e04a9`, `90e6622`, `ad0f343` y `730f522`). Se trabajaron sin historia y quedaron en *Listo* en Jira
+el 2026-12-02, tras revisar el código y la escena.
 
 Del feedback de playtest del 2026-11-28:
 

@@ -19,6 +19,9 @@ Del brief, paso 0 del Build order:
 
 - DAI-8 — Quitar el cuadro de log para el playtest y ponerlo en una variable en Inspector
 
+A medias (revisado el 2026-12-02): el cuadro no se ve, porque `RegistroCombate` está desactivado en
+`MesaAuto` desde el commit `e11a0b0`. Falta la variable en el Inspector de `CombatController`.
+
 ## Definition of Done
 
 - La historia implementada, revisada y cerrada con `/story-done`
