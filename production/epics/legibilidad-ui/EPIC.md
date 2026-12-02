@@ -5,7 +5,7 @@
 > **Architecture Module**: UI de combate (`Scripts/Combat/*UI.cs`, `Scripts/Combat/Vistas/`, prefabs en `Resources/UI`, `CombatUITheme`)
 > **Status**: Ready
 > **Jira**: DAI-20 — https://blackdoorstudios.atlassian.net/browse/DAI-20
-> **Stories**: story-001 (DAI-41) — Ready; story-002 (DAI-42) — Ready; story-003 (DAI-44) — In Progress; el resto del alcance, sin historia todavía
+> **Stories**: story-001 (DAI-41) — Ready; story-002 (DAI-42) — Ready; story-003 (DAI-44) — Complete; el resto del alcance, sin historia todavía
 
 ## Overview
 
@@ -43,7 +43,7 @@ Del feedback de Francisco del 2026-11-30 (el resto de ese feedback está en el �
 
 Del feedback de Francisco del 2026-12-02:
 
-- DAI-44 — Tooltip al pasar el puntero por las marcas y chips de las placas → `story-003-dai-44-tooltips-de-las-marcas.md` (In Progress)
+- DAI-44 — Tooltip al pasar el puntero por las marcas y chips de las placas → `story-003-dai-44-tooltips-de-las-marcas.md` (Complete)
 
 ## Stories
 
@@ -51,7 +51,7 @@ Del feedback de Francisco del 2026-12-02:
 |---|-------|------|--------|-----|
 | 001 | DAI-41 — Cerrar ventanas con clic afuera y con un botón [X] | UI | Ready | N/A (minimal) |
 | 002 | DAI-42 — Marcas de umbral en la barra de vida del Juez | UI | Ready | N/A (minimal) |
-| 003 | DAI-44 — Tooltip al pasar el puntero por las marcas y chips de las placas | UI | In Progress | N/A (minimal) |
+| 003 | DAI-44 — Tooltip al pasar el puntero por las marcas y chips de las placas | UI | Complete | N/A (minimal) |
 
 ## Definition of Done
 

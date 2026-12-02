@@ -2,7 +2,7 @@
 
 > **Epic**: Legibilidad de la UI de combate (DAI-20)
 > **Jira**: DAI-44 — https://blackdoorstudios.atlassian.net/browse/DAI-44 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Presentation
 > **Type**: UI
 > **Estimate**: M
@@ -58,16 +58,16 @@ Ninguno tiene tooltip. Las casillas especiales sí: `SpecialSlotTooltipUI` con `
 
 *De la decisión de Francisco del 2026-12-02:*
 
-- [ ] **AC-1 Hover**: al pasar el puntero por cualquier marca de una placa (héroe o Juez), o por el chip de escudo o el de recarga, aparece junto al puntero un panel con el estilo de `TooltipCasilla`: nombre, valor actual, qué hace y cuándo se gasta. Al salir, desaparece.
-- [ ] **AC-2 Las nueve**: protección, acción extra, Pacto, bono de tirada, Furia, Guardia, veneno, escudo y recarga tienen cada una su texto. Las de porcentaje se leen como en la marca («+50 %»).
-- [ ] **AC-3 Valor vivo**: el valor del panel es el que muestra la marca, también con la placa retenida durante un beat. Si cambia con el panel abierto, el panel cambia.
-- [ ] **AC-4 Inspector**: el nombre, el «qué hace» y el «cuándo se gasta» de cada marca se editan en el prefab del tooltip, con un hueco para el valor. El código no lleva textos para el jugador.
-- [ ] **AC-5 Sin estorbo**:
+- [x] **AC-1 Hover**: al pasar el puntero por cualquier marca de una placa (héroe o Juez), o por el chip de escudo o el de recarga, aparece junto al puntero un panel con el estilo de `TooltipCasilla`: nombre, valor actual, qué hace y cuándo se gasta. Al salir, desaparece.
+- [x] **AC-2 Las nueve**: protección, acción extra, Pacto, bono de tirada, Furia, Guardia, veneno, escudo y recarga tienen cada una su texto. Las de porcentaje se leen como en la marca («+50 %»).
+- [x] **AC-3 Valor vivo**: el valor del panel es el que muestra la marca, también con la placa retenida durante un beat. Si cambia con el panel abierto, el panel cambia.
+- [x] **AC-4 Inspector**: el nombre, el «qué hace» y el «cuándo se gasta» de cada marca se editan en el prefab del tooltip, con un hueco para el valor. El código no lleva textos para el jugador.
+- [x] **AC-5 Sin estorbo**:
   - el panel no tapa la marca y no sale de la pantalla;
   - no bloquea clics en cartas, casillas ni botones;
   - sobre una marca no aparece el tooltip de casilla.
-- [ ] **AC-6 Tests EditMode**: cada tipo de marca da su texto con su valor; el tipo de cada marca coincide con lo que pinta la placa.
-- [ ] **AC-7 Evidencia**: capturas retenidas, antes y después.
+- [x] **AC-6 Tests EditMode**: cada tipo de marca da su texto con su valor; el tipo de cada marca coincide con lo que pinta la placa.
+- [x] **AC-7 Evidencia**: capturas retenidas, antes y después.
 
 ---
 
@@ -144,7 +144,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 - EditMode, antes de ese ajuste: 342 de 342 en verde, con los 33 nuevos. Con cuatro errores metidos a propósito (valor mal pintado, escudo leído antes de tiempo, panel encima de la marca, una marca sin texto) fallaron 8 de los 33; el código quedó restaurado byte a byte.
 - Play: `VfxPartida.GrabarMarcas` explica las nueve clases y nada de la interfaz las tapa; `VfxPartida.Grabar` (partida guiada), 0 errores de ejecución.
 - Sin probar con un ratón de verdad: en batch no hay puntero, así que el tooltip se abre llamando al mismo código con el centro de cada marca. El hover, el clic sobre la carta con el panel abierto y el cambio de valor con el panel abierto los prueba Francisco.
-- `PerformanceValidation` (`Tools/PerformanceValidation/Run.ps1`): sin correr, espera el OK de Francisco.
+- `PerformanceValidation` (`Run.ps1`, 2026-12-02): la corrida normal y `-PlayerRulesOnly` pasan (`ALL PASS`); sin regresión.
 - Capturas en `production/qa/evidence/story-003-dai-44-tooltips-de-las-marcas/`: `antes_marcas_sin_tooltip.png`, `despues_guardia.png` y `despues_veneno_del_juez.png`. El «antes» sale de la build nueva, sin puntero: la anterior no mostraba nada al pasar por las marcas.
 
 ---
@@ -153,3 +153,14 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: None
 - Unlocks: None
+
+## Completion Notes
+**Completed**: 2026-12-02
+**Criteria**: 7/7 passing (AC-1, AC-3 y AC-5 confirmados por Francisco en el editor)
+**Deviations**: None. Out of scope for awareness: cambios sin commit de DAI-46 (cadenas), la suite y DAI-31
+**Test Evidence**: `StatusMarkTooltipTests` (EditMode 346/346); capturas en `production/qa/evidence/story-003-dai-44-tooltips-de-las-marcas/` (sello sin cambios); sign-off en `story-003-dai-44-tooltips-de-las-marcas-evidence.md`
+**Reviewed by**: self, no independent review
+
+## Calls beyond the design
+- Textos de las nueve marcas en `Resources/UI/TooltipMarca.prefab` · kept 2026-12-02
+- Panel junto al puntero (bajo la marca o encima si no cabe), canvas con orden 115 y mayor margen de texto que `TooltipCasilla` · kept 2026-12-02
