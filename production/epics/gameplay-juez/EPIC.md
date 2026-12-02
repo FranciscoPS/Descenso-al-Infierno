@@ -5,7 +5,7 @@
 > **Architecture Module**: Combate (`CombatController`, el `Jefe` de la escena con `PlacaEstadoJefe`, `Carta.prefab`)
 > **Status**: Ready
 > **Jira**: DAI-22 — https://blackdoorstudios.atlassian.net/browse/DAI-22
-> **Stories**: story-001 (DAI-9) — Complete; story-002 (DAI-27) — Complete; story-003 (DAI-40) — Ready; story-004 (DAI-43) — In Progress; story-005 (DAI-45) — In Progress; DAI-28 — sin historia todavía
+> **Stories**: story-001 (DAI-9) — Complete; story-002 (DAI-27) — Complete; story-003 (DAI-40) — Ready; story-004 (DAI-43) — Complete; story-005 (DAI-45) — Complete; DAI-28 — sin historia todavía
 
 ## Overview
 
@@ -37,11 +37,11 @@ Del feedback de Francisco del 2026-11-30 (el resto de ese feedback está en el �
 
 Del pedido de Francisco del 2026-12-01 (cambia el momento y el reparto de DAI-27):
 
-- DAI-43 — El golpe al suelo llega al terminar el turno del héroe que cambió la fase, y las cartas caen solo en casillas normales → `story-004-dai-43-golpe-al-terminar-el-turno.md` (In Progress)
+- DAI-43 — El golpe al suelo llega al terminar el turno del héroe que cambió la fase, y las cartas caen solo en casillas normales → `story-004-dai-43-golpe-al-terminar-el-turno.md` (Complete)
 
 Del pedido de Francisco del 2026-12-02 (reinicia el ciclo de cadenas al entrar en la fase 2):
 
-- DAI-45 — Al entrar en la fase 2, el Juez encadena en el acto y su siguiente turno abre con el Juicio Encadenado → `story-005-dai-45-cadenas-al-entrar-en-la-fase-2.md` (In Progress)
+- DAI-45 — Al entrar en la fase 2, el Juez encadena en el acto y su siguiente turno abre con el Juicio Encadenado → `story-005-dai-45-cadenas-al-entrar-en-la-fase-2.md` (Complete)
 
 ## Stories
 
@@ -50,8 +50,8 @@ Del pedido de Francisco del 2026-12-02 (reinicia el ciclo de cadenas al entrar e
 | 001 | DAI-9 — La carta del Juez muestra su arte en grande en la mesa | Visual/Feel | Complete | N/A (minimal) |
 | 002 | DAI-27 — El golpe del Juez reacomoda las cartas al cambiar de fase | Integration | Complete | N/A (minimal) |
 | 003 | DAI-40 — El Juez reparte sus golpes: el último golpeado cuenta la mitad | Logic | Ready | N/A (minimal) |
-| 004 | DAI-43 — El golpe al suelo llega al terminar el turno del héroe que cambió la fase | Integration | In Progress | N/A (minimal) |
-| 005 | DAI-45 — Al entrar en la fase 2, el Juez encadena en el acto y su siguiente turno abre con el Juicio Encadenado | Integration | In Progress | N/A (minimal) |
+| 004 | DAI-43 — El golpe al suelo llega al terminar el turno del héroe que cambió la fase | Integration | Complete | N/A (minimal) |
+| 005 | DAI-45 — Al entrar en la fase 2, el Juez encadena en el acto y su siguiente turno abre con el Juicio Encadenado | Integration | Complete | N/A (minimal) |
 
 ## Definition of Done
 

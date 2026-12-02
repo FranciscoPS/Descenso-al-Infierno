@@ -2,7 +2,7 @@
 
 > **Epic**: Gameplay: carta del Juez (DAI-22)
 > **Jira**: DAI-45 — https://blackdoorstudios.atlassian.net/browse/DAI-45 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Feature
 > **Type**: Integration
 > **Estimate**: S
@@ -48,14 +48,14 @@ Registro: ticket nuevo (DAI-45) en el épico del Juez.
 
 *Del pedido de Francisco del 2026-12-02 y sus tres respuestas:*
 
-- [ ] **AC-1 En el acto**: al entrar en una fase con `chainOnEnter`, el Juez encadena justo después de su golpe al suelo, en el mismo paso intercalado entre dos turnos (`BossTurn` sin héroe actual). Después la ronda sigue con el héroe que venía. No gasta acciones ni tira dados.
-- [ ] **AC-2 Ya encadenados**: los que ya estaban encadenados siguen así. Se suman otros, al azar entre los vivos libres, hasta las cadenas de la fase (2 en *Veredicto final*). Si ya están todas, no hay paso de cadenas.
-- [ ] **AC-3 El Juicio, lo siguiente**: el siguiente turno del Juez abre con el Juicio Encadenado sobre todos los encadenados. Si el héroe que cruzó el umbral era el último de la ronda, ese turno empieza enseguida, tras las cadenas.
-- [ ] **AC-4 Sin golpe al suelo**: si el golpe no tiene dónde caer, o la fase no golpea, el Juez encadena igual al terminar el turno de ese héroe.
-- [ ] **AC-5 El ciclo sigue**: tras ese Juicio, el ciclo cuenta desde él: un turno normal, el turno de cadenas y el del golpe, como al empezar el combate.
-- [ ] **AC-6 Datos**: `BossPhaseDefinition.chainOnEnter` es un campo del Inspector, activo en *Veredicto final* (`DefaultCombatCatalog.asset` y `CombatCatalog.CreateDefaultBoss`). Una fase sin él no cambia el ciclo.
-- [ ] **AC-7 Tests**: EditMode cubre AC-1 a AC-6, y `BossCycleTests` queda ajustado a la regla nueva.
-- [ ] **AC-8 En la mesa**: en Play se ven el golpe, el vuelo de las cartas, las cadenas y, en el siguiente turno del Juez, el Juicio, con la presentación de siempre.
+- [x] **AC-1 En el acto**: al entrar en una fase con `chainOnEnter`, el Juez encadena justo después de su golpe al suelo, en el mismo paso intercalado entre dos turnos (`BossTurn` sin héroe actual). Después la ronda sigue con el héroe que venía. No gasta acciones ni tira dados.
+- [x] **AC-2 Ya encadenados**: los que ya estaban encadenados siguen así. Se suman otros, al azar entre los vivos libres, hasta las cadenas de la fase (2 en *Veredicto final*). Si ya están todas, no hay paso de cadenas.
+- [x] **AC-3 El Juicio, lo siguiente**: el siguiente turno del Juez abre con el Juicio Encadenado sobre todos los encadenados. Si el héroe que cruzó el umbral era el último de la ronda, ese turno empieza enseguida, tras las cadenas.
+- [x] **AC-4 Sin golpe al suelo**: si el golpe no tiene dónde caer, o la fase no golpea, el Juez encadena igual al terminar el turno de ese héroe.
+- [x] **AC-5 El ciclo sigue**: tras ese Juicio, el ciclo cuenta desde él: un turno normal, el turno de cadenas y el del golpe, como al empezar el combate.
+- [x] **AC-6 Datos**: `BossPhaseDefinition.chainOnEnter` es un campo del Inspector, activo en *Veredicto final* (`DefaultCombatCatalog.asset` y `CombatCatalog.CreateDefaultBoss`). Una fase sin él no cambia el ciclo.
+- [x] **AC-7 Tests**: EditMode cubre AC-1 a AC-6, y `BossCycleTests` queda ajustado a la regla nueva.
+- [x] **AC-8 En la mesa**: en Play se ven el golpe, el vuelo de las cartas, las cadenas y, en el siguiente turno del Juez, el Juicio, con la presentación de siempre.
 
 ---
 
@@ -136,3 +136,13 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: DAI-43 (In Progress): el paso intercalado tras el turno del héroe
 - Unlocks: None (DAI-28 comparte el paso intercalado)
+
+## Completion Notes
+**Completed**: 2026-12-02
+**Criteria**: 8/8 passing
+**Deviations**: None
+**Test Evidence**: `BossQuakeTests` + `BossCycleTests` (EditMode 346/346); capturas en `production/qa/evidence/story-005-dai-45-cadenas-al-entrar-en-la-fase-2/` (sello sin cambios)
+**Reviewed by**: self, no independent review
+
+## Calls beyond the design
+- none beyond the design
