@@ -42,7 +42,9 @@ namespace DescensoCartas3D.Combat
         Defeat,
         Warning,
         /// <summary>The Judge's ground strike threw a hero's card to another slot (one event per card).</summary>
-        BossQuake
+        BossQuake,
+        /// <summary>A Guardia lowered a Judge strike on one hero; Amount is the damage that hero was spared.</summary>
+        Ward
     }
 
     public enum DamageType
@@ -61,6 +63,8 @@ namespace DescensoCartas3D.Combat
         public int Amount { get; }
         public int AbsorbedAmount { get; }
         public bool PreventedByImmunity { get; }
+        /// <summary>The effect behind a slot or ward event, so views never read the message to tell them apart.</summary>
+        public CombatEffectKind? EffectKind { get; }
 
         public CombatEvent(
             CombatEventType type,
@@ -70,7 +74,8 @@ namespace DescensoCartas3D.Combat
             CombatantState target = null,
             int amount = 0,
             int absorbedAmount = 0,
-            bool preventedByImmunity = false)
+            bool preventedByImmunity = false,
+            CombatEffectKind? effectKind = null)
         {
             Type = type;
             Round = round;
@@ -80,6 +85,7 @@ namespace DescensoCartas3D.Combat
             Amount = amount;
             AbsorbedAmount = absorbedAmount;
             PreventedByImmunity = preventedByImmunity;
+            EffectKind = effectKind;
         }
     }
 
@@ -207,6 +213,17 @@ namespace DescensoCartas3D.Combat
             int multiplier = Mathf.Max(1, (_baseMultiplier + _multiplierSum) * _multiplierFactor * Mathf.Max(1, extraFactor));
             return Mathf.Max(0, adjusted * multiplier);
         }
+
+        /// <summary>
+        /// What this roll would total with an extra sum on its multiplier, without changing it: the Judge's one roll is
+        /// shared by several heroes, and a Guardia only changes its own hero's part. Never below ×1.
+        /// </summary>
+        public int TotalWithMultiplierSum(int extraSum)
+            => Mathf.Max(0, AdjustedSubtotal * MultiplierWithSum(extraSum));
+
+        /// <summary>The multiplier this roll would have with an extra sum on it, never below ×1.</summary>
+        public int MultiplierWithSum(int extraSum)
+            => Mathf.Max(1, (_baseMultiplier + _multiplierSum + extraSum) * _multiplierFactor);
 
         /// <summary>Sets what the roll's multiplier starts at. The session does it once, to every roll it creates, from the catalog.</summary>
         internal void SetBaseMultiplier(int baseMultiplier)
@@ -397,6 +414,10 @@ namespace DescensoCartas3D.Combat
         public int AbilityCooldownRemaining { get; private set; }
         public int NextAttackBonus { get; private set; }
         public int NextRollBonus { get; private set; }
+        /// <summary>Pending sum on the multiplier of the next attack or ability roll (Furia, +5 each).</summary>
+        public int NextRollMultiplier { get; private set; }
+        /// <summary>Pending reduction on the multiplier of the next Judge strike against this hero (Guardia, 5 each); kept as a positive number.</summary>
+        public int IncomingBossReduction { get; private set; }
         public int BonusMoves { get; private set; }
         /// <summary>Main actions this hero still has on top of its own this turn ("Turno extra"); they expire when the turn ends.</summary>
         public int ExtraActions { get; private set; }
@@ -455,6 +476,30 @@ namespace DescensoCartas3D.Combat
         {
             int value = NextRollBonus;
             NextRollBonus = 0;
+            return value;
+        }
+
+        internal void AddNextRollMultiplier(int amount)
+        {
+            NextRollMultiplier += amount;
+        }
+
+        internal int ConsumeNextRollMultiplier()
+        {
+            int value = NextRollMultiplier;
+            NextRollMultiplier = 0;
+            return value;
+        }
+
+        internal void AddIncomingBossReduction(int amount)
+        {
+            IncomingBossReduction += amount;
+        }
+
+        internal int ConsumeIncomingBossReduction()
+        {
+            int value = IncomingBossReduction;
+            IncomingBossReduction = 0;
             return value;
         }
 

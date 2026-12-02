@@ -1,0 +1,14 @@
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatData.cs 6b134b2959c0a53ea3bd0eb9301f96c33c4b92a4
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatCatalog.cs 9044f69482a1256f91551cfe271d451914630491
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatDomain.cs 5a5942ef3741ca4aa6bd53570339c0b05ca3767a
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatCommands.cs 3bb99fb5f261103f29dff8b22e768b6f732e2fcc
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatSession.cs 0039d1d083c2b581a5ed4374a4463b632ffe6096
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatController.cs aea31b9d9a3d40ad33d7285c6ac2a98ece0475f7
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/SpecialSlotTooltipUI.cs 0a174531271fd471e23ca30890116119f5bca3ce
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatFeedbackVfx.cs 64043e0821d70fb5851d651ff9ba044119772215
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatCardStatusUI.cs 70367ce5a1d2dfda9f894bfb7329faca09ed7854
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/CombatData/DefaultCombatCatalog.asset a5c4f110f9fd05283e5b05f9c95a6ce164c2caf4
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/SpecialSlotTests.cs 3675d480948f2d353c72eff604e8c91d1225e446
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/CombatSessionFlowTests.cs e028c2dd364967b739a3ac0045e8d98bef2bf149
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/DiceRollTests.cs 20c90a18c1ec00d2acbe78bc768a3678f5825975
+Reviewed-Content-Hash: README.md 2a5192451d3f32d8e77560d20e81b41fb5ac98c6

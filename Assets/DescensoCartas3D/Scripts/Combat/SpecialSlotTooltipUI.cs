@@ -73,7 +73,7 @@ namespace DescensoCartas3D.Combat
             if (_visibleEffect != effect)
             {
                 _visibleEffect = effect;
-                tooltipText.text = $"<color=#{_headerHex}><b>{effect.DisplayName}</b></color>\n{effect.Description}";
+                tooltipText.text = $"<color=#{_headerHex}><b>{effect.DisplayName}</b></color>\n{effect.Describe(controller.BaseMultiplier)}";
             }
 
             PositionPanel(pointerPosition);

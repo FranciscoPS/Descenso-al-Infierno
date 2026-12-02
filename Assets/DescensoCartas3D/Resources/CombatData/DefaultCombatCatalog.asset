@@ -189,6 +189,28 @@ MonoBehaviour:
       kind: 3
       amountMode: 0
       fixedAmount: 0
+  - id: furia
+    displayName: Furia
+    color: {r: 0.82, g: 0.2, b: 0.18, a: 1}
+    dice:
+      count: 1
+      sides: 2
+      bonus: 0
+    effect:
+      kind: 6
+      amountMode: 1
+      fixedAmount: 5
+  - id: guardia
+    displayName: Guardia
+    color: {r: 0.95, g: 0.78, b: 0.3, a: 1}
+    dice:
+      count: 1
+      sides: 2
+      bonus: 0
+    effect:
+      kind: 7
+      amountMode: 1
+      fixedAmount: 5
   startingItems:
   - kind: 0
     displayName: Rebobinador temporal

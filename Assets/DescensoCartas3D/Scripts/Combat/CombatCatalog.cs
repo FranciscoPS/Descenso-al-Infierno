@@ -19,6 +19,14 @@ namespace DescensoCartas3D.Combat
 
         /// <summary>What every roll's multiplier starts at; never below ×1.</summary>
         public int BaseMultiplier => Mathf.Max(1, baseMultiplier);
+
+        /// <summary>
+        /// What a sum on the multiplier is worth as a share of the base, for the texts the player reads: +5 on a
+        /// base of ×10 is 50 (%). Rounded to a whole percent.
+        /// </summary>
+        public static int MultiplierPercent(int amount, int baseMultiplier)
+            => Mathf.RoundToInt(amount * 100f / Mathf.Max(1, baseMultiplier));
+
         public IReadOnlyList<HeroDefinition> Heroes => heroes ?? Array.Empty<HeroDefinition>();
         public BossDefinition Boss => boss;
         public IReadOnlyList<SlotEffectDefinition> SlotEffects => slotEffects ?? Array.Empty<SlotEffectDefinition>();
@@ -131,7 +139,13 @@ namespace DescensoCartas3D.Combat
                     new CombatEffectDefinition(CombatEffectKind.Heal, EffectAmountMode.RollTotal)),
                 new SlotEffectDefinition(
                     "baluarte", "Escudo", CombatColorPalette.Shield, new DiceSpec(1, 6),
-                    new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal))
+                    new CombatEffectDefinition(CombatEffectKind.Shield, EffectAmountMode.RollTotal)),
+                new SlotEffectDefinition(
+                    "furia", "Furia", CombatColorPalette.Damage, new DiceSpec(1, 2),
+                    new CombatEffectDefinition(CombatEffectKind.NextRollMultiplier, EffectAmountMode.Fixed, 5)),
+                new SlotEffectDefinition(
+                    "guardia", "Guardia", new Color(0.95f, 0.78f, 0.3f, 1f), new DiceSpec(1, 2),
+                    new CombatEffectDefinition(CombatEffectKind.IncomingBossMultiplier, EffectAmountMode.Fixed, 5))
             };
         }
 

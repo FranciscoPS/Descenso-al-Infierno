@@ -2,12 +2,12 @@
 
 > **Epic**: Dados, multiplicadores y objetos (DAI-32)
 > **Jira**: DAI-34 — https://blackdoorstudios.atlassian.net/browse/DAI-34 (Tarea)
-> **Status**: Ready
+> **Status**: In Progress
 > **Layer**: Feature
 > **Type**: Integration
 > **Estimate**: M
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-11-30
+> **Last Updated**: 2026-12-01
 
 ## Context
 
@@ -94,18 +94,18 @@ Propuesta de partida (la decide `/dev-story`):
 
 - Assets/DescensoCartas3D/Scripts/Combat/CombatData.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatCatalog.cs
-- Assets/DescensoCartas3D/Scripts/Combat/CombatSession.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatDomain.cs
-- Assets/DescensoCartas3D/Scripts/Combat/BoardCombatAdapter.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatCommands.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatSession.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatController.cs
+- Assets/DescensoCartas3D/Scripts/Combat/SpecialSlotTooltipUI.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatFeedbackVfx.cs
-- Assets/DescensoCartas3D/Scripts/Combat/CombatStatusPlate.cs
-- Assets/DescensoCartas3D/Scripts/Combat/Vistas/SpecialSlotTooltipView.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatCardStatusUI.cs
 - Assets/DescensoCartas3D/Resources/CombatData/DefaultCombatCatalog.asset
 - Assets/Tests/EditMode/Editor/SpecialSlotTests.cs
-- Assets/Tests/EditMode/Editor/CombatTestKit.cs
+- Assets/Tests/EditMode/Editor/CombatSessionFlowTests.cs
+- Assets/Tests/EditMode/Editor/DiceRollTests.cs
 - README.md
-
----
 
 ## QA Test Cases
 

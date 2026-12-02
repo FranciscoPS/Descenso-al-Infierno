@@ -22,7 +22,11 @@ namespace DescensoCartas3D.Combat
         Heal,
         Shield,
         NextAttackBonus,
-        NextRollBonus
+        NextRollBonus,
+        /// <summary>Adds to the multiplier of the hero's next attack or ability roll (Furia: +5).</summary>
+        NextRollMultiplier,
+        /// <summary>Takes away from the multiplier of the next Judge strike against the hero (Guardia: -5).</summary>
+        IncomingBossMultiplier
     }
 
     public enum EffectAmountMode
@@ -189,6 +193,10 @@ namespace DescensoCartas3D.Combat
                     return self ? $"+{amount} a su próximo ataque." : $"+{amount} al próximo ataque{to}.";
                 case CombatEffectKind.NextRollBonus:
                     return self ? $"+{amount} a su próxima tirada." : $"+{amount} a la próxima tirada{to}.";
+                case CombatEffectKind.NextRollMultiplier:
+                    return self ? $"+{amount} al multiplicador de su próxima tirada." : $"+{amount} al multiplicador de la próxima tirada{to}.";
+                case CombatEffectKind.IncomingBossMultiplier:
+                    return self ? $"−{amount} al multiplicador del próximo golpe del enemigo que reciba." : $"−{amount} al multiplicador del próximo golpe del enemigo{to}.";
                 default:
                     return "Efecto de habilidad no configurado.";
             }
@@ -390,7 +398,6 @@ namespace DescensoCartas3D.Combat
         public Color Color => color;
         public DiceSpec Dice => dice;
         public CombatEffectDefinition Effect => effect;
-        public string Description => BuildDescription();
 
         public SlotEffectDefinition(
             string id,
@@ -406,12 +413,20 @@ namespace DescensoCartas3D.Combat
             this.effect = effect;
         }
 
-        private string BuildDescription()
+        /// <summary>
+        /// The slot's tooltip line, written from the effect and its amount. A slot that changes the multiplier says it
+        /// as a share of <paramref name="baseMultiplier"/> (+5 on a base of ×10 reads "50%"), so the text follows the
+        /// catalog when either value changes.
+        /// </summary>
+        public string Describe(int baseMultiplier)
         {
             if (effect == null) return "Sin efecto configurado.";
-            string amount = effect.AmountMode == EffectAmountMode.RollTotal
-                ? dice.Notation
-                : effect.ResolveAmount(0).ToString();
+            bool rolled = effect.AmountMode == EffectAmountMode.RollTotal;
+            string amount = rolled ? dice.Notation : effect.ResolveAmount(0).ToString();
+            // The rules count the multiplier in points (+5); the player reads a share of the base (50%).
+            string share = rolled
+                ? amount
+                : $"un {CombatCatalog.MultiplierPercent(effect.ResolveAmount(0), baseMultiplier)}%";
 
             const string when = "Al entrar o empezar tu turno aquí: ";
             switch (effect.Kind)
@@ -428,6 +443,10 @@ namespace DescensoCartas3D.Combat
                     return $"{when}+{amount} a tu próximo ataque.";
                 case CombatEffectKind.NextRollBonus:
                     return $"{when}+{amount} a tu próxima tirada.";
+                case CombatEffectKind.NextRollMultiplier:
+                    return $"{when}agrega {share} al multiplicador de tu próxima tirada de ataque o habilidad.";
+                case CombatEffectKind.IncomingBossMultiplier:
+                    return $"{when}quita {share} al multiplicador del próximo golpe del enemigo contra ti.";
                 default:
                     return "Efecto especial al entrar o empezar tu turno aquí.";
             }

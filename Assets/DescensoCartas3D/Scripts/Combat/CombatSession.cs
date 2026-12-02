@@ -107,6 +107,8 @@ namespace DescensoCartas3D.Combat
         public int NextBossRollModifier => _nextBossRollModifier;
         public ItemRewardOffer ActiveRewardOffer { get; private set; }
         public CombatPhase Phase => _state.Phase;
+        /// <summary>What every roll's multiplier starts at in this combat: the catalog's base (×10 in the game).</summary>
+        public int BaseMultiplier => _catalog.BaseMultiplier;
         public int Round { get; private set; }
         public int BossActionBudget => _bossActionBudget;
         public int BossActionsExecuted => _bossActionsExecuted;
@@ -633,6 +635,7 @@ namespace DescensoCartas3D.Combat
             int rollBonus = CurrentHero.ConsumeNextRollBonus();
             if (attackBonus != 0) roll.AddModifier("Pacto", attackBonus);
             if (rollBonus != 0) roll.AddModifier("Casilla", rollBonus);
+            roll.AddMultiplier(CurrentHero.ConsumeNextRollMultiplier(), "Furia");
             return BeginPendingRoll("Ataque básico", roll, new BasicAttackResolution());
         }
 
@@ -645,6 +648,7 @@ namespace DescensoCartas3D.Combat
             DiceRoll roll = CreatePlayerRoll(ability.Dice);
             int rollBonus = CurrentHero.ConsumeNextRollBonus();
             if (rollBonus != 0) roll.AddModifier("Casilla", rollBonus);
+            roll.AddMultiplier(CurrentHero.ConsumeNextRollMultiplier(), "Furia");
             return BeginPendingRoll(ability.DisplayName, roll, new AbilityRollResolution(ability, targets), ability);
         }
 
@@ -850,9 +854,10 @@ namespace DescensoCartas3D.Combat
             CombatantState target = null,
             int amount = 0,
             int absorbedAmount = 0,
-            bool preventedByImmunity = false)
+            bool preventedByImmunity = false,
+            CombatEffectKind? effectKind = null)
         {
-            EventRaised?.Invoke(new CombatEvent(type, Round, message, source, target, amount, absorbedAmount, preventedByImmunity));
+            EventRaised?.Invoke(new CombatEvent(type, Round, message, source, target, amount, absorbedAmount, preventedByImmunity, effectKind));
         }
 
         internal string BuildPlayerPrompt()
@@ -1181,7 +1186,7 @@ namespace DescensoCartas3D.Combat
                 if (!spawn.IsValid) continue;
                 Publish(
                     CombatEventType.SlotEffect,
-                    $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Description}");
+                    $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Describe(BaseMultiplier)}");
             }
         }
 
@@ -1287,7 +1292,15 @@ namespace DescensoCartas3D.Combat
             for (int i = 0; i < pending.Targets.Count && !IsTerminal; i++)
             {
                 HeroCombatantState target = pending.Targets[i];
-                if (target.IsAlive) ApplyDamage(pending.Actor, target, pending.Roll.Total, DamageType.Normal);
+                if (!target.IsAlive) continue;
+                // A Guardia only changes this hero's part of the strike and is spent when it lands. An immune hero
+                // takes nothing from the strike, so he keeps it for the next one that can hurt him.
+                int reduction = target.IsDamageImmune ? 0 : target.ConsumeIncomingBossReduction();
+                int damage = reduction == 0 ? pending.Roll.Total : pending.Roll.TotalWithMultiplierSum(-reduction);
+                if (reduction != 0)
+                    Publish(CombatEventType.Ward, $"Guardia: {target.DisplayName} evita {pending.Roll.Total - damage} de daño del golpe.",
+                        pending.Actor, target, pending.Roll.Total - damage, effectKind: CombatEffectKind.IncomingBossMultiplier);
+                ApplyDamage(pending.Actor, target, damage, DamageType.Normal);
             }
         }
 
@@ -1378,7 +1391,7 @@ namespace DescensoCartas3D.Combat
 
             Publish(
                 CombatEventType.SlotEffect,
-                $"{hero.DisplayName} activa {effect.DisplayName}. {effect.Description}",
+                $"{hero.DisplayName} activa {effect.DisplayName}. {effect.Describe(BaseMultiplier)}",
                 hero,
                 hero);
 

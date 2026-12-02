@@ -220,6 +220,32 @@ namespace DescensoCartas3D.Combat
                             amount);
                     }
                     break;
+                case CombatEffectKind.NextRollMultiplier:
+                    if (target is HeroCombatantState furyHero)
+                    {
+                        furyHero.AddNextRollMultiplier(amount);
+                        session.Publish(
+                            CombatEventType.SlotEffect,
+                            $"Furia: {furyHero.DisplayName} agrega un {CombatCatalog.MultiplierPercent(amount, session.BaseMultiplier)}% al multiplicador de su próxima tirada.",
+                            source,
+                            furyHero,
+                            amount,
+                            effectKind: CombatEffectKind.NextRollMultiplier);
+                    }
+                    break;
+                case CombatEffectKind.IncomingBossMultiplier:
+                    if (target is HeroCombatantState wardHero)
+                    {
+                        wardHero.AddIncomingBossReduction(amount);
+                        session.Publish(
+                            CombatEventType.SlotEffect,
+                            $"Guardia: el próximo golpe del enemigo contra {wardHero.DisplayName} pierde un {CombatCatalog.MultiplierPercent(amount, session.BaseMultiplier)}% de su multiplicador.",
+                            source,
+                            wardHero,
+                            amount,
+                            effectKind: CombatEffectKind.IncomingBossMultiplier);
+                    }
+                    break;
                 case CombatEffectKind.NextRollBonus:
                     if (target is HeroCombatantState rollHero)
                     {
@@ -229,7 +255,8 @@ namespace DescensoCartas3D.Combat
                             $"{rollHero.DisplayName} obtiene +{amount} a su próxima tirada.",
                             source,
                             rollHero,
-                            amount);
+                            amount,
+                            effectKind: CombatEffectKind.NextRollBonus);
                     }
                     break;
             }

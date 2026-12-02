@@ -93,6 +93,8 @@ namespace DescensoCartas3D.Combat
             public int Frame;
             public CombatantState Source;
             public CombatantState Target;
+            /// <summary>Damage each hero was spared in a strike that a Guardia lowered.</summary>
+            public Dictionary<CombatantState, int> Wards;
             /// <summary>Targets announced up front (aim, chains, flights); merged events add theirs.</summary>
             public int TargetCount;
             /// <summary>A place on the board the beat is about when it has no combatant (a slot becoming special).</summary>
@@ -908,6 +910,8 @@ namespace DescensoCartas3D.Combat
         // The last "X USA <habilidad>": its heals, shields and self-damage arrive in that same frame.
         private CombatantState _abilitySource;
         private int _abilityFrame = -1;
+        // Wards wait here for the damage beat of the same hero; no beat of their own.
+        private readonly Dictionary<CombatantState, int> _wards = new Dictionary<CombatantState, int>();
         private readonly Dictionary<CombatantState, ChainLockActor> _locks = new Dictionary<CombatantState, ChainLockActor>();
         private int _generation;
 
@@ -1451,6 +1455,12 @@ namespace DescensoCartas3D.Combat
                 case CombatEffectKind.NextAttackBonus:
                     color = UtilityColor; icon = VfxIcon.Sword;
                     break;
+                case CombatEffectKind.NextRollMultiplier:
+                    color = AttackColor; icon = VfxIcon.Flame;
+                    break;
+                case CombatEffectKind.IncomingBossMultiplier:
+                    color = ShieldColor; icon = VfxIcon.Shield;
+                    break;
                 default:
                     color = UtilityColor; icon = VfxIcon.Dice;
                     break;
@@ -1473,6 +1483,9 @@ namespace DescensoCartas3D.Combat
                 case CombatEventType.Round: EnqueueRound(combatEvent); break;
                 case CombatEventType.Movement: EnqueueMovement(combatEvent); break;
                 case CombatEventType.SlotEffect: EnqueueSlotEffect(combatEvent); break;
+                case CombatEventType.Ward:
+                    if (combatEvent.Target != null) _wards[combatEvent.Target] = combatEvent.Amount;
+                    break;
                 case CombatEventType.Chain: EnqueueChain(combatEvent); break;
                 case CombatEventType.Item: EnqueueItem(combatEvent); break;
                 case CombatEventType.Victory:
@@ -1502,6 +1515,7 @@ namespace DescensoCartas3D.Combat
             _actors.Clear();
             _labels.Clear();
             _locks.Clear();
+            _wards.Clear();
             _queue.Clear();
             _current = null;
             _lastQueued = null;
@@ -1667,11 +1681,13 @@ namespace DescensoCartas3D.Combat
             if (beat != null)
             {
                 beat.Events.Add(combatEvent);
+                TakeWard(beat, combatEvent.Target);
                 HoldStatus(combatEvent.Target);
                 return;
             }
             beat = new Beat { Kind = BeatKind.Damage, Source = combatEvent.Source, Target = combatEvent.Target, Label = "damage", Ability = AbilityContext(combatEvent.Source) };
             beat.Events.Add(combatEvent);
+            TakeWard(beat, combatEvent.Target);
             HoldStatus(combatEvent.Target);
             bool fromTravel = combatEvent.Source is BossCombatantState && _lastTravelSource == combatEvent.Source
                               && (_lastTravelAt == float.MaxValue || _clock - _lastTravelAt < 2.5f);
@@ -1683,6 +1699,23 @@ namespace DescensoCartas3D.Combat
             beat.Build = b => BuildDamage(b, projectile, impactAt, charged);
             Enqueue(beat);
         }
+
+        private void TakeWard(Beat beat, CombatantState target)
+        {
+            if (target == null || !_wards.Remove(target, out int multiplier)) return;
+            if (beat.Wards == null) beat.Wards = new Dictionary<CombatantState, int>();
+            beat.Wards[target] = multiplier;
+        }
+
+        /// <summary>A sum on the multiplier as the share of the base the player reads: +5 on a base of ×10 is 50.</summary>
+        private int MultiplierPercent(int amount)
+            => CombatCatalog.MultiplierPercent(amount, _controller != null ? _controller.BaseMultiplier : CombatCatalog.DefaultBaseMultiplier);
+
+        /// <summary>" · GUARDIA EVITA 25" when the beat's single target had a Guardia; empty otherwise.</summary>
+        private static string WardSuffix(Beat beat)
+            => beat.Events.Count == 1 && beat.Wards != null && beat.Wards.TryGetValue(beat.Events[0].Target, out int spared)
+                ? " · GUARDIA EVITA " + spared
+                : string.Empty;
 
         private void BuildDamage(Beat beat, bool projectile, float impactAt, bool charged = false)
         {
@@ -1709,7 +1742,7 @@ namespace DescensoCartas3D.Combat
                 });
             }
 
-            Title(beat, impactAt, charged ? ChargedDamageTitle(beat) : DamageTitle(beat), DamageTitleColor(beat), charged ? VfxIcon.Chain : DamageIcon(beat),
+            Title(beat, impactAt, (charged ? ChargedDamageTitle(beat) : DamageTitle(beat)) + WardSuffix(beat), DamageTitleColor(beat), charged ? VfxIcon.Chain : DamageIcon(beat),
                 charged ? AnnouncementStyle.Major : AnnouncementStyle.Event);
             At(beat, impactAt, () =>
             {
@@ -1720,6 +1753,11 @@ namespace DescensoCartas3D.Combat
                 {
                     CombatEvent hit = beat.Events[i];
                     PresentHit(hit, out float magnitude, charged, beat.Ability);
+                    if (beat.Wards != null && hit.Target != null && beat.Wards.TryGetValue(hit.Target, out int spared))
+                    {
+                        Anchor wardAnchor = Capture(hit.Target);
+                        if (wardAnchor != null) AddLabel(wardAnchor, "GUARDIA EVITA " + spared, ShieldColor, VfxIcon.Shield, CombatPacing.FloatingValue, 30);
+                    }
                     totalDamage += hit.Amount;
                     strongest = Mathf.Max(strongest, magnitude);
                     if (hit.Amount > 0 && hit.Target is HeroCombatantState) heroesHurt = true;
@@ -2187,6 +2225,9 @@ namespace DescensoCartas3D.Combat
             Color color = UtilityColor;
             VfxIcon icon = VfxIcon.Star;
             string outcome = string.Empty;
+            // Furia and Guardia report through the same event type as Potencia; their EffectKind tells them apart.
+            bool isWard = hasEffect && effect.Type == CombatEventType.SlotEffect && effect.EffectKind == CombatEffectKind.IncomingBossMultiplier;
+            bool isFury = hasEffect && effect.Type == CombatEventType.SlotEffect && effect.EffectKind == CombatEffectKind.NextRollMultiplier;
             if (hasEffect)
             {
                 switch (effect.Type)
@@ -2200,6 +2241,18 @@ namespace DescensoCartas3D.Combat
                         outcome = $" · {Name(hero)} +{effect.Amount} ESCUDO";
                         break;
                     default:
+                        if (isFury)
+                        {
+                            color = AttackColor; icon = VfxIcon.Flame;
+                            outcome = $" · +{MultiplierPercent(effect.Amount)}% AL MULTIPLICADOR DE LA PRÓXIMA TIRADA";
+                            break;
+                        }
+                        if (isWard)
+                        {
+                            color = ShieldColor; icon = VfxIcon.Shield;
+                            outcome = $" · −{MultiplierPercent(effect.Amount)}% AL MULTIPLICADOR DEL PRÓXIMO GOLPE ENEMIGO";
+                            break;
+                        }
                         color = UtilityColor; icon = VfxIcon.Dice;
                         outcome = $" · +{effect.Amount} A LA PRÓXIMA TIRADA";
                         break;
@@ -2237,7 +2290,11 @@ namespace DescensoCartas3D.Combat
                     default:
                         Anchor target = Capture(hero);
                         if (target == null) return;
-                        AddLabel(target, "+" + effect.Amount, UtilityColor, VfxIcon.Dice, CombatPacing.FloatingValue, 44);
+                        // Furia and Guardia read as a share of the base multiplier, like their tooltip; Potencia is a plain bonus.
+                        string value = isWard ? $"−{MultiplierPercent(effect.Amount)}%"
+                            : isFury ? $"+{MultiplierPercent(effect.Amount)}%"
+                            : "+" + effect.Amount;
+                        AddLabel(target, value, color, icon, CombatPacing.FloatingValue, 44);
                         Add(new FocusActor { Anchor = target, Color = UtilityColor, Duration = 1f });
                         Visual(hero)?.Flash(Color.Lerp(UtilityColor, Color.white, 0.5f), 0.5f, 0.8f);
                         Visual(hero)?.Hop(0.22f, 0.45f);

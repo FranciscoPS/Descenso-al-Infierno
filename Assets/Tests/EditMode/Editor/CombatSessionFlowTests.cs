@@ -60,6 +60,21 @@ namespace DescensoCartas3D.Tests.EditMode
                     Assert.That(actual.GlassCannon.Tiers[i].Damage, Is.EqualTo(expected.GlassCannon.Tiers[i].Damage));
                 }
             }
+
+            // DAI-34: las casillas especiales del asset, una a una, son las del código (sus entradas se escriben a mano en el YAML).
+            Assert.That(asset.SlotEffects.Count, Is.EqualTo(_catalog.SlotEffects.Count), "Número de casillas especiales");
+            for (int i = 0; i < _catalog.SlotEffects.Count; i++)
+            {
+                SlotEffectDefinition expected = _catalog.SlotEffects[i];
+                SlotEffectDefinition actual = asset.SlotEffects[i];
+                Assert.That(actual.Id, Is.EqualTo(expected.Id));
+                Assert.That(actual.DisplayName, Is.EqualTo(expected.DisplayName), expected.Id + " nombre");
+                Assert.That(actual.Effect.Kind, Is.EqualTo(expected.Effect.Kind), expected.Id + " tipo");
+                Assert.That(actual.Effect.AmountMode, Is.EqualTo(expected.Effect.AmountMode), expected.Id + " modo");
+                Assert.That(actual.Effect.FixedAmount, Is.EqualTo(expected.Effect.FixedAmount), expected.Id + " cantidad");
+                Assert.That(actual.Dice.Notation, Is.EqualTo(expected.Dice.Notation), expected.Id + " dado");
+                Assert.That(actual.Describe(asset.BaseMultiplier), Is.EqualTo(expected.Describe(_catalog.BaseMultiplier)), expected.Id + " texto del tooltip");
+            }
         }
 
         [Test]

@@ -65,6 +65,8 @@ namespace DescensoCartas3D.Combat
         public event Action ViewStateChanged;
 
         public CombatSession Session => _session;
+        /// <summary>The catalog's base multiplier (×10 in the game), for the views that word a change to it as a share ("+50%").</summary>
+        public int BaseMultiplier => catalog != null ? catalog.BaseMultiplier : CombatCatalog.DefaultBaseMultiplier;
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
         public bool IsPresentationBusy => _bossPresentationActive || (_feedback != null && _feedback.IsBusy)
                                           || (_rollUI != null && _rollUI.IsPresentingDice);
@@ -495,7 +497,7 @@ namespace DescensoCartas3D.Combat
                 if (!spawn.IsValid) continue;
                 Emit(
                     CombatEventType.SlotEffect,
-                    $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Description}");
+                    $"Casilla especial: {spawn.Effect.DisplayName} en {spawn.Location}. {spawn.Effect.Describe(BaseMultiplier)}");
             }
         }
 
@@ -535,7 +537,7 @@ namespace DescensoCartas3D.Combat
                 if (!spawn.IsValid) continue;
                 Emit(
                     CombatEventType.SlotEffect,
-                    $"Casilla especial: {spawn.Effect.DisplayName} reaparece en {spawn.Location}. {spawn.Effect.Description}");
+                    $"Casilla especial: {spawn.Effect.DisplayName} reaparece en {spawn.Location}. {spawn.Effect.Describe(BaseMultiplier)}");
             }
         }
 

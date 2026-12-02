@@ -637,6 +637,10 @@ namespace DescensoCartas3D.Combat
                 if (hero.ExtraActions > 0) _effects.Add(new EffectMark(VfxIcon.Bolt, Signed(hero.ExtraActions), _plate.MarcaAccionExtra));
                 if (hero.NextAttackBonus > 0) _effects.Add(new EffectMark(VfxIcon.Sword, Signed(hero.NextAttackBonus), _plate.MarcaAtaque));
                 if (hero.NextRollBonus != 0) _effects.Add(new EffectMark(VfxIcon.Dice, Signed(hero.NextRollBonus), _plate.MarcaTirada));
+                // Furia and Guardia reuse existing mark colours: no new slot in the plate prefab. They read as a share of
+                // the base multiplier, like their tooltip ("+50%").
+                if (hero.NextRollMultiplier != 0) _effects.Add(new EffectMark(VfxIcon.Flame, Signed(MultiplierPercent(hero.NextRollMultiplier)) + "%", _plate.MarcaAtaque));
+                if (hero.IncomingBossReduction != 0) _effects.Add(new EffectMark(VfxIcon.Shield, "−" + MultiplierPercent(hero.IncomingBossReduction) + "%", _plate.MarcaProteccion));
             }
             else if (alive && _combatant is BossCombatantState)
             {
@@ -657,9 +661,12 @@ namespace DescensoCartas3D.Combat
                 chip.name = "Marca_" + _effectChips.Count;
                 _effectChips.Add(chip);
             }
-            float width = _effectTemplate.rectTransform.sizeDelta.x;
-            float step = width + _plate.EffectSpacing;
-            float first = -(_effects.Count - 1) * step * 0.5f;
+            // A mark is as wide as the template unless its text needs more room ("+50%" is longer than "+2"): each one
+            // takes its own width and the row stays centred. The label stretches with the mark, inset by the icon.
+            Vector2 templateSize = _effectTemplate.rectTransform.sizeDelta;
+            Text templateLabel = _effectTemplate.GetComponentInChildren<Text>(true);
+            float labelInset = templateLabel != null ? templateSize.x - templateLabel.rectTransform.rect.width : 0f;
+            float rowWidth = 0f;
             for (int i = 0; i < _effectChips.Count; i++)
             {
                 Image chip = _effectChips[i];
@@ -668,23 +675,39 @@ namespace DescensoCartas3D.Combat
                 if (chip.gameObject.activeSelf != used) chip.gameObject.SetActive(used);
                 if (!used) continue;
                 EffectMark mark = _effects[i];
-                chip.rectTransform.anchoredPosition = new Vector2(first + i * step, 0f);
                 RawImage glyph = chip.GetComponentInChildren<RawImage>(true);
                 if (glyph != null)
                 {
                     glyph.texture = CombatVfxIcons.Get(mark.Icon);
                     glyph.color = mark.Color;
                 }
+                float width = templateSize.x;
                 Text label = chip.GetComponentInChildren<Text>(true);
                 if (label != null)
                 {
                     label.text = mark.Value;
                     label.color = mark.Color;
+                    width = Mathf.Max(width, labelInset + label.preferredWidth);
                 }
+                chip.rectTransform.sizeDelta = new Vector2(width, templateSize.y);
+                rowWidth += width + (i > 0 ? _plate.EffectSpacing : 0f);
+            }
+            float left = -rowWidth * 0.5f;
+            for (int i = 0; i < _effects.Count && i < _effectChips.Count; i++)
+            {
+                Image chip = _effectChips[i];
+                if (chip == null) continue;
+                float width = chip.rectTransform.sizeDelta.x;
+                chip.rectTransform.anchoredPosition = new Vector2(left + width * 0.5f, 0f);
+                left += width + _plate.EffectSpacing;
             }
         }
 
         private static string Signed(int value) => value > 0 ? "+" + value : value.ToString();
+
+        /// <summary>A pending sum on the multiplier as the share of the base the player reads: +5 on a base of ×10 is 50.</summary>
+        private int MultiplierPercent(int amount)
+            => CombatCatalog.MultiplierPercent(amount, controller != null ? controller.BaseMultiplier : CombatCatalog.DefaultBaseMultiplier);
 
         private readonly struct EffectMark
         {

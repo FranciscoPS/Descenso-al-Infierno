@@ -405,21 +405,24 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(hero.Health, Is.EqualTo(DefaultHeroHealth + 100), "Un paso atrás cura 100 y puede pasar del máximo.");
         }
 
-        // ------------------------------------------ los textos del juego no mencionan el multiplicador (decisión de Francisco)
+        // ------- los textos del juego solo nombran el multiplicador donde algo lo cambia (decisión de Francisco, DAI-33 y DAI-34)
 
         [Test]
-        public void Descriptions_WithTheDefaultCatalog_NeverMentionTheMultiplierExceptTheDarkSeal()
+        public void Descriptions_WithTheDefaultCatalog_NameTheMultiplierOnlyWhereSomethingChangesIt()
         {
-            // Arrange: todo lo que el catálogo por defecto describe, menos el Sello del oscuro
+            // Arrange: todo lo que el catálogo por defecto describe; aparte, lo que cambia el multiplicador
+            // (el Sello del oscuro y las casillas Furia y Guardia)
             var descriptions = new List<string>();
+            var changesTheMultiplier = new List<string>();
             foreach (HeroDefinition hero in _catalog.Heroes) descriptions.Add(hero.Ability.Description);
-            foreach (SlotEffectDefinition slot in _catalog.SlotEffects) descriptions.Add(slot.Description);
-            string darkSeal = null;
-            foreach (CombatItemDefinition item in _catalog.StartingItems)
+            foreach (SlotEffectDefinition slot in _catalog.SlotEffects)
             {
-                if (item.Kind == CombatItemKind.DarkSeal) darkSeal = item.Description;
-                else descriptions.Add(item.Description);
+                bool changes = slot.Effect.Kind == CombatEffectKind.NextRollMultiplier
+                               || slot.Effect.Kind == CombatEffectKind.IncomingBossMultiplier;
+                (changes ? changesTheMultiplier : descriptions).Add(slot.Describe(_catalog.BaseMultiplier));
             }
+            foreach (CombatItemDefinition item in _catalog.StartingItems)
+                (item.Kind == CombatItemKind.DarkSeal ? changesTheMultiplier : descriptions).Add(item.Description);
 
             // Assert: ni «×» ni la palabra; los dados salen con su notación sola ("Cura 1d8 PV")
             Assert.That(descriptions.Count, Is.GreaterThan(0));
@@ -431,10 +434,15 @@ namespace DescensoCartas3D.Tests.EditMode
             StringAssert.Contains("Cura 1d8 PV", _catalog.ResolveHero("Carta_2").Ability.Description);
             StringAssert.Contains("Se hace 1d6 de daño", _catalog.ResolveHero("Carta_1").Ability.Description);
             foreach (SlotEffectDefinition slot in _catalog.SlotEffects)
-                if (slot.Id == "restauracion") StringAssert.Contains("cura 1d6 PV", slot.Description);
+                if (slot.Id == "restauracion") StringAssert.Contains("cura 1d6 PV", slot.Describe(_catalog.BaseMultiplier));
 
-            // El Sello del oscuro es la única que lo nombra, con palabras
-            StringAssert.Contains("multiplicador", darkSeal);
+            // Lo que cambia el multiplicador lo nombra, con palabras y sin «×»
+            Assert.That(changesTheMultiplier.Count, Is.GreaterThan(0));
+            foreach (string description in changesTheMultiplier)
+            {
+                StringAssert.Contains("multiplicador", description);
+                StringAssert.DoesNotContain("×", description);
+            }
         }
     }
 }
