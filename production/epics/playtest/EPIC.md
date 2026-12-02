@@ -17,10 +17,11 @@ sin perder el registro para depuración.
 
 Del brief, paso 0 del Build order:
 
-- DAI-8 — Quitar el cuadro de log para el playtest y ponerlo en una variable en Inspector
+- DAI-8 — Quitar el cuadro de log para el playtest y ponerlo en una variable en Inspector (Listo)
 
-A medias (revisado el 2026-12-02): el cuadro no se ve, porque `RegistroCombate` está desactivado en
-`MesaAuto` desde el commit `e11a0b0`. Falta la variable en el Inspector de `CombatController`.
+Francisco lo cerró el 2026-12-02. El cuadro no se ve, porque `RegistroCombate` está desactivado en
+`MesaAuto` desde el commit `e11a0b0`; para verlo se activa ese objeto en la escena. La variable en el
+Inspector de `CombatController` no se hizo.
 
 ## Definition of Done
 
