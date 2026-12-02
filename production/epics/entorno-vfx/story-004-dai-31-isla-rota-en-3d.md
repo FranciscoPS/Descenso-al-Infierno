@@ -2,7 +2,7 @@
 
 > **Epic**: Entorno y VFX de la mesa (DAI-19)
 > **Jira**: DAI-31 — https://blackdoorstudios.atlassian.net/browse/DAI-31 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Presentation
 > **Type**: Visual/Feel
 > **Estimate**: XL
@@ -50,14 +50,14 @@ Decisiones:
 
 *Del ticket DAI-31 y las decisiones de Francisco del 2026-11-28 y 2026-12-01:*
 
-- [ ] **AC-1 Trozos 3D**: desde la cámara de juego se ve que la isla está partida en trozos 3D separados por hendiduras con profundidad (el canto de la piedra y la luz carmesí desde abajo), no solo líneas dibujadas.
-- [ ] **AC-2 Sincronía**: el modelo se rompe en el mismo instante en que aparecen las grietas de cada etapa (anuncio de la fase 2 y 25 %), por las mismas líneas: cada hendidura se abre detrás de la punta de su grieta. La isla queda así el resto de la partida. Si un golpe salta las dos etapas, la primera queda rota al momento.
-- [ ] **AC-3 Trozos que ceden**: los trozos con casillas y el del Juez no se mueven. En la fase 2, los dos trozos de detrás del Juez se hunden e inclinan. Al 25 %, las dos esquinas de delante y un trozo de atrás se desprenden, se hunden y se inclinan más. Donde cada grieta rompe el borde cae el bloque real del muro y queda la muesca.
-- [ ] **AC-4 Tablero jugable**: casillas, cartas, Juez y mano siguen en su sitio y jugables; nada queda flotando sobre un trozo que cedió (las llamas del anillo de fuego bajan con su trozo).
-- [ ] **AC-5 Estilo**: el contorno de tinta dibuja los bordes de los trozos; todo sigue en tonos sólidos. Antes de romperse, la isla se ve igual que hoy, sin costuras. Nada parpadea y la isla sigue flotando entera.
-- [ ] **AC-6 Inspector**: las etapas, qué trozos ceden y cuánto (hundimiento, inclinación), los bloques y los tiempos se editan en `EscaladaJuez`; los colores de la hendidura, en su material.
-- [ ] **AC-7 Rendimiento**: la mesa no pierde fluidez (`PerformanceValidation` sin regresión).
-- [ ] **AC-8 Tests**: tests EditMode de la geometría y de la apertura:
+- [x] **AC-1 Trozos 3D**: desde la cámara de juego se ve que la isla está partida en trozos 3D separados por hendiduras con profundidad (el canto de la piedra y la luz carmesí desde abajo), no solo líneas dibujadas.
+- [x] **AC-2 Sincronía**: el modelo se rompe en el mismo instante en que aparecen las grietas de cada etapa (anuncio de la fase 2 y 25 %), por las mismas líneas: cada hendidura se abre detrás de la punta de su grieta. La isla queda así el resto de la partida. Si un golpe salta las dos etapas, la primera queda rota al momento.
+- [x] **AC-3 Trozos que ceden**: los trozos con casillas y el del Juez no se mueven. En la fase 2, los dos trozos de detrás del Juez se hunden e inclinan. Al 25 %, las dos esquinas de delante y un trozo de atrás se desprenden, se hunden y se inclinan más. Donde cada grieta rompe el borde cae el bloque real del muro y queda la muesca.
+- [x] **AC-4 Tablero jugable**: casillas, cartas, Juez y mano siguen en su sitio y jugables; nada queda flotando sobre un trozo que cedió (las llamas del anillo de fuego bajan con su trozo).
+- [x] **AC-5 Estilo**: el contorno de tinta dibuja los bordes de los trozos; todo sigue en tonos sólidos. Antes de romperse, la isla se ve igual que hoy, sin costuras. Nada parpadea y la isla sigue flotando entera.
+- [x] **AC-6 Inspector**: las etapas, qué trozos ceden y cuánto (hundimiento, inclinación), los bloques y los tiempos se editan en `EscaladaJuez`; los colores de la hendidura, en su material.
+- [x] **AC-7 Rendimiento**: la mesa no pierde fluidez (`PerformanceValidation` sin regresión).
+- [x] **AC-8 Tests**: tests EditMode de la geometría y de la apertura:
   - los trozos cubren la losa sin huecos ni solapes;
   - ningún triángulo se da vuelta al abrirse;
   - la hendidura se abre detrás de la punta;
@@ -171,7 +171,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 **Required evidence**:
 - 2 capturas «antes» y 2 «después» con la cámara de juego (fase 2 y 25 %), subidas al comentario de cierre de DAI-31; sign-off en `production/qa/evidence/story-004-dai-31-isla-rota-en-3d-evidence.md`; tests en `Assets/Tests/EditMode/Editor/IslaRotaTests.cs`. Las imágenes no se commitean (ver `Docs/guia-de-trabajo.md`, sección «Evidencia visual y Jira»).
 
-**Status**: [ ] Not yet created
+**Status**: [x] Created
 
 ### Verificado en el espejo (2026-12-01)
 
@@ -195,7 +195,17 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
   - Los pedidos de memoria caen solo en los cuadros en que se suelta un bloque, 5 por etapa y una vez por partida. Los demás cuadros no piden memoria. El contador se comprobó con pedidos hechos a propósito.
   - La primera vez que se suelta un bloque en la sesión, ese cuadro tarda ~5 ms por la compilación JIT.
 - **Copiado al proyecto real (2026-12-02):** los archivos de *Files* y el texto del README. Después, el espejo y el real solo difieren en `Editor/Espejo` (scripts propios del espejo) y en `Entorno_Abismo.prefab` (posiciones de un LineRenderer que recalculan las corridas en lote; no es parte de DAI-31). Al reabrirse, el editor compiló sin errores, importó la isla y pasó por Play sin excepciones.
-- **AC-7, suite `Tools/PerformanceValidation`: no se pudo correr.** No compila desde `2cbdd61` (28-11, DAI-27): `OverhealValidation.HealingSpatial` no implementa `ICombatSpatialService.FillQuakeSlots` ni `Relocate`. Es anterior a DAI-31. **Arreglado el 2026-12-02** (Francisco lo pidió aparte): el doble de la validación gana los dos métodos. Falta correrla: `Run.ps1` copia el proyecto a `.utmp`, así que espera su visto bueno.
+- **AC-7, suite `Tools/PerformanceValidation`: pasa entera (2026-12-02, `ALL PASS`).** Antes no compilaba: desde el 24-11 no existe `LightBoots`, desde `2cbdd61` (28-11) faltaban `FillQuakeSlots` y `Relocate`, y desde el 30-11 `GrantDeathWard` pide la vida con la que se salva el héroe. Las dos primeras corridas fallaron ahí sin medir nada. Se puso al día con las reglas e interfaz actuales (`OverhealValidation.cs`, `PerformanceProbe.cs` y su `README.md`) y se le añadió la medición de la isla (`ValidateBrokenIsland`), con la malla final de 9946 vértices, 300 cuadros a paso fijo de 1/60 s y un límite de 1 ms de media, propuesto en la sesión y aprobado por Francisco:
+
+  | Isla, malla final | Media por cuadro | Peor cuadro |
+  |---|---|---|
+  | Entera | 0,002 ms | 0,37 ms |
+  | Fase 2 | 0,21 ms | 3,20 ms |
+  | 25 % | 0,27 ms | 1,17 ms |
+
+  - Es el costo de los scripts; no mide la GPU. Los límites de FPS de la suite solo comprueban que no se pase del tope: no detectan por sí solos una bajada.
+  - La tabla de arriba (0,14 y 0,19 ms) es de la malla **anterior** a las ramas como hendiduras.
+  - De camino encontró un fallo del juego ajeno a DAI-31, las cadenas a 30 FPS con «Ahorro en reposo»: va en DAI-46.
 
 ### Verificado en este proyecto (2026-12-02, ramas como hendiduras)
 
@@ -215,3 +225,14 @@ Tanda en batch sobre el proyecto real, con Unity cerrado:
 
 - Depends on: None (la etapa de grietas de `EscaladaJuez` ya existe; DAI-27 está Complete)
 - Unlocks: None
+
+## Completion Notes
+**Completed**: 2026-12-02
+**Criteria**: 8/8 passing (AC-1 a AC-5 confirmados por Francisco en el editor; AC-7 por la suite `ALL PASS`, solo mide scripts, no GPU)
+**Deviations**: None. Out of scope for awareness: cambios sin commit de DAI-46 (cadenas) y de la suite
+**Test Evidence**: `IslaRotaTests` + `EscaladaJuezTests` (EditMode 346/346); capturas en `production/qa/evidence/story-004-dai-31-isla-rota-en-3d/` (sello sin cambios); sign-off en `story-004-dai-31-isla-rota-en-3d-evidence.md`
+**Reviewed by**: self, no independent review
+
+## Calls beyond the design
+- Ramas: entran 14 de las 20; distancias mínimas 0,06 / 0,3 / 0,12 / 0,55 / 0,8 (`VfxVolumenBuilder`, `IslaRotaGeometria`) · kept 2026-12-02
+- Roce aceptado de las hendiduras 0 y 1 con dos casillas de delante (0,054 y 0,079; tope 0,1 en `IslaRotaTests`) · kept 2026-12-02
