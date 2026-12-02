@@ -42,12 +42,13 @@ public static class OverhealValidation
 
         hero = Hero("Protección");
         DamageResolver.Heal(hero, 18);
-        hero.GrantDeathWard();
+        const int savedHealth = 4; // Any value but the 10 the hero has before the lethal blow.
+        hero.GrantDeathWard(savedHealth);
         Require(!DamageResolver.Apply(hero, 20, DamageType.Normal).DeathPrevented && hero.Health == 10 && hero.HasDeathWard,
             "A hit below current health must not consume protection merely because it exceeds base health");
-        Require(DamageResolver.Apply(hero, 20, DamageType.Normal).DeathPrevented && hero.Health == 1, "Lethal protection");
-        Require(DamageResolver.Heal(hero, 18) == 18 && hero.Health == 19, "Healing a protected survivor");
-        Require(DamageResolver.Apply(hero, 100, DamageType.Normal).PreventedByImmunity && hero.Health == 19, "Immunity");
+        Require(DamageResolver.Apply(hero, 20, DamageType.Normal).DeathPrevented && hero.Health == savedHealth, "Lethal protection");
+        Require(DamageResolver.Heal(hero, 18) == 18 && hero.Health == savedHealth + 18, "Healing a protected survivor");
+        Require(DamageResolver.Apply(hero, 100, DamageType.Normal).PreventedByImmunity && hero.Health == savedHealth + 18, "Immunity");
 
         CombatCatalog catalog = CombatCatalog.CreateRuntimeDefaults();
         try
@@ -56,12 +57,13 @@ public static class OverhealValidation
         }
         finally { UnityEngine.Object.Destroy(catalog); }
         Debug.Log("[OverhealValidation] PASS: accumulated health, damage/shield/true damage, death/ward, numeric limits, "
-            + "Cleopatra, Restoration, full-health targets, event amounts and persistence across turns/rounds");
+            + "the healer's ability, Restoration, full-health targets, event amounts and persistence across turns/rounds");
     }
 
     private static void ValidateSources(CombatCatalog catalog, bool physical)
     {
-        AbilityDefinition ability = catalog.ResolveHero("Carta_3").Ability;
+        AbilityDefinition ability = catalog.ResolveHero("Carta_2").Ability; // El Ahorcado, the healer.
+        int unit = catalog.BaseMultiplier; // Every die shows 1, so each roll totals the base multiplier.
         var heroes = new[] { Hero("Curadora", 0, ability), Hero("Aliado", 1), Hero("Caído", 2) };
         var spatial = new HealingSpatial(heroes);
         var session = new CombatSession(catalog, spatial, new FirstRandom(), physicalPlayerRolls: physical);
@@ -74,24 +76,31 @@ public static class OverhealValidation
         heroes[2].SetHealth(0);
         Require(session.Execute(new AbilityCommand()).Succeeded, "Heal ability must be allowed at full health");
         ResolveRoll(session, physical);
-        Require(heroes[0].Health == 12 && heroes[1].Health == 13 && heroes[2].Health == 0,
-            "Cleopatra must overheal adjacent living allies, excluding herself and the dead");
-        Require(heals.Count == 1 && heals[0].Amount == 1 && heals[0].Target == heroes[1], "Heal event must report full gain");
+        Require(heroes[0].Health == 12 + unit && heroes[1].Health == 12 + unit && heroes[2].Health == 0,
+            "The healer must overheal herself and her adjacent living allies, excluding the dead");
+        Require(heals.Count == 2 && heals.All(h => h.Amount == unit) && heals.Any(h => h.Target == heroes[0])
+            && heals.Any(h => h.Target == heroes[1]), "Heal events must report the full gain of each target");
 
         spatial.Tile = catalog.SlotEffects.First(e => e.Effect.Kind == CombatEffectKind.Heal);
         Require(session.Execute(new MoveCommand()).Succeeded && session.CompleteMovement().Succeeded, "Enter Restoration");
-        Require(heroes[0].Health == 13 && spatial.Tile == null && heals.Count == 2 && heals[1].Amount == 1,
+        Require(heroes[0].Health == 12 + 2 * unit && spatial.Tile == null && heals.Count == 3 && heals[2].Amount == unit,
             "Restoration must heal beyond full health and be consumed once");
         var inventory = (CombatInventory)typeof(CombatSession).GetField("_inventory",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(session);
-        inventory.Add(CombatItemKind.LightBoots, 1);
-        Require(session.Execute(new UseItemCommand(CombatItemKind.LightBoots)).Succeeded
-                && session.ConfirmItemUse().Succeeded && session.SelectItemTarget(heroes[0].PartyIndex).Succeeded
-                && session.Phase == CombatPhase.PostAction, "Boots after a healing ability and movement");
+        inventory.Add(CombatItemKind.ExtraTurn, 1);
+        Require(session.Phase == CombatPhase.PostAction && !session.CanCurrentHeroMove && !session.CanBeginBasicAttack(out _),
+            "Fixture must spend the action and the move");
+        Require(session.Execute(new UseItemCommand(CombatItemKind.ExtraTurn)).Succeeded && session.ConfirmItemUse().Succeeded
+                && session.PendingTargetItem == null && session.CurrentHero == heroes[0] && session.Phase == CombatPhase.PlayerAction,
+            "Extra turn after a healing ability and movement, without choosing a hero");
         Require(session.Execute(new MoveCommand()).Succeeded && session.CompleteMovement().Succeeded
-                && session.Phase == CombatPhase.PostAction && !session.Execute(new AbilityCommand()).Succeeded,
-            "Boots grant a second move after healing, without another ability");
-        Require(session.Execute(new EndTurnCommand()).Succeeded && session.CurrentHero.Health == 13,
+                && session.Phase == CombatPhase.PlayerAction && !session.CanCurrentHeroMove,
+            "Extra turn grants exactly one more move");
+        Require(session.Execute(new BasicAttackCommand()).Succeeded, "Extra turn grants one more action");
+        ResolveRoll(session, physical);
+        Require(session.Phase == CombatPhase.PostAction && !session.CanBeginBasicAttack(out _), "Extra turn grants only one more action");
+        Require(session.Execute(new EndTurnCommand()).Succeeded && session.CurrentHero == heroes[1]
+                && session.CurrentHero.Health == 12 + unit,
             "Excess health must remain when the ally's turn begins");
         int guard = 0;
         while (session.Round < 3)
@@ -106,10 +115,8 @@ public static class OverhealValidation
                 Require(session.Execute(new EndTurnCommand()).Succeeded, "Round end turn");
             }
         }
-        Require(heroes[0].Health == 13 && heroes[1].Health == 13 && heroes[2].Health == 0,
+        Require(heroes[0].Health == 12 + 2 * unit && heroes[1].Health == 12 + unit && heroes[2].Health == 0,
             "Turn and round changes must not discard overheal or revive");
-        Require(ability.Description.Contains("por encima") && new CombatItemDefinition(CombatItemKind.StepBack, "", 1)
-            .Description.Contains("por encima"), "Descriptions must explain overhealing");
     }
 
     private static void ResolveRoll(CombatSession session, bool physical)

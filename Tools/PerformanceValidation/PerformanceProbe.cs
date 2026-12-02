@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using DescensoCartas3D;
 using DescensoCartas3D.Combat;
+using DescensoCartas3D.Entorno;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -16,6 +17,9 @@ public sealed class PerformanceProbe : MonoBehaviour
     public bool OnlyGlassCannon;
     public bool OnlyRewards;
     public bool OnlyPlayerRules;
+    /// <summary>DAI-31, AC-7: what moving the island may cost on average per frame (6 % of a 60 fps frame).</summary>
+    private const double IslandBudgetMs = 1.0;
+    private const int IslandFrames = 300;
     private readonly Stack<IEnumerator> routines = new Stack<IEnumerator>();
     private FramePacingGovernor governor;
     private CombatController controller;
@@ -55,19 +59,24 @@ public sealed class PerformanceProbe : MonoBehaviour
     }
     private IEnumerator Run()
     {
-        // The budgets below are the defaults of Options (60/30/15, no VSync): measure with them even if this
-        // Editor saved other options in its PlayerPrefs.
-        DescensoCartas3D.Menus.GameSettings.SetForSession(DescensoCartas3D.Menus.GameSettingsData.Defaults);
+        // The budgets below are 60 active, 30 idle and 15 in background, without VSync. The defaults of Options have no
+        // limit and no idle saver since 27-11-2026, so the limits this probe measures are set here, for this session only.
+        DescensoCartas3D.Menus.GameSettingsData limits = DescensoCartas3D.Menus.GameSettingsData.Defaults;
+        limits.vSync = false;
+        limits.fpsLimit = 60;
+        limits.idleSaver = true;
+        DescensoCartas3D.Menus.GameSettings.SetForSession(limits);
         governor = Object.FindAnyObjectByType<FramePacingGovernor>();
         Require(governor != null, "Missing pacing governor");
         Require(Object.FindAnyObjectByType<GamePerformanceDiagnostics>() == null, "Diagnostics must be opt-in");
         governor.SendMessage("OnApplicationFocus", true);
+        yield return WaitForSlotIntro();
         if (OnlyPlayerRules)
         {
             OverhealValidation.Run();
             yield return SetupCombat();
             yield return ValidateOverhealPresentation();
-            yield return ValidateBootsAfterAction();
+            yield return ValidateExtraTurnAfterAction();
             yield break;
         }
         if (OnlyRewards)
@@ -82,7 +91,6 @@ public sealed class PerformanceProbe : MonoBehaviour
             yield return ValidateGlassCannon();
             yield break;
         }
-        yield return Delay(2f);
         PerformanceFrameBudget.Reset();
         yield return Delay(0.3f);
         yield return Measure("idle", 30);
@@ -145,17 +153,43 @@ public sealed class PerformanceProbe : MonoBehaviour
         yield return ValidateGlassCannon();
         yield return ValidateTenDice();
         yield return ValidateDiceRetry();
+        yield return ValidateBrokenIsland(); // Last: the island does not close again.
     }
     private IEnumerator Measure(string label, int expected)
     {
         float start = Time.realtimeSinceStartup;
-        int frames = 0;
-        while (Time.realtimeSinceStartup - start < 2f) { frames++; yield return null; }
+        int frames = 0, pointerMoves = 0;
+        float longestHold = 0f;
+        Vector3 pointer = Input.mousePosition;
+        FieldInfo fullRateUntil = typeof(PerformanceFrameBudget).GetField("_fullRateUntil", BindingFlags.Static | BindingFlags.NonPublic);
+        while (Time.realtimeSinceStartup - start < 2f)
+        {
+            frames++;
+            if ((Input.mousePosition - pointer).sqrMagnitude > 0.01f) pointerMoves++;
+            pointer = Input.mousePosition;
+            longestHold = Mathf.Max(longestHold, (float)fullRateUntil.GetValue(null) - Time.realtimeSinceStartup);
+            yield return null;
+        }
         float rate = frames / (Time.realtimeSinceStartup - start);
         Debug.Log($"[PerformanceProbe] {label} updateHz={rate:F2} target={Application.targetFrameRate} vSync={QualitySettings.vSyncCount}");
-        Require(Application.targetFrameRate == expected, label + " wrong configured budget");
+        if (Application.targetFrameRate != expected)
+            throw new InvalidOperationException($"{label} wrong configured budget: {Application.targetFrameRate}, expected {expected}. "
+                + $"The pointer moved in {pointerMoves} of {frames} frames (do not touch the mouse during the probe); "
+                + $"the longest request of full rate still had {longestHold:F2} s left. Active animators: {DescribeAnimators()}");
         Require(rate <= expected * 1.20f, label + " actual rate exceeds budget");
         // Headless Editor scheduling may run slower; the performance invariant is the upper bound.
+    }
+    /// <summary>The components that ask for the full frame rate while they are active, to explain a budget that never rests.</summary>
+    private static string DescribeAnimators()
+    {
+        var names = Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)
+            .Where(b => b.isActiveAndEnabled && (b is Card3D || b is CombatItemCardMotionUI || b is CombatPanelPop
+                || b is CombatDiceStageUI || b is CombatAnnouncementUI || b is CombatActionMenuUI || b is CombatantVisualFx
+                || b is DescensoCartas3D.Menus.MenuScreen || b is DescensoCartas3D.Menus.MenuButtonFx))
+            .GroupBy(b => b.GetType().Name).Select(g => $"{g.Key} x{g.Count()}").ToList();
+        var director = Object.FindAnyObjectByType<CombatCameraDirector>();
+        if (director != null) names.Add("camera blending=" + director.IsBlending);
+        return names.Count > 0 ? string.Join(", ", names) : "none";
     }
     private void ValidateBuffers()
     {
@@ -194,6 +228,20 @@ public sealed class PerformanceProbe : MonoBehaviour
         Object.Destroy(go);
         Debug.Log("[PerformanceProbe] Tint, flash and motion restore PASS");
     }
+    /// <summary>Before READY the special slots are dealt one by one and the camera visits each: the table rests only after that.</summary>
+    private IEnumerator WaitForSlotIntro()
+    {
+        yield return Delay(2f);
+        controller = Object.FindAnyObjectByType<CombatController>();
+        var director = Object.FindAnyObjectByType<CombatCameraDirector>();
+        float deadline = Time.realtimeSinceStartup + 40f;
+        while (controller.IsPresentationBusy || (director != null && director.IsBlending))
+        {
+            Require(Time.realtimeSinceStartup < deadline, "The slot intro never finished");
+            yield return null;
+        }
+        yield return Delay(1f);
+    }
     private IEnumerator SetupCombat()
     {
         controller = Object.FindAnyObjectByType<CombatController>();
@@ -228,7 +276,9 @@ public sealed class PerformanceProbe : MonoBehaviour
         HeroCombatantState hero = OverhealValidation.Hero("Sobrecuración");
         status.Configure(card, hero, null);
         var fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        var green = (Image)typeof(CombatCardStatusUI).GetField("healthFill", fields).GetValue(status);
+        var fill = (Image)typeof(CombatCardStatusUI).GetField("healthFill", fields).GetValue(status);
+        var plate = (CombatStatusPlate)typeof(CombatCardStatusUI).GetField("_plate", fields).GetValue(status);
+        Require(plate != null, "The status plate prefab must be bound");
         var ghost = (Image)typeof(CombatCardStatusUI).GetField("_ghostFill", fields).GetValue(status);
         var label = (Text)typeof(CombatCardStatusUI).GetField("healthText", fields).GetValue(status);
         // Heal -> more heal -> damage still above max -> damage below max -> heal above again.
@@ -242,61 +292,131 @@ public sealed class PerformanceProbe : MonoBehaviour
             float deadline = Time.realtimeSinceStartup + 1.2f;
             while (Time.realtimeSinceStartup < deadline)
             {
-                Require(green.rectTransform.anchorMax.x >= 0f && green.rectTransform.anchorMax.x <= 1f,
-                    "Green bar overflow during animation");
+                Require(fill.rectTransform.anchorMax.x >= 0f && fill.rectTransform.anchorMax.x <= 1f,
+                    "Health bar overflow during animation");
                 Require(ghost == null || (ghost.rectTransform.anchorMax.x >= 0f && ghost.rectTransform.anchorMax.x <= 1f),
                     "Ghost bar overflow during animation");
                 yield return null;
             }
             Require(label.text == totals[i] + "/12", "Plate must show real health over the unchanged base maximum: " + label.text);
             float ratio = Mathf.Min(1f, totals[i] / 12f);
-            Require(Mathf.Abs(green.rectTransform.anchorMax.x - ratio) < 0.001f, "Wrong bar fill after health transition");
-            if (ratio == 1f) Require(green.color.g > green.color.r && green.color.g > green.color.b, "Overheal bar must stay green");
+            Require(Mathf.Abs(fill.rectTransform.anchorMax.x - ratio) < 0.001f, "Wrong bar fill after health transition");
+            // The plate prefab owns the colour (crimson since the Belmont restyle): overheal must not shift it.
+            if (ratio == 1f) Require(((Vector4)(fill.color - plate.BarraLlena)).magnitude < 0.01f,
+                "Overheal bar must keep the full-health colour: " + fill.color + " instead of " + plate.BarraLlena);
             if (i == 0) Capture("overheal-30-of-12");
         }
         status.Configure(card, original, controller);
-        Debug.Log("[PerformanceProbe] 30/12 plate, repeated healing, damage above/below maximum and bounded green/ghost animation PASS");
+        Debug.Log("[PerformanceProbe] 30/12 plate, repeated healing, damage above/below maximum and bounded bar/ghost animation PASS");
     }
 
-    private IEnumerator ValidateBootsAfterAction()
+    private IEnumerator ValidateExtraTurnAfterAction()
     {
         CombatSession session = controller.Session;
         HeroCombatantState hero = session.CurrentHero;
         var fields = BindingFlags.Instance | BindingFlags.NonPublic;
         var inventory = (CombatInventory)typeof(CombatSession).GetField("_inventory", fields).GetValue(session);
-        inventory.Add(CombatItemKind.LightBoots, 1);
+        inventory.Add(CombatItemKind.ExtraTurn, 1);
+        int uses = session.GetItemUses(CombatItemKind.ExtraTurn);
         yield return MoveCurrentCard();
         Require(hero.HasMovedThisTurn && !session.CanCurrentHeroMove, "Fixture must spend the normal move");
+        yield return ResolveFixtureAttack();
+        Require(session.Phase == CombatPhase.PostAction, "Attack must finish before using the extra turn");
+        var hand = controller.GetComponent<CombatItemHandUI>();
+        var cards = (List<CombatItemCardUI>)typeof(CombatItemHandUI).GetField("_cards", fields).GetValue(hand);
+        CombatItemCardUI extraTurn = cards.First(c => c.gameObject.activeInHierarchy && c.Kind == CombatItemKind.ExtraTurn);
+        extraTurn.OnPointerClick(new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+            { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left });
+        Require(session.PendingItemConfirmation == CombatItemKind.ExtraTurn, "Extra turn card must be clickable after attacking");
+        Capture("extra-turn-after-attack");
+        ViewOf<CombatItemConfirmationView>(controller.GetComponent<CombatItemConfirmationUI>()).confirmButton.onClick.Invoke();
+        yield return WaitForCombat();
+        Require(session.CurrentHero == hero && session.Phase == CombatPhase.PlayerAction && session.PendingTargetItem == null
+            && session.GetItemUses(CombatItemKind.ExtraTurn) == uses - 1, "Extra turn applies to the active hero without choosing one");
+        Require(controller.CanMoveActiveCard && controller.CanAttack(controller.CurrentHeroCard, out _),
+            "Extra turn must give the move and the action back");
+        yield return MoveCurrentCard();
+        Require(session.Phase == CombatPhase.PlayerAction && hero.BonusMoves == 0 && !controller.CanMoveActiveCard,
+            "Extra movement must be consumed without changing the phase");
+        yield return ResolveFixtureAttack();
+        Require(session.Phase == CombatPhase.PostAction && !controller.CanAttack(controller.CurrentHeroCard, out _),
+            "Extra turn must grant only one more action");
+        ViewOf<CombatItemHandView>(hand).contextButton.onClick.Invoke();
+        yield return WaitForCombat();
+        Require(session.CurrentHero != hero && controller.CanChoosePrimaryAction, "End turn after using the extra turn");
+        Debug.Log("[PerformanceProbe] Move -> attack -> extra turn card/confirmation -> second board move -> second attack -> end turn PASS");
+    }
+
+    /// <summary>Attacks with every die on 1, through the session callback, to keep the fixture free of physical randomness.</summary>
+    private IEnumerator ResolveFixtureAttack()
+    {
+        CombatSession session = controller.Session;
         controller.ChooseBasicAttack();
         PendingRoll pending = session.PendingRoll;
         Require(pending != null && session.CompletePhysicalRoll(pending, pending.Roll.Revision,
             Enumerable.Repeat(1, pending.Roll.Spec.Count).ToArray()), "Resolve fixture attack");
         Require(session.ConfirmPendingRoll().Succeeded, "Accept fixture attack");
         yield return WaitForCombat();
-        Require(session.Phase == CombatPhase.PostAction, "Attack must finish before using boots");
-        var hand = controller.GetComponent<CombatItemHandUI>();
-        var cards = (List<CombatItemCardUI>)typeof(CombatItemHandUI).GetField("_cards", fields).GetValue(hand);
-        CombatItemCardUI boots = cards.First(c => c.gameObject.activeInHierarchy && c.Kind == CombatItemKind.LightBoots);
-        boots.OnPointerClick(new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
-            { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left });
-        Require(session.PendingItemConfirmation == CombatItemKind.LightBoots, "Boots card must be clickable after attacking");
-        Capture("boots-after-attack");
-        var confirmation = controller.GetComponent<CombatItemConfirmationUI>();
-        ((Button)typeof(CombatItemConfirmationUI).GetField("confirmButton", fields).GetValue(confirmation)).onClick.Invoke();
-        var targets = (List<Button>)typeof(CombatItemHandUI).GetField("_targetButtons", fields).GetValue(hand);
-        targets.Single(b => b.gameObject.activeInHierarchy && b.interactable).onClick.Invoke();
-        yield return WaitForCombat();
-        Require(session.Phase == CombatPhase.PostAction && hero.BonusMoves == 1 && controller.CanMoveActiveCard,
-            "Boots must make movement available after the primary action");
-        Require(!controller.CanAttack(controller.CurrentHeroCard, out _) && !controller.CanUseAbility(controller.CurrentHeroCard, out _),
-            "Boots must not grant another primary action");
-        yield return MoveCurrentCard();
-        Require(session.Phase == CombatPhase.PostAction && hero.BonusMoves == 0 && !controller.CanMoveActiveCard,
-            "Extra movement must be consumed without changing the phase");
-        ((Button)typeof(CombatItemHandUI).GetField("contextButton", fields).GetValue(hand)).onClick.Invoke();
-        yield return WaitForCombat();
-        Require(session.CurrentHero != hero && controller.CanChoosePrimaryAction, "End turn after using the boots");
-        Debug.Log("[PerformanceProbe] Move -> attack -> boots card/confirmation/target -> extra board move -> end turn PASS");
+    }
+
+    /// <summary>The panels keep their buttons and texts in an authored view object (Scripts/Combat/Vistas).</summary>
+    private static T ViewOf<T>(Component panel) where T : Component
+    {
+        var view = (T)panel.GetType().GetField("view", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(panel);
+        Require(view != null, "Missing view of " + panel.GetType().Name);
+        return view;
+    }
+
+    /// <summary>
+    /// DAI-31, AC-7: script cost per frame of the island (EscaladaJuez + IslaRota) whole, entering phase 2 and entering the
+    /// 25 % stage, with the meshes and the scene of the game. One step per rendered frame, always of 1/60 s. It does not
+    /// measure the GPU or the upload of the mesh.
+    /// </summary>
+    private IEnumerator ValidateBrokenIsland()
+    {
+        var escalation = Object.FindAnyObjectByType<EscaladaJuez>();
+        Require(escalation != null && escalation.isla != null, "Missing island in the scene");
+        var filter = escalation.isla.GetComponent<MeshFilter>();
+        Mesh whole = filter.sharedMesh;
+        Require(!whole.name.Contains("(rota)"), "The island must reach this measurement whole");
+        EscaladaJuez.Etapa phase = escalation.etapas.First(e => e.disparo == DisparoEtapa.FaseDelJuez);
+        EscaladaJuez.Etapa health = escalation.etapas.First(e => e.disparo == DisparoEtapa.VidaDelJuez);
+        escalation.enabled = false; // Advanced by hand below, through the same method its Update calls.
+        yield return MeasureIsland("whole", escalation, null);
+        Require(filter.sharedMesh == whole, "Nothing may open the island before its stage");
+        Capture("island-whole");
+        yield return MeasureIsland("phase-2", escalation, () => escalation.Entrar(phase.fase));
+        Mesh broken = filter.sharedMesh;
+        Require(broken != whole && !escalation.isla.Animando, "Phase 2 must break the island and settle");
+        Vector3[] phaseVertices = broken.vertices;
+        Capture("island-phase-2");
+        yield return MeasureIsland("health-25", escalation, () => escalation.AlVerVida(health.vida));
+        Require(!escalation.isla.Animando && !filter.sharedMesh.vertices.SequenceEqual(phaseVertices),
+            "The 25 % stage must break the island further and settle");
+        Capture("island-health-25");
+        escalation.enabled = true;
+        Debug.Log($"[PerformanceProbe] Island whole, phase 2 and 25 % under {IslandBudgetMs:F1} ms per frame "
+            + $"({whole.vertexCount} vertices) PASS");
+    }
+
+    private static IEnumerator MeasureIsland(string label, EscaladaJuez escalation, Action enter)
+    {
+        var clock = new System.Diagnostics.Stopwatch();
+        double total = 0, worst = 0;
+        for (int i = 0; i < IslandFrames; i++)
+        {
+            PerformanceFrameBudget.RequestFullRate(0.5f);
+            clock.Restart();
+            if (i == 0) enter?.Invoke(); // Entering the stage belongs to its first frame, as in the fight.
+            escalation.Avanzar(1f / 60f);
+            double milliseconds = clock.Elapsed.TotalMilliseconds;
+            total += milliseconds;
+            worst = Math.Max(worst, milliseconds);
+            yield return null;
+        }
+        double mean = total / IslandFrames;
+        Debug.Log($"[PerformanceProbe] island {label} meanMs={mean:F3} worstMs={worst:F3} frames={IslandFrames}");
+        Require(mean <= IslandBudgetMs, $"Island {label} costs {mean:F3} ms per frame, over {IslandBudgetMs:F1} ms");
     }
 
     private IEnumerator MoveCurrentCard()
@@ -327,7 +447,8 @@ public sealed class PerformanceProbe : MonoBehaviour
         controller.ChooseBasicAttack();
         PendingRoll pending = session.PendingRoll;
         Require(pending != null, "Reward fixture needs an attack");
-        session.ApplyDamage(session.CurrentHero, session.Boss, session.Boss.Health - 21, DamageType.Normal);
+        // This blow crosses every threshold. It leaves 15% so the roll below cannot kill the boss, even with a slot bonus (×10).
+        session.ApplyDamage(session.CurrentHero, session.Boss, session.Boss.Health - session.Boss.MaxHealth * 15 / 100, DamageType.Normal);
         Require(session.CompletePhysicalRoll(pending, pending.Roll.Revision,
             Enumerable.Repeat(1, pending.Roll.Spec.Count).ToArray()), "Complete reward fixture roll");
         Require(session.ConfirmPendingRoll().Succeeded, "Accept reward fixture roll");
@@ -341,7 +462,7 @@ public sealed class PerformanceProbe : MonoBehaviour
         // Let the completion notification run without issuing another command or refreshing the UI.
         yield return Delay(0.2f);
         var offerUI = controller.GetComponent<CombatItemOfferUI>();
-        var root = (RectTransform)typeof(CombatItemOfferUI).GetField("root", fields).GetValue(offerUI);
+        var root = (RectTransform)typeof(CombatItemOfferUI).GetField("_root", fields).GetValue(offerUI);
         Require(root.gameObject.activeInHierarchy, "Completed slot spawns must reveal the reward automatically");
         string banner = controller.GetComponent<CombatPhaseBannerUI>().GetType()
             .GetField("instructionText", fields).GetValue(controller.GetComponent<CombatPhaseBannerUI>()) is Text text
@@ -356,7 +477,7 @@ public sealed class PerformanceProbe : MonoBehaviour
                 "Rewards must be offered in order at 80%, 60%, 40% and 20%");
             var card = root.GetComponentInChildren<CombatItemCardUI>();
             offerUI.SendMessage("OnCardClicked", card);
-            var confirm = (Button)typeof(CombatItemOfferUI).GetField("confirmButton", fields).GetValue(offerUI);
+            Button confirm = ViewOf<CombatItemOfferView>(offerUI).confirmButton;
             Require(confirm.interactable, "Selected reward cannot be confirmed");
             confirm.onClick.Invoke();
             yield return null;
@@ -394,11 +515,18 @@ public sealed class PerformanceProbe : MonoBehaviour
             yield return null;
         }
         var arena = (PhysicalDiceArena)arenaField.GetValue(view);
-        int[] faces = { 10, 10, 10, 10, 8, 1, 1, 1, 1, 1 }; // Reported case: 53 -> 106, still 15 damage.
+        int[] faces = { 10, 10, 10, 10, 8, 1, 1, 1, 1, 1 }; // Reported case: a base of 53 doubled keeps the damage of its tier.
+        GlassCannonRules rules = session.GetItemDefinition(CombatItemKind.GlassCannon).GlassCannon;
+        int baseTotal = faces.Sum();
+        int total = baseTotal * controller.BaseMultiplier, doubled = total * 2;
+        int damage = rules.Tiers.First(t => baseTotal <= t.MaxBaseTotal).Damage;
+        Require(total > rules.FailThreshold, "Fixture roll must hit without the seal");
         for (int i = 0; i < faces.Length; i++)
         {
             Rigidbody body = arena.Bodies[i];
-            DiceGeometry.Face face = arena.Geometry.Faces.First(f => f.Value == faces[i]);
+            // Fair dice turn the labels (DAI-39): look for the face that shows this number, not the one built with it.
+            DiceGeometry.Face face = arena.Geometry.Faces.First(
+                f => arena.Geometry.LabelOn(f.Value, arena.LabelRotations[i]) == faces[i]);
             body.rotation = Quaternion.FromToRotation(face.Normal, Vector3.up);
             body.position = PhysicalDiceArena.Origin + new Vector3((i % 5 - 2) * 1.75f,
                 -arena.Geometry.LowestPoint(Vector3.zero, body.rotation), (i / 5 - 0.5f) * 1.65f);
@@ -412,27 +540,31 @@ public sealed class PerformanceProbe : MonoBehaviour
             Require(Time.realtimeSinceStartup < deadline, "Cannon result presentation timed out");
             yield return null;
         }
-        Require(pending.Roll.Total == 53 && !rollUI.IsPresentingDice, "Cannon did not show its result gate");
+        Require(pending.Roll.BaseTotal == baseTotal && pending.Roll.Total == total && !rollUI.IsPresentingDice,
+            $"Cannon did not show its result gate: {pending.Roll.Describe()}");
         var cards = (List<CombatItemCardUI>)typeof(CombatRollUI).GetField("_itemCards", fields).GetValue(rollUI);
         CombatItemCardUI seal = cards.First(c => c.gameObject.activeInHierarchy && c.Kind == CombatItemKind.DarkSeal);
         seal.OnPointerClick(new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
             { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left });
         Require(session.PendingItemConfirmation == CombatItemKind.DarkSeal, "The seal card is still disabled on cannon rolls");
         var confirmation = Object.FindAnyObjectByType<CombatItemConfirmationUI>();
-        var impact = (Text)typeof(CombatItemConfirmationUI).GetField("impactText", fields).GetValue(confirmation);
-        Require(impact.gameObject.activeInHierarchy && impact.text.Contains("53 a 106") && impact.text.Contains("15 de daño"),
-            "Item confirmation must distinguish projected result from damage");
+        var confirmationView = ViewOf<CombatItemConfirmationView>(confirmation);
+        Text impact = confirmationView.impactText;
+        Require(impact.gameObject.activeInHierarchy && impact.text.Contains($"{total} → {doubled}")
+            && impact.text.Contains($" {damage} de daño"),
+            "Item confirmation must distinguish projected result from damage: " + impact.text);
         Capture("cannon-seal-confirmation");
         int revision = pending.Roll.Revision;
-        var useButton = (Button)typeof(CombatItemConfirmationUI).GetField("confirmButton", fields).GetValue(confirmation);
+        Button useButton = confirmationView.confirmButton;
         Require(useButton.interactable, "Seal confirmation button is disabled");
         useButton.onClick.Invoke();
         yield return null;
-        Require(pending.Roll.Total == 106 && pending.Roll.BaseTotal == 53 && pending.Roll.Revision == revision,
+        Require(pending.Roll.Total == doubled && pending.Roll.BaseTotal == baseTotal && pending.Roll.Revision == revision,
             "The seal must modify only the result, without repeating the physical throw");
         Require(session.GetItemUses(CombatItemKind.DarkSeal) == sealUses - 1, "Seal inventory consumption");
-        var effect = (Text)typeof(CombatRollUI).GetField("effectText", fields).GetValue(rollUI);
-        Require(effect.text.Contains("15 de daño"), "Result gate must show 15 damage after doubling");
+        var rollView = ViewOf<CombatRollView>(rollUI);
+        Require(rollView.effectText.text.Contains($" {damage} de daño"),
+            "Result gate must show the damage of the base roll after doubling: " + rollView.effectText.text);
         Capture("cannon-doubled-result");
         deadline = Time.realtimeSinceStartup + 12f;
         while (controller.IsPresentationBusy)
@@ -441,13 +573,14 @@ public sealed class PerformanceProbe : MonoBehaviour
             yield return null;
         }
         yield return null;
-        var acceptButton = (Button)typeof(CombatRollUI).GetField("confirmButton", fields).GetValue(rollUI);
+        Button acceptButton = rollView.confirmButton;
         Require(acceptButton.interactable, "Cannon result acceptance is still disabled");
         int bossHealth = session.Boss.Health;
         acceptButton.onClick.Invoke();
         yield return WaitForCombat();
-        Require(session.Boss.Health == bossHealth - 15, "Cannon must deal exactly 15 damage for the doubled 53");
-        Debug.Log("[PerformanceProbe] Cannon item card, physical 53, seal confirmation 106, preview and actual 15 damage PASS");
+        Require(session.Boss.Health == bossHealth - damage, $"Cannon must deal exactly {damage} damage for the doubled {baseTotal}");
+        Debug.Log($"[PerformanceProbe] Cannon item card, physical {baseTotal} ({total}), seal confirmation {doubled}, "
+            + $"preview and actual {damage} damage PASS");
     }
 
     private IEnumerator ValidateTenDice()
@@ -510,7 +643,7 @@ public sealed class PerformanceProbe : MonoBehaviour
         Require(stage.HasFailed && !stage.IsBusy && !roll.IsResolved && callbacks == 0 && retries == 0,
             "A failed roll must wait for the user without delivering a result");
         Require(ReferenceEquals(arenaField.GetValue(stage.DiceView), failedArena), "Failed dice must not restart themselves");
-        var retry = (Button)typeof(CombatDiceStageUI).GetField("_retry", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(stage);
+        var retry = (Button)typeof(CombatDiceStageUI).GetField("retry", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(stage);
         Require(retry.gameObject.activeInHierarchy, "Failed roll must show its retry button");
         retry.onClick.Invoke();
         Require(retries == 1, "Retry click was not delivered");
