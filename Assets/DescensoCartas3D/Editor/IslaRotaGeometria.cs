@@ -12,7 +12,8 @@ namespace DescensoCartas3D.EditorTools
     ///
     /// Las diez grietas de <see cref="VfxVolumenBuilder.LineasIsla"/> (las mismas líneas que dibujan las cintas), la costura
     /// bajo la carta del Juez que une las tres de atrás y una línea de rotura por cada bloque del borde parten el suelo en
-    /// celdas: la quieta (con las casillas, el Juez y la mano), cinco trozos libres que ceden y diez bloques del borde. Cada
+    /// celdas: la quieta (con las casillas, el Juez y la mano), cinco trozos libres que ceden y diez bloques del borde. Las
+    /// ramas finas de cada grieta son líneas ciegas dentro de una celda: una rendija que se abre con su madre. Cada
     /// capa del cuerpo de la isla (la losa, el muro en sus tres alturas, la repisa y los contrafuertes, con las medidas de
     /// <c>Losa_Plano</c> e <c>Isla_Cuerpo</c>) se recorta por esas líneas, y las caras de cada celda salen de recorrer el
     /// grafo plano que queda.
@@ -102,7 +103,11 @@ namespace DescensoCartas3D.EditorTools
         // ================================================================== grafo de líneas
         private struct Dato
         {
+            /// <summary>La línea del grafo: una grieta (0–9) o una rama (de <see cref="NumGrietas"/> en adelante).</summary>
             public int K;
+            /// <summary>La grieta de IslaRota cuya cuenta la abre: la misma K o, en una rama, la grieta de la que nace.</summary>
+            public int Madre;
+            /// <summary>El avance en la cuenta de <see cref="Madre"/>.</summary>
             public float U;
             public Vector2 Anchos;
         }
@@ -129,10 +134,11 @@ namespace DescensoCartas3D.EditorTools
                 return P.Count - 1;
             }
 
-            public void Grieta(int v, int k, float u, Vector2 anchos)
+            /// <summary>El vértice v está en la línea k, en el avance u de la grieta <paramref name="madre"/> (por defecto, k).</summary>
+            public void Grieta(int v, int k, float u, Vector2 anchos, int madre = -1)
             {
                 foreach (Dato d in Datos[v]) if (d.K == k) return;
-                Datos[v].Add(new Dato { K = k, U = u, Anchos = anchos });
+                Datos[v].Add(new Dato { K = k, Madre = madre >= 0 ? madre : k, U = u, Anchos = anchos });
             }
         }
 
@@ -215,6 +221,24 @@ namespace DescensoCartas3D.EditorTools
                     grafo.Grieta(v, k, p.U, p.Anchos);
                     if (previo >= 0) grafo.Lados.Add(new Lado { A = previo, B = v, Grieta = k });
                     previo = v;
+                }
+            }
+            // Las ramas: líneas ciegas que nacen en un vértice de su grieta y acaban en punta (ancho cero) dentro del mismo
+            // trozo. Cada una es una línea más (de NumGrietas en adelante) cuyos labios abre la cuenta de su madre.
+            int rama = NumGrietas;
+            foreach (Linea l in lineas)
+            {
+                foreach (VfxVolumenBuilder.RamaGrieta r in l.Ramas)
+                {
+                    int previo = -1;
+                    for (int i = 0; i < r.Puntos.Count; i++)
+                    {
+                        int v = grafo.Vertice(r.Puntos[i]);
+                        grafo.Grieta(v, rama, r.U[i], r.Anchos[i], l.Indice);
+                        if (previo >= 0) grafo.Lados.Add(new Lado { A = previo, B = v, Grieta = rama });
+                        previo = v;
+                    }
+                    rama++;
                 }
             }
             // La costura bajo la carta del Juez: une el origen de las tres grietas de atrás (2, 4, 3).
@@ -475,14 +499,15 @@ namespace DescensoCartas3D.EditorTools
             var datos = new List<Dato>();
             if (lado.Grieta < 0) return datos;
             Dato a = g.Datos[lado.A].Find(d => d.K == lado.Grieta), b = g.Datos[lado.B].Find(d => d.K == lado.Grieta);
-            datos.Add(new Dato { K = lado.Grieta, U = Mathf.Lerp(a.U, b.U, t), Anchos = Vector2.Lerp(a.Anchos, b.Anchos, t) });
+            datos.Add(new Dato { K = lado.Grieta, Madre = a.Madre, U = Mathf.Lerp(a.U, b.U, t), Anchos = Vector2.Lerp(a.Anchos, b.Anchos, t) });
             return datos;
         }
 
         /// <summary>
         /// Cuánto se mueve una esquina cuando sus grietas se abren del todo. Cada lado de grieta se aparta de su línea, hacia
         /// dentro de la cara, el medio ancho de ese lado; la esquina va al cruce de los dos lados ya apartados (un lado que no
-        /// se abre se queda donde está, y la esquina se desliza por él). Lineal en la apertura de cada grieta.
+        /// se abre se queda donde está, y la esquina se desliza por él). Lineal en la apertura de cada grieta. La esquina
+        /// guarda la grieta de IslaRota que abre cada lado: donde nace una rama, las dos son su madre.
         /// </summary>
         private static Esquina CalcularEsquina(Vector2 v, Vector2 previo, Vector2 siguiente, int kin, bool directaIn, int kout, bool directaOut, List<Dato> datos)
         {
@@ -500,7 +525,7 @@ namespace DescensoCartas3D.EditorTools
                 // A lo largo de una misma grieta: inglete de los dos tramos.
                 float coseno = Vector2.Dot(nin, nout);
                 if (coseno < -0.8f || anchoIn <= 0f) return esquina;
-                esquina.K1 = kin;
+                esquina.K1 = din.Madre;
                 esquina.U1 = din.U;
                 esquina.D1 = (nin + nout) / (1f + coseno) * anchoIn;
             }
@@ -510,15 +535,15 @@ namespace DescensoCartas3D.EditorTools
                 bool degenerada = Mathf.Abs(det) < 0.15f;
                 if (hayIn && anchoIn > 0f)
                 {
-                    esquina.K1 = kin;
+                    esquina.K1 = din.Madre;
                     esquina.U1 = din.U;
                     esquina.D1 = (degenerada ? nin : new Vector2(nout.y, -nout.x) / det) * anchoIn;
                 }
                 if (hayOut && anchoOut > 0f)
                 {
                     Vector2 d = (degenerada ? nout : new Vector2(-nin.y, nin.x) / det) * anchoOut;
-                    if (esquina.K1 < 0) { esquina.K1 = kout; esquina.U1 = dout.U; esquina.D1 = d; }
-                    else { esquina.K2 = kout; esquina.U2 = dout.U; esquina.D2 = d; }
+                    if (esquina.K1 < 0) { esquina.K1 = dout.Madre; esquina.U1 = dout.U; esquina.D1 = d; }
+                    else { esquina.K2 = dout.Madre; esquina.U2 = dout.U; esquina.D2 = d; }
                 }
             }
             Limitar(esquina, tin, (v - previo).magnitude, tout, (siguiente - v).magnitude);

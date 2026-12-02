@@ -1,0 +1,12 @@
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/StatusMarks.cs 06848024045b752fcb3e2bd3a89785222e16c026
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/StatusMarkTooltipUI.cs 6d7e207fe9b5a7b5c9a0762ccace2c54a82a4f4f
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/Vistas/StatusMarkTooltipView.cs 26412b3aa3b855943b0525061648724f7fe0e795
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/UI/TooltipMarca.prefab 06acff3064261971cd0f67ecc9205c793c9b4687
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatCardStatusUI.cs 0731e0bc6da2428ecb080d7a6056f4b33420a762
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatController.cs 0300d7973c455012b365e0fc06f32cb69a6028ee
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/SpecialSlotTooltipUI.cs 8525b6c1cbbceb8c236d57014259392885f3d51b
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatActionMenuUI.cs bcf8653e8225f695b3a13c868e34842b26735639
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/GamePerformanceDiagnostics.cs 475e42450c2031140164d0c59b83b575898689a5
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/VfxPartida.cs 72a8864d425fb002bef4b717c6ead4c636b62a25
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Editor/BelmontBatch.cs 3b3c6c5bf00b6d75bee2508b51eb60882c1ed29d
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/StatusMarkTooltipTests.cs 1fc9cda137112342613411b8f2dcf1e0a6c56007

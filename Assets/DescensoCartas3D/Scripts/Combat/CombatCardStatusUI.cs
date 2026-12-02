@@ -89,7 +89,7 @@ namespace DescensoCartas3D.Combat
         private RectTransform _effectsRow;
         private Image _effectTemplate;
         private readonly List<Image> _effectChips = new List<Image>(3);
-        private readonly List<EffectMark> _effects = new List<EffectMark>(3);
+        private readonly List<StatusMark> _marks = new List<StatusMark>(3); // one per chip of the row, as painted
         private string _displayedEffects;
         private float _shownHealth = -1f;
         private float _healthFrom;
@@ -127,6 +127,32 @@ namespace DescensoCartas3D.Combat
             if (!_held) return;
             _held = false;
             Refresh();
+        }
+
+        /// <summary>
+        /// Grows every time a mark or chip of this plate appears, leaves or changes its value on screen, so the open mark
+        /// tooltip knows it has to read them again. It stays still while a beat holds the plate.
+        /// </summary>
+        internal int MarksVersion { get; private set; }
+
+        /// <summary>The plate is drawn. It is not while its card flies to the detail panel (<see cref="CombatCardFlight"/>).</summary>
+        internal bool IsPlateVisible
+            => viewRoot != null && viewRoot.gameObject.activeInHierarchy
+               && (!viewRoot.TryGetComponent(out Canvas plateCanvas) || plateCanvas.enabled);
+
+        /// <summary>
+        /// Adds the marks and chips this plate shows right now, each with the value written on it: while a beat holds the
+        /// plate that is the value from before the blow, as on screen (DAI-44).
+        /// </summary>
+        internal void AddShownMarks(List<ShownStatusMark> shown)
+        {
+            if (!IsPlateVisible) return;
+            for (int i = 0; i < _marks.Count && i < _effectChips.Count; i++)
+                if (_effectChips[i] != null) shown.Add(new ShownStatusMark(this, _marks[i], _effectChips[i].rectTransform));
+            if (_shieldChip != null && _shieldChip.gameObject.activeSelf)
+                shown.Add(new ShownStatusMark(this, new StatusMark(StatusMarkKind.Shield, shieldText != null ? shieldText.text : null), _shieldChip.rectTransform));
+            if (_cooldownChip != null && _cooldownChip.gameObject.activeSelf)
+                shown.Add(new ShownStatusMark(this, new StatusMark(StatusMarkKind.Cooldown, cooldownText != null ? cooldownText.text : null), _cooldownChip.rectTransform));
         }
 
         private void Awake()
@@ -296,6 +322,7 @@ namespace DescensoCartas3D.Combat
             {
                 int previousShield = _displayedShield;
                 _displayedShield = currentShield;
+                MarksVersion++;
                 bool showShield = currentShield > 0;
                 if (shieldText != null) shieldText.text = showShield ? currentShield.ToString() : string.Empty;
                 if (_shieldChip != null && _shieldChip.gameObject.activeSelf != showShield) _shieldChip.gameObject.SetActive(showShield);
@@ -312,18 +339,20 @@ namespace DescensoCartas3D.Combat
             if (_displayedCooldown != currentCooldown)
             {
                 _displayedCooldown = currentCooldown;
+                MarksVersion++;
                 bool showCooldown = currentCooldown > 0;
                 if (cooldownText != null) cooldownText.text = showCooldown ? currentCooldown.ToString() : string.Empty;
                 if (_cooldownChip != null && _cooldownChip.gameObject.activeSelf != showCooldown) _cooldownChip.gameObject.SetActive(showCooldown);
                 ConfigureVitalsLayout(currentShield > 0, showCooldown);
             }
 
-            RefreshEffectMarks(alive);
+            RefreshEffectMarks();
 
             if (!_hasDisplayedAlive || _displayedAlive != alive)
             {
                 _hasDisplayedAlive = true;
                 _displayedAlive = alive;
+                MarksVersion++;
                 // En vida, los textos llevan el color que tengan en el prefab de la placa; al caer, el que diga la placa.
                 Color fallen = _plate != null ? _plate.TextoCaido : new Color(0.68f, 0.68f, 0.68f, 1f);
                 if (nameText != null) nameText.color = alive ? _nameColor : fallen;
@@ -621,41 +650,28 @@ namespace DescensoCartas3D.Combat
             healthRect.offsetMax = new Vector2(-10f, 0f);
         }
 
-        /// <summary>Turns left on the ability of a living hero; 0 for the boss, the fallen and previews.</summary>
         /// <summary>
-        /// What waits for this combatant, as small marks under its plate: the light that will save it from a lethal
-        /// blow, an extra action still to play, the bonus to its next attack or roll, or the poison on the Judge's next
-        /// roll. Rebuilt only when it changes.
+        /// What waits for this combatant, as small marks under its plate (<see cref="StatusMarks"/> says which and with what
+        /// value; this only paints them). Rebuilt only when it changes.
         /// </summary>
-        private void RefreshEffectMarks(bool alive)
+        private void RefreshEffectMarks()
         {
             if (_effectsRow == null || _effectTemplate == null || _plate == null) return;
-            _effects.Clear();
-            if (alive && _combatant is HeroCombatantState hero)
-            {
-                if (hero.HasDeathWard) _effects.Add(new EffectMark(VfxIcon.Star, string.Empty, _plate.MarcaProteccion));
-                if (hero.ExtraActions > 0) _effects.Add(new EffectMark(VfxIcon.Bolt, Signed(hero.ExtraActions), _plate.MarcaAccionExtra));
-                if (hero.NextAttackBonus > 0) _effects.Add(new EffectMark(VfxIcon.Sword, Signed(hero.NextAttackBonus), _plate.MarcaAtaque));
-                if (hero.NextRollBonus != 0) _effects.Add(new EffectMark(VfxIcon.Dice, Signed(hero.NextRollBonus), _plate.MarcaTirada));
-                // Furia and Guardia reuse existing mark colours: no new slot in the plate prefab. They read as a share of
-                // the base multiplier, like their tooltip ("+50%").
-                if (hero.NextRollMultiplier != 0) _effects.Add(new EffectMark(VfxIcon.Flame, Signed(MultiplierPercent(hero.NextRollMultiplier)) + "%", _plate.MarcaAtaque));
-                if (hero.IncomingBossReduction != 0) _effects.Add(new EffectMark(VfxIcon.Shield, "−" + MultiplierPercent(hero.IncomingBossReduction) + "%", _plate.MarcaProteccion));
-            }
-            else if (alive && _combatant is BossCombatantState)
-            {
-                CombatController owner = _boundController != null ? _boundController : controller;
-                int poison = owner != null && owner.Session != null ? owner.Session.NextBossRollModifier : 0;
-                if (poison != 0) _effects.Add(new EffectMark(VfxIcon.Dice, Signed(poison), _plate.MarcaVeneno));
-            }
+            CombatController owner = _boundController != null ? _boundController : controller;
+            StatusMarks.Collect(
+                _combatant,
+                owner != null && owner.Session != null ? owner.Session.NextBossRollModifier : 0,
+                controller != null ? controller.BaseMultiplier : CombatCatalog.DefaultBaseMultiplier,
+                _marks);
 
             var key = new System.Text.StringBuilder();
-            for (int i = 0; i < _effects.Count; i++) key.Append((int)_effects[i].Icon).Append(_effects[i].Value).Append('|');
+            for (int i = 0; i < _marks.Count; i++) key.Append((int)_marks[i].Kind).Append(_marks[i].Value).Append('|');
             string current = key.ToString();
             if (current == _displayedEffects) return;
             _displayedEffects = current;
+            MarksVersion++;
 
-            while (_effectChips.Count < _effects.Count)
+            while (_effectChips.Count < _marks.Count)
             {
                 Image chip = Instantiate(_effectTemplate, _effectsRow, false);
                 chip.name = "Marca_" + _effectChips.Count;
@@ -671,29 +687,30 @@ namespace DescensoCartas3D.Combat
             {
                 Image chip = _effectChips[i];
                 if (chip == null) continue;
-                bool used = i < _effects.Count;
+                bool used = i < _marks.Count;
                 if (chip.gameObject.activeSelf != used) chip.gameObject.SetActive(used);
                 if (!used) continue;
-                EffectMark mark = _effects[i];
+                StatusMark mark = _marks[i];
+                Color color = MarkColor(mark.Kind);
                 RawImage glyph = chip.GetComponentInChildren<RawImage>(true);
                 if (glyph != null)
                 {
-                    glyph.texture = CombatVfxIcons.Get(mark.Icon);
-                    glyph.color = mark.Color;
+                    glyph.texture = CombatVfxIcons.Get(StatusMarks.Icon(mark.Kind));
+                    glyph.color = color;
                 }
                 float width = templateSize.x;
                 Text label = chip.GetComponentInChildren<Text>(true);
                 if (label != null)
                 {
                     label.text = mark.Value;
-                    label.color = mark.Color;
+                    label.color = color;
                     width = Mathf.Max(width, labelInset + label.preferredWidth);
                 }
                 chip.rectTransform.sizeDelta = new Vector2(width, templateSize.y);
                 rowWidth += width + (i > 0 ? _plate.EffectSpacing : 0f);
             }
             float left = -rowWidth * 0.5f;
-            for (int i = 0; i < _effects.Count && i < _effectChips.Count; i++)
+            for (int i = 0; i < _marks.Count && i < _effectChips.Count; i++)
             {
                 Image chip = _effectChips[i];
                 if (chip == null) continue;
@@ -703,26 +720,27 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        private static string Signed(int value) => value > 0 ? "+" + value : value.ToString();
-
-        /// <summary>A pending sum on the multiplier as the share of the base the player reads: +5 on a base of ×10 is 50.</summary>
-        private int MultiplierPercent(int amount)
-            => CombatCatalog.MultiplierPercent(amount, controller != null ? controller.BaseMultiplier : CombatCatalog.DefaultBaseMultiplier);
-
-        private readonly struct EffectMark
+        /// <summary>Furia and Guardia reuse existing mark colours: no new slot in the plate prefab.</summary>
+        private Color MarkColor(StatusMarkKind kind)
         {
-            public EffectMark(VfxIcon icon, string value, Color color)
+            switch (kind)
             {
-                Icon = icon;
-                Value = value;
-                Color = color;
+                case StatusMarkKind.DeathWard:
+                case StatusMarkKind.Guard:
+                    return _plate.MarcaProteccion;
+                case StatusMarkKind.ExtraAction:
+                    return _plate.MarcaAccionExtra;
+                case StatusMarkKind.AttackBonus:
+                case StatusMarkKind.Fury:
+                    return _plate.MarcaAtaque;
+                case StatusMarkKind.Poison:
+                    return _plate.MarcaVeneno;
+                default:
+                    return _plate.MarcaTirada;
             }
-
-            public VfxIcon Icon { get; }
-            public string Value { get; }
-            public Color Color { get; }
         }
 
+        /// <summary>Turns left on the ability of a living hero; 0 for the boss, the fallen and previews.</summary>
         private int CurrentCooldown()
         {
             return _combatant is HeroCombatantState hero && hero.IsAlive ? hero.AbilityCooldownRemaining : 0;

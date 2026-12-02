@@ -22,11 +22,9 @@ namespace DescensoCartas3D.EditorTools
         private const string RutaIsla = "Assets/DescensoCartas3D/Prefabs/Entorno/Isla.prefab";
         private const string RutaLlamaCarmesi = "Assets/DescensoCartas3D/Materials/EfectosCel/M_Cel_LlamaPlana_Sangre_Mundo.mat";
         private const string RutaHaloCarmesi = "Assets/DescensoCartas3D/Materials/Entorno/M_Halo_Carmesi.mat";
-        /// <summary>Altura de las grietas: un pelo sobre la losa (que está en y = -0,03).</summary>
-        private const float AlturaGrieta = -0.024f;
         /// <summary>
-        /// Las ramas van por debajo de la grieta de la que nacen: donde se solapan, la principal las tapa siempre (a la
-        /// misma altura, las dos se peleaban por el mismo píxel y parpadeaban).
+        /// La cinta de una rama va por debajo de la de la grieta de la que nace: donde se solapan, junto a la base, la
+        /// principal la tapa siempre (a la misma altura, las dos se peleaban por el mismo píxel y parpadeaban).
         /// </summary>
         private const float BajadaRama = 0.003f;
         /// <summary>Cuánto sube cada tramo sobre el anterior: si dos tramos de una cinta se solapan en un giro, gana siempre el mismo.</summary>
@@ -38,8 +36,8 @@ namespace DescensoCartas3D.EditorTools
         /// <summary>Radio hasta el que llegan las grietas: el borde de la losa (polígono de radio ~5,7).</summary>
         private const float RadioBorde = 5.6f;
         /// <summary>
-        /// Desde DAI-31 la isla se parte de verdad: la cinta principal de cada grieta va al fondo de su hendidura (luz y
-        /// brasas que suben) y solo las ramas finas siguen dibujadas sobre la losa.
+        /// Desde DAI-31 la isla se parte de verdad: la cinta de cada grieta, y la de cada rama fina, va al fondo de su
+        /// hendidura (luz y brasas que suben). Nada queda dibujado sobre la losa.
         /// </summary>
         internal const float FondoGrieta = -0.75f;
         /// <summary>Las grietas que nacen de otra van un pelo más abajo en el fondo: donde se cruzan, gana la madre.</summary>
@@ -88,7 +86,7 @@ namespace DescensoCartas3D.EditorTools
         /// <summary>
         /// Una grieta lista para dibujarse y para partir la isla (una sola fuente para la cinta y para los trozos): su
         /// polilínea, el avance (u, 0 en el origen y 1 en el borde) y el medio ancho de cada lado (izquierda, derecha) en cada
-        /// punto, y sus dos ramas finas. En coordenadas de la isla (X, Z).
+        /// punto, y sus ramas finas (hasta dos). En coordenadas de la isla (X, Z).
         /// </summary>
         internal sealed class LineaGrieta
         {
@@ -101,17 +99,37 @@ namespace DescensoCartas3D.EditorTools
             public readonly List<RamaGrieta> Ramas = new List<RamaGrieta>();
         }
 
-        /// <summary>Una rama fina: nace en el labio de la grieta y acaba en punta; su avance sigue la cuenta de la grieta.</summary>
+        /// <summary>
+        /// Una rama fina: una hendidura de verdad (desde el 02-12-2026; antes iba dibujada sobre la losa) que nace en un
+        /// vértice de su grieta y acaba ciega, en punta, dentro del mismo trozo. Se abre con la cuenta de su grieta: U lleva
+        /// el avance de la madre en cada punto, así la rama crece hacia su punta mientras la madre avanza.
+        /// </summary>
         internal sealed class RamaGrieta
         {
             public readonly List<Vector2> Puntos = new List<Vector2>();
             public readonly List<Vector2> Anchos = new List<Vector2>();
+            /// <summary>El avance de la grieta madre en cada punto: <see cref="U0"/> en la base, <see cref="U1"/> en la punta.</summary>
+            public readonly List<float> U = new List<float>();
             public float U0, U1;
+            /// <summary>Largo del primer tramo, recto: desde ahí la rama ya está fuera del labio de la madre abierta.</summary>
+            public float Salida;
+            /// <summary>El vértice de su grieta en que nace.</summary>
+            public int Nace;
+            // Lo que le tocó del azar de su grieta: con esto se vuelve a trazar desde otro vértice (ver RecortarRamas).
+            /// <summary>Hacia qué lado de su grieta se va: 1 a la izquierda, -1 a la derecha.</summary>
+            public float Lado;
+            /// <summary>Cuánto se aparta del rumbo de su grieta (radianes, con el signo del lado), antes de abrirla de la madre.</summary>
+            public float Giro;
+            /// <summary>Su largo antes de recortarla.</summary>
+            public float Largo;
+            /// <summary>El desvío (de -1 a 1) de cada punto tras la base; el primero no se usa (el primer tramo va recto).</summary>
+            public readonly List<float> Desvios = new List<float>();
         }
 
         /// <summary>
         /// Las diez grietas de la isla en orden (las cinco de la fase 2 y las cinco del 25 %), con su zigzag y su ancho de
         /// semilla fija. Cada una llega justo al borde de la losa; las que nacen sobre otra empiezan en un punto de su madre.
+        /// Sus ramas ya vienen recortadas (<see cref="RecortarRamas"/>).
         /// </summary>
         internal static List<LineaGrieta> LineasIsla()
         {
@@ -125,6 +143,7 @@ namespace DescensoCartas3D.EditorTools
                 if (g.Padre >= 0) desde = AlVerticeCercano(lineas[g.Padre].Puntos, desde, PegaUnion);
                 lineas.Add(Linea(i, g, desde, AlBordeDeLaLosa(desde, g.Hasta)));
             }
+            RecortarRamas(lineas);
             return lineas;
         }
 
@@ -183,7 +202,7 @@ namespace DescensoCartas3D.EditorTools
         /// <summary>
         /// La polilínea de una grieta con la misma secuencia de azar de siempre: zigzag más fuerte en el medio y nulo en los
         /// extremos, estrecha junto a su origen y ancha donde rompe el borde, y desigual (cada lado se abre a su manera). Las
-        /// ramas nacen en el labio del lado hacia el que salen, así no cuelgan sobre la hendidura.
+        /// ramas nacen en un vértice de la grieta (su hendidura sale de la de la madre) y se van hacia el lado en que giran.
         /// </summary>
         private static LineaGrieta Linea(int indice, GrietaIsla g, Vector2 desde, Vector2 hasta)
         {
@@ -210,31 +229,94 @@ namespace DescensoCartas3D.EditorTools
             float[] nacen = { 0.42f, 0.7f };
             for (int r = 0; r < nacen.Length; r++)
             {
-                int i0 = Mathf.Clamp(Mathf.RoundToInt(nacen[r] * tramos), 1, tramos - 1);
-                float lado = (r % 2 == 0 ? 1f : -1f) * (g.Semilla % 2 == 0 ? 1f : -1f);
-                float angulo = (32f + 14f * (float)azar.NextDouble()) * lado * Mathf.Deg2Rad;
-                Vector2 rumbo = new Vector2(dir.x * Mathf.Cos(angulo) - dir.y * Mathf.Sin(angulo), dir.x * Mathf.Sin(angulo) + dir.y * Mathf.Cos(angulo));
-                float largoRama = 0.55f + 0.4f * (float)azar.NextDouble();
-                Vector2 perpRama = new Vector2(-rumbo.y, rumbo.x);
-                // El labio del lado de la rama: a la izquierda (+normal) si gira hacia la izquierda.
-                Vector2 normal = NormalEn(linea.Puntos, i0);
-                Vector2 origen = linea.Puntos[i0] + (lado > 0f ? normal * linea.Anchos[i0].x : -normal * linea.Anchos[i0].y);
-                var rama = new RamaGrieta();
-                const int tramosRama = 4;
-                float anchoNace = Mathf.Min(linea.Anchos[i0].x, linea.Anchos[i0].y) * 0.55f;
-                for (int i = 0; i <= tramosRama; i++)
+                var rama = new RamaGrieta
                 {
-                    float u = i / (float)tramosRama;
-                    float desvio = (i == 0) ? 0f : R() * 0.07f;
-                    rama.Puntos.Add(origen + rumbo * (largoRama * u) + perpRama * desvio);
-                    float ancho = anchoNace * (1f - u);
-                    rama.Anchos.Add(new Vector2(ancho, ancho));
-                }
-                rama.U0 = i0 / (float)tramos;
-                rama.U1 = Mathf.Min(1f, rama.U0 + largoRama / largo);
+                    Nace = Mathf.Clamp(Mathf.RoundToInt(nacen[r] * tramos), 1, tramos - 1),
+                    Lado = (r % 2 == 0 ? 1f : -1f) * (g.Semilla % 2 == 0 ? 1f : -1f),
+                };
+                rama.Giro = (32f + 14f * (float)azar.NextDouble()) * rama.Lado * Mathf.Deg2Rad;
+                rama.Largo = 0.55f + 0.4f * (float)azar.NextDouble();
+                for (int i = 1; i <= TramosRama; i++) rama.Desvios.Add(R());
+                TrazarRama(linea, rama, rama.Nace);
                 linea.Ramas.Add(rama);
             }
             return linea;
+        }
+
+        /// <summary>Tramos de una rama: el primero recto, los otros con su desvío.</summary>
+        private const int TramosRama = 4;
+
+        /// <summary>
+        /// Traza la rama desde el vértice <paramref name="nace"/> de su grieta (en la isla partida, un vértice de las dos
+        /// hendiduras), bien abierta de los dos tramos de la madre que llegan a él (en una cuña fina, la hendidura de la
+        /// madre se comería la de la rama al abrirse). Sale recta hasta quedar fuera de la hendidura de la madre abierta
+        /// (<see cref="SalidaDeLaMadre"/>) y de ahí sigue con su zigzag hasta la punta, cada vez más fina.
+        /// </summary>
+        private static void TrazarRama(LineaGrieta linea, RamaGrieta rama, int nace)
+        {
+            Vector2 desde = linea.Puntos[0], eje = linea.Puntos[linea.Puntos.Count - 1] - desde;
+            float largo = eje.magnitude;
+            Vector2 dir = eje / largo;
+            float cos = Mathf.Cos(rama.Giro), sen = Mathf.Sin(rama.Giro);
+            Vector2 rumbo = new Vector2(dir.x * cos - dir.y * sen, dir.x * sen + dir.y * cos);
+            Vector2 origen = linea.Puntos[nace];
+            rumbo = AbiertoDeLaMadre(rumbo, linea.Puntos[nace - 1], origen, linea.Puntos[nace + 1], rama.Lado);
+            Vector2 perpRama = new Vector2(-rumbo.y, rumbo.x);
+            float anchoNace = Mathf.Min(linea.Anchos[nace].x, linea.Anchos[nace].y) * 0.55f;
+            rama.Salida = SalidaDeLaMadre(linea, origen, rumbo, rama.Lado, anchoNace);
+            // Pasada la salida, la rama sigue como poco lo que pide AsomaRama (y algo de aire para su zigzag).
+            float largoRama = Mathf.Max(rama.Largo, rama.Salida + AsomaRama + 0.15f);
+            rama.U0 = linea.U[nace];
+            rama.U1 = Mathf.Min(1f, rama.U0 + largoRama / largo);
+            rama.Puntos.Clear();
+            rama.Anchos.Clear();
+            rama.U.Clear();
+            for (int i = 0; i <= TramosRama; i++)
+            {
+                float s = i == 0 ? 0f : rama.Salida + (largoRama - rama.Salida) * (i - 1) / (TramosRama - 1f);
+                float desvio = i < 2 ? 0f : rama.Desvios[i - 1] * 0.07f;
+                rama.Puntos.Add(origen + rumbo * s + perpRama * desvio);
+                float ancho = anchoNace * (1f - s / largoRama);
+                rama.Anchos.Add(new Vector2(ancho, ancho));
+                rama.U.Add(Mathf.Lerp(rama.U0, rama.U1, s / largoRama));
+            }
+        }
+
+        /// <summary>
+        /// Lo que la rama corre recta desde su base hasta que su hendidura abierta (de <paramref name="anchoNace"/> de medio
+        /// ancho) queda a <see cref="HuecoConLaMadre"/> de la de la madre abierta, con el labio de la madre que da a la rama
+        /// (<paramref name="lado"/>), y un pelo más.
+        /// </summary>
+        private static float SalidaDeLaMadre(LineaGrieta madre, Vector2 origen, Vector2 rumbo, float lado, float anchoNace)
+        {
+            const float tope = 1.5f, holgura = 0.02f;
+            for (float s = PasoRama; s < tope; s += PasoRama)
+            {
+                float distancia = DistanciaAPolilinea(origen + rumbo * s, madre.Puntos, madre.Anchos, out float labio, lado);
+                if (distancia >= labio + anchoNace + HuecoConLaMadre + holgura) return s;
+            }
+            return tope;
+        }
+
+        /// <summary>Lo menos que se aparta una rama, en su base, de cada uno de los dos tramos de su grieta (grados).</summary>
+        private const float AnguloRama = 50f;
+
+        /// <summary>
+        /// El rumbo de la rama, girado lo justo para que en su base se aparte al menos <see cref="AnguloRama"/> del tramo que
+        /// llega a ella (<paramref name="antes"/>) y del que sale (<paramref name="despues"/>), del lado hacia el que gira.
+        /// </summary>
+        private static Vector2 AbiertoDeLaMadre(Vector2 rumbo, Vector2 antes, Vector2 origen, Vector2 despues, float lado)
+        {
+            float adelante = Mathf.Atan2(despues.y - origen.y, despues.x - origen.x) * Mathf.Rad2Deg;
+            float atras = Mathf.Atan2(antes.y - origen.y, antes.x - origen.x) * Mathf.Rad2Deg;
+            float angulo = Mathf.Atan2(rumbo.y, rumbo.x) * Mathf.Rad2Deg;
+            // Todo medido desde el tramo de adelante, hacia el lado de la rama (antihorario si gira a la izquierda).
+            float hueco = lado > 0f ? Mathf.Repeat(atras - adelante, 360f) : Mathf.Repeat(adelante - atras, 360f);
+            float gira = lado > 0f ? Mathf.DeltaAngle(adelante, angulo) : Mathf.DeltaAngle(angulo, adelante);
+            float minimo = Mathf.Min(AnguloRama, hueco * 0.5f), maximo = Mathf.Max(hueco - AnguloRama, hueco * 0.5f);
+            gira = Mathf.Clamp(gira, minimo, maximo);
+            float nuevo = (adelante + (lado > 0f ? gira : -gira)) * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Cos(nuevo), Mathf.Sin(nuevo));
         }
 
         /// <summary>Normal (a la izquierda) de una polilínea en un punto: la de la tangente promediada con sus vecinos.</summary>
@@ -243,6 +325,260 @@ namespace DescensoCartas3D.EditorTools
             Vector2 antes = puntos[Mathf.Max(0, i - 1)], despues = puntos[Mathf.Min(puntos.Count - 1, i + 1)];
             Vector2 t = (despues - antes).normalized;
             return new Vector2(-t.y, t.x);
+        }
+
+        // ================================================================== ramas
+        /// <summary>Cada cuánto (a lo largo de la rama) se mira si ya roza algo.</summary>
+        private const float PasoRama = 0.02f;
+        /// <summary>Una rama que, recortada, queda más corta que esto no se hace: sería una muesca, no una grieta.</summary>
+        private const float LargoMinimoRama = 0.3f;
+        /// <summary>Lo que una rama corre, como poco, pasada su salida de la hendidura de la madre: menos, apenas asomaría.</summary>
+        private const float AsomaRama = 0.15f;
+        /// <summary>
+        /// Lo que una rama se aparta de la línea de otra grieta o de otra rama, y lo que queda, como poco, entre las dos
+        /// hendiduras abiertas (el medio ancho de cada una aparte).
+        /// </summary>
+        internal const float MargenRama = 0.3f, HuecoEntreHendiduras = 0.1f;
+        /// <summary>
+        /// Lo que queda, como poco, entre la hendidura de la rama y la de su madre, las dos abiertas, una vez pasado el
+        /// primer tramo (el zigzag de la madre puede volver hacia la rama).
+        /// </summary>
+        private const float HuecoConLaMadre = 0.06f;
+        /// <summary>
+        /// Lo que una rama se aparta del borde de la losa: en sus últimos 0,65 salen las roturas de los bloques que caen, y
+        /// por fuera arde el anillo de fuego.
+        /// </summary>
+        internal const float MargenBorde = 0.8f;
+        /// <summary>Lo que una rama se aparta de una casilla del tablero: abierta, no se mete bajo una carta.</summary>
+        internal const float MargenCasilla = 0.12f;
+        /// <summary>Radio alrededor de un brasero (su pie y algo de aire) en que no entra una rama.</summary>
+        internal const float RadioBrasero = 0.55f;
+
+        /// <summary>
+        /// Medio tamaño de una casilla del tablero de MesaAuto (Tablero/Seccion_Abajo, _Izquierda y _Derecha, de 3 × 2): el
+        /// de sus Renderers, como lo mide IslaRotaTests.
+        /// </summary>
+        internal static readonly Vector2 MedioTamanoCasilla = new Vector2(0.407f, 0.473f);
+        /// <summary>Los braseros de Isla.prefab (los cuatro de las diagonales y los dos del Juez), donde los pone EntornoBuilder.</summary>
+        internal static readonly Vector2[] Braseros =
+        {
+            new Vector2(-3.9f, -3f), new Vector2(3.9f, -3f), new Vector2(-4.5f, 1.9f), new Vector2(4.5f, 1.9f), new Vector2(-1.25f, 1.3f), new Vector2(1.25f, 1.3f)
+        };
+
+        /// <summary>
+        /// El centro de cada casilla del tablero en el suelo de la isla: abajo (delante del Juez) tres columnas y dos filas
+        /// hacia el jugador; a izquierda y derecha, dos columnas hacia fuera y tres filas. Paso 1,2 y primera fila a 2,4.
+        /// </summary>
+        internal static IEnumerable<Vector2> CentrosDeCasillas()
+        {
+            for (int col = -1; col <= 1; col++)
+            for (int fila = 0; fila < 2; fila++)
+                yield return new Vector2(col * 1.2f, -(2.4f + fila * 1.2f));
+            for (int lado = -1; lado <= 1; lado += 2)
+            for (int col = 0; col < 2; col++)
+            for (int fila = -1; fila <= 1; fila++)
+                yield return new Vector2(lado * (2.4f + col * 1.2f), fila * 1.2f);
+        }
+
+        /// <summary>
+        /// Cada rama se corta antes del primer roce: con la hendidura de otra grieta o de una rama ya hecha, con la de su
+        /// propia grieta pasado el primer tramo, con el borde de la losa, con una casilla o con un brasero (las medidas,
+        /// arriba). Si roza antes de acabar, prueba a nacer en un vértice vecino (<see cref="MejorBase"/>). La que queda más
+        /// corta que <see cref="LargoMinimoRama"/>, o que apenas asoma de la madre (<see cref="AsomaRama"/>), no se hace; las
+        /// demás acaban en punta en el corte.
+        /// </summary>
+        private static void RecortarRamas(List<LineaGrieta> lineas)
+        {
+            var hechas = new List<RamaGrieta>();
+            var casillas = new List<Vector2>(CentrosDeCasillas());
+            foreach (LineaGrieta linea in lineas)
+            {
+                var quedan = new List<RamaGrieta>();
+                foreach (RamaGrieta rama in linea.Ramas)
+                {
+                    float libre = MejorBase(rama, linea, lineas, hechas, casillas);
+                    if (libre < Mathf.Max(LargoMinimoRama, rama.Salida + AsomaRama)) continue;
+                    Cortar(rama, libre);
+                    quedan.Add(rama);
+                    hechas.Add(rama);
+                }
+                linea.Ramas.Clear();
+                linea.Ramas.AddRange(quedan);
+            }
+        }
+
+        /// <summary>
+        /// Deja la rama trazada desde su vértice o, si desde ahí roza algo antes de acabar, desde un vértice vecino (ver
+        /// <see cref="VerticesParaRama"/>): el primero desde el que corre entera o, si ninguno, el desde el que más corre.
+        /// Devuelve lo que corre sin rozar nada.
+        /// </summary>
+        private static float MejorBase(RamaGrieta rama, LineaGrieta linea, List<LineaGrieta> lineas, List<RamaGrieta> hechas, List<Vector2> casillas)
+        {
+            int mejor = rama.Nace;
+            float mejorLibre = -1f;
+            foreach (int nace in VerticesParaRama(rama.Nace, linea.Puntos.Count))
+            {
+                TrazarRama(linea, rama, nace);
+                float libre = LargoLibre(rama, linea, lineas, hechas, casillas);
+                if (libre >= LargoDe(rama.Puntos) - 1e-3f)
+                {
+                    rama.Nace = nace;
+                    return libre;
+                }
+                if (libre > mejorLibre) { mejorLibre = libre; mejor = nace; }
+            }
+            TrazarRama(linea, rama, mejor);
+            rama.Nace = mejor;
+            return mejorLibre;
+        }
+
+        /// <summary>
+        /// El vértice de la grieta en que nace la rama y los vecinos, de cerca a lejos (primero hacia el origen de la grieta,
+        /// lejos del borde), sin los extremos: la rama nace entre dos tramos de su madre.
+        /// </summary>
+        private static IEnumerable<int> VerticesParaRama(int nace, int puntos)
+        {
+            int[] pasos = { 0, -1, 1, -2, 2 };
+            foreach (int paso in pasos)
+            {
+                int i = nace + paso;
+                if (i >= 1 && i <= puntos - 2) yield return i;
+            }
+        }
+
+        private static float LargoDe(List<Vector2> polilinea)
+        {
+            float largo = 0f;
+            for (int i = 1; i < polilinea.Count; i++) largo += (polilinea[i] - polilinea[i - 1]).magnitude;
+            return largo;
+        }
+
+        /// <summary>Lo que la rama corre desde su base sin rozar nada: todo su largo si no roza, cero si roza ya en la base.</summary>
+        private static float LargoLibre(RamaGrieta rama, LineaGrieta madre, List<LineaGrieta> lineas, List<RamaGrieta> hechas, List<Vector2> casillas)
+        {
+            float recorrido = 0f, libre = 0f;
+            for (int i = 0; i < rama.Puntos.Count - 1; i++)
+            {
+                Vector2 a = rama.Puntos[i], b = rama.Puntos[i + 1];
+                float tramo = (b - a).magnitude;
+                int pasos = Mathf.Max(1, Mathf.CeilToInt(tramo / PasoRama));
+                for (int j = i == 0 ? 0 : 1; j <= pasos; j++)
+                {
+                    float s = recorrido + tramo * j / pasos;
+                    if (!RamaLibre(rama, Vector2.Lerp(a, b, j / (float)pasos), s, madre, lineas, hechas, casillas)) return libre;
+                    libre = s;
+                }
+                recorrido += tramo;
+            }
+            return libre;
+        }
+
+        /// <summary>El punto de una rama, a <paramref name="s"/> de su base, no roza nada de lo que mira <see cref="RecortarRamas"/>.</summary>
+        private static bool RamaLibre(RamaGrieta rama, Vector2 p, float s, LineaGrieta madre, List<LineaGrieta> lineas, List<RamaGrieta> hechas, List<Vector2> casillas)
+        {
+            if (DistanciaAlBordeDeLaLosa(p) < MargenBorde) return false;
+            foreach (Vector2 brasero in Braseros) if ((p - brasero).sqrMagnitude < RadioBrasero * RadioBrasero) return false;
+            foreach (Vector2 c in casillas)
+            {
+                float dx = Mathf.Max(0f, Mathf.Abs(p.x - c.x) - MedioTamanoCasilla.x), dz = Mathf.Max(0f, Mathf.Abs(p.y - c.y) - MedioTamanoCasilla.y);
+                if (dx * dx + dz * dz < MargenCasilla * MargenCasilla) return false;
+            }
+            float propio = rama.Anchos[0].x;
+            foreach (LineaGrieta otra in lineas)
+            {
+                if (otra != madre)
+                {
+                    if (DistanciaAPolilinea(p, otra.Puntos, otra.Anchos, out float suyo) < Mathf.Max(MargenRama, suyo + propio + HuecoEntreHendiduras)) return false;
+                }
+                // Con la madre cuenta solo su labio del lado de la rama: el otro se abre hacia el trozo de enfrente.
+                else if (s >= rama.Salida - 1e-4f && DistanciaAPolilinea(p, otra.Puntos, otra.Anchos, out float labio, rama.Lado) < labio + propio + HuecoConLaMadre)
+                    return false;
+            }
+            foreach (RamaGrieta otra in hechas)
+                if (DistanciaAPolilinea(p, otra.Puntos, otra.Anchos, out float suyo) < Mathf.Max(MargenRama, suyo + propio + HuecoEntreHendiduras)) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Deja la rama en sus primeros <paramref name="largo"/>: la punta en el corte (sin un último tramo diminuto) y el
+        /// ancho bajando de la base a cero en ella; el avance se corta con ella.
+        /// </summary>
+        private static void Cortar(RamaGrieta rama, float largo)
+        {
+            var puntos = new List<Vector2> { rama.Puntos[0] };
+            var us = new List<float> { rama.U[0] };
+            float recorrido = 0f;
+            for (int i = 1; i < rama.Puntos.Count; i++)
+            {
+                float tramo = (rama.Puntos[i] - rama.Puntos[i - 1]).magnitude;
+                if (recorrido + tramo < largo - 1e-4f)
+                {
+                    puntos.Add(rama.Puntos[i]);
+                    us.Add(rama.U[i]);
+                    recorrido += tramo;
+                    continue;
+                }
+                float t = Mathf.Clamp01((largo - recorrido) / tramo);
+                puntos.Add(Vector2.Lerp(rama.Puntos[i - 1], rama.Puntos[i], t));
+                us.Add(Mathf.Lerp(rama.U[i - 1], rama.U[i], t));
+                break;
+            }
+            // Un último tramo muy corto haría una punta mal formada: la punta se queda con el corte y pierde ese vértice.
+            int n = puntos.Count;
+            if (n > 2 && (puntos[n - 1] - puntos[n - 2]).magnitude < 0.06f)
+            {
+                puntos.RemoveAt(n - 2);
+                us.RemoveAt(n - 2);
+            }
+
+            float nace = rama.Anchos[0].x, total = 0f;
+            for (int i = 1; i < puntos.Count; i++) total += (puntos[i] - puntos[i - 1]).magnitude;
+            rama.Puntos.Clear();
+            rama.Anchos.Clear();
+            rama.U.Clear();
+            float s = 0f;
+            for (int i = 0; i < puntos.Count; i++)
+            {
+                if (i > 0) s += (puntos[i] - puntos[i - 1]).magnitude;
+                float ancho = i == puntos.Count - 1 ? 0f : nace * Mathf.Clamp01(1f - s / total);
+                rama.Puntos.Add(puntos[i]);
+                rama.Anchos.Add(new Vector2(ancho, ancho));
+                rama.U.Add(us[i]);
+            }
+            rama.U1 = us[us.Count - 1];
+        }
+
+        /// <summary>Distancia de un punto (dentro de la losa) a su borde, el polígono de 16 lados de apotema <see cref="Arte.Losa.Radio"/>.</summary>
+        internal static float DistanciaAlBordeDeLaLosa(Vector2 p)
+        {
+            float d = float.MaxValue;
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * 22.5f * Mathf.Deg2Rad;
+                d = Mathf.Min(d, Arte.Losa.Radio - (p.x * Mathf.Cos(a) + p.y * Mathf.Sin(a)));
+            }
+            return d;
+        }
+
+        /// <summary>
+        /// Distancia de un punto a una polilínea y el medio ancho de su hendidura en el punto más cercano: el del labio
+        /// izquierdo (<paramref name="lado"/> 1) o el derecho (-1), o el mayor de los dos (0).
+        /// </summary>
+        internal static float DistanciaAPolilinea(Vector2 p, List<Vector2> polilinea, List<Vector2> anchos, out float ancho, float lado = 0f)
+        {
+            float d = float.MaxValue;
+            ancho = 0f;
+            for (int i = 0; i < polilinea.Count - 1; i++)
+            {
+                Vector2 a = polilinea[i], ab = polilinea[i + 1] - a;
+                float t = ab.sqrMagnitude > 0f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+                float aqui = (a + ab * t - p).magnitude;
+                if (aqui >= d) continue;
+                d = aqui;
+                Vector2 w = Vector2.Lerp(anchos[i], anchos[i + 1], t);
+                ancho = lado > 0f ? w.x : lado < 0f ? w.y : Mathf.Max(w.x, w.y);
+            }
+            return d;
         }
 
         // El anillo de fuego del derrumbe: cuántas llamas caben alrededor (se quitan las del hueco de delante), a qué radio
@@ -338,11 +674,12 @@ namespace DescensoCartas3D.EditorTools
 
         // ================================================================== mallas de las grietas
         /// <summary>
-        /// Una grieta: cinta en zigzag, estrecha junto a su origen y ancha donde rompe el borde, con dos ramas finas y
-        /// puntiagudas. La principal va tumbada en el fondo de la hendidura que abre IslaRota (se ve por la abertura, con su
-        /// mismo ancho: el shader la abre igual que se separan los trozos) y acaba antes de la cara del muro; las ramas van
-        /// sobre la losa. UV.x recorre la grieta (la rama sigue la cuenta desde donde nace, sin pasar de 1), UV.y cruza de un
-        /// borde a otro (-1..1) y UV2.x es el trozo de la isla de cada vértice. En coordenadas de la isla.
+        /// Una grieta: cinta en zigzag, estrecha junto a su origen y ancha donde rompe el borde, con sus ramas finas y
+        /// puntiagudas. Todas van tumbadas en el fondo de la hendidura que abre IslaRota (se ven por la abertura, con su
+        /// mismo ancho: el shader las abre igual que se separan los labios), la principal acaba antes de la cara del muro y
+        /// cada rama un pelo por debajo de ella. UV.x recorre la grieta (la rama sigue la cuenta de la madre desde donde
+        /// nace), UV.y cruza de un borde a otro (-1..1), UV2.x es el trozo de la isla de cada vértice y UV2.y vale 1 en las
+        /// ramas. En coordenadas de la isla.
         ///
         /// La principal se parte donde sale la rotura del bloque del borde: hasta ahí cada lado va con su trozo; de ahí al
         /// borde la cinta entera va con el bloque, que cae y desaparece con ella (si un lado se quedara, la cinta colgaría
@@ -394,16 +731,24 @@ namespace DescensoCartas3D.EditorTools
                 celdas.Add(new Vector2(IslaRotaGeometria.PrimerBloque + linea.Indice, 0f));
             }
 
-            // Las ramas, sobre la losa del trozo hacia el que salen.
+            // Las ramas, en el fondo de su hendidura: van enteras con el trozo en que están (las dos orillas de una rama son
+            // del mismo trozo).
             foreach (RamaGrieta rama in linea.Ramas)
             {
-                Cinta(rama.Puntos, rama.Anchos, rama.U0, rama.U1, AlturaGrieta - BajadaRama, v, n, uv, tri);
-                Vector2 rumbo = (rama.Puntos[rama.Puntos.Count - 1] - rama.Puntos[0]).normalized;
+                var alturasRama = new List<float>(rama.Puntos.Count);
+                var normalesRama = new List<Vector2>(rama.Puntos.Count);
                 for (int i = 0; i < rama.Puntos.Count; i++)
                 {
-                    int celda = CeldaDe(celdaEn, rama.Puntos[i] + (i == 0 ? rumbo * 0.02f : Vector2.zero));
-                    celdas.Add(new Vector2(celda, 0f));
-                    celdas.Add(new Vector2(celda, 0f));
+                    alturasRama.Add(fondo - BajadaRama + i * SubidaPorTramo);
+                    normalesRama.Add(NormalEn(rama.Puntos, i));
+                }
+                Cinta(rama.Puntos, rama.Anchos, rama.U, alturasRama, normalesRama, v, n, uv, tri);
+                int medio = rama.Puntos.Count / 2;
+                int celda = CeldaDe(celdaEn, rama.Puntos[medio] + normalesRama[medio] * 0.05f);
+                for (int i = 0; i < rama.Puntos.Count; i++)
+                {
+                    celdas.Add(new Vector2(celda, 1f));
+                    celdas.Add(new Vector2(celda, 1f));
                 }
             }
 
@@ -459,22 +804,10 @@ namespace DescensoCartas3D.EditorTools
             return previo + ab * Mathf.Clamp01(t);
         }
 
-        /// <summary>Cinta plana a lo largo de una polilínea en XZ, con medio ancho por lado (izquierdo, derecho) en cada punto.</summary>
-        private static void Cinta(List<Vector2> puntos, List<Vector2> anchos, float u0, float u1, float altura, List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> tri)
-        {
-            var us = new List<float>(puntos.Count);
-            var alturas = new List<float>(puntos.Count);
-            var normales = new List<Vector2>(puntos.Count);
-            for (int i = 0; i < puntos.Count; i++)
-            {
-                us.Add(Mathf.Lerp(u0, u1, i / (puntos.Count - 1f)));
-                alturas.Add(altura + i * SubidaPorTramo);
-                normales.Add(NormalEn(puntos, i));
-            }
-            Cinta(puntos, anchos, us, alturas, normales, v, n, uv, tri);
-        }
-
-        /// <summary>La misma cinta con el avance, la altura y la normal de cada punto dados (para partir una cinta sin que se note).</summary>
+        /// <summary>
+        /// Cinta plana a lo largo de una polilínea en XZ, con medio ancho por lado (izquierdo, derecho), avance, altura y
+        /// normal dados en cada punto (así una cinta se parte sin que se note).
+        /// </summary>
         private static void Cinta(List<Vector2> puntos, List<Vector2> anchos, List<float> us, List<float> alturas, List<Vector2> normales,
                                   List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> tri)
         {

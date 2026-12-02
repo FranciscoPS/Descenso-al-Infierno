@@ -50,6 +50,13 @@ valores por defecto que el framework asume para Unity.
 - **Unity en modo batch**: `commands.test` y `commands.smoke` abren el proyecto
   con `-batchmode`, y Unity no abre un mismo proyecto en dos instancias. Con el
   editor abierto fallan: avisar y pedir que se cierre antes de lanzarlos.
+- **Siempre directo en este proyecto** (Francisco, 2026-12-02):
+  - Nada de proyectos espejo ni de copias del proyecto para trabajar o probar.
+  - Los cambios (código, prefabs, escenas, materiales) se hacen en los archivos de
+    este proyecto. Nunca se le pide a Francisco que corra un menú o una herramienta.
+  - En lo posible, sin herramientas intermedias.
+  - Lo que exige correr Unity (tests, capturas, regenerar mallas) se junta en una
+    tanda, con el editor cerrado.
 - **Idioma**: la documentación del juego y la conversación con el equipo son en
   español.
 - **Diseño y backlog fuera del repo**: el GDD vive en Confluence y los tickets

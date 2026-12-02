@@ -361,6 +361,7 @@ namespace DescensoCartas3D.Tests.EditMode
 
         [TestCase(0, 0)]
         [TestCase(1, 10)]
+        [TestCase(2, 18)]
         [TestCase(3, 18)]
         public void BossStrike_PublishesOneWardBeforeTheDamageOnlyWhenThereIsGuardia(int guardias, int expectedSpared)
         {

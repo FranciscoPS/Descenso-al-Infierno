@@ -138,8 +138,11 @@ Escribir `/` en el chat muestra la lista completa con su descripción.
   marcados para que solo los escriba una persona.
 - No hace commit ni push sin que se pida; `push --force` y `reset --hard` están
   prohibidos por configuración.
-- Con Unity abierto no puede correr nada en batch (tests, smoke, capturas): pedirá
-  cerrarlo, o trabajará sobre una copia espejo del proyecto.
+- Trabaja siempre directo en este proyecto: nada de copias espejo del proyecto. Los
+  cambios (código, prefabs, escenas, materiales) los hace él en los archivos, sin pedir
+  que se corra un menú o una herramienta. Con Unity abierto no puede correr nada en
+  batch (tests, smoke, capturas, regenerar mallas): avisará y pedirá cerrarlo, y
+  juntará en una sola tanda todo lo que haya que correr.
 - Los `team-*` lanzan varios agentes y cuestan mucho más; solo cuando se piden para
   algo que cruza sistemas.
 

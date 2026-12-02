@@ -46,6 +46,7 @@ namespace DescensoCartas3D.Combat
         private CombatPhaseBannerUI _phaseBanner;
         private CombatActionMenuUI _actionMenu;
         private SpecialSlotTooltipUI _slotTooltip;
+        private StatusMarkTooltipUI _markTooltip;
         private CombatItemHandUI _itemHand;
         private CombatItemOfferUI _itemOffer;
         private CombatRollUI _rollUI;
@@ -78,6 +79,8 @@ namespace DescensoCartas3D.Combat
             => CanChoosePrimaryAction ? _session.CurrentHero?.AbilityCooldownRemaining ?? 0 : 0;
         public bool CanMoveActiveCard => !IsPresentationBusy && _session != null && _session.CanCurrentHeroMove;
         public bool HasActiveSlotEffect => _spatial != null && _spatial.HasActiveSlotEffect;
+        /// <summary>The pointer is on a mark or chip of a plate and its tooltip is open: the card and slot tooltips step aside (DAI-44).</summary>
+        public bool IsExplainingMark => _markTooltip != null && _markTooltip.IsShowing;
         public IReadOnlyList<CombatItemDefinition> ItemDefinitions
             => catalog != null ? catalog.StartingItems : Array.Empty<CombatItemDefinition>();
         public bool CanInspectHeroCards
@@ -113,6 +116,9 @@ namespace DescensoCartas3D.Combat
             _slotTooltip = GetComponent<SpecialSlotTooltipUI>();
             if (_slotTooltip == null) _slotTooltip = gameObject.AddComponent<SpecialSlotTooltipUI>();
             _slotTooltip.Configure(this);
+            _markTooltip = GetComponent<StatusMarkTooltipUI>();
+            if (_markTooltip == null) _markTooltip = gameObject.AddComponent<StatusMarkTooltipUI>();
+            _markTooltip.Configure(this);
             _itemHand = GetComponent<CombatItemHandUI>();
             if (_itemHand == null) _itemHand = gameObject.AddComponent<CombatItemHandUI>();
             _itemHand.Configure(this);

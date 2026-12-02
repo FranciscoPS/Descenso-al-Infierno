@@ -1,0 +1,7 @@
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatData.cs ed0abb10d87c40b58effb44830128a51072bd240
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatDomain.cs 9122f511786e9a1475c3a556b490a970c2c62494
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatSession.cs 477884936c61f27fc0d57927ff6f9c997f64ae6b
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatCatalog.cs 47061a60c97e3546474467ae5cf676dcd7df31c9
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/CombatData/DefaultCombatCatalog.asset 49bd73f4712ed2cc62a40d5c910a1c909a1cea6e
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/BossQuakeTests.cs aa10231aa1a97eff039b3fc326e5b55f8eba297c
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/BossCycleTests.cs 7d3858bce5905b2b66528363cf5a4d9f026e1dfc

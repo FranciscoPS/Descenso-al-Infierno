@@ -100378,11 +100378,11 @@ MonoBehaviour:
   trozos:
   - nombre: "Detr\xE1s izquierda"
     pivote: {x: 0.05, y: -0.03, z: 1.05}
-    eje: {x: 0.94606936, y: 0, z: 0.3239642}
+    eje: {x: 0.94606936, y: 0, z: 0.32396418}
     padre: -1
   - nombre: "Detr\xE1s derecha"
     pivote: {x: 0.05, y: -0.03, z: 1.05}
-    eje: {x: 0.96383315, y: 0, z: -0.26650658}
+    eje: {x: 0.96383315, y: 0, z: -0.26650652}
     padre: -1
   - nombre: "Trozo de atr\xE1s"
     pivote: {x: -0.23522659, y: -0.03, z: 3.163971}
@@ -100390,7 +100390,7 @@ MonoBehaviour:
     padre: 1
   - nombre: Esquina izquierda
     pivote: {x: -2.535578, y: -0.03, z: -2.655421}
-    eje: {x: -0.78294164, y: 0, z: 0.62209517}
+    eje: {x: -0.78294164, y: 0, z: 0.6220951}
     padre: -1
   - nombre: Esquina derecha
     pivote: {x: 2.5442252, y: -0.03, z: -2.643709}

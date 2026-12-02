@@ -7,6 +7,7 @@ using DescensoCartas3D.Combat;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using Object = UnityEngine.Object;
 
 namespace DescensoCartas3D.EditorTools
@@ -21,11 +22,14 @@ namespace DescensoCartas3D.EditorTools
     /// botón Mover), el dibujo de las palabras clave orientado a su sección y la fase 2; mide cuánto flota la isla. Escribe
     /// Logs/BelmontCaptures/vfx_partida.txt con los errores de ejecución que hayan salido y la flotación medida. Batch:
     /// <c>-executeMethod DescensoCartas3D.EditorTools.VfxPartida.Grabar</c> (sale con 1 si hubo errores).
+    /// <c>VfxPartida.GrabarMarcas</c> es más corta: pone todas las marcas y chips de las placas y captura el tooltip de cada
+    /// una en mk_*.png (DAI-44).
     /// </summary>
     [InitializeOnLoad]
     public static class VfxPartida
     {
         private const string Bandera = "VfxPartida.Activa";
+        private const string BanderaMarcas = "VfxPartida.Marcas";
         private const string Salida = "Logs/BelmontCaptures";
         private const string RutaEscena = "Assets/DescensoCartas3D/Scenes/MesaAuto.unity";
         private static readonly Stack<IEnumerator> Rutinas = new Stack<IEnumerator>();
@@ -36,6 +40,7 @@ namespace DescensoCartas3D.EditorTools
         private static float _jefeSobreIsla;
         private static float _alturaMin = float.MaxValue, _alturaMax = float.MinValue;
         private static string _fase = "sin provocar";
+        private static string _marcas = "sin probar";
 
         static VfxPartida()
         {
@@ -46,9 +51,15 @@ namespace DescensoCartas3D.EditorTools
         }
 
         /// <summary>Entrada para -executeMethod: abre MesaAuto, entra en Play y juega.</summary>
-        public static void Grabar()
+        public static void Grabar() => Entrar(false);
+
+        /// <summary>Entrada para -executeMethod: solo los tooltips de las marcas de las placas.</summary>
+        public static void GrabarMarcas() => Entrar(true);
+
+        private static void Entrar(bool marcas)
         {
             SessionState.SetBool(Bandera, true);
+            SessionState.SetBool(BanderaMarcas, marcas);
             EditorSceneManager.OpenScene(RutaEscena, OpenSceneMode.Single);
             EditorApplication.isPlaying = true;
         }
@@ -63,10 +74,11 @@ namespace DescensoCartas3D.EditorTools
             _alturaMin = float.MaxValue;
             _alturaMax = float.MinValue;
             _fase = "sin provocar";
+            _marcas = "sin probar";
             Application.logMessageReceived -= AlRegistrar;
             Application.logMessageReceived += AlRegistrar;
             Rutinas.Clear();
-            Rutinas.Push(Partida());
+            Rutinas.Push(SessionState.GetBool(BanderaMarcas, false) ? Marcas() : Partida());
         }
 
         private static void AlRegistrar(string mensaje, string pila, LogType tipo)
@@ -118,7 +130,7 @@ namespace DescensoCartas3D.EditorTools
             string juez = _jefeMedido != null && _tableroMedido != null
                 ? $"desfase final del Juez respecto de la isla: {((_jefeMedido.position.y - _tableroMedido.position.y) - _jefeSobreIsla) * 100f:F1} cm"
                 : "desfase del Juez: sin medir";
-            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\n{juez}\nfase 2 del Juez: {_fase}\n\n" + string.Join("\n\n", Errores);
+            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\n{juez}\nfase 2 del Juez: {_fase}\nmarcas de las placas: {_marcas}\n\n" + string.Join("\n\n", Errores);
             File.WriteAllText(Path.Combine(Salida, "vfx_partida.txt"), informe);
             Debug.Log("[VfxPartida] " + informe.Split('\n')[0]);
             EditorApplication.Exit(bien && Errores.Count == 0 ? 0 : 1);
@@ -136,11 +148,7 @@ namespace DescensoCartas3D.EditorTools
             GameObject jefeGo = GameObject.Find("Jefe");
             _jefeMedido = jefeGo != null ? jefeGo.transform : null;
             if (_jefeMedido != null && _tableroMedido != null) _jefeSobreIsla = _jefeMedido.position.y - _tableroMedido.position.y;
-            Colocar(tablero);
-            yield return 0.4f;
-            ReadyController listo = Object.FindAnyObjectByType<ReadyController>();
-            if (listo != null) listo.SendMessage("OnReadyPressed");
-            yield return Esperar(controlador, 120f);
+            yield return Empezar(controlador, tablero);
             yield return CapturarLatido();
 
             // Ronda 1: los tres usan su habilidad (el Pacto se prueba aunque el Juez mate luego al Mago). Ronda 2: atacan.
@@ -194,6 +202,79 @@ namespace DescensoCartas3D.EditorTools
             yield return Esperar(controlador, 120f);
             BelmontBatch.Capture("vj_fin");
         }
+
+        private static IEnumerator Empezar(CombatController controlador, BoardManager3D tablero)
+        {
+            Colocar(tablero);
+            yield return 0.4f;
+            ReadyController listo = Object.FindAnyObjectByType<ReadyController>();
+            if (listo != null) listo.SendMessage("OnReadyPressed");
+            yield return Esperar(controlador, 120f);
+        }
+
+        /// <summary>
+        /// Todas las marcas y los chips de las placas a la vez, repartidos entre los tres héroes y el Juez: un cuadro sin
+        /// puntero y otro con el tooltip de cada una, como si el puntero estuviera en su centro. Falla si alguna no se explica.
+        /// </summary>
+        private static IEnumerator Marcas()
+        {
+            yield return 1.5f;
+            CombatController controlador = Object.FindAnyObjectByType<CombatController>();
+            BoardManager3D tablero = Object.FindAnyObjectByType<BoardManager3D>();
+            StatusMarkTooltipUI tooltip = Object.FindAnyObjectByType<StatusMarkTooltipUI>(FindObjectsInactive.Include);
+            if (controlador == null || tablero == null || tooltip == null) throw new InvalidOperationException("Sin CombatController, BoardManager3D o StatusMarkTooltipUI en MesaAuto");
+            yield return Empezar(controlador, tablero);
+
+            CombatSession sesion = controlador.Session;
+            HeroCombatantState primero = sesion.Heroes[0], segundo = sesion.Heroes[1], tercero = sesion.Heroes[2];
+            primero.GrantDeathWard(10);
+            primero.AddExtraAction();
+            primero.SetNextAttackBonus(6);
+            segundo.AddNextRollBonus(2);
+            segundo.AddNextRollMultiplier(controlador.BaseMultiplier / 2);
+            segundo.AddIncomingBossReduction(controlador.BaseMultiplier / 2);
+            tercero.SetShield(40);
+            tercero.StartAbilityCooldown();
+            sesion.AddNextBossRollModifier(-5);
+            controlador.RefreshPresentationState();
+            yield return 1.5f;
+
+            var marcas = new List<ShownStatusMark>();
+            foreach (HeroCombatantState heroe in sesion.Heroes) controlador.GetStatusView(heroe).AddShownMarks(marcas);
+            controlador.GetStatusView(sesion.Boss).AddShownMarks(marcas);
+            // Si algo de la interfaz se queda con el puntero encima de una marca, su tooltip no llega a abrirse. Se mira
+            // dentro de la captura: fuera de ella la interfaz no está a 1920×1080 y cae en otro sitio.
+            var golpes = new List<RaycastResult>();
+            string tapada = null;
+            BelmontBatch.Capture("mk_00_sin_puntero", true, () =>
+            {
+                foreach (ShownStatusMark marca in marcas)
+                {
+                    EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = CentroEnPantalla(marca.Rect) }, golpes);
+                    if (golpes.Count > 0) tapada = $"{golpes[0].gameObject.name} se queda con el puntero sobre la marca {marca.Mark.Kind}";
+                }
+            });
+            if (tapada != null) throw new InvalidOperationException(tapada);
+
+            var explicadas = new HashSet<StatusMarkKind>();
+            for (int i = 0; i < marcas.Count; i++)
+            {
+                RectTransform marca = marcas[i].Rect;
+                StatusMarkKind tipo = marcas[i].Mark.Kind;
+                bool abierto = false;
+                BelmontBatch.Capture($"mk_{i + 1:00}_{tipo}", true, () => abierto = tooltip.ExplainAt(CentroEnPantalla(marca)));
+                tooltip.Hide();
+                if (!abierto) throw new InvalidOperationException("La marca " + tipo + " no abre su tooltip");
+                explicadas.Add(tipo);
+                yield return null;
+            }
+            foreach (StatusMarkKind tipo in Enum.GetValues(typeof(StatusMarkKind)))
+                if (!explicadas.Contains(tipo)) throw new InvalidOperationException("Ninguna placa muestra " + tipo);
+            _marcas = $"{marcas.Count} explicadas, de {explicadas.Count} clases; ningún elemento de la interfaz las tapa";
+        }
+
+        private static Vector2 CentroEnPantalla(RectTransform marca)
+            => RectTransformUtility.WorldToScreenPoint(Camera.main, marca.TransformPoint(marca.rect.center));
 
         /// <summary>
         /// Los tres héroes juntos en una sección, dos en la fila de delante y uno detrás (para Ofrenda y Muralla). Primero

@@ -148,6 +148,8 @@ public static class OverhealValidation
         public SlotEffectDefinition ConsumeEffect(HeroCombatantState hero) { var tile = Tile; Tile = null; return tile; }
         public string GetLocation(HeroCombatantState hero) => "Prueba";
         public void ClearEffects() => Tile = null;
+        public void FillQuakeSlots(List<QuakeSlot> results) => results.Clear();
+        public bool Relocate(IReadOnlyList<HeroRelocation> moves) => false;
     }
 }
 #endif

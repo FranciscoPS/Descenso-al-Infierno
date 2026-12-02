@@ -1,0 +1,245 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &942612756324261342
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4899431609281723616}
+  - component: {fileID: 836441491670385882}
+  - component: {fileID: 6025360551815851600}
+  m_Layer: 0
+  m_Name: Texto
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &4899431609281723616
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 942612756324261342}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8304402616944190826}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: -52, y: -28}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!222 &836441491670385882
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 942612756324261342}
+  m_CullTransparentMesh: 1
+--- !u!114 &6025360551815851600
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 942612756324261342}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
+  m_Material: {fileID: 0}
+  m_Color: {r: 0.955, g: 0.905, b: 0.81, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FontData:
+    m_Font: {fileID: 12800000, guid: a701e05b1455e47b785932ddba612070, type: 3}
+    m_FontSize: 18
+    m_FontStyle: 0
+    m_BestFit: 0
+    m_MinSize: 10
+    m_MaxSize: 40
+    m_Alignment: 0
+    m_AlignByGeometry: 0
+    m_RichText: 1
+    m_HorizontalOverflow: 0
+    m_VerticalOverflow: 0
+    m_LineSpacing: 1
+  m_Text: "<color=#FF8C4D><b>Furia +50%</b></color>\n+50% al multiplicador de su pr\xF3xima tirada de ataque o habilidad.\n<color=#B8A088>Se gasta en esa tirada. Hasta entonces no caduca.</color>"
+--- !u!1 &4592804520127851002
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8304402616944190826}
+  - component: {fileID: 3384287135411307429}
+  - component: {fileID: 502633299738325202}
+  - component: {fileID: 2806885133407531256}
+  - component: {fileID: 4588703197225810023}
+  m_Layer: 0
+  m_Name: TooltipMarca
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &8304402616944190826
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4592804520127851002}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 4899431609281723616}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 444, y: 128}
+  m_Pivot: {x: 0, y: 1}
+--- !u!222 &3384287135411307429
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4592804520127851002}
+  m_CullTransparentMesh: 1
+--- !u!114 &502633299738325202
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4592804520127851002}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.96}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 21300000, guid: cdeb03a84fb9fbf4a9eea0c67b932011, type: 3}
+  m_Type: 1
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!114 &2806885133407531256
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4592804520127851002}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6cfc943db237fd54182e5123fce4cceb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Combat.StatusMarkTooltipView
+  tooltipText: {fileID: 6025360551815851600}
+  colorCuandoSeGasta: {r: 0.722, g: 0.627, b: 0.533, a: 1}
+  pointerOffset: {x: 18, y: -18}
+  separacionDeLaMarca: 8
+  margenDelPuntero: 4
+  marcas:
+  - nombre: "Protecci\xF3n"
+    marca: 0
+    queHace: "Fragmento de luz: lo salva de un golpe letal. Queda con {valor} PV e inmune al da\xF1o el resto de ese turno."
+    cuandoSeGasta: "Se gasta al salvarlo. Hasta entonces no caduca."
+    color: {r: 1, g: 0.93, b: 0.62, a: 1}
+  - nombre: "Acci\xF3n extra"
+    marca: 1
+    queHace: "Turno extra: acciones que le quedan este turno, adem\xE1s de la suya."
+    cuandoSeGasta: "Se gasta al actuar o se pierde al acabar su turno."
+    color: {r: 1, g: 0.84, b: 0.4, a: 1}
+  - nombre: Pacto
+    marca: 2
+    queHace: "{valor} a la tirada de su pr\xF3ximo ataque b\xE1sico."
+    cuandoSeGasta: "Se gasta en ese ataque. Hasta entonces no caduca."
+    color: {r: 1, g: 0.55, b: 0.3, a: 1}
+  - nombre: Potencia
+    marca: 3
+    queHace: "{valor} a su pr\xF3xima tirada, de ataque o de habilidad."
+    cuandoSeGasta: "Se gasta en esa tirada. Hasta entonces no caduca."
+    color: {r: 0.98, g: 0.84, b: 0.32, a: 1}
+  - nombre: Furia
+    marca: 4
+    queHace: "{valor} al multiplicador de su pr\xF3xima tirada de ataque o habilidad."
+    cuandoSeGasta: "Se gasta en esa tirada. Hasta entonces no caduca."
+    color: {r: 1, g: 0.55, b: 0.3, a: 1}
+  - nombre: Guardia
+    marca: 5
+    queHace: "{valor} AL MULTIPLICADOR del pr\xF3ximo golpe del enemigo que reciba."
+    cuandoSeGasta: "Se gasta cuando recibe ese golpe, aunque pasen rondas."
+    color: {r: 1, g: 0.93, b: 0.62, a: 1}
+  - nombre: Veneno
+    marca: 6
+    queHace: "{valor} al resultado de su pr\xF3xima tirada."
+    cuandoSeGasta: "Se gasta en esa tirada."
+    color: {r: 0.5, g: 0.92, b: 0.38, a: 1}
+  - nombre: Escudo
+    marca: 7
+    queHace: "Recibe el da\xF1o antes que la vida, salvo el que ignora escudo."
+    cuandoSeGasta: "Se gasta con el da\xF1o que absorbe. No caduca."
+    color: {r: 0.561, g: 0.816, b: 1, a: 1}
+  - nombre: Recarga
+    marca: 8
+    queHace: "Turnos suyos que faltan para volver a usar su habilidad."
+    cuandoSeGasta: "Baja 1 al empezar cada turno suyo."
+    color: {r: 0.79, g: 0.55, b: 1, a: 1}
+--- !u!223 &4588703197225810023
+Canvas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4592804520127851002}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_RenderMode: 2
+  m_Camera: {fileID: 0}
+  m_PlaneDistance: 100
+  m_PixelPerfect: 0
+  m_ReceivesEvents: 1
+  m_OverrideSorting: 1
+  m_OverridePixelPerfect: 0
+  m_SortingBucketNormalizedSize: 0
+  m_VertexColorAlwaysGammaSpace: 0
+  m_AdditionalShaderChannelsFlag: 0
+  m_UpdateRectTransformForStandalone: 0
+  m_SortingLayerID: 0
+  m_SortingOrder: 115
+  m_TargetDisplay: 0

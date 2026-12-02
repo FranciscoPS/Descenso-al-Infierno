@@ -565,15 +565,22 @@ namespace DescensoCartas3D.Combat
         /// <summary>How many sinners the boss chains before its charged strike in the current phase.</summary>
         public int ChainTargets { get; private set; }
         public int PhaseIndex { get; private set; } = -1;
-        /// <summary>Boss turns begun so far; the charged-strike cycle counts these.</summary>
+        /// <summary>Boss turns begun so far.</summary>
         public int TurnsTaken { get; private set; }
         public int ChargedStrikeInterval => Definition.ChargedStrikeInterval;
         /// <summary>This turn opens with the charged strike on whoever is chained.</summary>
-        public bool IsStrikeTurn => TurnsTaken > 0 && TurnsTaken % ChargedStrikeInterval == 0;
+        public bool IsStrikeTurn => CycleTurns > 0 && CycleTurns % ChargedStrikeInterval == 0;
         /// <summary>This turn closes by chaining the victims of the next turn's strike.</summary>
-        public bool IsChainTurn => (TurnsTaken + 1) % ChargedStrikeInterval == 0;
+        public bool IsChainTurn => (CycleTurns + 1) % ChargedStrikeInterval == 0;
         /// <summary>Boss turns until the next charged strike lands (0 = this turn).</summary>
-        public int TurnsUntilStrike => (ChargedStrikeInterval - TurnsTaken % ChargedStrikeInterval) % ChargedStrikeInterval;
+        public int TurnsUntilStrike => (ChargedStrikeInterval - CycleTurns % ChargedStrikeInterval) % ChargedStrikeInterval;
+
+        // DAI-45: the turn the charged-strike cycle counts from. It is 0 (the start of combat) until a phase that chains on
+        // entry restarts the cycle; it never makes CycleTurns negative.
+        private int _cycleStart;
+
+        /// <summary>The boss turns the charged-strike cycle counts: those begun since it last restarted.</summary>
+        private int CycleTurns => TurnsTaken - _cycleStart;
 
         public BossCombatantState(BossDefinition definition)
             : base(definition?.Id, definition?.DisplayName, definition?.MaxHealth ?? 1)
@@ -586,6 +593,15 @@ namespace DescensoCartas3D.Combat
         internal void BeginTurn()
         {
             TurnsTaken++;
+        }
+
+        /// <summary>
+        /// DAI-45: restarts the charged-strike cycle so that the boss's next turn is a strike turn, as if the turn that
+        /// already began (or the hero turns running now) had been its chain turn. The cycle then runs on from that strike.
+        /// </summary>
+        internal void ForceStrikeNextTurn()
+        {
+            _cycleStart = TurnsTaken + 1 - ChargedStrikeInterval;
         }
 
         internal bool ApplyPhase(int phaseIndex, BossPhaseDefinition phase)

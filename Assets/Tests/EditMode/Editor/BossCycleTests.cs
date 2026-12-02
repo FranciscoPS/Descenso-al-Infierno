@@ -8,7 +8,8 @@ namespace DescensoCartas3D.Tests.EditMode
 {
     /// <summary>
     /// El ciclo del jefe: cadenas en el turno anterior al golpe cargado, golpe en el turno del
-    /// intervalo, el encadenado no se mueve; y la fase 2 del Juez al 50 % (3d8, dos cadenas).
+    /// intervalo, el encadenado no se mueve; y la fase 2 del Juez al 50 % (3d8, dos cadenas en el
+    /// acto y el golpe cargado en su siguiente turno, DAI-45).
     /// </summary>
     public class BossCycleTests
     {
@@ -75,7 +76,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void SecondPhase_AtHalfHealthRollsThreeD8AndChainsTwo()
+        public void SecondPhase_AtHalfHealthRollsThreeD8ChainsTwoAtOnceAndStrikesOnTheJudgesNextTurn()
         {
             // Arrange: El Juez del catálogo (1000 PV, 2d8, intervalo 3) y un héroe que le quita 600 de un golpe (1d60 × 10).
             BossDefinition juez = _catalog.Boss;
@@ -102,14 +103,22 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(session.Boss.AttackDice.Sides, Is.EqualTo(8));
             Assert.That(session.Boss.ChainTargets, Is.EqualTo(2));
 
-            // Y el turno de cadenas (turno 2 del jefe) ata a dos pecadores.
+            // DAI-45: al terminar ese turno ata a dos pecadores en el acto (el tablero vacío no deja golpe al suelo)...
             Succeeds(session.Execute(new EndTurnCommand()), "Terminar turno");
-            PlayHeroTurns(session);
-            RunBossTurn(session); // turno 1
-            PlayHeroTurns(session);
-            Assert.That(session.Boss.IsChainTurn, Is.True);
-            RunBossTurn(session); // turno 2: encadena
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.BossTurn), "Las cadenas van entre dos turnos de héroe.");
+            RunBossTurn(session); // solo las cadenas; después sigue la ronda
             Assert.That(CountChained(session), Is.EqualTo(2));
+            Assert.That(session.CurrentHero, Is.SameAs(party[1]));
+
+            // ...y su primer turno abre con el Juicio Encadenado sobre los dos, que rompe las cadenas.
+            PlayHeroTurns(session);
+            Assert.That(session.Boss.TurnsTaken, Is.EqualTo(1));
+            Assert.That(session.Boss.IsStrikeTurn, Is.True);
+            Succeeds(session.PrepareNextBossAction(), "Primera acción del turno 1");
+            Assert.That(session.PendingBossAction.Kind, Is.EqualTo(BossActionKind.ChargedStrike));
+            Assert.That(session.PendingBossAction.Targets.Count, Is.EqualTo(2));
+            RunBossTurn(session);
+            Assert.That(CountChained(session), Is.EqualTo(0));
         }
     }
 }

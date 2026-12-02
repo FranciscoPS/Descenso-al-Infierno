@@ -177,7 +177,9 @@ namespace DescensoCartas3D.Combat
             {
                 if (hoverChanged || viewStateChanged) RefreshInspectionContent();
                 if (pointerMoved || hoverChanged) PositionInspection(pointerPosition);
-                if (!inspectionTooltip.gameObject.activeSelf) inspectionTooltip.gameObject.SetActive(true);
+                // On a mark of the plate only the mark's tooltip speaks; the card stays hovered, so a click still opens it.
+                bool showPanel = !controller.IsExplainingMark;
+                if (inspectionTooltip.gameObject.activeSelf != showPanel) inspectionTooltip.gameObject.SetActive(showPanel);
                 if (Input.GetMouseButtonDown(0) && IsCardActionable(_hoveredCard)) BeginOpen(_hoveredCard);
             }
 

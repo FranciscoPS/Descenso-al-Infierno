@@ -10,8 +10,10 @@ namespace DescensoCartas3D.Tests.EditMode
 {
     /// <summary>
     /// La isla partida en 3D (DAI-31): la malla generada cubre la losa sin huecos ni triángulos del revés en ningún estado,
-    /// cada hendidura se abre solo detrás de la punta de su grieta, una etapa que se salta queda aplicada al momento, solo
-    /// ceden los trozos libres y las casillas y el Juez siguen sobre suelo firme y quieto con la isla rota del todo.
+    /// cada rama fina es una hendidura de verdad que se abre con su grieta, todas las cintas van en el fondo de su
+    /// hendidura, cada hendidura se abre solo detrás de la punta de su grieta, una etapa que se salta queda aplicada al
+    /// momento, solo ceden los trozos libres y las casillas y el Juez siguen sobre suelo firme y quieto con la isla rota del
+    /// todo.
     /// </summary>
     public class IslaRotaTests
     {
@@ -27,8 +29,8 @@ namespace DescensoCartas3D.Tests.EditMode
         /// <summary>Muestras por lado de cada rectángulo.</summary>
         private const int Muestras = 9;
         private const float Eps = 1e-4f;
-        /// <summary>Por encima de esto, una cinta es una rama sobre la losa; por debajo, la cinta del fondo de la hendidura.</summary>
-        private const float AlturaDeLasRamas = -0.5f;
+        /// <summary>Lo menos que va una cinta por debajo de la losa: en el fondo de su hendidura, no dibujada encima.</summary>
+        private const float HondoMinimo = 0.5f;
         /// <summary>Un trozo que cedió del todo bajó al menos esto de su hundimiento (un labio que se abre junto al pivote
         /// sube unos milímetros al inclinarse).</summary>
         private const float CasiTodo = 0.9f;
@@ -190,12 +192,12 @@ namespace DescensoCartas3D.Tests.EditMode
                     int bloque = IslaRotaGeometria.PrimerBloque + linea.Indice;
                     Vector2 rotura = _geometria.Celdas.Roturas[linea.Indice];
 
-                    // La cinta del fondo va por pares (un vértice por lado); las ramas van sobre la losa.
+                    // Cada cinta va por pares (un vértice por lado). Las de las ramas van enteras con su trozo: aquí no cuentan.
                     float desde = float.MaxValue;
                     bool pasaPorLaRotura = false;
                     for (int i = 0; i + 1 < v.Length; i += 2)
                     {
-                        if (v[i].y > AlturaDeLasRamas) continue;
+                        if (EsRama(celdas[i])) continue;
                         bool a = Mathf.RoundToInt(celdas[i].x) == bloque, b = Mathf.RoundToInt(celdas[i + 1].x) == bloque;
                         if (a != b) malas.Add($"grieta {linea.Indice}: un lado con el bloque y el otro no en u = {uv[i].x:F3}");
                         if (!a || uv[i].x > desde) continue;
@@ -206,7 +208,7 @@ namespace DescensoCartas3D.Tests.EditMode
                     if (!pasaPorLaRotura) malas.Add($"grieta {linea.Indice}: el tramo del bloque no empieza en la rotura");
                     for (int i = 0; i + 1 < v.Length; i += 2)
                     {
-                        if (v[i].y > AlturaDeLasRamas) continue;
+                        if (EsRama(celdas[i])) continue;
                         bool conElBloque = Mathf.RoundToInt(celdas[i].x) == bloque;
                         if (uv[i].x > desde + 1e-5f && !conElBloque) malas.Add($"grieta {linea.Indice}: en u = {uv[i].x:F3}, pasada la rotura, no va con el bloque");
                         if (uv[i].x < desde - 1e-5f && conElBloque) malas.Add($"grieta {linea.Indice}: en u = {uv[i].x:F3}, antes de la rotura, va con el bloque");
@@ -220,6 +222,64 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Assert: al caer el bloque no queda cinta colgando en la muesca, ni estirada hasta él.
             Assert.That(malas, Is.Empty);
+        }
+
+        [Test]
+        public void MallaGrieta_EveryRibbonIncludingTheBranches_LiesAtTheBottomOfItsCrevice()
+        {
+            // Arrange
+            int verticesDeRamas = 0, arriba = 0;
+            string ejemplo = null;
+
+            foreach (VfxVolumenBuilder.LineaGrieta linea in VfxVolumenBuilder.LineasIsla())
+            {
+                // Act
+                Mesh cinta = VfxVolumenBuilder.MallaGrieta(linea, _geometria.Celdas);
+                try
+                {
+                    Vector3[] v = cinta.vertices;
+                    var celdas = new List<Vector2>();
+                    cinta.GetUVs(1, celdas);
+                    for (int i = 0; i < v.Length; i++)
+                    {
+                        if (EsRama(celdas[i])) verticesDeRamas++;
+                        if (v[i].y <= IslaRota.AlturaLosa - HondoMinimo) continue;
+                        arriba++;
+                        ejemplo ??= $"grieta {linea.Indice}{(EsRama(celdas[i]) ? " (rama)" : "")} en {v[i]}";
+                    }
+                }
+                finally
+                {
+                    Object.DestroyImmediate(cinta);
+                }
+            }
+
+            // Assert: nada queda dibujado sobre la losa; cada cinta se ve por la abertura de su hendidura.
+            Assert.That(verticesDeRamas, Is.GreaterThan(0), "Las cintas no traen ninguna rama.");
+            Assert.That(arriba, Is.Zero, $"Vértices de cinta sobre la losa, en vez de en el fondo de su hendidura (el primero: {ejemplo}).");
+        }
+
+        [Test]
+        public void Construir_EveryBranch_IsACreviceThatOpensWithItsCrack()
+        {
+            // Arrange
+            var sinHendidura = new List<string>();
+            int ramas = 0;
+
+            // Act: en cada punto de cada rama, menos la punta (que no se abre), la losa tiene sus dos labios: vértices que se
+            // apartan al abrirse la grieta de la que nace.
+            foreach (VfxVolumenBuilder.LineaGrieta linea in VfxVolumenBuilder.LineasIsla())
+            for (int r = 0; r < linea.Ramas.Count; r++)
+            {
+                ramas++;
+                List<Vector2> puntos = linea.Ramas[r].Puntos;
+                for (int p = 0; p < puntos.Count - 1; p++)
+                    if (LabiosEn(puntos[p], linea.Indice) < 2) sinHendidura.Add($"rama {linea.Indice}.{r}, punto {p} en {puntos[p]}");
+            }
+
+            // Assert
+            Assert.That(ramas, Is.GreaterThan(0), "La isla no tiene ramas.");
+            Assert.That(sinHendidura, Is.Empty, "Puntos de rama sin hendidura en la losa: la rama va dibujada, no partida.");
         }
 
         // ================================================================== la isla al romperse
@@ -243,25 +303,31 @@ namespace DescensoCartas3D.Tests.EditMode
             for (int i = 0; i < _base.Length; i++)
             {
                 Vector4 g = _grietaVertice[i], d = _desplazamiento[i];
-                bool primera = Mathf.RoundToInt(g.x) == k, segunda = Mathf.RoundToInt(g.z) == k;
                 Vector3 movido = ahora[i] - _base[i];
-                if (!primera && !segunda)
+                // Cada lado de la grieta k en el vértice se abre del todo detrás de la punta y nada delante. Donde nace una
+                // rama, los dos lados son de k (la rama se abre con su madre): se suman.
+                var esperado = Vector2.zero;
+                int lados = 0, abiertos = 0;
+                bool enLaCabeza = false;
+                for (int lado = 0; lado < 2; lado++)
                 {
+                    if (Mathf.RoundToInt(lado == 0 ? g.x : g.z) != k) continue;
+                    lados++;
+                    float u = lado == 0 ? g.y : g.w;
+                    if (u >= punta) continue;
+                    if (u > punta - cabeza) { enLaCabeza = true; continue; }
+                    abiertos++;
+                    esperado += lado == 0 ? new Vector2(d.x, d.y) : new Vector2(d.z, d.w);
+                }
+                if (enLaCabeza) continue;
+                if (abiertos == 0)
+                {
+                    if (lados > 0) delante++;
                     if (movido.sqrMagnitude > Eps * Eps) malos++;
                     continue;
                 }
-                float u = primera ? g.y : g.w;
-                if (u >= punta)
-                {
-                    delante++;
-                    if (movido.sqrMagnitude > Eps * Eps) malos++;
-                }
-                else if (u <= punta - cabeza)
-                {
-                    detras++;
-                    Vector2 abierto = primera ? new Vector2(d.x, d.y) : new Vector2(d.z, d.w);
-                    if ((new Vector2(movido.x, movido.z) - abierto).magnitude > Eps || Mathf.Abs(movido.y) > Eps) malos++;
-                }
+                detras++;
+                if ((new Vector2(movido.x, movido.z) - esperado).magnitude > Eps || Mathf.Abs(movido.y) > Eps) malos++;
             }
             Assert.That(delante, Is.GreaterThan(0), "La grieta no tiene vértices por delante de la punta.");
             Assert.That(detras, Is.GreaterThan(0), "La grieta no tiene vértices por detrás de la punta.");
@@ -382,6 +448,25 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         // ================================================================== ayudas
+
+        /// <summary>Un vértice de la cinta de una rama: MallaGrieta les pone UV2.y = 1.</summary>
+        private static bool EsRama(Vector2 celda) => celda.y > 0.5f;
+
+        /// <summary>Cuántos vértices de arriba de la losa hay en <paramref name="p"/> que se apartan al abrirse la grieta <paramref name="k"/>.</summary>
+        private static int LabiosEn(Vector2 p, int k)
+        {
+            int labios = 0;
+            for (int i = 0; i < _base.Length; i++)
+            {
+                if (Mathf.Abs(_base[i].y - IslaRota.AlturaLosa) > Eps) continue;
+                if ((new Vector2(_base[i].x, _base[i].z) - p).sqrMagnitude > Eps * Eps) continue;
+                Vector4 g = _grietaVertice[i], d = _desplazamiento[i];
+                bool primero = Mathf.RoundToInt(g.x) == k && new Vector2(d.x, d.y).sqrMagnitude > Eps * Eps;
+                bool segundo = Mathf.RoundToInt(g.z) == k && new Vector2(d.z, d.w).sqrMagnitude > Eps * Eps;
+                if (primero || segundo) labios++;
+            }
+            return labios;
+        }
 
         private IslaRota CrearIsla(out Renderer[] grietas)
         {

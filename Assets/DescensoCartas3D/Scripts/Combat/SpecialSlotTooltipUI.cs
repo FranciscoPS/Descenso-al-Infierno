@@ -127,6 +127,8 @@ namespace DescensoCartas3D.Combat
 
         private BoardSlot FindHoveredSlot(Vector2 pointerPosition)
         {
+            // A mark of the plate over this slot has the word while the pointer is on it.
+            if (controller.IsExplainingMark) return null;
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return null;
             if (interactionCamera == null) interactionCamera = Camera.main;
             if (interactionCamera == null) return null;

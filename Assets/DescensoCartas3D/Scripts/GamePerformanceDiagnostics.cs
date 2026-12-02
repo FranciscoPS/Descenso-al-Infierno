@@ -18,7 +18,8 @@ namespace DescensoCartas3D
         TurnIndicator,
         ItemMotion,
         ActionMenu,
-        SlotTooltip
+        SlotTooltip,
+        MarkTooltip
     }
 
     internal readonly struct RuntimePerformanceSnapshot
@@ -33,6 +34,7 @@ namespace DescensoCartas3D
         public readonly long ItemMotionTicks;
         public readonly long ActionMenuTicks;
         public readonly long SlotTooltipTicks;
+        public readonly long MarkTooltipTicks;
 
         public RuntimePerformanceSnapshot(
             long physicsSyncs,
@@ -44,7 +46,8 @@ namespace DescensoCartas3D
             long turnIndicatorTicks,
             long itemMotionTicks,
             long actionMenuTicks,
-            long slotTooltipTicks)
+            long slotTooltipTicks,
+            long markTooltipTicks)
         {
             PhysicsSyncs = physicsSyncs;
             Raycasts = raycasts;
@@ -56,6 +59,7 @@ namespace DescensoCartas3D
             ItemMotionTicks = itemMotionTicks;
             ActionMenuTicks = actionMenuTicks;
             SlotTooltipTicks = slotTooltipTicks;
+            MarkTooltipTicks = markTooltipTicks;
         }
     }
 
@@ -72,6 +76,7 @@ namespace DescensoCartas3D
         private static long _itemMotionTicks;
         private static long _actionMenuTicks;
         private static long _slotTooltipTicks;
+        private static long _markTooltipTicks;
 
         public static void Reset()
         {
@@ -86,6 +91,7 @@ namespace DescensoCartas3D
             _itemMotionTicks = 0;
             _actionMenuTicks = 0;
             _slotTooltipTicks = 0;
+            _markTooltipTicks = 0;
         }
 
         public static void RecordPhysicsSync()
@@ -127,6 +133,9 @@ namespace DescensoCartas3D
                 case RuntimeUpdateKind.SlotTooltip:
                     _slotTooltipTicks++;
                     break;
+                case RuntimeUpdateKind.MarkTooltip:
+                    _markTooltipTicks++;
+                    break;
             }
         }
 
@@ -142,7 +151,8 @@ namespace DescensoCartas3D
                 _turnIndicatorTicks,
                 _itemMotionTicks,
                 _actionMenuTicks,
-                _slotTooltipTicks);
+                _slotTooltipTicks,
+                _markTooltipTicks);
         }
     }
 
@@ -496,7 +506,8 @@ namespace DescensoCartas3D
                 .Append(" ticksTurnIndicator=").Append(current.TurnIndicatorTicks - _counterBaseline.TurnIndicatorTicks)
                 .Append(" ticksItemMotion=").Append(current.ItemMotionTicks - _counterBaseline.ItemMotionTicks)
                 .Append(" ticksActionMenu=").Append(current.ActionMenuTicks - _counterBaseline.ActionMenuTicks)
-                .Append(" ticksSlotTooltip=").Append(current.SlotTooltipTicks - _counterBaseline.SlotTooltipTicks);
+                .Append(" ticksSlotTooltip=").Append(current.SlotTooltipTicks - _counterBaseline.SlotTooltipTicks)
+                .Append(" ticksMarkTooltip=").Append(current.MarkTooltipTicks - _counterBaseline.MarkTooltipTicks);
 
             WriteLine();
         }

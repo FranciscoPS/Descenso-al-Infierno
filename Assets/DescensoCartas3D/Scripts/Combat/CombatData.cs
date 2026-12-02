@@ -273,7 +273,8 @@ namespace DescensoCartas3D.Combat
     /// A later phase of the boss, entered when its health ratio drops to <see cref="HealthThreshold"/>
     /// or below. The base phase is the <see cref="BossDefinition"/> itself. Each phase replaces the
     /// attack dice (2d8 → 3d8), the flat attack bonus and how many sinners the boss chains before its
-    /// charged strike.
+    /// charged strike. Entering it may also strike the ground (DAI-27, DAI-43) and then chain at once,
+    /// restarting the charged-strike cycle (DAI-45).
     /// </summary>
     [Serializable]
     public sealed class BossPhaseDefinition
@@ -289,23 +290,31 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private bool quakeOnEnter;
         [Tooltip("Cuántas cartas pueden caer en una casilla especial con efecto disponible; las demás caen en casillas sin efecto. 0: todas en casillas normales (DAI-43).")]
         [SerializeField, Min(0)] private int cardsOnSpecial;
+        [Tooltip("Al entrar en esta fase, el Juez encadena en el acto, justo después de su golpe al suelo (o al terminar el turno del héroe que la provocó, si no hay golpe). Los ya encadenados siguen y se suman otros hasta las cadenas de la fase. Su siguiente turno abre con el golpe cargado y el ciclo sigue desde ahí (DAI-45).")]
+        [SerializeField] private bool chainOnEnter;
 
         public string DisplayName => displayName;
         public bool QuakeOnEnter => quakeOnEnter;
         public int CardsOnSpecial => Mathf.Max(0, cardsOnSpecial);
+        /// <summary>Entering this phase chains its victims at once and makes the boss's next turn a strike turn (DAI-45).</summary>
+        public bool ChainOnEnter => chainOnEnter;
         public float HealthThreshold => Mathf.Clamp01(healthThreshold);
         public DiceSpec AttackDice => attackDice;
         public int AttackBonus => attackBonus;
         public int ChainTargets => Mathf.Max(1, chainTargets);
 
-        /// <summary>Needed by serialization: phases saved before the ground strike existed get <c>cardsOnSpecial = 0</c>.</summary>
+        /// <summary>
+        /// Needed by serialization: phases saved before the ground strike existed get <c>cardsOnSpecial = 0</c>, and those
+        /// saved before DAI-45 get <c>chainOnEnter = false</c>.
+        /// </summary>
         public BossPhaseDefinition() { }
 
         public BossPhaseDefinition(string displayName, float healthThreshold, DiceSpec attackDice, int chainTargets, int attackBonus = 0,
-            bool quakeOnEnter = false, int cardsOnSpecial = 0)
+            bool quakeOnEnter = false, int cardsOnSpecial = 0, bool chainOnEnter = false)
         {
             this.quakeOnEnter = quakeOnEnter;
             this.cardsOnSpecial = Mathf.Max(0, cardsOnSpecial);
+            this.chainOnEnter = chainOnEnter;
             this.displayName = displayName;
             this.healthThreshold = Mathf.Clamp01(healthThreshold);
             this.attackDice = attackDice;

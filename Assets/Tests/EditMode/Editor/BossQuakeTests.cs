@@ -10,7 +10,8 @@ namespace DescensoCartas3D.Tests.EditMode
     /// DAI-27 y DAI-43: el golpe del Juez al cambiar de fase reacomoda las cartas. Primero la regla pura de reparto
     /// (<see cref="BossQuakeRule"/>, con azar fijo) y luego su efecto en <see cref="CombatSession"/> sobre un
     /// tablero en memoria (<see cref="QuakeBoard"/>). El golpe cierra el turno del héroe que metió al Juez en la
-    /// fase, antes del turno siguiente, y las cartas caen en casillas sin efecto.
+    /// fase, antes del turno siguiente, y las cartas caen en casillas sin efecto. DAI-45: una fase que encadena al
+    /// entrar ata a sus víctimas justo después del golpe, y el siguiente turno del Juez abre con el golpe cargado.
     /// </summary>
     public class BossQuakeTests
     {
@@ -242,6 +243,10 @@ namespace DescensoCartas3D.Tests.EditMode
 
         private static BossPhaseDefinition QuakePhaseWithCardsOnSpecial(float threshold, int cardsOnSpecial)
             => new BossPhaseDefinition("Fase", threshold, new DiceSpec(2, 8), 1, 0, true, cardsOnSpecial);
+
+        /// <summary>DAI-45: fase que golpea el suelo y encadena a dos al entrar, como Veredicto final.</summary>
+        private static BossPhaseDefinition ChainingPhase(float threshold)
+            => new BossPhaseDefinition("Fase", threshold, new DiceSpec(2, 8), 2, 0, true, 0, chainOnEnter: true);
 
         private static SlotEffectDefinition Potencia() => new SlotEffectDefinition(
             "potencia_test", "Potencia", UnityEngine.Color.magenta, new DiceSpec(1, 2),
@@ -619,6 +624,188 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(next, Is.SameAs(party[1]));
             Assert.That(judgeTurn, Is.EqualTo(new[] { BossActionKind.Attack, BossActionKind.Attack }));
             Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
+        }
+
+        // ------------------------------------------------------------------ DAI-45: cadenas al entrar en la fase
+
+        [Test]
+        public void PhaseThatChainsOnEnter_ChainsRightAfterTheQuakeAndTheJudgesNextTurnOpensWithTheChargedStrike()
+        {
+            // Arrange: intervalo 1000, así el ciclo de siempre nunca golpearía. h0 cruza el 75 % en la ronda 4.
+            List<HeroCombatantState> party = StrongParty();
+            QuakeBoard board = BoardFor(party);
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, ChainingPhase(0.75f)));
+            var events = new List<CombatEvent>();
+            session.EventRaised += events.Add;
+
+            // Act
+            PlayUntilATurnEntersAPhase(session);
+            int round = session.Round;
+            PendingBossAction quake = Prepare(session);
+            Succeeds(session.ResolvePendingBossAction(quake), "Golpe al suelo");
+            PendingBossAction chain = Prepare(session);
+            Succeeds(session.ResolvePendingBossAction(chain), "Cadenas");
+            PendingBossAction afterChain = Prepare(session);
+            HeroCombatantState next = session.CurrentHero;
+            bool nextCanMove = session.CanCurrentHeroMove;
+            int roundAfterChain = session.Round;
+            int turnsUntilStrike = session.Boss.TurnsUntilStrike;
+            PlayHeroTurns(session);
+            PendingBossAction first = Prepare(session);
+
+            // Assert
+            Assert.That(quake.Kind, Is.EqualTo(BossActionKind.Quake));
+            Assert.That(chain.Kind, Is.EqualTo(BossActionKind.Chain));
+            Assert.That(chain.ActionNumber, Is.EqualTo(0), "Encadenar no gasta acciones.");
+            Assert.That(chain.Targets.Count, Is.EqualTo(2), "Ata a las dos de la fase.");
+            int lastLanding = events.FindLastIndex(e => e.Type == CombatEventType.BossQuake);
+            int firstChain = events.FindIndex(e => e.Type == CombatEventType.Chain);
+            Assert.That(lastLanding, Is.GreaterThanOrEqualTo(0));
+            Assert.That(firstChain, Is.GreaterThan(lastLanding), "Encadena cuando las cartas ya cayeron.");
+            Assert.That(afterChain, Is.Null, "Tras las cadenas sigue la ronda.");
+            Assert.That(next, Is.SameAs(party[1]));
+            Assert.That(roundAfterChain, Is.EqualTo(round));
+            // Con azar máximo las cadenas caen en h1 y h2: h1 juega encadenado.
+            Assert.That(chain.Targets, Does.Contain(party[1]));
+            Assert.That(nextCanMove, Is.False, "El encadenado no se mueve en su turno.");
+            Assert.That(turnsUntilStrike, Is.EqualTo(1));
+            Assert.That(first.Kind, Is.EqualTo(BossActionKind.ChargedStrike));
+            Assert.That(first.ActionNumber, Is.EqualTo(1));
+            Assert.That(first.Targets, Is.EquivalentTo(chain.Targets));
+        }
+
+        [Test]
+        public void PhaseThatChainsOnEnter_KeepsWhoeverIsAlreadyChainedAndAddsOthersUpToThePhaseChains()
+        {
+            // Arrange: intervalo 4 -> el jefe ata a uno al cerrar su turno 3; la fase entra en la ronda 4 con ese ya atado.
+            List<HeroCombatantState> party = StrongParty();
+            QuakeBoard board = BoardFor(party);
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 4, ChainingPhase(0.75f)));
+            PlayUntilATurnEntersAPhase(session);
+            HeroCombatantState alreadyChained = party.Single(h => h.IsChained);
+
+            // Act
+            Succeeds(session.ResolvePendingBossAction(Prepare(session)), "Golpe al suelo");
+            PendingBossAction chain = Prepare(session);
+            Succeeds(session.ResolvePendingBossAction(chain), "Cadenas");
+            Prepare(session);
+            PlayHeroTurns(session);
+            PendingBossAction strike = Prepare(session);
+
+            // Assert
+            Assert.That(chain.Kind, Is.EqualTo(BossActionKind.Chain));
+            Assert.That(chain.Targets.Count, Is.EqualTo(1), "Solo falta uno para las dos cadenas de la fase.");
+            Assert.That(chain.Targets, Has.No.Member(alreadyChained));
+            Assert.That(strike.Kind, Is.EqualTo(BossActionKind.ChargedStrike));
+            Assert.That(strike.Targets.Count, Is.EqualTo(2));
+            Assert.That(strike.Targets, Does.Contain(alreadyChained));
+        }
+
+        [Test]
+        public void PhaseThatChainsOnEnter_EnteredByTheLastHeroOfTheRound_OpensTheJudgesTurnRightAfterWithTheChargedStrike()
+        {
+            // Arrange: h2, el último de la ronda 1, cruza el 93 %.
+            List<HeroCombatantState> party = StrongParty();
+            QuakeBoard board = BoardFor(party);
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, ChainingPhase(0.93f)));
+
+            // Act
+            HeroCombatantState striker = PlayUntilATurnEntersAPhase(session);
+            PendingBossAction quake = Prepare(session);
+            Succeeds(session.ResolvePendingBossAction(quake), "Golpe al suelo");
+            PendingBossAction chain = Prepare(session);
+            Succeeds(session.ResolvePendingBossAction(chain), "Cadenas");
+            PendingBossAction first = Prepare(session);
+            List<BossActionKind> judgeTurn = RunBossStepKinds(session);
+
+            // Assert
+            Assert.That(striker, Is.SameAs(party[2]));
+            Assert.That(quake.Kind, Is.EqualTo(BossActionKind.Quake));
+            Assert.That(chain.Kind, Is.EqualTo(BossActionKind.Chain));
+            Assert.That(first.Kind, Is.EqualTo(BossActionKind.ChargedStrike), "El Juicio cae en ese mismo turno del Juez.");
+            Assert.That(first.ActionNumber, Is.EqualTo(1));
+            Assert.That(first.Targets, Is.EquivalentTo(chain.Targets));
+            Assert.That(judgeTurn, Is.EqualTo(new[] { BossActionKind.ChargedStrike, BossActionKind.Attack }));
+            Assert.That(CountChained(session), Is.EqualTo(0), "El Juicio rompe las cadenas.");
+            Assert.That(session.Round, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void PhaseThatChainsOnEnter_WithNowhereForTheQuakeToLand_StillChainsWhenTheTurnEnds()
+        {
+            // Arrange: sin casillas no hay golpe al suelo.
+            List<HeroCombatantState> party = StrongParty();
+            CombatSession session = StartCombat(party, new EmptyBoard(), QuakeBoss(10000, 1000, ChainingPhase(0.75f)));
+            PlayUntilATurnEntersAPhase(session);
+
+            // Act
+            CombatPhase afterTheTurn = session.Phase;
+            PendingBossAction chain = Prepare(session);
+            Succeeds(session.ResolvePendingBossAction(chain), "Cadenas");
+            Prepare(session);
+            HeroCombatantState next = session.CurrentHero;
+            PlayHeroTurns(session);
+            PendingBossAction first = Prepare(session);
+
+            // Assert
+            Assert.That(afterTheTurn, Is.EqualTo(CombatPhase.BossTurn), "Las cadenas van entre dos turnos de héroe.");
+            Assert.That(chain.Kind, Is.EqualTo(BossActionKind.Chain));
+            Assert.That(chain.Targets.Count, Is.EqualTo(2));
+            Assert.That(next, Is.SameAs(party[1]));
+            Assert.That(first.Kind, Is.EqualTo(BossActionKind.ChargedStrike));
+            Assert.That(first.Targets, Is.EquivalentTo(chain.Targets));
+        }
+
+        [Test]
+        public void PhaseThatChainsOnEnter_AfterItsChargedStrike_TheCycleRunsOnFromThatStrike()
+        {
+            // Arrange: intervalo 3. Sin la fase, el jefe encadenaría al cerrar su turno 2 y golpearía en el 3. La fase
+            // entra con h2 en la ronda 1, así el turno 1 abre con el Juicio y el ciclo vuelve a contar desde ahí.
+            List<HeroCombatantState> party = StrongParty();
+            QuakeBoard board = BoardFor(party);
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 3, ChainingPhase(0.93f)));
+            PlayUntilATurnEntersAPhase(session);
+            List<BossActionKind> opening = RunBossStepKinds(session); // golpe al suelo, cadenas y el turno 1
+
+            // Act: los turnos 2, 3 y 4 del Juez
+            var turns = new List<List<BossActionKind>>();
+            var chainedAfter = new List<int>();
+            for (int turn = 2; turn <= 4; turn++)
+            {
+                PlayHeroTurns(session);
+                turns.Add(RunBossStepKinds(session));
+                chainedAfter.Add(CountChained(session));
+            }
+
+            // Assert
+            Assert.That(opening, Is.EqualTo(new[]
+                { BossActionKind.Quake, BossActionKind.Chain, BossActionKind.ChargedStrike, BossActionKind.Attack }));
+            Assert.That(turns[0], Is.EqualTo(new[] { BossActionKind.Attack, BossActionKind.Attack }), "Turno 2: normal.");
+            Assert.That(chainedAfter[0], Is.EqualTo(0));
+            Assert.That(turns[1], Is.EqualTo(new[] { BossActionKind.Attack, BossActionKind.Attack, BossActionKind.Chain }),
+                "Turno 3: cierra encadenando.");
+            Assert.That(chainedAfter[1], Is.EqualTo(2));
+            Assert.That(turns[2].First(), Is.EqualTo(BossActionKind.ChargedStrike), "Turno 4: el Juicio.");
+            Assert.That(chainedAfter[2], Is.EqualTo(0));
+        }
+
+        [Test]
+        public void DefaultCatalog_TheJudgesSecondPhase_ChainsOnEnterInCodeAndAsset()
+        {
+            // Arrange: el asset que juega el juego y los valores por defecto del código (DAI-45).
+            CombatCatalog asset = CombatCatalog.LoadDefault();
+            Assert.That(asset, Is.Not.Null, "No se encontró Resources/CombatData/DefaultCombatCatalog.");
+
+            // Act
+            BossPhaseDefinition inCode = _catalog.Boss.Phases.FirstOrDefault();
+            BossPhaseDefinition inAsset = asset.Boss.Phases.FirstOrDefault();
+
+            // Assert
+            Assert.That(inCode, Is.Not.Null, "El Juez del código tiene su fase 2.");
+            Assert.That(inAsset, Is.Not.Null, "El Juez del asset tiene su fase 2.");
+            Assert.That(inCode.ChainOnEnter, Is.True);
+            Assert.That(inAsset.ChainOnEnter, Is.True);
+            Assert.That(inAsset.ChainTargets, Is.EqualTo(inCode.ChainTargets));
         }
     }
 }

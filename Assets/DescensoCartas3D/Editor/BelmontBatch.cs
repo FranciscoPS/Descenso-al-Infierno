@@ -621,7 +621,13 @@ namespace DescensoCartas3D.EditorTools
         /// </summary>
         public static void Capture(string name) => Capture(name, true);
 
-        public static void Capture(string name, bool withUi)
+        public static void Capture(string name, bool withUi) => Capture(name, withUi, null);
+
+        /// <param name="whenLaidOut">
+        /// Runs with the canvases laid out for the image and the table camera aimed at it, so what hangs from a point of the
+        /// screen (a tooltip) is placed for this capture and not for the editor window.
+        /// </param>
+        internal static void Capture(string name, bool withUi, System.Action whenLaidOut)
         {
             Camera main = Camera.main;
             if (main == null) return;
@@ -666,6 +672,13 @@ namespace DescensoCartas3D.EditorTools
                 {
                     CombatFeedbackVfx feedback = Object.FindAnyObjectByType<CombatFeedbackVfx>();
                     if (feedback != null) feedback.SendMessage("LateUpdate", SendMessageOptions.DontRequireReceiver);
+                    Canvas.ForceUpdateCanvases();
+                }
+                if (whenLaidOut != null)
+                {
+                    main.targetTexture = rt;
+                    try { whenLaidOut(); }
+                    finally { main.targetTexture = null; }
                     Canvas.ForceUpdateCanvases();
                 }
                 foreach (Camera camera in cameras)

@@ -155,6 +155,7 @@ MonoBehaviour:
       chainTargets: 2
       quakeOnEnter: 1
       cardsOnSpecial: 0
+      chainOnEnter: 1
   slotEffects:
   - id: potencia
     displayName: Potencia

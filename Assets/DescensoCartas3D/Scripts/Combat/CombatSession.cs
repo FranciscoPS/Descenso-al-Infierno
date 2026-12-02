@@ -77,8 +77,12 @@ namespace DescensoCartas3D.Combat
         private bool _quakePending;
         private int _quakeCardsOnSpecial;
         // DAI-43: the strike interrupts the round between two turns. The session sits in BossTurn with no hero until
-        // the next PrepareNextBossAction resumes the round (the next hero, or the Judge's own turn).
+        // the next PrepareNextBossAction resumes the round (the next hero, or the Judge's own turn). DAI-45: the entry
+        // chain plays in the same interrupt, after the strike, or opens one on its own when there is no strike.
         private bool _quakeInterrupt;
+        // DAI-45: a phase that chains on entry was entered and its chain is still owed (once, however many thresholds one
+        // blow crosses).
+        private bool _phaseChainPending;
         private readonly List<QuakeSlot> _quakeSlots = new List<QuakeSlot>();
         private readonly List<HeroRelocation> _quakePlan = new List<HeroRelocation>();
         private int _nextBossRollModifier;
@@ -415,23 +419,25 @@ namespace DescensoCartas3D.Combat
             if (PendingBossAction != null) return CombatCommandResult.Success();
             // DAI-43: the ground strike that ended a hero's turn is resolved, so the round resumes. If that hero
             // was the last one, the Judge's own turn begins in this same call and its first action is prepared below.
+            // DAI-45: the entry chain still owed comes first, inside the same interrupt.
             if (_quakeInterrupt)
             {
+                if (TryPreparePhaseEntryStep()) return CombatCommandResult.Success();
                 _quakeInterrupt = false;
                 AdvanceToNextHero();
                 if (Phase != CombatPhase.BossTurn) return CombatCommandResult.Success();
             }
-            // The ground strike normally ends the turn of the hero who entered the phase (FinishHeroTurn). A phase
-            // entered during the Judge's own turn would strike here as a free step (ActionNumber 0); nothing does that
-            // today. DAI-28 (burning slots) chains its free step after the strike.
-            if (_quakePending && TryPrepareQuake()) return CombatCommandResult.Success();
+            // The ground strike and the entry chain normally end the turn of the hero who entered the phase
+            // (FinishHeroTurn). A phase entered during the Judge's own turn would play them here as free steps
+            // (ActionNumber 0); nothing does that today. DAI-28 (burning slots) chains its free step after the strike.
+            if (TryPreparePhaseEntryStep()) return CombatCommandResult.Success();
             if (_bossActionsExecuted >= _bossActionBudget)
             {
                 // Chain turns close with a free step after every action: binding the next victims.
                 // It costs no action (ActionNumber 0) and happens once per turn.
                 if (Boss.IsChainTurn && !_bossChainStepDone && CountChainedHeroes() == 0)
                 {
-                    HeroCombatantState[] victims = SelectRandomLivingHeroes(Boss.ChainTargets);
+                    HeroCombatantState[] victims = SelectRandomUnchainedHeroes(Boss.ChainTargets);
                     if (victims.Length > 0)
                     {
                         PendingBossAction = new PendingBossAction(Boss, BossActionKind.Chain, victims, null,
@@ -1266,8 +1272,9 @@ namespace DescensoCartas3D.Combat
             }
 
             // DAI-43: the turn that entered a striking phase ends with the Judge's ground strike, after the reward
-            // and the movement of that turn and before the next turn begins.
-            if (_quakePending && !CheckTerminalState() && TryPrepareQuake())
+            // and the movement of that turn and before the next turn begins. DAI-45: a phase that chains on entry
+            // chains right after the strike, or on its own when there is no strike.
+            if ((_quakePending || _phaseChainPending) && !CheckTerminalState() && TryPreparePhaseEntryStep())
             {
                 BeginQuakeInterrupt();
                 return;
@@ -1277,8 +1284,9 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>
-        /// The prepared strike is played in BossTurn with no current hero, without touching the Judge's turn: no
-        /// actions, no chain or strike cycle. The controller presents it like any boss step.
+        /// The prepared strike (and the entry chain after it, DAI-45) is played in BossTurn with no current hero, without
+        /// touching the Judge's turn: no actions spent. Only the entry chain restarts the charged-strike cycle. The
+        /// controller presents each step like any boss step.
         /// </summary>
         private void BeginQuakeInterrupt()
         {
@@ -1360,6 +1368,26 @@ namespace DescensoCartas3D.Combat
             for (int i = 0; i < order.Length; i++) targets[i] = order[i].Hero;
             PendingBossAction = new PendingBossAction(Boss, BossActionKind.Quake, targets, null,
                 Boss.Definition.QuakeName, 0, 0, order);
+            return true;
+        }
+
+        /// <summary>The next free step owed by a phase just entered: its ground strike first, then its entry chain (DAI-45).</summary>
+        private bool TryPreparePhaseEntryStep()
+            => (_quakePending && TryPrepareQuake()) || (_phaseChainPending && TryPrepareEntryChain());
+
+        /// <summary>
+        /// DAI-45: a phase that chains on entry restarts the charged-strike cycle, so the Judge's next turn opens with the
+        /// strike. Whoever is already chained stays chained; random living sinners who are not are added until the phase's
+        /// <see cref="BossCombatantState.ChainTargets"/> are bound. The step is free (ActionNumber 0) and only exists when
+        /// somebody new is chained; the next turn is a strike turn either way.
+        /// </summary>
+        private bool TryPrepareEntryChain()
+        {
+            _phaseChainPending = false;
+            Boss.ForceStrikeNextTurn();
+            HeroCombatantState[] victims = SelectRandomUnchainedHeroes(Boss.ChainTargets - CountChainedHeroes());
+            if (victims.Length == 0) return false;
+            PendingBossAction = new PendingBossAction(Boss, BossActionKind.Chain, victims, null, "Encadenar", 0, 0);
             return true;
         }
 
@@ -1502,6 +1530,7 @@ namespace DescensoCartas3D.Combat
                         _quakePending = true;
                         _quakeCardsOnSpecial = phase.CardsOnSpecial;
                     }
+                    if (phase.ChainOnEnter) _phaseChainPending = true;
                     Publish(
                         CombatEventType.PhaseChange,
                         $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Ataca con {phase.AttackDice.Notation} y encadena a {phase.ChainTargets}.",
@@ -1587,11 +1616,12 @@ namespace DescensoCartas3D.Combat
             return living[_random.NextInclusive(0, living.Length - 1)];
         }
 
-        /// <summary>Up to <paramref name="count"/> distinct living heroes, in party order.</summary>
-        private HeroCombatantState[] SelectRandomLivingHeroes(int count)
+        /// <summary>Up to <paramref name="count"/> distinct living heroes who are not chained yet, in party order.</summary>
+        private HeroCombatantState[] SelectRandomUnchainedHeroes(int count)
         {
             var pool = new List<HeroCombatantState>(GetLivingHeroesSnapshot());
-            var chosen = new List<HeroCombatantState>(Mathf.Min(count, pool.Count));
+            pool.RemoveAll(hero => hero.IsChained);
+            var chosen = new List<HeroCombatantState>(Mathf.Clamp(count, 0, pool.Count));
             while (chosen.Count < count && pool.Count > 0)
             {
                 int index = _random.NextInclusive(0, pool.Count - 1);

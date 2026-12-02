@@ -7,7 +7,7 @@
 > **Type**: Visual/Feel
 > **Estimate**: XL
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-12-01
+> **Last Updated**: 2026-12-02
 
 ## Context
 
@@ -33,6 +33,8 @@
 Decisiones:
 - **Cuándo** (2026-11-28): el modelo se rompe a la vez que aparecen los VFX de que se rompió. Los disparadores de `EscaladaJuez` no cambian (anuncio de la fase 2 y umbral del 25 %). El golpe al suelo de DAI-27 llega después y no vuelve a romper la isla.
 - **Qué trozos se mueven** (2026-12-01): solo los libres. Los trozos con casillas y el del Juez quedan quietos y solo se separan por hendiduras. En la fase 2, los dos trozos de detrás del Juez se hunden e inclinan hacia el abismo. Al 25 % se desprenden las dos esquinas de delante y un trozo de atrás. En cada punto donde una grieta rompe el borde cae el bloque real del muro y queda la muesca.
+- **Ramas finas** (2026-12-02, tras probarla): «hay unas grietas pequeñas que se siguen viendo ahí todas pintadas en lugar de ser grietas reales». Las ramas pasan a ser hendiduras de verdad, como las grietas.
+- **Llamas del anillo** (2026-12-02): `Llama_2` y `Llama_5` se quedan corridas (ver «Cómo quedó»).
 
 ### Estado actual
 
@@ -59,7 +61,8 @@ Decisiones:
   - los trozos cubren la losa sin huecos ni solapes;
   - ningún triángulo se da vuelta al abrirse;
   - la hendidura se abre detrás de la punta;
-  - una etapa saltada deja los trozos en su estado final.
+  - una etapa saltada deja los trozos en su estado final;
+  - cada rama fina es una hendidura que se abre con su grieta, y ninguna cinta queda dibujada sobre la losa (2026-12-02).
 
   `EscaladaJuezTests` sigue en verde.
 
@@ -97,8 +100,26 @@ Propuesta de partida:
 - **La cinta principal se corta donde se rompe el bloque.** El tramo de ahí al borde cae con el bloque. Si un lado se quedara, la cinta colgaría estirada en la muesca.
 - **Las paredes en las líneas de rotura del bloque son piedra partida** (material del muro), no carmesí de hendidura. Lo mismo vale para el lado que se queda junto a un bloque. Si no, la muesca se veía a franjas.
 - **`Vol_Isla_Desprendimiento`**: su bloque falso queda apagado (cae el bloque real) y conserva el polvo y los guijarros.
-- **Desviación del alcance, a confirmar:** el constructor corre dos llamas del anillo de fuego para que no queden paradas sobre una hendidura abierta: `Llama_2` de 56,25° a 60° y `Llama_5` de 123,75° a 119°. Solo las mueve si siguen en su ángulo original, así que no pisa un ajuste a mano.
+- **Desviación del alcance, confirmada por Francisco el 2026-12-02:** el constructor corre dos llamas del anillo de fuego para que no queden paradas sobre una hendidura abierta: `Llama_2` de 56,25° a 60° y `Llama_5` de 123,75° a 119°. Solo las mueve si siguen en su ángulo original, así que no pisa un ajuste a mano.
 - **Roce aceptado:** del todo abiertas, las hendiduras de las grietas 0 y 1 rozan la esquina interior de las dos casillas de la fila de delante (±1,2; −2,4), por 0,054 y 0,079 unidades. Las casillas no se mueven y es la misma línea que ya dibujaba la cinta. `IslaRotaTests` lo admite hasta 0,1 (`RoceCasilla`).
+
+### Las ramas, hendiduras reales (2026-12-02, en el proyecto)
+
+- **Las ramas entran en la geometría.** `IslaRotaGeometria.Lineas` mete cada rama en el grafo como una grieta ciega más. Cada uno de sus lados lleva su madre (`Dato.Madre`), así que la rama se abre con la cuenta de su grieta. Su avance va de la base (el de la madre en ese vértice) a la punta: la rama crece mientras la madre avanza. Donde nace una rama, la esquina lleva dos veces a la madre y los dos desplazamientos se suman.
+- **Cómo nace una rama** (`VfxVolumenBuilder.TrazarRama`):
+  - nace en un vértice de su grieta, girada al menos 50° de los dos tramos de la madre que llegan a él;
+  - sale recta hasta que su hendidura abierta queda a 0,06 de la de la madre abierta (`SalidaDeLaMadre`, midiendo el labio de la madre que da a la rama);
+  - sigue con su zigzag hasta la punta, ciega y cada vez más fina.
+
+  Su cinta va al fondo de la hendidura, 3 mm bajo la de la madre. Nada queda dibujado sobre la losa.
+- **Dónde no entra una rama** (`RecortarRamas`). Cada rama se corta antes de rozar:
+  - otra hendidura o una rama ya hecha (0,3 de su línea, o los dos medios anchos más 0,1);
+  - una casilla (0,12);
+  - un brasero (0,55);
+  - los últimos 0,8 del borde, donde salen las roturas de los bloques que caen.
+
+  Si roza ya en su base, prueba a nacer uno o dos vértices más allá. Una rama que apenas asomaría de la madre no se hace. **Quedan 14 de las 20.** Se pierden cuatro de las grietas cortas del 25 %, que nacen junto al borde (5.1, 6.1, 8.1, 9.1); una que no cabe entre la grieta 8 y un brasero (1.1), y otra que no cabe entre la grieta 0 y una rama ya hecha (7.0).
+- **Comprobado fuera de Unity** con un banco de consola que compila la geometría del proyecto: 0 avisos (ningún triángulo se da vuelta en ningún estado de prueba), partición sin huecos, casillas y Juez sobre la celda quieta y cintas bien. Los dos tests nuevos de `IslaRotaTests`, pasados por el mismo banco, fallan con la geometría de antes (200 vértices de cinta sobre la losa y 80 puntos de rama sin hendidura) y pasan con la de ahora. Falta la corrida en Unity: constructor, tests EditMode y capturas.
 
 ---
 
@@ -106,7 +127,7 @@ Propuesta de partida:
 
 - DAI-29 (cadenas 3D entre las piedras del fondo) y DAI-28 (casillas incendiadas).
 - Romper la raíz de roca bajo la isla (`Isla_Raiz`) y cambiar la composición de `MesaAuto` o `Entorno_Abismo`.
-- Cambiar los disparadores, las grietas dibujadas de las ramas, los braseros o el anillo de fuego (más allá de que sus llamas sigan a su trozo).
+- Cambiar los disparadores, los braseros o el anillo de fuego (más allá de que sus llamas sigan a su trozo). Las ramas finas entraron en el alcance el 2026-12-02.
 
 ---
 
@@ -174,7 +195,19 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
   - Los pedidos de memoria caen solo en los cuadros en que se suelta un bloque, 5 por etapa y una vez por partida. Los demás cuadros no piden memoria. El contador se comprobó con pedidos hechos a propósito.
   - La primera vez que se suelta un bloque en la sesión, ese cuadro tarda ~5 ms por la compilación JIT.
 - **Copiado al proyecto real (2026-12-02):** los archivos de *Files* y el texto del README. Después, el espejo y el real solo difieren en `Editor/Espejo` (scripts propios del espejo) y en `Entorno_Abismo.prefab` (posiciones de un LineRenderer que recalculan las corridas en lote; no es parte de DAI-31). Al reabrirse, el editor compiló sin errores, importó la isla y pasó por Play sin excepciones.
-- **AC-7, suite `Tools/PerformanceValidation`: no se pudo correr.** No compila desde `2cbdd61` (28-11, DAI-27): `OverhealValidation.HealingSpatial` no implementa `ICombatSpatialService.FillQuakeSlots` ni `Relocate`. Es anterior a DAI-31.
+- **AC-7, suite `Tools/PerformanceValidation`: no se pudo correr.** No compila desde `2cbdd61` (28-11, DAI-27): `OverhealValidation.HealingSpatial` no implementa `ICombatSpatialService.FillQuakeSlots` ni `Relocate`. Es anterior a DAI-31. **Arreglado el 2026-12-02** (Francisco lo pidió aparte): el doble de la validación gana los dos métodos. Falta correrla: `Run.ps1` copia el proyecto a `.utmp`, así que espera su visto bueno.
+
+### Verificado en este proyecto (2026-12-02, ramas como hendiduras)
+
+Tanda en batch sobre el proyecto real, con Unity cerrado:
+- **Malla** (`IslaRotaBuilder.InstalarEnLote -rehacer`): 9946 vértices, 4252 triángulos, losa de 99,806 u², 0 avisos. Solo cambian la malla, las diez `Vfx_Grieta_Isla_*` y tres valores de geometría de `Isla.prefab`.
+- **AC-8:** EditMode 309/309 en verde, con los dos tests nuevos de las ramas y los dos ajustados:
+  - `MallaGrieta_EveryRibbonIncludingTheBranches_LiesAtTheBottomOfItsCrevice` (nuevo);
+  - `Construir_EveryBranch_IsACreviceThatOpensWithItsCrack` (nuevo);
+  - `Abrir_TipHalfway_OpensTheCreviceOnlyBehindTheTip` y el de las cintas de los bloques (ajustados).
+- **Banco** (`VfxBanco.GrabarSinRegenerar`, `isla_fase2` con 44 cuadros e `isla_vida25` con 48): las ramas finas salen de su grieta como hendiduras de la malla, con el canto entintado y el carmesí al fondo donde son anchas. Ninguna queda pintada sobre la losa. Los «después» están junto a los «antes» en `production/qa/evidence/story-004-dai-31-isla-rota-en-3d/` (`despues_fase2.png`, `despues_vida25.png`).
+- **Play** (`VfxPartida.Grabar`): 0 errores de ejecución, flotación ±0,15, el Juez a 0,0 cm de la isla, la fase 2 provocada y grabada.
+- La corrida en Play volvió a guardar `Entorno_Abismo.prefab` (las posiciones del LineRenderer de `Cadena`). Quedó como en git.
 
 ---
 
