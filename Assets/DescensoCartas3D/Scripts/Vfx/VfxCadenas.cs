@@ -121,6 +121,8 @@ namespace DescensoCartas3D.Vfx
         public float DuracionRomper => duracionRomper;
         /// <summary>Si ya se rompió (o se está rompiendo).</summary>
         public bool Rota => _estado == Estado.Rota;
+        /// <summary>Se están atando, tensando o rompiendo: hay que verlas a ritmo completo. Puestas y quietas, no.</summary>
+        public bool Animando => _estado == Estado.Atando || _estado == Estado.Rota || _tenso > 0f;
 
         private void Start()
         {

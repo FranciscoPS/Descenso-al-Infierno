@@ -435,7 +435,8 @@ namespace DescensoCartas3D.Combat
             }
 
             public override bool IsFinished(float now) => Broken && now >= _endAt;
-            public override bool NeedsFullRate(float now) => false;
+            /// <summary>Only while the chains move: a card that stays chained lets the table rest.</summary>
+            public override bool NeedsFullRate(float now) => _chains != null && _chains.Animando;
         }
 
         /// <summary>
