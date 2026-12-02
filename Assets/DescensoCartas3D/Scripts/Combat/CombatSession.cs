@@ -73,8 +73,12 @@ namespace DescensoCartas3D.Combat
         private int _bossActionsExecuted;
         private bool _bossChainStepDone;
         // DAI-27: a phase that strikes the ground was entered and the strike is still owed (once per phase, however many thresholds one blow crosses).
+        // DAI-43: it lands when the turn of the hero who entered the phase ends.
         private bool _quakePending;
         private int _quakeCardsOnSpecial;
+        // DAI-43: the strike interrupts the round between two turns. The session sits in BossTurn with no hero until
+        // the next PrepareNextBossAction resumes the round (the next hero, or the Judge's own turn).
+        private bool _quakeInterrupt;
         private readonly List<QuakeSlot> _quakeSlots = new List<QuakeSlot>();
         private readonly List<HeroRelocation> _quakePlan = new List<HeroRelocation>();
         private int _nextBossRollModifier;
@@ -409,8 +413,17 @@ namespace DescensoCartas3D.Combat
             if (_resolvingBossAction)
                 return CombatCommandResult.Failure("El jefe está resolviendo su acción.");
             if (PendingBossAction != null) return CombatCommandResult.Success();
-            // Free step, before anything else of the turn: the ground strike. It costs no action
-            // (ActionNumber 0). DAI-28 (burning slots) chains another free step right after it here.
+            // DAI-43: the ground strike that ended a hero's turn is resolved, so the round resumes. If that hero
+            // was the last one, the Judge's own turn begins in this same call and its first action is prepared below.
+            if (_quakeInterrupt)
+            {
+                _quakeInterrupt = false;
+                AdvanceToNextHero();
+                if (Phase != CombatPhase.BossTurn) return CombatCommandResult.Success();
+            }
+            // The ground strike normally ends the turn of the hero who entered the phase (FinishHeroTurn). A phase
+            // entered during the Judge's own turn would strike here as a free step (ActionNumber 0); nothing does that
+            // today. DAI-28 (burning slots) chains its free step after the strike.
             if (_quakePending && TryPrepareQuake()) return CombatCommandResult.Success();
             if (_bossActionsExecuted >= _bossActionBudget)
             {
@@ -511,8 +524,9 @@ namespace DescensoCartas3D.Combat
             }
             finally { _resolvingBossAction = false; }
 
-            // The turn ends after the last action unless the free chain step is still due.
-            if (!IsTerminal && _bossActionsExecuted >= _bossActionBudget
+            // The turn ends after the last action unless the free chain step is still due. A strike that interrupts the
+            // round (DAI-43) never closes a turn of the Judge: the next PrepareNextBossAction resumes the round.
+            if (!IsTerminal && !_quakeInterrupt && _bossActionsExecuted >= _bossActionBudget
                 && (chainStep || !Boss.IsChainTurn || _bossChainStepDone || CountChainedHeroes() > 0))
                 EndBossPhase();
             return CombatCommandResult.Success();
@@ -1251,7 +1265,26 @@ namespace DescensoCartas3D.Combat
                 _heroes[i].ClearExtraActions();
             }
 
+            // DAI-43: the turn that entered a striking phase ends with the Judge's ground strike, after the reward
+            // and the movement of that turn and before the next turn begins.
+            if (_quakePending && !CheckTerminalState() && TryPrepareQuake())
+            {
+                BeginQuakeInterrupt();
+                return;
+            }
+
             AdvanceToNextHero();
+        }
+
+        /// <summary>
+        /// The prepared strike is played in BossTurn with no current hero, without touching the Judge's turn: no
+        /// actions, no chain or strike cycle. The controller presents it like any boss step.
+        /// </summary>
+        private void BeginQuakeInterrupt()
+        {
+            _quakeInterrupt = true;
+            CurrentHero = null;
+            TransitionTo(CombatPhase.BossTurn);
         }
 
         private void BeginBossPhase()
@@ -1305,8 +1338,9 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>
-        /// Plans the ground strike (DAI-27): every living hero, chained ones included, gets a landing slot.
-        /// With no board slots to land on (or no way to give each a different one) the strike is dropped.
+        /// Plans the ground strike (DAI-27): every living hero, chained ones included, gets a landing slot, after
+        /// the hero's own movement (DAI-43). With no board slots to land on (or no way to give each a different one
+        /// without using more special slots than the phase allows) the strike is dropped.
         /// </summary>
         private bool TryPrepareQuake()
         {

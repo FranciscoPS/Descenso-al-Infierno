@@ -5,7 +5,7 @@
 > **Architecture Module**: Combate (`CombatController`, el `Jefe` de la escena con `PlacaEstadoJefe`, `Carta.prefab`)
 > **Status**: Ready
 > **Jira**: DAI-22 — https://blackdoorstudios.atlassian.net/browse/DAI-22
-> **Stories**: story-001 (DAI-9) — Complete; story-002 (DAI-27) — Complete; story-003 (DAI-40) — Ready; DAI-28 — sin historia todavía
+> **Stories**: story-001 (DAI-9) — Complete; story-002 (DAI-27) — Complete; story-003 (DAI-40) — Ready; story-004 (DAI-43) — In Progress; DAI-28 — sin historia todavía
 
 ## Overview
 
@@ -33,7 +33,11 @@ Juez en la fase 2, antes de sus acciones):
 
 Del feedback de Francisco del 2026-11-30 (el resto de ese feedback está en el épico *Dados, multiplicadores y objetos*, DAI-32):
 
-- DAI-40 — El Juez reparte sus golpes: el último golpeado cuenta la mitad → `story-003-dai-40-el-juez-reparte-sus-golpes.md` (Complete)
+- DAI-40 — El Juez reparte sus golpes: el último golpeado cuenta la mitad → `story-003-dai-40-el-juez-reparte-sus-golpes.md` (Ready)
+
+Del pedido de Francisco del 2026-12-01 (cambia el momento y el reparto de DAI-27):
+
+- DAI-43 — El golpe al suelo llega al terminar el turno del héroe que cambió la fase, y las cartas caen solo en casillas normales → `story-004-dai-43-golpe-al-terminar-el-turno.md` (In Progress)
 
 ## Stories
 
@@ -42,6 +46,7 @@ Del feedback de Francisco del 2026-11-30 (el resto de ese feedback está en el �
 | 001 | DAI-9 — La carta del Juez muestra su arte en grande en la mesa | Visual/Feel | Complete | N/A (minimal) |
 | 002 | DAI-27 — El golpe del Juez reacomoda las cartas al cambiar de fase | Integration | Complete | N/A (minimal) |
 | 003 | DAI-40 — El Juez reparte sus golpes: el último golpeado cuenta la mitad | Logic | Ready | N/A (minimal) |
+| 004 | DAI-43 — El golpe al suelo llega al terminar el turno del héroe que cambió la fase | Integration | In Progress | N/A (minimal) |
 
 ## Definition of Done
 

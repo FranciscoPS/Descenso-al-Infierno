@@ -7,9 +7,10 @@ using static DescensoCartas3D.Tests.EditMode.CombatTestKit;
 namespace DescensoCartas3D.Tests.EditMode
 {
     /// <summary>
-    /// DAI-27: el golpe del Juez al cambiar de fase reacomoda las cartas. Primero la regla pura de reparto
+    /// DAI-27 y DAI-43: el golpe del Juez al cambiar de fase reacomoda las cartas. Primero la regla pura de reparto
     /// (<see cref="BossQuakeRule"/>, con azar fijo) y luego su efecto en <see cref="CombatSession"/> sobre un
-    /// tablero en memoria (<see cref="QuakeBoard"/>).
+    /// tablero en memoria (<see cref="QuakeBoard"/>). El golpe cierra el turno del héroe que metió al Juez en la
+    /// fase, antes del turno siguiente, y las cartas caen en casillas sin efecto.
     /// </summary>
     public class BossQuakeTests
     {
@@ -52,7 +53,43 @@ namespace DescensoCartas3D.Tests.EditMode
             => slots.First(s => s.Occupant == hero).Id;
 
         [Test]
-        public void TryPlan_AnySeed_ExactlyOneCardLandsOnASpecialSlot()
+        public void TryPlan_NoCardsOnSpecial_NobodyLandsOnASpecialSlot()
+        {
+            for (uint seed = 1; seed <= 50; seed++)
+            {
+                // Arrange
+                List<HeroCombatantState> party = DefaultParty();
+                List<QuakeSlot> slots = Slots(BoardSlots, party, SpecialA, SpecialB);
+                var plan = new List<HeroRelocation>();
+
+                // Act
+                bool planned = BossQuakeRule.TryPlan(slots, party, 0, new SeededRandom(seed), plan);
+
+                // Assert
+                Assert.That(planned, Is.True, "semilla " + seed);
+                Assert.That(plan.Count, Is.EqualTo(3));
+                Assert.That(plan.Any(m => slots[m.SlotId].HasEffect), Is.False, "semilla " + seed);
+            }
+        }
+
+        [Test]
+        public void TryPlan_OnlySpecialSlotsLeftToLandOn_ReturnsFalseInsteadOfUsingOne()
+        {
+            // Arrange: una carta sola; la única casilla libre que no es la suya tiene efecto.
+            List<HeroCombatantState> party = Party(Hero("solo", 1));
+            List<QuakeSlot> slots = Slots(2, party, 1);
+            var plan = new List<HeroRelocation>();
+
+            // Act
+            bool planned = BossQuakeRule.TryPlan(slots, party, 0, new SeededRandom(1), plan);
+
+            // Assert
+            Assert.That(planned, Is.False);
+            Assert.That(plan, Is.Empty);
+        }
+
+        [Test]
+        public void TryPlan_OneCardOnSpecialRequested_ExactlyOneLandsOnASpecialSlot()
         {
             for (uint seed = 1; seed <= 50; seed++)
             {
@@ -123,7 +160,7 @@ namespace DescensoCartas3D.Tests.EditMode
                 var plan = new List<HeroRelocation>();
 
                 // Act
-                BossQuakeRule.TryPlan(slots, party, 1, new SeededRandom(seed), plan);
+                BossQuakeRule.TryPlan(slots, party, 0, new SeededRandom(seed), plan);
 
                 // Assert
                 Assert.That(plan.All(m => m.SlotId != Origin(slots, m.Hero)), Is.True, "semilla " + seed);
@@ -140,7 +177,7 @@ namespace DescensoCartas3D.Tests.EditMode
             var plan = new List<HeroRelocation>();
 
             // Act
-            bool planned = BossQuakeRule.TryPlan(slots, party, 1, new SeededRandom(7), plan);
+            bool planned = BossQuakeRule.TryPlan(slots, party, 0, new SeededRandom(7), plan);
 
             // Assert
             Assert.That(planned, Is.True);
@@ -157,7 +194,7 @@ namespace DescensoCartas3D.Tests.EditMode
             var plan = new List<HeroRelocation>();
 
             // Act
-            bool planned = BossQuakeRule.TryPlan(slots, party, 1, new SeededRandom(1), plan);
+            bool planned = BossQuakeRule.TryPlan(slots, party, 0, new SeededRandom(1), plan);
 
             // Assert
             Assert.That(planned, Is.False);
@@ -180,19 +217,41 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(plan.Count(m => m.SlotId == SpecialA), Is.EqualTo(1));
         }
 
+        [Test]
+        public void DefaultCatalog_EveryPhaseThatStrikes_LandsNoCardOnASpecialSlot()
+        {
+            // Arrange
+            BossDefinition judge = _catalog.Boss;
+
+            // Act
+            List<BossPhaseDefinition> striking = judge.Phases.Where(p => p != null && p.QuakeOnEnter).ToList();
+
+            // Assert
+            Assert.That(striking, Is.Not.Empty, "El Juez del catálogo por defecto golpea el suelo en alguna fase.");
+            Assert.That(striking.All(p => p.CardsOnSpecial == 0), Is.True);
+        }
+
         // ------------------------------------------------------------------ sesión
 
         private static BossDefinition QuakeBoss(int health, int interval, params BossPhaseDefinition[] phases)
             => new BossDefinition("jefe_prueba", "Jefe de prueba", health, new DiceSpec(2, 8), "Golpe", interval, 1, "Golpe de prueba", phases);
 
+        /// <summary>Fase con los valores por defecto del golpe (ninguna carta en casilla especial).</summary>
         private static BossPhaseDefinition QuakePhase(float threshold, bool quake = true)
-            => new BossPhaseDefinition("Fase", threshold, new DiceSpec(2, 8), 1, 0, quake, 1);
+            => new BossPhaseDefinition("Fase", threshold, new DiceSpec(2, 8), 1, 0, quake);
+
+        private static BossPhaseDefinition QuakePhaseWithCardsOnSpecial(float threshold, int cardsOnSpecial)
+            => new BossPhaseDefinition("Fase", threshold, new DiceSpec(2, 8), 1, 0, true, cardsOnSpecial);
 
         private static SlotEffectDefinition Potencia() => new SlotEffectDefinition(
             "potencia_test", "Potencia", UnityEngine.Color.magenta, new DiceSpec(1, 2),
             new CombatEffectDefinition(CombatEffectKind.NextRollBonus, EffectAmountMode.Fixed, 2));
 
-        /// <summary>h0 pega 600 (1d60 × 10) con azar máximo; los otros dos, 60. Salud alta (×10 también) para que nadie caiga.</summary>
+        /// <summary>
+        /// h0 pega 600 (1d60 × 10) con azar máximo; h1 y h2, 60. Contra 10000 PV: la ronda 1 deja al Juez en 94 %,
+        /// 93,4 % y 92,8 % tras cada héroe; h0 cruza el 80 % en la ronda 3 y el 75 % en la ronda 4. Salud alta (×10
+        /// también) para que nadie caiga.
+        /// </summary>
         private static List<HeroCombatantState> StrongParty()
             => Party(Hero("h0", 3, 5000, new DiceSpec(1, 60)), Hero("h1", 2, 5000), Hero("h2", 1, 5000));
 
@@ -208,20 +267,31 @@ namespace DescensoCartas3D.Tests.EditMode
             return board;
         }
 
-        /// <summary>Juega rondas (azar máximo) hasta el primer turno del jefe con una fase ya aplicada.</summary>
-        private CombatSession StartAtFirstBossTurnOfPhase(List<HeroCombatantState> party, ICombatSpatialService board, BossDefinition boss)
+        private CombatSession StartCombat(List<HeroCombatantState> party, ICombatSpatialService board, BossDefinition boss)
+            => Start(_catalog, party, boss, random: new MaxRandom(), spatial: board);
+
+        /// <summary>
+        /// Juega (azar máximo) hasta que el ataque de un héroe mete al Juez en una fase y ese héroe termina su turno.
+        /// Devuelve ese héroe.
+        /// </summary>
+        private static HeroCombatantState PlayUntilATurnEntersAPhase(CombatSession session)
         {
-            CombatSession session = Start(_catalog, party, boss, random: new MaxRandom(), spatial: board);
-            for (int round = 0; round < 10; round++)
+            for (int guard = 0; guard < 60; guard++)
             {
-                PlayHeroTurns(session);
-                Assert.That(session.Phase, Is.EqualTo(CombatPhase.BossTurn));
-                if (session.Boss.PhaseIndex >= 0) return session;
-                RunBossTurn(session);
+                if (session.Phase == CombatPhase.BossTurn)
+                {
+                    RunBossTurn(session);
+                    continue;
+                }
+
+                Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction), "La partida se detuvo antes del cambio de fase.");
+                HeroCombatantState hero = session.CurrentHero;
+                AttackAndEndTurn(session);
+                if (session.Boss.PhaseIndex >= 0) return hero;
             }
 
             Assert.Fail("El jefe no cambió de fase.");
-            return session;
+            return null;
         }
 
         private static PendingBossAction Prepare(CombatSession session)
@@ -230,8 +300,11 @@ namespace DescensoCartas3D.Tests.EditMode
             return session.PendingBossAction;
         }
 
-        /// <summary>Resuelve un turno entero del jefe paso a paso y devuelve la clase de cada paso.</summary>
-        private static List<BossActionKind> RunBossTurnKinds(CombatSession session)
+        /// <summary>
+        /// Resuelve paso a paso lo que hace el Juez hasta que vuelve a jugar un héroe (o termina el combate) y devuelve
+        /// la clase de cada paso: el golpe entre dos turnos, su turno entero o los dos seguidos.
+        /// </summary>
+        private static List<BossActionKind> RunBossStepKinds(CombatSession session)
         {
             var kinds = new List<BossActionKind>();
             for (int guard = 0; session.Phase == CombatPhase.BossTurn && guard < 20; guard++)
@@ -245,68 +318,123 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void BossTurnAfterPhaseChange_StartsWithAFreeQuakeThatMovesEveryLivingHero()
+        public void HeroTurnThatEntersAStrikingPhase_EndsWithAFreeQuakeBeforeTheNextHeroTurn()
         {
-            // Arrange
+            // Arrange: h0, el más rápido, cruza el 75 % con su ataque de la ronda 4.
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            var events = new List<CombatEvent>();
+            session.EventRaised += events.Add;
 
             // Act
+            HeroCombatantState striker = PlayUntilATurnEntersAPhase(session);
+            int round = session.Round;
+            HeroCombatantState heroDuringQuake = session.CurrentHero;
             PendingBossAction quake = Prepare(session);
             Succeeds(session.ResolvePendingBossAction(quake), "Golpe al suelo");
+            PendingBossAction afterQuake = Prepare(session);
 
             // Assert
+            Assert.That(striker, Is.SameAs(party[0]));
+            Assert.That(heroDuringQuake, Is.Null, "Durante el golpe no juega ningún héroe.");
             Assert.That(quake.Kind, Is.EqualTo(BossActionKind.Quake));
             Assert.That(quake.ActionNumber, Is.EqualTo(0));
             Assert.That(quake.Roll, Is.Null);
-            Assert.That(quake.Targets.Count, Is.EqualTo(3));
-            for (int i = 0; i < party.Count; i++) Assert.That(board.SlotOf(party[i]), Is.Not.EqualTo(i), party[i].Id + " no cambió de casilla.");
-            Assert.That(party.Select(board.SlotOf).Distinct().Count(), Is.EqualTo(3));
-            Assert.That(Prepare(session).Kind, Is.EqualTo(BossActionKind.Attack), "Después del golpe, el turno sigue con normalidad.");
+            Assert.That(afterQuake, Is.Null, "Tras el golpe sigue la ronda, no el turno del Juez.");
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
+            Assert.That(session.CurrentHero, Is.SameAs(party[1]), "Juega el héroe que venía después.");
+            Assert.That(session.Round, Is.EqualTo(round));
+            int lastLanding = events.FindLastIndex(e => e.Type == CombatEventType.BossQuake);
+            int nextTurn = events.FindLastIndex(e => e.Type == CombatEventType.Turn && e.Source == party[1]);
+            Assert.That(lastLanding, Is.GreaterThanOrEqualTo(0));
+            Assert.That(lastLanding, Is.LessThan(nextTurn), "Las cartas caen antes de que empiece el turno siguiente.");
         }
 
         [Test]
-        public void Quake_WithTwoSpecialSlots_ExactlyOneHeroLandsOnASpecialSlot()
+        public void Quake_MovesEveryLivingHeroToAnotherPlainSlot_NeverToASpecialOne()
         {
-            // Arrange
+            // Arrange: dos especiales libres (3 y 4); las cartas están en 0, 1 y 2.
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
-
-            // Act
-            Succeeds(session.ResolvePendingBossAction(Prepare(session)), "Golpe al suelo");
-
-            // Assert
-            Assert.That(party.Count(h => board.HasEffectAt(board.SlotOf(h))), Is.EqualTo(1));
-        }
-
-        [Test]
-        public void Quake_WithoutSpecialSlots_StillHappensAndEveryoneLandsOnPlainSlots()
-        {
-            // Arrange
-            List<HeroCombatantState> party = StrongParty();
-            QuakeBoard board = BoardFor(party, withSpecials: false);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            PlayUntilATurnEntersAPhase(session);
 
             // Act
             PendingBossAction quake = Prepare(session);
             Succeeds(session.ResolvePendingBossAction(quake), "Golpe al suelo");
 
             // Assert
+            Assert.That(quake.Targets.Count, Is.EqualTo(3));
+            for (int i = 0; i < party.Count; i++) Assert.That(board.SlotOf(party[i]), Is.Not.EqualTo(i), party[i].Id + " no cambió de casilla.");
+            Assert.That(party.Select(board.SlotOf).Distinct().Count(), Is.EqualTo(3));
+            Assert.That(party.Any(h => board.HasEffectAt(board.SlotOf(h))), Is.False, "Ninguna carta cae en una casilla especial.");
+        }
+
+        [Test]
+        public void QuakeAfterTheLastHeroOfTheRound_ComesBeforeTheJudgesTurnWhichThenRunsWhole()
+        {
+            // Arrange: h2, el último de la ronda 1, cruza el 93 % (h0 y h1 lo dejan en 93,4 %).
+            List<HeroCombatantState> party = StrongParty();
+            QuakeBoard board = BoardFor(party);
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, QuakePhase(0.93f)));
+
+            // Act
+            HeroCombatantState striker = PlayUntilATurnEntersAPhase(session);
+            PendingBossAction quake = Prepare(session);
+            Succeeds(session.ResolvePendingBossAction(quake), "Golpe al suelo");
+            PendingBossAction first = Prepare(session);
+            List<BossActionKind> judgeTurn = RunBossStepKinds(session);
+
+            // Assert
+            Assert.That(striker, Is.SameAs(party[2]));
             Assert.That(quake.Kind, Is.EqualTo(BossActionKind.Quake));
-            Assert.That(board.HasActiveSlotEffect, Is.False);
-            for (int i = 0; i < party.Count; i++) Assert.That(board.SlotOf(party[i]), Is.Not.EqualTo(i));
+            Assert.That(first.Kind, Is.EqualTo(BossActionKind.Attack));
+            Assert.That(first.ActionNumber, Is.EqualTo(1), "El turno del Juez empieza entero después del golpe.");
+            Assert.That(judgeTurn, Is.EqualTo(new[] { BossActionKind.Attack, BossActionKind.Attack }));
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
+            Assert.That(session.Round, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void PhaseEnteredOnARewardThreshold_StrikesOnlyAfterTheRewardIsChosenAndTheTurnEnds()
+        {
+            // Arrange: el ataque de h0 en la ronda 3 cruza a la vez el 80 % de la recompensa y el de la fase.
+            List<HeroCombatantState> party = StrongParty();
+            QuakeBoard board = BoardFor(party);
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, QuakePhase(0.8f)));
+            PlayRound(session);
+            PlayRound(session);
+            Assert.That(session.CurrentHero, Is.SameAs(party[0]));
+
+            // Act
+            Succeeds(session.Execute(new BasicAttackCommand()), "Ataque básico");
+            Succeeds(session.ConfirmPendingRoll(), "Aceptar tirada");
+            CombatPhase afterAttack = session.Phase;
+            AcceptRewards(session);
+            CombatPhase afterReward = session.Phase;
+            PendingBossAction beforeTurnEnds = session.PendingBossAction;
+            Succeeds(session.Execute(new EndTurnCommand()), "Terminar turno");
+
+            // Assert
+            Assert.That(session.Boss.PhaseIndex, Is.EqualTo(0));
+            Assert.That(afterAttack, Is.EqualTo(CombatPhase.ItemReward));
+            Assert.That(afterReward, Is.EqualTo(CombatPhase.PostAction), "Tras elegir el objeto, el turno de h0 sigue.");
+            Assert.That(beforeTurnEnds, Is.Null, "El golpe espera a que h0 termine su turno.");
+            Assert.That(session.Phase, Is.EqualTo(CombatPhase.BossTurn));
+            Assert.That(session.PendingBossAction, Is.Not.Null);
+            Assert.That(session.PendingBossAction.Kind, Is.EqualTo(BossActionKind.Quake));
         }
 
         [Test]
         public void Quake_FallenHero_KeepsItsSlotAndNobodyLandsOnIt()
         {
-            // Arrange
+            // Arrange: h2 cae antes de que el Juez cambie de fase.
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
             party[2].SetHealth(0);
+            PlayUntilATurnEntersAPhase(session);
 
             // Act
             PendingBossAction quake = Prepare(session);
@@ -320,61 +448,71 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void Quake_LandingOnASpecialSlot_DoesNotConsumeItUntilThatHeroTurnStarts()
+        public void Quake_WithOneCardOnSpecialAllowed_LandingThereIsConsumedOnlyWhenThatHeroTurnStarts()
         {
-            // Arrange
+            // Arrange: la fase deja caer una carta en especial, como hacía DAI-27.
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, QuakePhaseWithCardsOnSpecial(0.75f, 1)));
+            PlayUntilATurnEntersAPhase(session);
             int consumedBefore = board.ConsumedCount;
 
             // Act: el golpe
             Succeeds(session.ResolvePendingBossAction(Prepare(session)), "Golpe al suelo");
-
-            // Assert: caer no consume el efecto
-            Assert.That(board.ConsumedCount, Is.EqualTo(consumedBefore));
+            int consumedOnLanding = board.ConsumedCount;
             HeroCombatantState onSpecial = party.Single(h => board.HasEffectAt(board.SlotOf(h)));
+            int specialSlot = board.SlotOf(onSpecial);
 
-            // Act: el resto del turno del jefe y una ronda de héroes completa
+            // Act: sigue la ronda y la siguiente, así cada héroe empieza un turno
+            Prepare(session);
+            PlayHeroTurns(session);
             RunBossTurn(session);
             PlayHeroTurns(session);
 
-            // Assert: se consumió al empezar el turno del héroe que cayó encima
+            // Assert
+            Assert.That(consumedOnLanding, Is.EqualTo(consumedBefore), "Caer no consume el efecto.");
             Assert.That(board.ConsumedCount, Is.EqualTo(consumedBefore + 1));
-            Assert.That(board.HasEffectAt(board.SlotOf(onSpecial)), Is.False);
+            Assert.That(board.HasEffectAt(specialSlot), Is.False);
         }
 
         [Test]
         public void Quake_ChainedHero_FliesKeepsTheChainAndTheStrikeStillReachesIt()
         {
-            // Arrange: intervalo 4 -> el jefe encadena en su turno 3 y el Juicio cae en el 4, ya con la fase aplicada.
+            // Arrange: intervalo 4 -> el jefe encadena en su turno 3 y el Juicio cae en el 4. La fase entra en la ronda 4,
+            // con el encadenado ya atado.
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 4, QuakePhase(0.75f)));
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 4, QuakePhase(0.75f)));
+            PlayUntilATurnEntersAPhase(session);
             HeroCombatantState victim = party.Single(h => h.IsChained);
             int originBefore = board.SlotOf(victim);
 
             // Act
             PendingBossAction quake = Prepare(session);
             Succeeds(session.ResolvePendingBossAction(quake), "Golpe al suelo");
+            bool chainedAfterLanding = victim.IsChained;
+            bool canMoveAfterLanding = victim.CanMoveThisTurn;
+            Prepare(session);
+            PlayHeroTurns(session);
+            PendingBossAction strike = Prepare(session);
 
             // Assert
             Assert.That(quake.Targets, Does.Contain(victim), "Los encadenados también vuelan.");
             Assert.That(board.SlotOf(victim), Is.Not.EqualTo(originBefore));
-            Assert.That(victim.IsChained, Is.True);
-            Assert.That(victim.CanMoveThisTurn, Is.False);
-            PendingBossAction strike = Prepare(session);
+            Assert.That(chainedAfterLanding, Is.True);
+            Assert.That(canMoveAfterLanding, Is.False);
             Assert.That(strike.Kind, Is.EqualTo(BossActionKind.ChargedStrike));
             Assert.That(strike.Targets, Does.Contain(victim));
         }
 
         [Test]
-        public void Quake_DealsNoDamageAndSpendsNoBossAction()
+        public void Quake_DealsNoDamageSpendsNoBossActionAndLeavesTheNextHeroFreeToMove()
         {
             // Arrange
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            PlayUntilATurnEntersAPhase(session);
             int[] health = party.Select(h => h.Health).ToArray();
             int[] shield = party.Select(h => h.Shield).ToArray();
             int bossHealth = session.Boss.Health;
@@ -382,37 +520,46 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Act
             Succeeds(session.ResolvePendingBossAction(Prepare(session)), "Golpe al suelo");
+            int[] healthAfter = party.Select(h => h.Health).ToArray();
+            int[] shieldAfter = party.Select(h => h.Shield).ToArray();
+            int bossHealthAfter = session.Boss.Health;
+            int budgetAfter = session.BossActionBudget;
+            Prepare(session);
+            bool nextHeroCanMove = session.CanCurrentHeroMove;
+            PlayHeroTurns(session);
+            PendingBossAction first = Prepare(session);
 
             // Assert
-            Assert.That(party.Select(h => h.Health).ToArray(), Is.EqualTo(health));
-            Assert.That(party.Select(h => h.Shield).ToArray(), Is.EqualTo(shield));
-            Assert.That(session.Boss.Health, Is.EqualTo(bossHealth));
-            Assert.That(session.BossActionBudget, Is.EqualTo(budget));
-            PendingBossAction first = Prepare(session);
+            Assert.That(healthAfter, Is.EqualTo(health));
+            Assert.That(shieldAfter, Is.EqualTo(shield));
+            Assert.That(bossHealthAfter, Is.EqualTo(bossHealth));
+            Assert.That(budgetAfter, Is.EqualTo(budget));
+            Assert.That(nextHeroCanMove, Is.True, "Nadie gasta su movimiento.");
             Assert.That(first.Kind, Is.EqualTo(BossActionKind.Attack));
             Assert.That(first.ActionNumber, Is.EqualTo(1), "El golpe no gasta ninguna acción del presupuesto.");
-            Assert.That(party.All(h => !h.HasMovedThisTurn), Is.True, "Nadie gasta su movimiento.");
         }
 
         [Test]
         public void Quake_OnePhaseEnteredAcrossTwoThresholdsInOneBlow_HappensOnlyOnce()
         {
-            // Arrange: el primer golpe de h0 (60 de 1000) cruza 0.97 y 0.95 a la vez.
+            // Arrange: el primer golpe de h0 (600 de 10000) cruza 0,97 y 0,95 a la vez.
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            BossDefinition boss = QuakeBoss(10000, 1000, QuakePhase(0.97f), QuakePhase(0.95f));
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, boss);
-            Assert.That(session.Boss.PhaseIndex, Is.EqualTo(1));
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, QuakePhase(0.97f), QuakePhase(0.95f)));
+            PlayUntilATurnEntersAPhase(session);
 
             // Act
-            List<BossActionKind> firstTurn = RunBossTurnKinds(session);
+            List<BossActionKind> afterTheTurn = RunBossStepKinds(session);
             PlayHeroTurns(session);
-            List<BossActionKind> secondTurn = RunBossTurnKinds(session);
+            List<BossActionKind> judgeTurn = RunBossStepKinds(session);
+            PlayHeroTurns(session);
+            List<BossActionKind> nextJudgeTurn = RunBossStepKinds(session);
 
             // Assert
-            Assert.That(firstTurn.Count(k => k == BossActionKind.Quake), Is.EqualTo(1));
-            Assert.That(firstTurn[0], Is.EqualTo(BossActionKind.Quake), "Es lo primero del turno.");
-            Assert.That(secondTurn, Has.No.Member(BossActionKind.Quake));
+            Assert.That(session.Boss.PhaseIndex, Is.EqualTo(1));
+            Assert.That(afterTheTurn, Is.EqualTo(new[] { BossActionKind.Quake }));
+            Assert.That(judgeTurn, Has.No.Member(BossActionKind.Quake));
+            Assert.That(nextJudgeTurn, Has.No.Member(BossActionKind.Quake));
         }
 
         [Test]
@@ -421,20 +568,24 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f, quake: false)));
+            CombatSession session = StartCombat(party, board, QuakeBoss(10000, 1000, QuakePhase(0.75f, quake: false)));
+            PlayUntilATurnEntersAPhase(session);
 
             // Act
-            List<BossActionKind> turn = RunBossTurnKinds(session);
+            CombatPhase afterTheTurn = session.Phase;
+            PlayHeroTurns(session);
+            List<BossActionKind> judgeTurn = RunBossStepKinds(session);
 
             // Assert
-            Assert.That(turn, Has.No.Member(BossActionKind.Quake));
+            Assert.That(afterTheTurn, Is.EqualTo(CombatPhase.PlayerAction), "Sin golpe, el turno siguiente empieza enseguida.");
+            Assert.That(judgeTurn, Has.No.Member(BossActionKind.Quake));
             for (int i = 0; i < party.Count; i++) Assert.That(board.SlotOf(party[i]), Is.EqualTo(i));
         }
 
         [Test]
         public void Quake_BlowThatKillsTheBossOnTheThreshold_EndsInVictoryWithoutAStrike()
         {
-            // Arrange: 50 PV, fase al 50 %, h0 pega 60.
+            // Arrange: 50 PV, fase al 50 %, h0 pega 600.
             List<HeroCombatantState> party = StrongParty();
             QuakeBoard board = BoardFor(party);
             CombatSession session = Start(_catalog, party, QuakeBoss(50, 1000, QuakePhase(0.5f)), random: new MaxRandom(), spatial: board);
@@ -450,18 +601,23 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void Quake_BoardWithNowhereToLand_IsSkippedAndTheTurnRunsNormally()
+        public void Quake_BoardWithNowhereToLand_IsSkippedAndTheNextTurnFollows()
         {
             // Arrange
             List<HeroCombatantState> party = StrongParty();
-            CombatSession session = StartAtFirstBossTurnOfPhase(party, new EmptyBoard(), QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            CombatSession session = StartCombat(party, new EmptyBoard(), QuakeBoss(10000, 1000, QuakePhase(0.75f)));
+            PlayUntilATurnEntersAPhase(session);
 
             // Act
-            List<BossActionKind> turn = RunBossTurnKinds(session);
+            CombatPhase afterTheTurn = session.Phase;
+            HeroCombatantState next = session.CurrentHero;
+            PlayHeroTurns(session);
+            List<BossActionKind> judgeTurn = RunBossStepKinds(session);
 
             // Assert
-            Assert.That(turn, Has.No.Member(BossActionKind.Quake));
-            Assert.That(turn.Count, Is.EqualTo(2));
+            Assert.That(afterTheTurn, Is.EqualTo(CombatPhase.PlayerAction));
+            Assert.That(next, Is.SameAs(party[1]));
+            Assert.That(judgeTurn, Is.EqualTo(new[] { BossActionKind.Attack, BossActionKind.Attack }));
             Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
         }
     }

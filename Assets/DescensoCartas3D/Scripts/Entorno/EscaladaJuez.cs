@@ -20,6 +20,8 @@ namespace DescensoCartas3D.Entorno
     /// <list type="bullet">
     /// <item>grietas que corren por la losa hasta el borde, con luz carmesí desde abajo, brasas y gravilla;</item>
     /// <item>donde cada grieta llega al borde se desprende un trozo de la isla que cae al abismo;</item>
+    /// <item>la isla se parte de verdad (<see cref="IslaRota"/>): cada hendidura se abre con su grieta, el bloque del muro
+    /// cae donde la grieta rompe el borde y los trozos libres de la etapa ceden;</item>
     /// <item>llamas que cambian de fuego (los braseros cian pasan a carmesí) con una llamarada;</item>
     /// <item>cosas que brotan creciendo, una tras otra (el anillo de fuego del borde).</item>
     /// </list>
@@ -78,10 +80,34 @@ namespace DescensoCartas3D.Entorno
             [Tooltip("Segundos que tarda cada pieza en brotar y retraso entre una y la siguiente.")]
             [Min(0.05f)] public float duracionBrote = 0.6f;
             [Min(0f)] public float escalonadoBrote = 0.07f;
+
+            [Header("La isla se parte (IslaRota)")]
+            [Tooltip("Trozos libres de la isla que ceden en esta etapa: se hunden y se inclinan hacia fuera, y se quedan así.")]
+            public Cesion[] ceden = new Cesion[0];
+            [Tooltip("Cómo cae el bloque del borde que suelta cada grieta al llegar al borde.")]
+            public IslaRota.CaidaBloque caidaBloques = new IslaRota.CaidaBloque();
+        }
+
+        /// <summary>Un trozo libre de la isla que cede: cuánto se hunde, cuánto se inclina y cuándo.</summary>
+        [Serializable]
+        public sealed class Cesion
+        {
+            [Tooltip("Nombre del trozo en IslaRota (Trozos).")]
+            public string trozo;
+            [Tooltip("Cuánto baja (unidades de la isla).")]
+            [Min(0f)] public float hundimiento = 0.1f;
+            [Tooltip("Grados que se inclina hacia fuera, sobre su punta más cercana al Juez.")]
+            public float inclinacion = 8f;
+            [Tooltip("Segundos desde que empieza la etapa (cuando sus grietas ya llegaron cerca del borde).")]
+            [Min(0f)] public float retraso = 1.5f;
+            [Tooltip("Segundos que tarda en ceder: rápido al principio y frena al asentarse.")]
+            [Min(0.05f)] public float duracion = 0.8f;
         }
 
         [Tooltip("Las etapas en el orden en que llegan: la segunda fase del Juez (se parte la isla) y su 25 % de vida (se desmorona y arde).")]
         public Etapa[] etapas = new Etapa[0];
+        [Tooltip("La isla partida en trozos 3D: sus hendiduras se abren con las grietas, sus trozos libres ceden y sus bloques del borde caen.")]
+        public IslaRota isla;
 
         private static readonly int AvanceId = Shader.PropertyToID("_Avance");
         private static readonly int AperturaId = Shader.PropertyToID("_Apertura");
@@ -105,6 +131,7 @@ namespace DescensoCartas3D.Entorno
             _bloque = new MaterialPropertyBlock();
             // Al empezar la pelea la isla está entera: nada de las etapas se ve, aunque el prefab se haya guardado abierto.
             for (int i = 0; i < etapas.Length; i++) Preparar(etapas[i]);
+            if (isla != null) isla.Restablecer();
         }
 
         private void OnEnable()
@@ -121,7 +148,8 @@ namespace DescensoCartas3D.Entorno
 
         private void Update()
         {
-            if (_animando >= 0) Avanzar(Time.deltaTime);
+            // Los bloques del borde pueden seguir cayendo cuando la etapa ya terminó.
+            if (_animando >= 0 || (isla != null && isla.Animando)) Avanzar(Time.deltaTime);
         }
 
         /// <summary>Se anunció la fase nueva número <paramref name="fase"/> del Juez (0 = la primera).</summary>
@@ -166,10 +194,17 @@ namespace DescensoCartas3D.Entorno
             return indice;
         }
 
-        /// <summary>Avanza la etapa en curso <paramref name="segundos"/>. Lo llama Update; el banco de pruebas, cuadro a cuadro.</summary>
+        /// <summary>
+        /// Avanza la etapa en curso <paramref name="segundos"/>, y la caída de los bloques del borde aunque ya no haya
+        /// etapa en curso. Lo llama Update; el banco de pruebas, cuadro a cuadro.
+        /// </summary>
         public void Avanzar(float segundos)
         {
-            if (_animando < 0 || _animando >= etapas.Length) return;
+            if (_animando < 0 || _animando >= etapas.Length)
+            {
+                if (isla != null) isla.Avanzar(segundos);
+                return;
+            }
             Etapa etapa = etapas[_animando];
             _t += segundos;
             float fin = 0f;
@@ -203,8 +238,24 @@ namespace DescensoCartas3D.Entorno
                 brote.localScale = _escalaBrotes[i] * Rebote(k);
             }
 
+            if (isla != null)
+            {
+                foreach (Cesion cesion in etapa.ceden)
+                {
+                    if (cesion == null) continue;
+                    float k = Mathf.Clamp01((_t - cesion.retraso) / cesion.duracion);
+                    fin = Mathf.Max(fin, cesion.retraso + cesion.duracion);
+                    float cede = Asentar(k);
+                    isla.Ceder(cesion.trozo, cesion.hundimiento * cede, cesion.inclinacion * cede);
+                }
+                isla.Avanzar(segundos);
+            }
+
             if (_t >= fin + 0.1f) Terminar(etapa);
         }
+
+        /// <summary>Cede rápido al principio y frena al asentarse.</summary>
+        internal static float Asentar(float k) => 1f - Mathf.Pow(1f - Mathf.Clamp01(k), 2.5f);
 
         /// <summary>Sale un poco por encima de su tamaño y vuelve: lo que brota lo hace con un empujón.</summary>
         private static float Rebote(float k)
@@ -265,6 +316,17 @@ namespace DescensoCartas3D.Entorno
                 etapa.brotan[i].localScale = _escalaBrotes[i];
                 etapa.brotan[i].gameObject.SetActive(true);
             }
+            if (isla != null)
+            {
+                foreach (Cesion cesion in etapa.ceden) if (cesion != null) isla.Ceder(cesion.trozo, cesion.hundimiento, cesion.inclinacion);
+                // Los bloques que no llegaron a soltarse (una etapa que se salta) ya no están; los que caen siguen cayendo.
+                for (int i = 0; i < etapa.grietas.Length; i++)
+                {
+                    if (i < _desprendido.Length && _desprendido[i]) continue;
+                    isla.Quitar(etapa.grietas[i]);
+                }
+                isla.Avanzar(0f);
+            }
             if (_animando >= 0 && etapas[_animando] == etapa) _animando = -1;
         }
 
@@ -276,6 +338,8 @@ namespace DescensoCartas3D.Entorno
             _bloque.SetFloat(AvanceId, avance);
             _bloque.SetFloat(AperturaId, apertura);
             grieta.SetPropertyBlock(_bloque);
+            // La hendidura se abre con su grieta: los mismos dos valores.
+            if (isla != null) isla.Abrir(grieta, avance, apertura);
         }
 
         private void Encender(Renderer resplandor, int indice, float fuerza)
@@ -291,6 +355,8 @@ namespace DescensoCartas3D.Entorno
         private void Desprender(Etapa etapa, int indice)
         {
             _desprendido[indice] = true;
+            // El bloque real del muro cae y deja la muesca; el efecto pone el polvo y los guijarros.
+            if (isla != null) isla.Soltar(etapa.grietas[indice], etapa.caidaBloques);
             if (etapa.desprendimiento == null || indice >= etapa.bordes.Length || etapa.bordes[indice] == null) return;
             Transform borde = etapa.bordes[indice];
             Vector3 fuera = borde.position - transform.position;

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using DescensoCartas3D.Entorno;
 using DescensoCartas3D.Vfx;
@@ -36,36 +37,213 @@ namespace DescensoCartas3D.EditorTools
         private const float GrosorGrietas = 0.5f;
         /// <summary>Radio hasta el que llegan las grietas: el borde de la losa (polígono de radio ~5,7).</summary>
         private const float RadioBorde = 5.6f;
+        /// <summary>
+        /// Desde DAI-31 la isla se parte de verdad: la cinta principal de cada grieta va al fondo de su hendidura (luz y
+        /// brasas que suben) y solo las ramas finas siguen dibujadas sobre la losa.
+        /// </summary>
+        internal const float FondoGrieta = -0.75f;
+        /// <summary>Las grietas que nacen de otra van un pelo más abajo en el fondo: donde se cruzan, gana la madre.</summary>
+        private const float BajadaHija = 0.004f;
+        /// <summary>La cinta del fondo acaba un poco antes de la cara del muro (apotema 5,54), para no asomar fuera.</summary>
+        private const float ApotemaFinCinta = 5.5f;
 
         private readonly struct GrietaIsla
         {
             public readonly Vector2 Desde, Hasta;
             public readonly int Semilla;
             public readonly float Ancho;
-            public GrietaIsla(Vector2 desde, Vector2 hasta, int semilla, float ancho) { Desde = desde; Hasta = hasta; Semilla = semilla; Ancho = ancho; }
+            /// <summary>Grieta sobre la que nace (su origen se pega a ella), o -1.</summary>
+            public readonly int Padre;
+            /// <summary>Nace en medio de la losa, sin tocar otra grieta: su ancho empieza en cero.</summary>
+            public readonly bool InicioCiego;
+            public GrietaIsla(Vector2 desde, Vector2 hasta, int semilla, float ancho, int padre = -1, bool inicioCiego = false)
+            {
+                Desde = desde; Hasta = hasta; Semilla = semilla; Ancho = ancho; Padre = padre; InicioCiego = inicioCiego;
+            }
         }
 
         // Desde las esquinas de la losa del Juez hacia el borde por el suelo libre: las dos diagonales de delante (entre la
         // sección de abajo y las de los lados), las dos de atrás y una detrás del Juez. En coordenadas de la isla (X, Z).
+        // Las de atrás nacen en la costura bajo la carta del Juez (ver IslaRotaGeometria); las de delante, ciegas bajo ella.
         private static readonly GrietaIsla[] GrietasIsla =
         {
-            new GrietaIsla(new Vector2(-0.6f, -0.85f), new Vector2(-3.98f, -3.96f), 11, 0.27f),
-            new GrietaIsla(new Vector2(0.6f, -0.85f), new Vector2(3.98f, -3.96f), 23, 0.27f),
+            new GrietaIsla(new Vector2(-0.6f, -0.85f), new Vector2(-3.98f, -3.96f), 11, 0.27f, inicioCiego: true),
+            new GrietaIsla(new Vector2(0.6f, -0.85f), new Vector2(3.98f, -3.96f), 23, 0.27f, inicioCiego: true),
             new GrietaIsla(new Vector2(-0.55f, 1.0f), new Vector2(-3.12f, 4.64f), 37, 0.24f),
             new GrietaIsla(new Vector2(0.55f, 1.0f), new Vector2(3.18f, 4.6f), 41, 0.24f),
             new GrietaIsla(new Vector2(0.05f, 1.05f), new Vector2(-0.3f, 5.58f), 53, 0.2f),
         };
 
         // El derrumbe del 25 %: grietas a otros puntos del borde, desde los lados de fuera de las secciones laterales, desde
-        // media grieta de delante hacia los costados de delante, y una detrás.
+        // media grieta de delante hacia los costados de delante, y una detrás. Las tres últimas nacen sobre otra grieta.
         private static readonly GrietaIsla[] GrietasDerrumbe =
         {
-            new GrietaIsla(new Vector2(-4.15f, 0.35f), new Vector2(-5.6f, -0.15f), 61, 0.22f),
-            new GrietaIsla(new Vector2(4.15f, -0.35f), new Vector2(5.6f, 0.2f), 67, 0.22f),
-            new GrietaIsla(new Vector2(-2.55f, -2.6f), new Vector2(-2.95f, -4.75f), 71, 0.2f),
-            new GrietaIsla(new Vector2(2.55f, -2.6f), new Vector2(2.95f, -4.75f), 73, 0.2f),
-            new GrietaIsla(new Vector2(-0.2f, 3.2f), new Vector2(1.9f, 5.26f), 79, 0.18f),
+            new GrietaIsla(new Vector2(-4.15f, 0.35f), new Vector2(-5.6f, -0.15f), 61, 0.22f, inicioCiego: true),
+            new GrietaIsla(new Vector2(4.15f, -0.35f), new Vector2(5.6f, 0.2f), 67, 0.22f, inicioCiego: true),
+            new GrietaIsla(new Vector2(-2.55f, -2.6f), new Vector2(-2.95f, -4.75f), 71, 0.2f, padre: 0),
+            new GrietaIsla(new Vector2(2.55f, -2.6f), new Vector2(2.95f, -4.75f), 73, 0.2f, padre: 1),
+            new GrietaIsla(new Vector2(-0.2f, 3.2f), new Vector2(1.9f, 5.26f), 79, 0.18f, padre: 4),
         };
+
+        /// <summary>
+        /// Una grieta lista para dibujarse y para partir la isla (una sola fuente para la cinta y para los trozos): su
+        /// polilínea, el avance (u, 0 en el origen y 1 en el borde) y el medio ancho de cada lado (izquierda, derecha) en cada
+        /// punto, y sus dos ramas finas. En coordenadas de la isla (X, Z).
+        /// </summary>
+        internal sealed class LineaGrieta
+        {
+            public int Indice;
+            public int Padre = -1;
+            public bool InicioCiego;
+            public readonly List<Vector2> Puntos = new List<Vector2>();
+            public readonly List<float> U = new List<float>();
+            public readonly List<Vector2> Anchos = new List<Vector2>();
+            public readonly List<RamaGrieta> Ramas = new List<RamaGrieta>();
+        }
+
+        /// <summary>Una rama fina: nace en el labio de la grieta y acaba en punta; su avance sigue la cuenta de la grieta.</summary>
+        internal sealed class RamaGrieta
+        {
+            public readonly List<Vector2> Puntos = new List<Vector2>();
+            public readonly List<Vector2> Anchos = new List<Vector2>();
+            public float U0, U1;
+        }
+
+        /// <summary>
+        /// Las diez grietas de la isla en orden (las cinco de la fase 2 y las cinco del 25 %), con su zigzag y su ancho de
+        /// semilla fija. Cada una llega justo al borde de la losa; las que nacen sobre otra empiezan en un punto de su madre.
+        /// </summary>
+        internal static List<LineaGrieta> LineasIsla()
+        {
+            var lineas = new List<LineaGrieta>();
+            var definiciones = new List<GrietaIsla>(GrietasIsla);
+            definiciones.AddRange(GrietasDerrumbe);
+            for (int i = 0; i < definiciones.Count; i++)
+            {
+                GrietaIsla g = definiciones[i];
+                Vector2 desde = g.Padre >= 0 ? PuntoMasCercano(lineas[g.Padre].Puntos, g.Desde) : g.Desde;
+                if (g.Padre >= 0) desde = AlVerticeCercano(lineas[g.Padre].Puntos, desde, PegaUnion);
+                lineas.Add(Linea(i, g, desde, AlBordeDeLaLosa(desde, g.Hasta)));
+            }
+            return lineas;
+        }
+
+        /// <summary>
+        /// Una unión (donde nace una grieta sobre otra) a menos de esto de un vértice de la madre nace en ese vértice: un
+        /// tramo muy corto junto a la unión haría que, al abrirse las dos hendiduras, la punta del trozo de entre las dos
+        /// adelantara a su vecina.
+        /// </summary>
+        internal const float PegaUnion = 0.1f;
+
+        /// <summary>El vértice de la polilínea (sin contar sus extremos) a menos de <paramref name="distancia"/> de p, o p.</summary>
+        internal static Vector2 AlVerticeCercano(List<Vector2> polilinea, Vector2 p, float distancia)
+        {
+            Vector2 mejor = p;
+            float mejorDistancia = distancia * distancia;
+            for (int i = 1; i < polilinea.Count - 1; i++)
+            {
+                float d = (polilinea[i] - p).sqrMagnitude;
+                if (d < mejorDistancia) { mejorDistancia = d; mejor = polilinea[i]; }
+            }
+            return mejor;
+        }
+
+        /// <summary>Dónde corta el borde de la losa (polígono de 16 lados, apotema 5,6) la recta que va de desde a hasta.</summary>
+        internal static Vector2 AlBordeDeLaLosa(Vector2 desde, Vector2 hasta)
+        {
+            Vector2 dir = (hasta - desde).normalized;
+            float mejor = float.MaxValue;
+            for (int i = 0; i < 16; i++)
+            {
+                // Lado i: su normal apunta a 22,5·i grados (los vértices van a 11,25 + 22,5·i).
+                float a = i * 22.5f * Mathf.Deg2Rad;
+                var normal = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                float avance = Vector2.Dot(dir, normal);
+                if (avance <= 1e-5f) continue;
+                float t = (Arte.Losa.Radio - Vector2.Dot(desde, normal)) / avance;
+                if (t > 0f && t < mejor) mejor = t;
+            }
+            return desde + dir * mejor;
+        }
+
+        private static Vector2 PuntoMasCercano(List<Vector2> polilinea, Vector2 p)
+        {
+            Vector2 mejor = polilinea[0];
+            float distancia = float.MaxValue;
+            for (int i = 0; i < polilinea.Count - 1; i++)
+            {
+                Vector2 a = polilinea[i], ab = polilinea[i + 1] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                Vector2 q = a + ab * t;
+                if ((q - p).sqrMagnitude < distancia) { distancia = (q - p).sqrMagnitude; mejor = q; }
+            }
+            return mejor;
+        }
+
+        /// <summary>
+        /// La polilínea de una grieta con la misma secuencia de azar de siempre: zigzag más fuerte en el medio y nulo en los
+        /// extremos, estrecha junto a su origen y ancha donde rompe el borde, y desigual (cada lado se abre a su manera). Las
+        /// ramas nacen en el labio del lado hacia el que salen, así no cuelgan sobre la hendidura.
+        /// </summary>
+        private static LineaGrieta Linea(int indice, GrietaIsla g, Vector2 desde, Vector2 hasta)
+        {
+            var linea = new LineaGrieta { Indice = indice, Padre = g.Padre, InicioCiego = g.InicioCiego };
+            var azar = new System.Random(g.Semilla);
+            float R() => (float)azar.NextDouble() * 2f - 1f;
+            Vector2 eje = hasta - desde;
+            float largo = eje.magnitude;
+            Vector2 dir = eje / largo;
+            Vector2 perp = new Vector2(-dir.y, dir.x);
+            int tramos = Mathf.Max(6, Mathf.CeilToInt(largo / 0.32f));
+            for (int i = 0; i <= tramos; i++)
+            {
+                float u = i / (float)tramos;
+                float desvio = (i == 0 || i == tramos) ? 0f : R() * 0.17f * (1f - Mathf.Pow(2f * u - 1f, 2f));
+                linea.Puntos.Add(desde + eje * u + perp * desvio);
+                linea.U.Add(u);
+                float ancho = g.Ancho * GrosorGrietas * (0.3f + 0.7f * Mathf.SmoothStep(0f, 1f, u / 0.32f)) * (1f - 0.15f * u);
+                var anchos = new Vector2(ancho * (0.5f + 0.75f * (float)azar.NextDouble()), ancho * (0.5f + 0.75f * (float)azar.NextDouble()));
+                // Una grieta ciega se cierra en su origen: la hendidura empieza en punta.
+                linea.Anchos.Add(g.InicioCiego && i == 0 ? Vector2.zero : anchos);
+            }
+
+            float[] nacen = { 0.42f, 0.7f };
+            for (int r = 0; r < nacen.Length; r++)
+            {
+                int i0 = Mathf.Clamp(Mathf.RoundToInt(nacen[r] * tramos), 1, tramos - 1);
+                float lado = (r % 2 == 0 ? 1f : -1f) * (g.Semilla % 2 == 0 ? 1f : -1f);
+                float angulo = (32f + 14f * (float)azar.NextDouble()) * lado * Mathf.Deg2Rad;
+                Vector2 rumbo = new Vector2(dir.x * Mathf.Cos(angulo) - dir.y * Mathf.Sin(angulo), dir.x * Mathf.Sin(angulo) + dir.y * Mathf.Cos(angulo));
+                float largoRama = 0.55f + 0.4f * (float)azar.NextDouble();
+                Vector2 perpRama = new Vector2(-rumbo.y, rumbo.x);
+                // El labio del lado de la rama: a la izquierda (+normal) si gira hacia la izquierda.
+                Vector2 normal = NormalEn(linea.Puntos, i0);
+                Vector2 origen = linea.Puntos[i0] + (lado > 0f ? normal * linea.Anchos[i0].x : -normal * linea.Anchos[i0].y);
+                var rama = new RamaGrieta();
+                const int tramosRama = 4;
+                float anchoNace = Mathf.Min(linea.Anchos[i0].x, linea.Anchos[i0].y) * 0.55f;
+                for (int i = 0; i <= tramosRama; i++)
+                {
+                    float u = i / (float)tramosRama;
+                    float desvio = (i == 0) ? 0f : R() * 0.07f;
+                    rama.Puntos.Add(origen + rumbo * (largoRama * u) + perpRama * desvio);
+                    float ancho = anchoNace * (1f - u);
+                    rama.Anchos.Add(new Vector2(ancho, ancho));
+                }
+                rama.U0 = i0 / (float)tramos;
+                rama.U1 = Mathf.Min(1f, rama.U0 + largoRama / largo);
+                linea.Ramas.Add(rama);
+            }
+            return linea;
+        }
+
+        /// <summary>Normal (a la izquierda) de una polilínea en un punto: la de la tangente promediada con sus vecinos.</summary>
+        internal static Vector2 NormalEn(List<Vector2> puntos, int i)
+        {
+            Vector2 antes = puntos[Mathf.Max(0, i - 1)], despues = puntos[Mathf.Min(puntos.Count - 1, i + 1)];
+            Vector2 t = (despues - antes).normalized;
+            return new Vector2(-t.y, t.x);
+        }
 
         // El anillo de fuego del derrumbe: cuántas llamas caben alrededor (se quitan las del hueco de delante), a qué radio
         // (sobre la losa, dentro del borde) y su ancho y alto (más chicas que las de los braseros, 1,8 × 1,1).
@@ -93,16 +271,11 @@ namespace DescensoCartas3D.EditorTools
 
         private static void CrearMallasIsla()
         {
-            for (int i = 0; i < GrietasIsla.Length; i++)
-            {
-                GrietaIsla g = GrietasIsla[i];
-                GuardarMalla("Vfx_Grieta_Isla_" + i, () => MallaGrieta(g));
-            }
-            for (int i = 0; i < GrietasDerrumbe.Length; i++)
-            {
-                GrietaIsla g = GrietasDerrumbe[i];
-                GuardarMalla("Vfx_Grieta_Isla_" + (GrietasIsla.Length + i), () => MallaGrieta(g));
-            }
+            List<LineaGrieta> lineas = LineasIsla();
+            // Cada vértice de la cinta lleva en UV2.x el trozo de la isla sobre el que queda: IslaRota la mueve con él.
+            IslaRotaGeometria.MapaCeldas celdas = IslaRotaGeometria.Particion();
+            foreach (LineaGrieta linea in lineas)
+                GuardarMalla("Vfx_Grieta_Isla_" + linea.Indice, () => MallaGrieta(linea, celdas));
         }
 
         private static void CrearMaterialesIsla()
@@ -165,93 +338,157 @@ namespace DescensoCartas3D.EditorTools
 
         // ================================================================== mallas de las grietas
         /// <summary>
-        /// Una grieta: cinta en zigzag tumbada sobre la losa, estrecha junto al Juez y ancha donde rompe el borde, con dos
-        /// ramas finas y puntiagudas. UV.x recorre la grieta (la rama sigue la cuenta desde donde nace, sin pasar de 1) y UV.y
-        /// cruza de un borde a otro (-1..1). En coordenadas de la isla.
+        /// Una grieta: cinta en zigzag, estrecha junto a su origen y ancha donde rompe el borde, con dos ramas finas y
+        /// puntiagudas. La principal va tumbada en el fondo de la hendidura que abre IslaRota (se ve por la abertura, con su
+        /// mismo ancho: el shader la abre igual que se separan los trozos) y acaba antes de la cara del muro; las ramas van
+        /// sobre la losa. UV.x recorre la grieta (la rama sigue la cuenta desde donde nace, sin pasar de 1), UV.y cruza de un
+        /// borde a otro (-1..1) y UV2.x es el trozo de la isla de cada vértice. En coordenadas de la isla.
+        ///
+        /// La principal se parte donde sale la rotura del bloque del borde: hasta ahí cada lado va con su trozo; de ahí al
+        /// borde la cinta entera va con el bloque, que cae y desaparece con ella (si un lado se quedara, la cinta colgaría
+        /// estirada en la muesca).
         /// </summary>
-        private static Mesh MallaGrieta(GrietaIsla g)
+        internal static Mesh MallaGrieta(LineaGrieta linea, IslaRotaGeometria.MapaCeldas mapa)
         {
-            var azar = new System.Random(g.Semilla);
-            float R() => (float)azar.NextDouble() * 2f - 1f;
+            Func<Vector2, int> celdaEn = mapa.CeldaEn;
             var v = new List<Vector3>();
             var n = new List<Vector3>();
             var uv = new List<Vector2>();
             var tri = new List<int>();
+            var celdas = new List<Vector2>();
 
-            Vector2 eje = g.Hasta - g.Desde;
-            float largo = eje.magnitude;
-            Vector2 dir = eje / largo;
-            Vector2 perp = new Vector2(-dir.y, dir.x);
-            int tramos = Mathf.Max(6, Mathf.CeilToInt(largo / 0.32f));
-            var puntos = new List<Vector2>();
-            var anchos = new List<Vector2>();
-            for (int i = 0; i <= tramos; i++)
+            var puntos = new List<Vector2>(linea.Puntos);
+            var anchos = new List<Vector2>(linea.Anchos);
+            var us = new List<float>(linea.U);
+            var orden = new List<float>(puntos.Count);
+            for (int i = 0; i < puntos.Count; i++) orden.Add(i);
+            int corte = MeterPunto(puntos, anchos, us, orden, mapa.Roturas[linea.Indice]);
+            int ultimo = puntos.Count - 1;
+            puntos[ultimo] = AntesDelMuro(puntos[ultimo - 1], puntos[ultimo]);
+            float fondo = FondoGrieta - (linea.Padre >= 0 ? BajadaHija : 0f);
+            var alturas = new List<float>(puntos.Count);
+            var normales = new List<Vector2>(puntos.Count);
+            for (int i = 0; i < puntos.Count; i++)
             {
-                float u = i / (float)tramos;
-                // Zigzag: más fuerte en el medio, nulo en los extremos (empieza junto al Juez y acaba en el borde).
-                float desvio = (i == 0 || i == tramos) ? 0f : R() * 0.17f * (1f - Mathf.Pow(2f * u - 1f, 2f));
-                puntos.Add(g.Desde + eje * u + perp * desvio);
-                // Estrecha junto al Juez, ancha donde rompe el borde, y desigual: cada lado se abre a su manera.
-                float ancho = g.Ancho * GrosorGrietas * (0.3f + 0.7f * Mathf.SmoothStep(0f, 1f, u / 0.32f)) * (1f - 0.15f * u);
-                anchos.Add(new Vector2(ancho * (0.5f + 0.75f * (float)azar.NextDouble()), ancho * (0.5f + 0.75f * (float)azar.NextDouble())));
+                alturas.Add(fondo + orden[i] * SubidaPorTramo);
+                normales.Add(NormalEn(puntos, i));
             }
-            Cinta(puntos, anchos, 0f, 1f, AlturaGrieta, v, n, uv, tri);
 
-            // Dos ramas: nacen a media grieta, salen en ángulo y acaban en punta.
-            float[] nacen = { 0.42f, 0.7f };
-            for (int r = 0; r < nacen.Length; r++)
+            // Hasta la rotura: el trozo de cada lado, un poco hacia dentro de la cinta (en su origen y en la rotura, hacia el medio).
+            int hasta = corte + 1;
+            Cinta(puntos.GetRange(0, hasta), anchos.GetRange(0, hasta), us.GetRange(0, hasta), alturas.GetRange(0, hasta), normales.GetRange(0, hasta), v, n, uv, tri);
+            for (int i = 0; i < hasta; i++)
             {
-                int i0 = Mathf.Clamp(Mathf.RoundToInt(nacen[r] * tramos), 1, tramos - 1);
-                Vector2 origen = puntos[i0];
-                float lado = (r % 2 == 0 ? 1f : -1f) * (g.Semilla % 2 == 0 ? 1f : -1f);
-                float angulo = (32f + 14f * (float)azar.NextDouble()) * lado * Mathf.Deg2Rad;
-                Vector2 rumbo = new Vector2(dir.x * Mathf.Cos(angulo) - dir.y * Mathf.Sin(angulo), dir.x * Mathf.Sin(angulo) + dir.y * Mathf.Cos(angulo));
-                float largoRama = 0.55f + 0.4f * (float)azar.NextDouble();
-                Vector2 perpRama = new Vector2(-rumbo.y, rumbo.x);
-                var ramaPuntos = new List<Vector2>();
-                var ramaAnchos = new List<Vector2>();
-                const int tramosRama = 4;
-                float anchoNace = Mathf.Min(anchos[i0].x, anchos[i0].y) * 0.55f;
-                for (int i = 0; i <= tramosRama; i++)
+                Vector2 normal = normales[i];
+                Vector2 tangente = new Vector2(normal.y, -normal.x);
+                Vector2 centro = puntos[i] + tangente * (i == 0 ? 0.05f : i == corte ? -0.05f : 0f);
+                celdas.Add(new Vector2(CeldaDe(celdaEn, centro + normal * Mathf.Max(0.5f * anchos[i].x, 0.01f)), 0f));
+                celdas.Add(new Vector2(CeldaDe(celdaEn, centro - normal * Mathf.Max(0.5f * anchos[i].y, 0.01f)), 0f));
+            }
+            // De la rotura al borde: con el bloque.
+            int resto = puntos.Count - corte;
+            Cinta(puntos.GetRange(corte, resto), anchos.GetRange(corte, resto), us.GetRange(corte, resto), alturas.GetRange(corte, resto), normales.GetRange(corte, resto), v, n, uv, tri);
+            for (int i = 0; i < resto; i++)
+            {
+                celdas.Add(new Vector2(IslaRotaGeometria.PrimerBloque + linea.Indice, 0f));
+                celdas.Add(new Vector2(IslaRotaGeometria.PrimerBloque + linea.Indice, 0f));
+            }
+
+            // Las ramas, sobre la losa del trozo hacia el que salen.
+            foreach (RamaGrieta rama in linea.Ramas)
+            {
+                Cinta(rama.Puntos, rama.Anchos, rama.U0, rama.U1, AlturaGrieta - BajadaRama, v, n, uv, tri);
+                Vector2 rumbo = (rama.Puntos[rama.Puntos.Count - 1] - rama.Puntos[0]).normalized;
+                for (int i = 0; i < rama.Puntos.Count; i++)
                 {
-                    float u = i / (float)tramosRama;
-                    float desvio = (i == 0) ? 0f : R() * 0.07f;
-                    ramaPuntos.Add(origen + rumbo * (largoRama * u) + perpRama * desvio);
-                    float ancho = anchoNace * (1f - u);
-                    ramaAnchos.Add(new Vector2(ancho, ancho));
+                    int celda = CeldaDe(celdaEn, rama.Puntos[i] + (i == 0 ? rumbo * 0.02f : Vector2.zero));
+                    celdas.Add(new Vector2(celda, 0f));
+                    celdas.Add(new Vector2(celda, 0f));
                 }
-                float u0 = i0 / (float)tramos;
-                Cinta(ramaPuntos, ramaAnchos, u0, Mathf.Min(1f, u0 + largoRama / largo), AlturaGrieta - BajadaRama, v, n, uv, tri);
             }
 
             var mesh = new Mesh { name = "Grieta" };
             mesh.SetVertices(v);
             mesh.SetNormals(n);
             mesh.SetUVs(0, uv);
+            mesh.SetUVs(1, celdas);
             mesh.SetTriangles(tri, 0);
             mesh.RecalculateBounds();
             return mesh;
         }
 
+        private static int CeldaDe(Func<Vector2, int> celdaEn, Vector2 p) => Mathf.Max(0, celdaEn(p));
+
+        /// <summary>
+        /// Mete en la polilínea el punto p (que está sobre ella) con su ancho, su avance y su orden interpolados, como lo mete
+        /// IslaRotaGeometria en la suya; si ya hay un vértice ahí, da ese.
+        /// </summary>
+        private static int MeterPunto(List<Vector2> puntos, List<Vector2> anchos, List<float> us, List<float> orden, Vector2 p)
+        {
+            int mejor = 0;
+            float distancia = float.MaxValue, mejorT = 0f;
+            for (int i = 0; i < puntos.Count - 1; i++)
+            {
+                Vector2 a = puntos[i], ab = puntos[i + 1] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                float d = (a + ab * t - p).sqrMagnitude;
+                if (d < distancia) { distancia = d; mejor = i; mejorT = t; }
+            }
+            if ((puntos[mejor] - p).sqrMagnitude < 1e-8f) return mejor;
+            if ((puntos[mejor + 1] - p).sqrMagnitude < 1e-8f) return mejor + 1;
+            puntos.Insert(mejor + 1, p);
+            anchos.Insert(mejor + 1, Vector2.Lerp(anchos[mejor], anchos[mejor + 1], mejorT));
+            us.Insert(mejor + 1, Mathf.Lerp(us[mejor], us[mejor + 1], mejorT));
+            orden.Insert(mejor + 1, Mathf.Lerp(orden[mejor], orden[mejor + 1], mejorT));
+            return mejor + 1;
+        }
+
+        /// <summary>El último punto de la cinta del fondo, recortado para que acabe antes de la cara del muro.</summary>
+        private static Vector2 AntesDelMuro(Vector2 previo, Vector2 punta)
+        {
+            Vector2 ab = punta - previo;
+            float t = 1f;
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * 22.5f * Mathf.Deg2Rad;
+                var normal = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                float avance = Vector2.Dot(ab, normal);
+                if (avance <= 1e-6f) continue;
+                t = Mathf.Min(t, (ApotemaFinCinta - Vector2.Dot(previo, normal)) / avance);
+            }
+            return previo + ab * Mathf.Clamp01(t);
+        }
+
         /// <summary>Cinta plana a lo largo de una polilínea en XZ, con medio ancho por lado (izquierdo, derecho) en cada punto.</summary>
         private static void Cinta(List<Vector2> puntos, List<Vector2> anchos, float u0, float u1, float altura, List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> tri)
+        {
+            var us = new List<float>(puntos.Count);
+            var alturas = new List<float>(puntos.Count);
+            var normales = new List<Vector2>(puntos.Count);
+            for (int i = 0; i < puntos.Count; i++)
+            {
+                us.Add(Mathf.Lerp(u0, u1, i / (puntos.Count - 1f)));
+                alturas.Add(altura + i * SubidaPorTramo);
+                normales.Add(NormalEn(puntos, i));
+            }
+            Cinta(puntos, anchos, us, alturas, normales, v, n, uv, tri);
+        }
+
+        /// <summary>La misma cinta con el avance, la altura y la normal de cada punto dados (para partir una cinta sin que se note).</summary>
+        private static void Cinta(List<Vector2> puntos, List<Vector2> anchos, List<float> us, List<float> alturas, List<Vector2> normales,
+                                  List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> tri)
         {
             int base0 = v.Count;
             for (int i = 0; i < puntos.Count; i++)
             {
-                Vector2 antes = puntos[Mathf.Max(0, i - 1)], despues = puntos[Mathf.Min(puntos.Count - 1, i + 1)];
-                Vector2 t = (despues - antes).normalized;
-                Vector2 normal = new Vector2(-t.y, t.x);
-                float u = Mathf.Lerp(u0, u1, i / (puntos.Count - 1f));
-                Vector2 izquierda = puntos[i] + normal * anchos[i].x;
-                Vector2 derecha = puntos[i] - normal * anchos[i].y;
-                float y = altura + i * SubidaPorTramo;
-                v.Add(new Vector3(izquierda.x, y, izquierda.y));
-                v.Add(new Vector3(derecha.x, y, derecha.y));
+                Vector2 izquierda = puntos[i] + normales[i] * anchos[i].x;
+                Vector2 derecha = puntos[i] - normales[i] * anchos[i].y;
+                v.Add(new Vector3(izquierda.x, alturas[i], izquierda.y));
+                v.Add(new Vector3(derecha.x, alturas[i], derecha.y));
                 n.Add(Vector3.up);
                 n.Add(Vector3.up);
-                uv.Add(new Vector2(u, 1f));
-                uv.Add(new Vector2(u, -1f));
+                uv.Add(new Vector2(us[i], 1f));
+                uv.Add(new Vector2(us[i], -1f));
             }
             for (int i = 0; i < puntos.Count - 1; i++)
             {

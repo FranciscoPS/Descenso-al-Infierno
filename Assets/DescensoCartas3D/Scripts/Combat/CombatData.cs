@@ -285,10 +285,10 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private int attackBonus;
         [Tooltip("Cuántos pecadores encadena antes de su golpe cargado en esta fase.")]
         [SerializeField, Min(1)] private int chainTargets;
-        [Tooltip("Al entrar en esta fase, el Juez golpea el suelo en su primer turno y todas las cartas de héroes vivos caen en otra casilla (DAI-27).")]
+        [Tooltip("Al entrar en esta fase, el Juez golpea el suelo al terminar el turno del héroe que la provocó y todas las cartas de héroes vivos caen en otra casilla (DAI-27, DAI-43).")]
         [SerializeField] private bool quakeOnEnter;
-        [Tooltip("Cuántas cartas caen en una casilla especial con efecto disponible; las demás caen en casillas sin efecto.")]
-        [SerializeField, Min(0)] private int cardsOnSpecial = 1;
+        [Tooltip("Cuántas cartas pueden caer en una casilla especial con efecto disponible; las demás caen en casillas sin efecto. 0: todas en casillas normales (DAI-43).")]
+        [SerializeField, Min(0)] private int cardsOnSpecial;
 
         public string DisplayName => displayName;
         public bool QuakeOnEnter => quakeOnEnter;
@@ -298,11 +298,11 @@ namespace DescensoCartas3D.Combat
         public int AttackBonus => attackBonus;
         public int ChainTargets => Mathf.Max(1, chainTargets);
 
-        /// <summary>Needed by serialization: phases saved before the ground strike existed keep <c>cardsOnSpecial = 1</c>.</summary>
+        /// <summary>Needed by serialization: phases saved before the ground strike existed get <c>cardsOnSpecial = 0</c>.</summary>
         public BossPhaseDefinition() { }
 
         public BossPhaseDefinition(string displayName, float healthThreshold, DiceSpec attackDice, int chainTargets, int attackBonus = 0,
-            bool quakeOnEnter = false, int cardsOnSpecial = 1)
+            bool quakeOnEnter = false, int cardsOnSpecial = 0)
         {
             this.quakeOnEnter = quakeOnEnter;
             this.cardsOnSpecial = Mathf.Max(0, cardsOnSpecial);

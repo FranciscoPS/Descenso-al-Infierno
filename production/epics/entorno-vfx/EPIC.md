@@ -5,7 +5,7 @@
 > **Architecture Module**: Entorno (`Prefabs/Entorno/Entorno_Abismo`, materiales y VFX de `Prefabs/Vfx`)
 > **Status**: Ready
 > **Jira**: DAI-19 — https://blackdoorstudios.atlassian.net/browse/DAI-19
-> **Stories**: story-001 (DAI-6) — Complete; story-002 (DAI-5, cierra también DAI-4) — Complete; story-003 (DAI-24) — Complete
+> **Stories**: story-001 (DAI-6) — Complete; story-002 (DAI-5, cierra también DAI-4) — Complete; story-003 (DAI-24) — Complete; story-004 (DAI-31) — In Progress
 
 ## Overview
 
@@ -26,7 +26,7 @@ backlog de Jira:
 Del feedback de playtest del 2026-11-28:
 
 - DAI-29 — Cadenas 3D que encadenan las piedras del fondo, sobre la composición actual de la escena → sin historia todavía
-- DAI-31 — La isla se rompe de verdad en 3D, a la vez que aparecen las grietas de `EscaladaJuez` → sin historia todavía
+- DAI-31 — La isla se rompe de verdad en 3D, a la vez que aparecen las grietas de `EscaladaJuez` → `story-004-dai-31-isla-rota-en-3d.md` (In Progress). Decidido el 2026-12-01: solo ceden los trozos sin casillas ni Juez
 
 ## Definition of Done
 

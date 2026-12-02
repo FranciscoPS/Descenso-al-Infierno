@@ -124,7 +124,7 @@ namespace DescensoCartas3D.Combat
                 3,
                 1,
                 "Golpe del Veredicto",
-                new BossPhaseDefinition("Veredicto final", 0.5f, new DiceSpec(3, 8), 2, quakeOnEnter: true, cardsOnSpecial: 1));
+                new BossPhaseDefinition("Veredicto final", 0.5f, new DiceSpec(3, 8), 2, quakeOnEnter: true, cardsOnSpecial: 0));
         }
 
         private static SlotEffectDefinition[] CreateDefaultSlotEffects()

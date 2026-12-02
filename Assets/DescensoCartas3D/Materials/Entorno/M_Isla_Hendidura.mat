@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_Isla_Hendidura
+  m_Shader: {fileID: 4800000, guid: 89ee455e7f796c840a9bb4c90efe8923, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _CorteLuz: 0.62
+    - _CorteSombra: 0.02
+    - _FinBrasa: 0.75
+    - _FinCarmesi: 0.5
+    - _FinCarmesiOscuro: 0.22
+    - _FinPiedra: 0.07
+    - _Niebla: 0.55
+    - _NieblaLuz: 0.2
+    - _VariacionPieza: 0.4
+    m_Colors:
+    - _ColorBrasa: {r: 1.9, g: 0.5, b: 0.16, a: 1}
+    - _ColorCarmesi: {r: 0.62, g: 0.05, b: 0.09, a: 1}
+    - _ColorCarmesiOscuro: {r: 0.2, g: 0.025, b: 0.045, a: 1}
+    - _ColorFondo: {r: 0.05, g: 0.01, b: 0.02, a: 1}
+    - _ColorLuz: {r: 0.43137255, g: 0.62352943, b: 0.4862745, a: 1}
+    - _ColorMedio: {r: 0.24705882, g: 0.41960785, b: 0.34117648, a: 1}
+    - _ColorSombra: {r: 0.24705882, g: 0.41960785, b: 0.34117648, a: 1}
+    - _TonoVariante: {r: 1.3, g: 1.12, b: 0.82, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

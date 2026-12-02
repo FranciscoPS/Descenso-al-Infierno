@@ -40,16 +40,17 @@ namespace DescensoCartas3D.Combat
 
     /// <summary>
     /// Pure rule of the Judge's ground strike (DAI-27): where every flying card lands. Each flyer gets a
-    /// distinct free slot other than its own; exactly <c>cardsOnSpecial</c> of them land on slots that still
-    /// hold an effect and the rest on slots without one. Slots held by fallen heroes (or anything else) are
-    /// never free; the slots the flyers leave are. The effect is not consumed here.
+    /// distinct free slot other than its own; up to <c>cardsOnSpecial</c> of them land on slots that still
+    /// hold an effect and the rest on slots without one. No card ever lands on a special slot beyond that
+    /// count (DAI-43: the Judge's phases use 0, so every card lands on a plain slot). Slots held by fallen
+    /// heroes (or anything else) are never free; the slots the flyers leave are. The effect is not consumed here.
     /// </summary>
     public static class BossQuakeRule
     {
         /// <summary>
         /// Plans the landings. False (and an empty result) when there is no way to give every flyer a
         /// different slot. If the requested split is impossible it is lowered one card at a time, down to
-        /// no special slot at all, and finally dropped.
+        /// no special slot at all; if even that fails there is no plan (the strike is dropped).
         /// </summary>
         public static bool TryPlan(
             IReadOnlyList<QuakeSlot> slots,
@@ -96,11 +97,12 @@ namespace DescensoCartas3D.Combat
                 }
             }
 
-            // No split works: any free slot will do.
-            return TryMatch(order, origins, free, -1, random, result);
+            // No split works. Landing on more special slots than allowed is never an option (DAI-43).
+            result.Clear();
+            return false;
         }
 
-        // mask: bit i set = flyer i must land on a special slot; clear = on a plain one; -1 = no constraint.
+        // mask: bit i set = flyer i must land on a special slot; clear = on a plain one.
         private static bool TryMatch(HeroCombatantState[] order, int[] origins, List<QuakeSlot> free, int mask,
             IRandomSource random, List<HeroRelocation> result)
         {
@@ -112,7 +114,7 @@ namespace DescensoCartas3D.Combat
                 for (int s = 0; s < free.Count; s++)
                 {
                     if (free[s].Id == origins[i]) continue;
-                    if (mask >= 0 && free[s].HasEffect != ((mask >> i & 1) == 1)) continue;
+                    if (free[s].HasEffect != ((mask >> i & 1) == 1)) continue;
                     candidates[i].Add(s);
                 }
                 Shuffle(candidates[i], random);

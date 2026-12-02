@@ -28,7 +28,7 @@ Transform:
   m_GameObject: {fileID: 149060760154686241}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 2.9723008, y: 0, z: 4.4483624}
+  m_LocalPosition: {x: 2.6749997, y: 0, z: 4.633236}
   m_LocalScale: {x: 1.5, y: 1.1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -131,7 +131,7 @@ Transform:
   m_GameObject: {fileID: 160895225570175318}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -2.9723005, y: 0, z: 4.4483624}
+  m_LocalPosition: {x: -2.593731, y: 0, z: 4.6792154}
   m_LocalScale: {x: 1.17, y: 0.858, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5059,7 +5059,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &4419269509257789677
 Transform:
   m_ObjectHideFlags: 0
@@ -15526,7 +15526,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &6435670104013677057
 Transform:
   m_ObjectHideFlags: 0
@@ -100259,6 +100259,239 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &7305501953547073515
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4765938779819432683}
+  - component: {fileID: 5740469385986944847}
+  - component: {fileID: 7000607758798523239}
+  - component: {fileID: 7908341526667027351}
+  m_Layer: 0
+  m_Name: IslaRota
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4765938779819432683
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7305501953547073515}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6740243961926693951}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &5740469385986944847
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7305501953547073515}
+  m_Mesh: {fileID: 4300000, guid: 8b43cfce5b05607438c423a74cae33fb, type: 2}
+--- !u!23 &7000607758798523239
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7305501953547073515}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 0
+  m_ReflectionProbeUsage: 0
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 89fcb08650ffb3d4fbdbab815fddb3fa, type: 2}
+  - {fileID: 2100000, guid: e0fd7540428eff94bb52f01418ed1276, type: 2}
+  - {fileID: 2100000, guid: bfe8c2714a76fdb439664b8557744939, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &7908341526667027351
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7305501953547073515}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4148acec829945a418a3469560deaaa2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DescensoCartas3D.Entorno.IslaRota
+  grietas:
+  - {fileID: 1914736554380839905}
+  - {fileID: 6602150578119902371}
+  - {fileID: 3209683154535873144}
+  - {fileID: 6668610488611756231}
+  - {fileID: 4757805050057160698}
+  - {fileID: 137272449032991041}
+  - {fileID: 6929072016613065129}
+  - {fileID: 3190954437611543343}
+  - {fileID: 395525554891692414}
+  - {fileID: 3988684337635238162}
+  trozos:
+  - nombre: "Detr\xE1s izquierda"
+    pivote: {x: 0.05, y: -0.03, z: 1.05}
+    eje: {x: 0.94606936, y: 0, z: 0.3239642}
+    padre: -1
+  - nombre: "Detr\xE1s derecha"
+    pivote: {x: 0.05, y: -0.03, z: 1.05}
+    eje: {x: 0.96383315, y: 0, z: -0.26650658}
+    padre: -1
+  - nombre: "Trozo de atr\xE1s"
+    pivote: {x: -0.23522659, y: -0.03, z: 3.163971}
+    eje: {x: 0.9940389, y: 0, z: -0.10902619}
+    padre: 1
+  - nombre: Esquina izquierda
+    pivote: {x: -2.535578, y: -0.03, z: -2.655421}
+    eje: {x: -0.78294164, y: 0, z: 0.62209517}
+    padre: -1
+  - nombre: Esquina derecha
+    pivote: {x: 2.5442252, y: -0.03, z: -2.643709}
+    eje: {x: -0.7832795, y: 0, z: -0.62166977}
+    padre: -1
+  bloques:
+  - grieta: 0
+    centro: {x: -3.5293872, y: -0.6, z: -3.9770348}
+    fuera: {x: -0.66375905, y: 0, z: -0.7479465}
+  - grieta: 1
+    centro: {x: 3.517034, y: -0.6, z: -3.9818668}
+    fuera: {x: 0.6620049, y: 0, z: -0.7494995}
+  - grieta: 2
+    centro: {x: -3.2567954, y: -0.6, z: 4.2423153}
+    fuera: {x: -0.6089441, y: 0, z: 0.7932131}
+  - grieta: 3
+    centro: {x: 3.3085725, y: -0.6, z: 4.2018394}
+    fuera: {x: 0.6186452, y: 0, z: 0.78567046}
+  - grieta: 4
+    centro: {x: -0.51018035, y: -0.6, z: 5.337442}
+    fuera: {x: -0.09515149, y: 0, z: 0.99546283}
+  - grieta: 5
+    centro: {x: -5.380787, y: -0.6, z: 0.23044017}
+    fuera: {x: -0.9990842, y: 0, z: 0.04278726}
+  - grieta: 6
+    centro: {x: 5.3368087, y: -0.6, z: -0.15554865}
+    fuera: {x: 0.9995755, y: 0, z: -0.029134007}
+  - grieta: 7
+    centro: {x: -2.5777974, y: -0.6, z: -4.6736274}
+    fuera: {x: -0.4829688, y: 0, z: -0.87563753}
+  - grieta: 8
+    centro: {x: 2.5400581, y: -0.6, z: -4.683331}
+    fuera: {x: 0.47675526, y: 0, z: -0.87903607}
+  - grieta: 9
+    centro: {x: 2.0345936, y: -0.6, z: 4.897691}
+    fuera: {x: 0.38363338, y: 0, z: 0.92348546}
+  celdas:
+  - nombre: Quieta
+    trozo: -1
+    bloque: -1
+  - nombre: "Detr\xE1s izquierda"
+    trozo: 0
+    bloque: -1
+  - nombre: "Detr\xE1s derecha"
+    trozo: 1
+    bloque: -1
+  - nombre: "Trozo de atr\xE1s"
+    trozo: 2
+    bloque: -1
+  - nombre: Esquina izquierda
+    trozo: 3
+    bloque: -1
+  - nombre: Esquina derecha
+    trozo: 4
+    bloque: -1
+  - nombre: Bloque 0
+    trozo: 3
+    bloque: 0
+  - nombre: Bloque 1
+    trozo: 4
+    bloque: 1
+  - nombre: Bloque 2
+    trozo: -1
+    bloque: 2
+  - nombre: Bloque 3
+    trozo: -1
+    bloque: 3
+  - nombre: Bloque 4
+    trozo: 0
+    bloque: 4
+  - nombre: Bloque 5
+    trozo: -1
+    bloque: 5
+  - nombre: Bloque 6
+    trozo: -1
+    bloque: 6
+  - nombre: Bloque 7
+    trozo: -1
+    bloque: 7
+  - nombre: Bloque 8
+    trozo: -1
+    bloque: 8
+  - nombre: Bloque 9
+    trozo: 1
+    bloque: 9
+  llamas:
+  - {fileID: 903167410381056756}
+  - {fileID: 4038165122453619048}
+  - {fileID: 7932785322949217228}
+  - {fileID: 6510392213757786438}
+  - {fileID: 6655082423450785009}
+  - {fileID: 8938511200033805264}
+  - {fileID: 8917517600032974882}
+  - {fileID: 7055875572615684878}
+  - {fileID: 9038665415523993305}
+  - {fileID: 738573225309360832}
+  - {fileID: 2582883525297414796}
+  - {fileID: 1712369258572346388}
+  - {fileID: 6554983558568182022}
+  - {fileID: 156353078727915559}
+  celdaDeLlama: 0000000000000000020000000300000001000000010000000000000000000000000000000000000004000000050000000000000000000000
 --- !u!1 &7452183081708146383
 GameObject:
   m_ObjectHideFlags: 0
@@ -100859,6 +101092,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 4765938779819432683}
   - {fileID: 4419269509257789677}
   - {fileID: 6435670104013677057}
   - {fileID: 6118010002526941936}
@@ -100929,6 +101163,22 @@ MonoBehaviour:
     brotan: []
     duracionBrote: 0.6
     escalonadoBrote: 0.07
+    ceden:
+    - trozo: "Detr\xE1s izquierda"
+      hundimiento: 0.12
+      inclinacion: 6
+      retraso: 1.55
+      duracion: 0.9
+    - trozo: "Detr\xE1s derecha"
+      hundimiento: 0.12
+      inclinacion: 6
+      retraso: 1.7
+      duracion: 0.9
+    caidaBloques:
+      gravedad: 7
+      empuje: 0.8
+      giro: 75
+      duracion: 1.6
   - nombre: '25 % de vida: la isla se desmorona y arde'
     disparo: 1
     fase: 0
@@ -100986,6 +101236,28 @@ MonoBehaviour:
     - {fileID: 3367399885515209523}
     duracionBrote: 0.55
     escalonadoBrote: 0.09
+    ceden:
+    - trozo: Esquina izquierda
+      hundimiento: 0.1
+      inclinacion: 10
+      retraso: 1.5
+      duracion: 0.8
+    - trozo: Esquina derecha
+      hundimiento: 0.1
+      inclinacion: 10
+      retraso: 1.7
+      duracion: 0.8
+    - trozo: "Trozo de atr\xE1s"
+      hundimiento: 0.1
+      inclinacion: 9
+      retraso: 1.95
+      duracion: 0.8
+    caidaBloques:
+      gravedad: 7
+      empuje: 0.8
+      giro: 75
+      duracion: 1.6
+  isla: {fileID: 7908341526667027351}
 --- !u!1 &8451801929961134576
 GameObject:
   m_ObjectHideFlags: 0

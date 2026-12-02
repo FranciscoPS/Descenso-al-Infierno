@@ -322,10 +322,10 @@ namespace DescensoCartas3D.EditorTools
 
         /// <summary>
         /// The row of pending-effect marks of a status plate (Fragmento de luz, bonus to the next attack or roll, poison
-        /// on the Judge), with a mark template copied from the plate's own chip so it looks the same. A hero's row hangs
-        /// under its plate, over the top of its card. The Judge's plate stands on the edge of its card, with the banner
-        /// above and the braziers beside it, so its single mark goes inside the plate, in the left slot of the health
-        /// row (where a hero shows its recharge).
+        /// on the Judge), with a mark template copied from the plate's own chip so it looks the same. Every row hangs
+        /// under its plate, over the top of its card, and stands out toward the camera (z −60) so the card never covers
+        /// it. The Judge's row used to sit inside the plate, over the left end of the health bar, where it hid what
+        /// little health was left and the first digit of the number (DAI-43, 2026-12-01).
         /// </summary>
         private static int AddPlateEffectsRow(Transform root, bool boss)
         {
@@ -342,22 +342,11 @@ namespace DescensoCartas3D.EditorTools
             var rowRect = (RectTransform)rowObject.transform;
             rowRect.SetParent(root, false);
             float chipHeight = 58f;
-            if (boss)
-            {
-                rowRect.anchorMin = new Vector2(0f, 0.06f);
-                rowRect.anchorMax = new Vector2(0f, 0.52f);
-                rowRect.pivot = new Vector2(0f, 0.5f);
-                rowRect.sizeDelta = new Vector2(118f, 0f);
-                rowRect.anchoredPosition = new Vector2(8f, 0f);
-                chipHeight = Mathf.Max(40f, (0.52f - 0.06f) * ((RectTransform)root).sizeDelta.y - 6f);
-            }
-            else
-            {
-                rowRect.anchorMin = rowRect.anchorMax = new Vector2(0.5f, 0f);
-                rowRect.pivot = new Vector2(0.5f, 1f);
-                rowRect.sizeDelta = new Vector2(420f, 64f);
-                rowRect.anchoredPosition = new Vector2(0f, -6f);
-            }
+            rowRect.anchorMin = rowRect.anchorMax = new Vector2(0.5f, 0f);
+            rowRect.pivot = new Vector2(0.5f, 1f);
+            rowRect.sizeDelta = new Vector2(420f, boss ? 72f : 64f);
+            rowRect.anchoredPosition3D = new Vector3(0f, -6f, -60f);
+            if (boss) chipHeight = Mathf.Max(40f, (0.52f - 0.06f) * ((RectTransform)root).sizeDelta.y - 6f);
 
             Image chip = Object.Instantiate(source, rowRect, false);
             chip.name = "MarcaPlantilla";
