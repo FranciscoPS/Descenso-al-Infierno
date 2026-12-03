@@ -358,9 +358,9 @@ namespace DescensoCartas3D.EditorTools
         /// <summary>
         /// DAI-37: los objetos contra el golpe del Juez pasan por la ventana «¿USAR ESTE OBJETO?» (03-12-2026). Con un ataque a un
         /// héroe: un clic en la carta la abre, Escape y CANCELAR la cierran y USAR OBJETO aplica el objeto. Con Juicio Encadenado
-        /// sobre dos: la ventana lleva una línea por héroe, y el objeto que puede ir a cualquiera se elige en el tablero, sin
-        /// ventana. Falla si algo se gasta antes de tiempo, si Escape abre la pausa o acepta el golpe, si un texto no cabe o si
-        /// el golpe no deja a los héroes como decía.
+        /// sobre dos: la ventana lleva una línea por héroe y un clic afuera la cierra, y el objeto que puede ir a cualquiera se
+        /// elige en el tablero, sin ventana. Vale con cualquier tirada del Juez. Falla si algo se gasta antes de tiempo, si Escape
+        /// abre la pausa o acepta el golpe, si un texto no cabe o si el golpe no deja a los héroes como decía.
         /// </summary>
         private static IEnumerator Reaccion()
         {
@@ -435,8 +435,9 @@ namespace DescensoCartas3D.EditorTools
             Exigir(Abierta() && ventana.impactText.text.Split('\n').Length == 2, "La ventana no lleva una línea por héroe");
             CapturarVentana("rx_12_ventana_dos_heroes", ventana);
             decia += " || " + ventana.actorText.text + " | " + ventana.impactText.text.Replace("\n", " / ");
-            Clic("rx_13_usar_objeto", (RectTransform)ventana.confirmButton.transform);
-            yield return 0.5f;
+            Clic("rx_13_clic_afuera", (RectTransform)ventana.transform);
+            yield return 0.3f;
+            Exigir(!Abierta() && controlador.IsReactionPaused && sesion.GetItemUses(Veneno) == 1, "El clic afuera no devolvió el objeto a la mano");
             Clic("rx_14_objeto_para_uno_de_dos", Carta(Paso));
             yield return 0.5f;
             Exigir(!Abierta() && reaccion.AwaitingHeroFor == Paso && sesion.GetItemUses(Paso) == 1, "El objeto que puede ir a dos héroes no pide elegir en el tablero");
@@ -449,7 +450,7 @@ namespace DescensoCartas3D.EditorTools
             yield return Aceptar(controlador, mano, "rx_17_aceptar");
             foreach (BossHitPreview previsto in previstos)
                 Exigir(previsto.Hero.Health == previsto.FinalHealth, $"El golpe dejó a {previsto.Hero.DisplayName} con {previsto.Hero.Health} PV y decía {previsto.FinalHealth}");
-            _reaccion = "ventana abierta, cancelada y confirmada; decía: " + System.Text.RegularExpressions.Regex.Replace(decia, "<[^>]+>", string.Empty);
+            _reaccion = "ventana abierta, cerrada (Escape, CANCELAR y clic afuera) y confirmada; decía: " + System.Text.RegularExpressions.Regex.Replace(decia, "<[^>]+>", string.Empty);
         }
 
         private static void Exigir(bool condicion, string fallo)
@@ -493,23 +494,32 @@ namespace DescensoCartas3D.EditorTools
         }
 
         /// <summary>
-        /// Un clic en un elemento de la interfaz por el camino del ratón: lo recibe lo primero que haya bajo el puntero, y falla si
-        /// es otra cosa. Dentro de una captura, como en <see cref="Marcas"/>: fuera de ella la interfaz no está a 1920×1080.
+        /// Un clic en un elemento de la interfaz por el camino del ratón (pulsar, soltar y clic): lo recibe lo primero que haya bajo
+        /// el puntero, y falla si es otra cosa. Dentro de una captura, como en <see cref="Marcas"/>: fuera de ella la interfaz no
+        /// está a 1920×1080. La interfaz se dibuja antes de mirar: si no, en la segunda captura de un mismo cuadro el puntero no
+        /// encuentra nada.
         /// </summary>
         private static void Clic(string captura, RectTransform destino)
         {
             string fallo = null;
             BelmontBatch.Capture(captura, true, () =>
             {
+                destino.GetComponentInParent<Canvas>().rootCanvas.worldCamera.Render();
                 // Por arriba: las cartas de la mano asoman desde el borde de la pantalla.
                 Rect rect = destino.rect;
                 Vector3 punto = destino.TransformPoint(new Vector2(rect.center.x, Mathf.Lerp(rect.yMin, rect.yMax, 0.8f)));
                 var datos = new PointerEventData(EventSystem.current) { position = RectTransformUtility.WorldToScreenPoint(Camera.main, punto), button = PointerEventData.InputButton.Left };
                 var golpes = new List<RaycastResult>();
                 EventSystem.current.RaycastAll(datos, golpes);
-                if (golpes.Count > 0 && golpes[0].gameObject.transform.IsChildOf(destino))
-                    ExecuteEvents.ExecuteHierarchy(golpes[0].gameObject, datos, ExecuteEvents.pointerClickHandler);
-                else fallo = $"{captura}: el clic en {destino.name} lo recibe {(golpes.Count > 0 ? golpes[0].gameObject.name : "nadie")}";
+                if (golpes.Count == 0 || !golpes[0].gameObject.transform.IsChildOf(destino))
+                {
+                    fallo = $"{captura}: el clic en {destino.name} lo recibe {(golpes.Count > 0 ? golpes[0].gameObject.name : "nadie")}";
+                    return;
+                }
+                datos.pointerPressRaycast = datos.pointerCurrentRaycast = golpes[0];
+                ExecuteEvents.ExecuteHierarchy(golpes[0].gameObject, datos, ExecuteEvents.pointerDownHandler);
+                ExecuteEvents.ExecuteHierarchy(golpes[0].gameObject, datos, ExecuteEvents.pointerUpHandler);
+                ExecuteEvents.ExecuteHierarchy(golpes[0].gameObject, datos, ExecuteEvents.pointerClickHandler);
             });
             Exigir(fallo == null, fallo);
         }
