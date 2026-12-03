@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DescensoCartas3D.Combat;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using static DescensoCartas3D.Tests.EditMode.CombatTestKit;
 
@@ -59,7 +60,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void TryPlan_AnySeed_BurnsTwoEmptySlotsPerSectionWithAtMostOneSpecial()
+        public void TryPlan_AnySeed_BurnsTwoEmptySlotsPerSectionAndExactlyOneIsSpecial()
         {
             for (uint seed = 1; seed <= 100; seed++)
             {
@@ -80,8 +81,55 @@ namespace DescensoCartas3D.Tests.EditMode
                 {
                     List<int> here = burned.Where(id => id / PerSection == section).ToList();
                     Assert.That(here.Count, Is.EqualTo(2), "semilla " + seed);
-                    Assert.That(here.Count(id => slots[id].HasEffect), Is.LessThanOrEqualTo(1), "semilla " + seed);
+                    Assert.That(here.Count(id => slots[id].HasEffect), Is.EqualTo(1), "semilla " + seed);
                 }
+            }
+        }
+
+        [Test]
+        public void TryPlan_SectionWithoutSpecials_BurnsTwoNormalOnesThere()
+        {
+            for (uint seed = 1; seed <= 50; seed++)
+            {
+                // Arrange: especiales en las secciones 0 y 2; la única de la 1 está bajo una carta.
+                var occupants = new Dictionary<int, HeroCombatantState> { { 7, DefaultParty()[0] } };
+                List<QuakeSlot> slots = Slots(occupants, 1, 7, 11, 12);
+                var burned = new List<int>();
+
+                // Act
+                BossBurnRule.TryPlan(slots, 2, 1, 3, new SeededRandom(seed), burned);
+
+                // Assert
+                List<int> middle = burned.Where(id => id / PerSection == 1).ToList();
+                Assert.That(middle.Count, Is.EqualTo(2), "semilla " + seed);
+                Assert.That(middle.Any(id => slots[id].HasEffect), Is.False, "semilla " + seed);
+                Assert.That(burned.Count(id => slots[id].HasEffect), Is.EqualTo(2), "semilla " + seed);
+            }
+        }
+
+        [Test]
+        public void TryPlan_WhenRoomMustBeKept_DropsTheNormalOnesBeforeTheSpecialOnes()
+        {
+            for (uint seed = 1; seed <= 50; seed++)
+            {
+                // Arrange: dos secciones con una especial y dos normales libres cada una.
+                var slots = new List<QuakeSlot>();
+                for (int id = 0; id < 6; id++) slots.Add(new QuakeSlot(id, null, false, id % 3 == 0, id / 3));
+                var three = new List<int>();
+                var two = new List<int>();
+                var one = new List<int>();
+
+                // Act: caben tres, dos y una rotas.
+                BossBurnRule.TryPlan(slots, 2, 1, 3, new SeededRandom(seed), three);
+                BossBurnRule.TryPlan(slots, 2, 1, 4, new SeededRandom(seed), two);
+                BossBurnRule.TryPlan(slots, 2, 1, 5, new SeededRandom(seed), one);
+
+                // Assert
+                Assert.That(three.Count, Is.EqualTo(3), "semilla " + seed);
+                Assert.That(three.Count(id => slots[id].HasEffect), Is.EqualTo(2), "semilla " + seed);
+                Assert.That(two, Is.EquivalentTo(new[] { 0, 3 }), "semilla " + seed);
+                Assert.That(one.Count, Is.EqualTo(1), "semilla " + seed);
+                Assert.That(slots[one[0]].HasEffect, Is.True, "semilla " + seed);
             }
         }
 
@@ -513,6 +561,56 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(slots[special].LooksBroken, Is.True);
             Assert.That(slots[special].HasSpecialEffect, Is.False, "Una casilla rota no vuelve a encenderse.");
             Assert.That(slots.Count(s => s.LooksBroken), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AfterTheFire_MovingToASpecialSlot_LeavesTheOtherSpecialOnesWithTheirEffectAndColour()
+        {
+            // Arrange: dos secciones de cuatro casillas con dos especiales cada una; arden dos por sección.
+            BoardManager3D board = Make<BoardManager3D>("Tablero");
+            var slots = new List<BoardSlot>();
+            foreach (string name in new[] { "Seccion_A", "Seccion_B" })
+            {
+                BoardSection section = Make<BoardSection>(name);
+                for (int i = 0; i < 4; i++)
+                {
+                    BoardSlot slot = Make<BoardSlot>(name + "_" + i);
+                    var serialized = new SerializedObject(slot);
+                    serialized.FindProperty("halo").objectReferenceValue = Make<MeshRenderer>("Halo");
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                    slot.Initialize(section, new Vector2Int(i, 0));
+                    board.Register(slot);
+                    slots.Add(slot);
+                }
+            }
+            var adapter = new BoardCombatAdapter(board);
+            adapter.SlotEffectSpawned += (slot, effect) => slot.SetSpecialEffectColor(effect.Color);
+            adapter.SpawnRoundEffects(new[] { Potencia() }, new MinRandom());
+            var snapshot = new List<QuakeSlot>();
+            adapter.FillQuakeSlots(snapshot);
+            var burned = new List<int>();
+            BossBurnRule.TryPlan(snapshot, 2, 1, 1, new MinRandom(), burned);
+            adapter.BreakSlots(burned);
+            adapter.ShowBrokenSlots();
+            List<BoardSlot> special = slots.Where(s => s.HasSpecialEffect).ToList();
+            HeroCombatantState hero = DefaultParty()[0];
+            Card3D card = Make<BoxCollider>("Carta").gameObject.AddComponent<Card3D>();
+            adapter.Register(hero, card);
+
+            // Act
+            board.HighlightValidFor(card, true);
+            bool moved = board.TryPlace(card, special[0]);
+            board.ClearHighlights();
+            SlotEffectDefinition taken = adapter.ConsumeEffect(hero);
+
+            // Assert
+            Assert.That(special.Count, Is.EqualTo(2), "Una especial por sección sigue entera tras el fuego.");
+            Assert.That(moved, Is.True);
+            Assert.That(taken, Is.Not.Null);
+            Assert.That(special[0].HasSpecialEffect, Is.False);
+            Assert.That(special[1].HasSpecialEffect, Is.True);
+            Assert.That(special[1].ActiveSpecialEffectColor, Is.EqualTo(Potencia().Color));
+            Assert.That(adapter.TryGetSlotEffect(special[1], out _), Is.True);
         }
     }
 }

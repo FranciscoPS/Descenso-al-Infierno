@@ -340,7 +340,7 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Min(0)] private int cardsOnSpecial;
         [Tooltip("Cuántas casillas libres arden en cada sección. Quedan rotas hasta el final del combate. 0: no hay fuego.")]
         [SerializeField, Min(0)] private int burnPerSection;
-        [Tooltip("De las que arden en cada sección, cuántas pueden ser especiales. Pierden su efecto.")]
+        [Tooltip("De las que arden en cada sección, cuántas son especiales: arden siempre que la sección las tenga libres, y nunca más. Pierden su efecto.")]
         [SerializeField, Min(0)] private int burnSpecialsPerSection;
 
         public string BurnName => string.IsNullOrWhiteSpace(burnName) ? "Fuego" : burnName;

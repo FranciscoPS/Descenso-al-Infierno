@@ -285,7 +285,9 @@ namespace DescensoCartas3D.EditorTools
         /// <summary>
         /// DAI-28: un turno lleva al Juez a la fase 2 y el siguiente al 30 %. Captura el tablero antes, un cuadro cada 0,4 s
         /// hasta que vuelve a jugar un héroe, las casillas rotas, su tooltip y, si existen las mallas de comparación
-        /// (Casilla_Rota_B y _C), el tablero con cada versión. Falla si no arde ninguna casilla o si una tiene carta.
+        /// (Casilla_Rota_B y _C), el tablero con cada versión. Antes y después del evento, un héroe se mueve a una casilla
+        /// especial (<see cref="MoverAEspecial"/>). Falla si no arde ninguna casilla, si una rota tiene carta o si una sección
+        /// con especiales no pierde justo una.
         /// </summary>
         private static IEnumerator CasillasRotas()
         {
@@ -301,7 +303,9 @@ namespace DescensoCartas3D.EditorTools
             yield return Accion(controlador, true, "cr_fase", Array.Empty<float>());
             yield return TerminarTurno(controlador, null);
             yield return HastaUnHeroe(controlador, null);
+            yield return MoverAEspecial(controlador, tablero, "cr_80_mover_antes");
 
+            List<BoardSlot> especiales = tablero.Slots.Where(s => controlador.TryGetSlotEffect(s, out _)).ToList();
             juez.SetHealth(juez.MaxHealth * 3 / 10 + 1);
             yield return Accion(controlador, true, "cr_golpe", Array.Empty<float>());
             yield return TerminarTurno(controlador, "cr_00_antes");
@@ -311,10 +315,18 @@ namespace DescensoCartas3D.EditorTools
             List<BoardSlot> rotas = tablero.Slots.Where(s => s != null && s.IsBroken).ToList();
             if (rotas.Count == 0) throw new InvalidOperationException("No se rompió ninguna casilla");
             if (rotas.Any(s => s.IsOccupied || !s.LooksBroken)) throw new InvalidOperationException("Una casilla rota tiene carta o no se ve rota");
+            foreach (IGrouping<BoardSection, BoardSlot> seccion in tablero.Slots.Where(s => s != null && s.Section != null).GroupBy(s => s.Section))
+            {
+                int habia = seccion.Count(especiales.Contains), arden = seccion.Count(s => s.IsBroken && especiales.Contains(s));
+                if (arden != Mathf.Min(1, habia)) throw new InvalidOperationException($"{seccion.Key.name}: ardieron {arden} especiales de {habia}");
+            }
             BelmontBatch.Capture("cr_90_rotas");
             bool abierto = false;
             BelmontBatch.Capture("cr_91_tooltip", true, () => abierto = tooltip.ExplainAt(Camera.main.WorldToScreenPoint(rotas[0].PlacePoint)));
             if (!abierto) throw new InvalidOperationException("La casilla rota no abre su tooltip");
+            _rotas = string.Join(", ", rotas.GroupBy(s => s.Section != null ? s.Section.name : "sin sección")
+                .Select(g => $"{g.Key} {g.Count()} ({g.Count(especiales.Contains)} especial)"));
+            for (int i = 1; i <= 3; i++) yield return MoverAEspecial(controlador, tablero, "cr_95_mover_despues_" + i);
             foreach (string version in new[] { "B", "C" })
             {
                 var malla = AssetDatabase.LoadAssetAtPath<Mesh>($"Assets/DescensoCartas3D/Models/Generated/Entorno/Casilla_Rota_{version}.asset");
@@ -323,7 +335,62 @@ namespace DescensoCartas3D.EditorTools
                 yield return 0.2f;
                 BelmontBatch.Capture("cr_92_version_" + version);
             }
-            _rotas = string.Join(", ", rotas.GroupBy(s => s.Section != null ? s.Section.name : "sin sección").Select(g => g.Key + " " + g.Count()));
+        }
+
+        /// <summary>
+        /// El héroe activo se mueve a una casilla especial por el mismo camino que el ratón (si no puede moverse, terminan
+        /// turnos hasta uno que pueda). Compara la regla con lo que se ve en todas las casillas antes y durante un latido entero
+        /// después, y falla si una que no es la pisada pierde su efecto o su color. Con la carta en el aire solo captura: ahí
+        /// manda el resalte de destinos.
+        /// </summary>
+        private static IEnumerator MoverAEspecial(CombatController controlador, BoardManager3D tablero, string prefijo)
+        {
+            TableInteractionController mesa = Object.FindAnyObjectByType<TableInteractionController>();
+            var soltar = typeof(TableInteractionController).GetMethod("Commit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (mesa == null || soltar == null) throw new InvalidOperationException("Sin TableInteractionController.Commit");
+            yield return Esperar(controlador, 120f);
+            for (int turno = 0; turno < 12 && !controlador.Session.CurrentHero.CanMoveThisTurn; turno++)
+            {
+                foreach (HeroCombatantState heroe in controlador.Session.Heroes) if (heroe.IsAlive) heroe.SetHealth(heroe.MaxHealth);
+                yield return TerminarTurno(controlador, null);
+                yield return HastaUnHeroe(controlador, null);
+                yield return Esperar(controlador, 120f);
+            }
+            List<BoardSlot> especiales = tablero.Slots.Where(s => controlador.TryGetSlotEffect(s, out _)).ToList();
+            BoardSlot destino = especiales.FirstOrDefault(s => !s.IsOccupied);
+            if (destino == null) { Debug.Log($"[VfxPartida] {prefijo}: no queda ninguna casilla especial libre"); yield break; }
+            CompararCasillas(controlador, tablero, especiales, prefijo + " antes");
+            BelmontBatch.Capture(prefijo + "_0_antes");
+
+            controlador.ChooseMove();
+            yield return 1.6f;
+            if (!mesa.IsHoldingCard) throw new InvalidOperationException(prefijo + ": la carta no se levantó");
+            BelmontBatch.Capture(prefijo + "_1_en_el_aire");
+            soltar.Invoke(mesa, new object[] { destino });
+            especiales.Remove(destino);
+            float inicio = Time.time;
+            for (int cuadro = 0; Time.time - inicio < 6f || controlador.IsPresentationBusy;)
+            {
+                CompararCasillas(controlador, tablero, especiales, $"{prefijo} {Time.time - inicio:F1} s después");
+                if (cuadro < 12 && Time.time - inicio > cuadro * 0.5f) BelmontBatch.Capture($"{prefijo}_2_{++cuadro:00}");
+                yield return null;
+            }
+        }
+
+        /// <summary>Falla si una casilla especial perdió su efecto o su color, o si otra se ve especial sin serlo.</summary>
+        private static void CompararCasillas(CombatController controlador, BoardManager3D tablero, List<BoardSlot> especiales, string momento)
+        {
+            var bloque = new MaterialPropertyBlock();
+            foreach (BoardSlot casilla in tablero.Slots)
+            {
+                bool efecto = controlador.TryGetSlotEffect(casilla, out SlotEffectDefinition definicion);
+                string donde = $"{momento}: {(casilla.Section != null ? casilla.Section.name : "sin sección")} {casilla.GridPosition}";
+                if (efecto != especiales.Contains(casilla) || efecto != casilla.HasSpecialEffect)
+                    throw new InvalidOperationException($"{donde} · debía ser especial: {especiales.Contains(casilla)}, regla: {efecto}, se ve: {casilla.HasSpecialEffect}");
+                if (!efecto) continue;
+                ((Renderer)new SerializedObject(casilla).FindProperty("cuerpo").objectReferenceValue).GetPropertyBlock(bloque);
+                if (bloque.GetColor("_Color") != definicion.Color) throw new InvalidOperationException($"{donde} · {definicion.DisplayName} no lleva su color");
+            }
         }
 
         /// <summary>

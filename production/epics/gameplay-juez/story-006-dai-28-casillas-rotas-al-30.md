@@ -36,7 +36,7 @@ Sus respuestas del mismo día:
 1. **Duración**: la casilla queda bloqueada hasta el final del combate.
 2. **Especial que arde**: pierde su efecto para siempre.
 3. **El 30 % no es una fase**: solo golpe y fuego. Sin anuncio de fase, con los mismos dados y cadenas, y sin rellenar casillas especiales.
-4. **Reparto**: las 2 casillas de cada sección salen al azar entre las libres, con 1 especial como máximo (puede no arder ninguna).
+4. **Reparto**: las 2 casillas de cada sección salen al azar entre las libres, con 1 especial como máximo (puede no arder ninguna). **Corregido por Francisco tras jugarlo, el mismo día**: «siempre debe quemar una casilla especial en cada grid»; solo no aplica cuando la sección ya no tiene casillas especiales.
 5. **Tooltip**: sí, como el de las casillas especiales, editable en el prefab.
 
 Francisco aprobó el borrador y pidió empezar el desarrollo el mismo día. La marca roja del 30 % en la barra del Juez quedó fuera.
@@ -62,7 +62,7 @@ Francisco aprobó el borrador y pidió empezar el desarrollo el mismo día. La m
 - [ ] **AC-2 Reacomodo**: el mismo golpe al suelo de la fase 2, con las reglas de DAI-27 y DAI-43. Todas las cartas de héroes vivos caen al azar en otra casilla normal.
 - [ ] **AC-3 Qué arde**: justo después arden 2 casillas al azar de cada sección.
   - Nunca una con carta, sea de un héroe vivo o caído.
-  - Como máximo 1 especial por sección.
+  - Siempre 1 especial por sección, ni más ni menos; la otra es normal. Si la sección no tiene especiales libres, las 2 son normales.
   - Si una sección tiene menos de 2 candidatas, arden las que haya.
   - Siempre quedan libres al menos tantas casillas como héroes vivos.
 - [ ] **AC-4 Bloqueo hasta el final**: una casilla rota no se ofrece como destino, rechaza la carta que se suelte, no recibe cartas del golpe y no vuelve a tener efecto. La especial que arde pierde su efecto sin que nadie lo reciba. Al reiniciar, el tablero vuelve entero.
@@ -145,7 +145,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - **AC-1 a AC-4** (EditMode, `BossBurnTests`, azar fijo y tablero en memoria):
   - Setup: el Juez por encima del 30 %; un golpe lo deja en el 30 % exacto o menos.
-  - Verify: al terminar el turno llegan el golpe y el fuego, en ese orden, y la ronda sigue con el héroe que venía. 2 casillas rotas por sección, ninguna con carta, 1 especial como máximo. PV, escudos y acciones del Juez no cambian.
+  - Verify: al terminar el turno llegan el golpe y el fuego, en ese orden, y la ronda sigue con el héroe que venía. 2 casillas rotas por sección, ninguna con carta, 1 de ellas especial si la sección tiene alguna libre. PV, escudos y acciones del Juez no cambian.
   - Repetir: último héroe de la ronda; un turno que cruza el 50 % y el 30 %; golpe sin dónde caer; sección con una sola candidata; golpe que mata al Juez (no hay evento); segundo golpe bajo el 30 % (no se repite).
 - **AC-5 a AC-8** (Play, `MesaAuto`, 16:9):
   - Setup: partida hasta dejar al Juez en 30 % o menos.

@@ -5,14 +5,15 @@ namespace DescensoCartas3D.Combat
 {
     /// <summary>
     /// Pure rule of the Judge's fire (DAI-28): which slots burn, and so stay broken until the end of the combat. Only empty
-    /// slots burn (never one with a card, living or fallen) and the special ones are capped per section.
+    /// slots burn, never one with a card, living or fallen. The special ones go first: a section that has one free loses it.
     /// </summary>
     public static class BossBurnRule
     {
         /// <summary>
-        /// Picks up to <paramref name="perSection"/> random empty slots of every section, at most
-        /// <paramref name="specialsPerSection"/> of them with an effect. A section with fewer candidates burns what it has.
-        /// At least <paramref name="keepFree"/> empty slots are left on the whole board: random picks are dropped until that holds.
+        /// Picks up to <paramref name="perSection"/> random empty slots of every section. Always
+        /// <paramref name="specialsPerSection"/> of them have an effect, never more, and fewer only when the section has fewer
+        /// free; the rest are normal. A section with fewer candidates burns what it has. At least <paramref name="keepFree"/>
+        /// empty slots are left on the whole board: random picks are dropped until that holds, the normal ones first.
         /// Fills <paramref name="result"/> with the <see cref="QuakeSlot.Id"/> of each slot; false when nothing burns.
         /// </summary>
         public static bool TryPlan(
@@ -31,46 +32,50 @@ namespace DescensoCartas3D.Combat
 
             // Sections in the order the board lists them, so the same random sequence always burns the same slots.
             var sections = new List<int>();
-            var candidates = new List<List<QuakeSlot>>();
             int free = 0;
             for (int i = 0; i < slots.Count; i++)
             {
-                QuakeSlot slot = slots[i];
-                if (slot.IsBlocked || slot.Occupant != null) continue;
+                if (!IsFree(slots[i])) continue;
                 free++;
-                int index = sections.IndexOf(slot.Section);
-                if (index < 0)
-                {
-                    index = sections.Count;
-                    sections.Add(slot.Section);
-                    candidates.Add(new List<QuakeSlot>());
-                }
-                candidates[index].Add(slot);
+                if (!sections.Contains(slots[i].Section)) sections.Add(slots[i].Section);
             }
 
-            for (int s = 0; s < candidates.Count; s++)
+            var specials = new List<int>();
+            var normals = new List<int>();
+            for (int s = 0; s < sections.Count; s++)
             {
-                List<QuakeSlot> pool = candidates[s];
-                int burned = 0;
-                int specials = 0;
-                while (burned < perSection && pool.Count > 0)
-                {
-                    int pick = random.NextInclusive(0, pool.Count - 1);
-                    QuakeSlot slot = pool[pick];
-                    pool.RemoveAt(pick);
-                    if (slot.HasEffect)
-                    {
-                        if (specials >= specialsPerSection) continue;
-                        specials++;
-                    }
-                    result.Add(slot.Id);
-                    burned++;
-                }
+                int special = Pick(slots, sections[s], true, Math.Min(specialsPerSection, perSection), random, specials);
+                Pick(slots, sections[s], false, perSection - special, random, normals);
             }
 
             int allowed = Math.Max(0, free - Math.Max(0, keepFree));
-            while (result.Count > allowed) result.RemoveAt(random.NextInclusive(0, result.Count - 1));
+            while (specials.Count + normals.Count > allowed)
+            {
+                List<int> dropped = normals.Count > 0 ? normals : specials;
+                dropped.RemoveAt(random.NextInclusive(0, dropped.Count - 1));
+            }
+            result.AddRange(specials);
+            result.AddRange(normals);
             return result.Count > 0;
+        }
+
+        private static bool IsFree(QuakeSlot slot) => !slot.IsBlocked && slot.Occupant == null;
+
+        /// <summary>Adds up to <paramref name="count"/> random free slots of a section, all with an effect or all without, and returns how many.</summary>
+        private static int Pick(IReadOnlyList<QuakeSlot> slots, int section, bool withEffect, int count, IRandomSource random, List<int> picked)
+        {
+            var pool = new List<int>();
+            for (int i = 0; i < slots.Count; i++)
+                if (slots[i].Section == section && slots[i].HasEffect == withEffect && IsFree(slots[i])) pool.Add(slots[i].Id);
+
+            int added = 0;
+            for (; added < count && pool.Count > 0; added++)
+            {
+                int pick = random.NextInclusive(0, pool.Count - 1);
+                picked.Add(pool[pick]);
+                pool.RemoveAt(pick);
+            }
+            return added;
         }
     }
 }
