@@ -11,7 +11,7 @@ namespace DescensoCartas3D.Combat
 
     /// <summary>
     /// What an item does to a Judge's hit that has not landed yet. It is data: the projection of the hit folds it in
-    /// (<see cref="BossHitProjection"/>) and the real use applies it (<c>CombatSession.UseReactionItem</c>), so what the player is
+    /// (<see cref="BossHitProjection"/>) and the real use applies it (<c>CombatSession.ApplyReactionItem</c>), so what the player is
     /// shown and what happens cannot disagree. The roll part (<see cref="RollModifier"/>, <see cref="RollMinimum"/>) changes
     /// the Judge's one roll and so reaches every hero the hit lands on; the hero part (<see cref="HealAfterImpact"/>,
     /// <see cref="WardHealth"/>) goes only to the hero who receives the item, and only items that need a hero have one.
@@ -170,6 +170,8 @@ namespace DescensoCartas3D.Combat
         public bool NeedsHero { get; }
         /// <summary>The hurt heroes it helps: who can receive it when it needs a hero; for the rest, who benefits.</summary>
         public IReadOnlyList<HeroCombatantState> Candidates { get; }
+        /// <summary>The hero it goes to without choosing: the only one who can receive it. Null when it needs none or several can.</summary>
+        public HeroCombatantState OnlyRecipient => NeedsHero && Candidates.Count == 1 ? Candidates[0] : null;
         /// <summary>The hit on every hero hit, in the order of <see cref="BossReaction.Hits"/>, if the item were used now (on him when it needs a hero).</summary>
         public IReadOnlyList<BossHitPreview> IfUsed => _ifUsed;
 
@@ -218,9 +220,13 @@ namespace DescensoCartas3D.Combat
         public IReadOnlyList<CombatItemKind> Used => _used;
         /// <summary>The item that waits for the player to choose a hero (several can receive it); null when none does.</summary>
         public CombatItemKind? AwaitingHeroFor { get; internal set; }
+        /// <summary>The item that waits for the player's yes, with the window that says what it will do; null when none does.</summary>
+        public CombatItemKind? AwaitingConfirmationFor { get; internal set; }
+        /// <summary>The item in use and not spent yet: it waits for its hero or for the player's yes, never for both. Null when none is.</summary>
+        public CombatItemKind? ItemInUse => AwaitingHeroFor ?? AwaitingConfirmationFor;
         /// <summary>At least one item of the hand still improves the hit.</summary>
         public bool AnyItemHelps { get; private set; }
-        /// <summary>Bumped on every change (an item used, a choice started or cancelled): views compare it to know when to redraw.</summary>
+        /// <summary>Bumped on every change (an item put in use, cancelled or spent): views compare it to know when to redraw.</summary>
         public int Revision { get; private set; }
         /// <summary>False once the reaction was accepted or its action went away; a view holding an old reference can tell.</summary>
         public bool IsOpen { get; private set; } = true;
@@ -262,16 +268,30 @@ namespace DescensoCartas3D.Combat
             return default;
         }
 
+        /// <summary>
+        /// Who uses an item that goes to <paramref name="recipient"/> (null: to nobody in particular): him or, if not, the only
+        /// hero hit. Null with several heroes hit and an item that goes to none (Una pizca de veneno).
+        /// </summary>
+        public HeroCombatantState UserOf(HeroCombatantState recipient)
+            => recipient ?? (_hits.Count == 1 ? _hits[0].Hero : null);
+
         internal void RecordUse(CombatItemKind kind) => _used.Add(kind);
 
-        /// <summary>Marks a change that rebuilt nothing (a hero choice started or cancelled).</summary>
+        /// <summary>No item is in use any more: what it was waiting for no longer matters.</summary>
+        internal void ReleaseItem()
+        {
+            AwaitingHeroFor = null;
+            AwaitingConfirmationFor = null;
+        }
+
+        /// <summary>Marks a change that rebuilt nothing (an item put in use or cancelled).</summary>
         internal void Touch() => Revision++;
 
         internal void Close()
         {
             if (!IsOpen) return;
             IsOpen = false;
-            AwaitingHeroFor = null;
+            ReleaseItem();
             Revision++;
         }
 

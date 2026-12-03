@@ -74,6 +74,16 @@ namespace DescensoCartas3D.Tests.EditMode
             return pending;
         }
 
+        /// <summary>
+        /// Usa un objeto de la mano sobre el golpe pendiente del Juez como lo hace el jugador: un clic en la carta y USAR OBJETO
+        /// en la ventana. Para los objetos que no piden elegir héroe.
+        /// </summary>
+        public static void UseOnHit(CombatSession session, CombatItemKind kind)
+        {
+            Succeeds(session.UseReactionItem(kind), $"Usar {kind}");
+            Succeeds(session.ConfirmReactionItem(), $"Confirmar {kind}");
+        }
+
         /// <summary>Deja caer el golpe pendiente del Juez: acepta la reacción si está abierta y resuelve la acción.</summary>
         public static void LandHit(CombatSession session)
         {
@@ -259,7 +269,7 @@ namespace DescensoCartas3D.Tests.EditMode
         /// <summary>
         /// Un tablero de N casillas numeradas en memoria para el golpe al suelo del Juez (DAI-27): guarda dónde está
         /// cada héroe, qué casillas tienen efecto y cuáles están bloqueadas, y recoloca a todos a la vez. También guarda las
-        /// que rompe el fuego (DAI-28); con <c>slotsPerSection</c> las reparte en secciones seguidas de ese tamaño.
+        /// que rompen los mazos (DAI-28); con <c>slotsPerSection</c> las reparte en secciones seguidas de ese tamaño.
         /// </summary>
         public sealed class QuakeBoard : EmptyBoard
         {

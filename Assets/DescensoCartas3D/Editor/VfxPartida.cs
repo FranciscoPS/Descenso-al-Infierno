@@ -4,11 +4,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DescensoCartas3D.Combat;
+using DescensoCartas3D.Menus;
 using DescensoCartas3D.Vfx;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace DescensoCartas3D.EditorTools
@@ -25,14 +27,14 @@ namespace DescensoCartas3D.EditorTools
     /// <c>-executeMethod DescensoCartas3D.EditorTools.VfxPartida.Grabar</c> (sale con 1 si hubo errores).
     /// <c>VfxPartida.GrabarMarcas</c> es más corta: pone todas las marcas y chips de las placas y captura el tooltip de cada
     /// una en mk_*.png (DAI-44). <c>VfxPartida.GrabarCasillasRotas</c> lleva al Juez a su segunda fase y luego al 30 % de su
-    /// vida, y captura el golpe, los mazos, las casillas rotas y su tooltip en cr_*.png (DAI-28).
+    /// vida, y captura el golpe, los mazos, las casillas rotas y su tooltip en cr_*.png (DAI-28). <c>VfxPartida.GrabarReaccion</c>
+    /// usa objetos contra el golpe del Juez con clics en la interfaz y captura su ventana de confirmación en rx_*.png (DAI-37).
     /// </summary>
     [InitializeOnLoad]
     public static class VfxPartida
     {
         private const string Bandera = "VfxPartida.Activa";
-        private const string BanderaMarcas = "VfxPartida.Marcas";
-        private const string BanderaRotas = "VfxPartida.Rotas";
+        private const string BanderaGuion = "VfxPartida.Guion";
         private const string Salida = "Logs/BelmontCaptures";
         private const string RutaEscena = "Assets/DescensoCartas3D/Scenes/MesaAuto.unity";
         private static readonly Stack<IEnumerator> Rutinas = new Stack<IEnumerator>();
@@ -45,6 +47,7 @@ namespace DescensoCartas3D.EditorTools
         private static string _fase = "sin provocar";
         private static string _marcas = "sin probar";
         private static string _rotas = "sin probar";
+        private static string _reaccion = "sin probar";
         // Los mazos del Juez que se llegaron a ver a la vez.
         private static int _mazos;
 
@@ -57,19 +60,21 @@ namespace DescensoCartas3D.EditorTools
         }
 
         /// <summary>Entrada para -executeMethod: abre MesaAuto, entra en Play y juega.</summary>
-        public static void Grabar() => Entrar(false, false);
+        public static void Grabar() => Entrar(nameof(Partida));
 
         /// <summary>Entrada para -executeMethod: solo los tooltips de las marcas de las placas.</summary>
-        public static void GrabarMarcas() => Entrar(true, false);
+        public static void GrabarMarcas() => Entrar(nameof(Marcas));
 
         /// <summary>Entrada para -executeMethod: solo el evento del 30 % y las casillas que rompe.</summary>
-        public static void GrabarCasillasRotas() => Entrar(false, true);
+        public static void GrabarCasillasRotas() => Entrar(nameof(CasillasRotas));
 
-        private static void Entrar(bool marcas, bool rotas)
+        /// <summary>Entrada para -executeMethod: solo la reacción al golpe del Juez y la ventana que confirma sus objetos.</summary>
+        public static void GrabarReaccion() => Entrar(nameof(Reaccion));
+
+        private static void Entrar(string guion)
         {
-            SessionState.SetBool(BanderaRotas, rotas);
+            SessionState.SetString(BanderaGuion, guion);
             SessionState.SetBool(Bandera, true);
-            SessionState.SetBool(BanderaMarcas, marcas);
             EditorSceneManager.OpenScene(RutaEscena, OpenSceneMode.Single);
             EditorApplication.isPlaying = true;
         }
@@ -86,12 +91,23 @@ namespace DescensoCartas3D.EditorTools
             _fase = "sin provocar";
             _marcas = "sin probar";
             _rotas = "sin probar";
+            _reaccion = "sin probar";
             _mazos = 0;
             Application.logMessageReceived -= AlRegistrar;
             Application.logMessageReceived += AlRegistrar;
             Rutinas.Clear();
-            Rutinas.Push(SessionState.GetBool(BanderaRotas, false) ? CasillasRotas()
-                : SessionState.GetBool(BanderaMarcas, false) ? Marcas() : Partida());
+            Rutinas.Push(Guion(SessionState.GetString(BanderaGuion, nameof(Partida))));
+        }
+
+        private static IEnumerator Guion(string nombre)
+        {
+            switch (nombre)
+            {
+                case nameof(Marcas): return Marcas();
+                case nameof(CasillasRotas): return CasillasRotas();
+                case nameof(Reaccion): return Reaccion();
+                default: return Partida();
+            }
         }
 
         private static void AlRegistrar(string mensaje, string pila, LogType tipo)
@@ -143,7 +159,7 @@ namespace DescensoCartas3D.EditorTools
             string juez = _jefeMedido != null && _tableroMedido != null
                 ? $"desfase final del Juez respecto de la isla: {((_jefeMedido.position.y - _tableroMedido.position.y) - _jefeSobreIsla) * 100f:F1} cm"
                 : "desfase del Juez: sin medir";
-            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\n{juez}\nfase 2 del Juez: {_fase}\nmarcas de las placas: {_marcas}\ncasillas rotas: {_rotas}\n\n" + string.Join("\n\n", Errores);
+            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\n{juez}\nfase 2 del Juez: {_fase}\nmarcas de las placas: {_marcas}\ncasillas rotas: {_rotas}\nreacción: {_reaccion}\n\n" + string.Join("\n\n", Errores);
             File.WriteAllText(Path.Combine(Salida, "vfx_partida.txt"), informe);
             Debug.Log("[VfxPartida] " + informe.Split('\n')[0]);
             EditorApplication.Exit(bien && Errores.Count == 0 ? 0 : 1);
@@ -337,6 +353,177 @@ namespace DescensoCartas3D.EditorTools
             _rotas = $"mazos {_mazos}, tiradas +{enFase} % y +{juez.MultiplierPercent} %; " + string.Join(", ", rotas.GroupBy(s => s.Section != null ? s.Section.name : "sin sección")
                 .Select(g => $"{g.Key} {g.Count()} ({g.Count(especiales.Contains)} especial)"));
             for (int i = 1; i <= 3; i++) yield return MoverAEspecial(controlador, tablero, "cr_95_mover_despues_" + i);
+        }
+
+        /// <summary>
+        /// DAI-37: los objetos contra el golpe del Juez pasan por la ventana «¿USAR ESTE OBJETO?» (03-12-2026). Con un ataque a un
+        /// héroe: un clic en la carta la abre, Escape y CANCELAR la cierran y USAR OBJETO aplica el objeto. Con Juicio Encadenado
+        /// sobre dos: la ventana lleva una línea por héroe, y el objeto que puede ir a cualquiera se elige en el tablero, sin
+        /// ventana. Falla si algo se gasta antes de tiempo, si Escape abre la pausa o acepta el golpe, si un texto no cabe o si
+        /// el golpe no deja a los héroes como decía.
+        /// </summary>
+        private static IEnumerator Reaccion()
+        {
+            const CombatItemKind Veneno = CombatItemKind.Poison, Paso = CombatItemKind.StepBack;
+            yield return 1.5f;
+            CombatController controlador = Object.FindAnyObjectByType<CombatController>();
+            BoardManager3D tablero = Object.FindAnyObjectByType<BoardManager3D>();
+            CombatItemConfirmationView ventana = Object.FindAnyObjectByType<CombatItemConfirmationView>(FindObjectsInactive.Include);
+            CombatItemHandView mano = Object.FindAnyObjectByType<CombatItemHandView>(FindObjectsInactive.Include);
+            MenuEscapeKey escape = Object.FindAnyObjectByType<MenuEscapeKey>();
+            if (controlador == null || tablero == null || ventana == null || mano == null || escape == null)
+                throw new InvalidOperationException("Sin CombatController, BoardManager3D, la ventana, la mano o MenuEscapeKey en MesaAuto");
+            yield return Empezar(controlador, tablero);
+            CombatSession sesion = controlador.Session;
+            RectTransform Carta(CombatItemKind objeto) => mano.cardsRoot.GetComponentsInChildren<CombatItemCardUI>().First(c => c.Kind == objeto).RectTransform;
+            bool Abierta() => ventana.gameObject.activeInHierarchy;
+
+            // Un ataque a un solo héroe.
+            PonerEnLaMano(sesion, Veneno, Paso);
+            foreach (HeroCombatantState heroe in sesion.Heroes) heroe.SetHealth(heroe.MaxHealth);
+            yield return HastaElGolpe(controlador);
+            BossReaction reaccion = sesion.Reaction;
+            BossHitPreview antes = reaccion.Hits[0];
+            BelmontBatch.Capture("rx_01_golpe_en_el_aire");
+            Clic("rx_02_clic_en_la_carta", Carta(Veneno));
+            yield return 0.5f;
+            Exigir(Abierta() && reaccion.AwaitingConfirmationFor == Veneno, "El clic en la carta no abrió la ventana");
+            Exigir(sesion.GetItemUses(Veneno) == 1 && reaccion.HitOn(antes.Hero).Damage == antes.Damage, "El clic en la carta ya usó el objeto");
+            CapturarVentana("rx_03_ventana", ventana);
+            string decia = ventana.actorText.text + " | " + ventana.impactText.text.Replace("\n", " / ");
+
+            EscapeAction tecla = escape.Press();
+            yield return 0.3f;
+            Exigir(tecla == EscapeAction.None && !Abierta(), "Escape no cerró solo la ventana");
+            Exigir(controlador.IsReactionPaused && !reaccion.ItemInUse.HasValue && sesion.GetItemUses(Veneno) == 1, "Escape gastó el objeto o aceptó el golpe");
+            BelmontBatch.Capture("rx_04_tras_escape");
+
+            Clic("rx_05_clic_en_la_carta", Carta(Veneno));
+            yield return 0.5f;
+            Clic("rx_06_cancelar", (RectTransform)ventana.cancelButton.transform);
+            yield return 0.3f;
+            Exigir(!Abierta() && controlador.IsReactionPaused && sesion.GetItemUses(Veneno) == 1, "CANCELAR no devolvió el objeto a la mano");
+
+            Clic("rx_07_clic_en_la_carta", Carta(Veneno));
+            yield return 0.5f;
+            Clic("rx_08_usar_objeto", (RectTransform)ventana.confirmButton.transform);
+            yield return 0.5f;
+            BossHitPreview despues = reaccion.HitOn(antes.Hero);
+            Exigir(!Abierta() && controlador.IsReactionPaused && sesion.GetItemUses(Veneno) == 0, "USAR OBJETO no usó el objeto");
+            Exigir(despues.Damage < antes.Damage, "El veneno no bajó el golpe");
+            BelmontBatch.Capture("rx_09_usado");
+            yield return Aceptar(controlador, mano, "rx_10_aceptar");
+            Exigir(antes.Hero.Health == despues.FinalHealth, $"El golpe dejó a {antes.Hero.DisplayName} con {antes.Hero.Health} PV y decía {despues.FinalHealth}");
+
+            // Juicio Encadenado sobre dos. Hasta entonces, escudo: la segunda acción del Juez no hace daño.
+            foreach (HeroCombatantState heroe in sesion.Heroes) heroe.SetShield(1000);
+            yield return HastaUnHeroe(controlador, null);
+            foreach (HeroCombatantState heroe in sesion.Heroes)
+            {
+                heroe.SetShield(0);
+                heroe.SetHealth(heroe.MaxHealth);
+            }
+            sesion.Heroes[0].Chain();
+            sesion.Heroes[1].Chain();
+            sesion.Boss.ForceStrikeNextTurn();
+            PonerEnLaMano(sesion, Veneno, Paso);
+            yield return HastaElGolpe(controlador);
+            reaccion = sesion.Reaction;
+            Exigir(reaccion.Hits.Count == 2, $"Juicio Encadenado cae sobre {reaccion.Hits.Count}");
+            Clic("rx_11_dos_heroes", Carta(Veneno));
+            yield return 0.5f;
+            Exigir(Abierta() && ventana.impactText.text.Split('\n').Length == 2, "La ventana no lleva una línea por héroe");
+            CapturarVentana("rx_12_ventana_dos_heroes", ventana);
+            decia += " || " + ventana.actorText.text + " | " + ventana.impactText.text.Replace("\n", " / ");
+            Clic("rx_13_usar_objeto", (RectTransform)ventana.confirmButton.transform);
+            yield return 0.5f;
+            Clic("rx_14_objeto_para_uno_de_dos", Carta(Paso));
+            yield return 0.5f;
+            Exigir(!Abierta() && reaccion.AwaitingHeroFor == Paso && sesion.GetItemUses(Paso) == 1, "El objeto que puede ir a dos héroes no pide elegir en el tablero");
+            BelmontBatch.Capture("rx_15_elegir_heroe");
+            controlador.SelectReactionHero(sesion.Heroes[1].PartyIndex);
+            yield return 0.5f;
+            Exigir(!Abierta() && sesion.GetItemUses(Paso) == 0, "Elegir al héroe no usó el objeto");
+            BelmontBatch.Capture("rx_16_elegido");
+            BossHitPreview[] previstos = reaccion.Hits.ToArray();
+            yield return Aceptar(controlador, mano, "rx_17_aceptar");
+            foreach (BossHitPreview previsto in previstos)
+                Exigir(previsto.Hero.Health == previsto.FinalHealth, $"El golpe dejó a {previsto.Hero.DisplayName} con {previsto.Hero.Health} PV y decía {previsto.FinalHealth}");
+            _reaccion = "ventana abierta, cancelada y confirmada; decía: " + System.Text.RegularExpressions.Regex.Replace(decia, "<[^>]+>", string.Empty);
+        }
+
+        private static void Exigir(bool condicion, string fallo)
+        {
+            if (!condicion) throw new InvalidOperationException(fallo);
+        }
+
+        /// <summary>La mano pasa a ser exactamente esa (un uso de cada objeto).</summary>
+        private static void PonerEnLaMano(CombatSession sesion, params CombatItemKind[] objetos)
+        {
+            var inventario = (CombatInventory)typeof(CombatSession)
+                .GetField("_inventory", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(sesion);
+            inventario.Clear();
+            foreach (CombatItemKind objeto in objetos) inventario.Add(objeto);
+        }
+
+        /// <summary>Termina los turnos de los héroes y espera a que el golpe del Juez quede quieto en el aire, con la mano abierta.</summary>
+        private static IEnumerator HastaElGolpe(CombatController controlador)
+        {
+            while (controlador.Session.Phase != CombatPhase.BossTurn) yield return TerminarTurno(controlador, null);
+            float limite = Time.realtimeSinceStartup + 60f;
+            while (!controlador.IsReactionPaused)
+            {
+                if (Time.realtimeSinceStartup > limite) throw new TimeoutException("El golpe del Juez no se paró en el aire");
+                yield return null;
+            }
+            yield return 0.6f;
+        }
+
+        /// <summary>Un clic en ACEPTAR, y espera a que el golpe caiga.</summary>
+        private static IEnumerator Aceptar(CombatController controlador, CombatItemHandView mano, string captura)
+        {
+            PendingBossAction golpe = controlador.Session.PendingBossAction;
+            Clic(captura, (RectTransform)mano.contextButton.transform);
+            float limite = Time.realtimeSinceStartup + 30f;
+            while (controlador.Session.PendingBossAction == golpe)
+            {
+                if (Time.realtimeSinceStartup > limite) throw new TimeoutException("El golpe aceptado no cae");
+                yield return null;
+            }
+        }
+
+        /// <summary>
+        /// Un clic en un elemento de la interfaz por el camino del ratón: lo recibe lo primero que haya bajo el puntero, y falla si
+        /// es otra cosa. Dentro de una captura, como en <see cref="Marcas"/>: fuera de ella la interfaz no está a 1920×1080.
+        /// </summary>
+        private static void Clic(string captura, RectTransform destino)
+        {
+            string fallo = null;
+            BelmontBatch.Capture(captura, true, () =>
+            {
+                // Por arriba: las cartas de la mano asoman desde el borde de la pantalla.
+                Rect rect = destino.rect;
+                Vector3 punto = destino.TransformPoint(new Vector2(rect.center.x, Mathf.Lerp(rect.yMin, rect.yMax, 0.8f)));
+                var datos = new PointerEventData(EventSystem.current) { position = RectTransformUtility.WorldToScreenPoint(Camera.main, punto), button = PointerEventData.InputButton.Left };
+                var golpes = new List<RaycastResult>();
+                EventSystem.current.RaycastAll(datos, golpes);
+                if (golpes.Count > 0 && golpes[0].gameObject.transform.IsChildOf(destino))
+                    ExecuteEvents.ExecuteHierarchy(golpes[0].gameObject, datos, ExecuteEvents.pointerClickHandler);
+                else fallo = $"{captura}: el clic en {destino.name} lo recibe {(golpes.Count > 0 ? golpes[0].gameObject.name : "nadie")}";
+            });
+            Exigir(fallo == null, fallo);
+        }
+
+        /// <summary>Captura la ventana de confirmación y falla si su descripción o su efecto no caben en su sitio.</summary>
+        private static void CapturarVentana(string captura, CombatItemConfirmationView ventana)
+        {
+            string fallo = null;
+            BelmontBatch.Capture(captura, true, () =>
+            {
+                foreach (Text texto in new[] { ventana.actorText, ventana.descriptionText, ventana.impactText })
+                    if (texto.preferredHeight > texto.rectTransform.rect.height + 0.5f) fallo = $"{captura}: «{texto.text}» no cabe en {texto.name}";
+            });
+            Exigir(fallo == null, fallo);
         }
 
         /// <summary>

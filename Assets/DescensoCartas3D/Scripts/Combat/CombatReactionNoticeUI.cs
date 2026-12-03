@@ -6,9 +6,9 @@ namespace DescensoCartas3D.Combat
 {
     /// <summary>
     /// The notice of the reaction to the Judge's hit (DAI-37): whether an item of the hand still improves the hit and, in one
-    /// line per hero hit, how he ends up; with the pointer on a card that helps, how he ends up with it. The panel and every
-    /// text are the prefab Resources/UI/AvisoObjeto (<see cref="CombatReactionNoticeView"/>) and the numbers come computed from
-    /// <see cref="BossReaction"/>: the code only writes them. It sleeps until the hit waits for the player
+    /// line per hero hit, how he ends up; with an item in use, or the pointer on a card that helps, how he ends up with it. The
+    /// panel and every text are the prefab Resources/UI/AvisoObjeto (<see cref="CombatReactionNoticeView"/>) and the numbers come
+    /// computed from <see cref="BossReaction"/>: the code only writes them. It sleeps until the hit waits for the player
     /// (<see cref="CombatController.IsReactionPaused"/>).
     /// </summary>
     [DisallowMultipleComponent]
@@ -98,6 +98,21 @@ namespace DescensoCartas3D.Combat
                 .Replace("{resultado}", $"<color=#{ColorUtility.ToHtmlStringRGB(color)}>{result}</color>");
         }
 
+        /// <summary>
+        /// One line per hero hit (<see cref="ComposeLine"/>), with the notice's own texts and colours: the window that confirms the
+        /// item says the same. Empty when there is no notice.
+        /// </summary>
+        internal string ComposeLines(BossReaction reaction, BossReactionOption item)
+        {
+            _lines.Clear();
+            for (int i = 0; view != null && i < reaction.Hits.Count; i++)
+            {
+                if (i > 0) _lines.Append('\n');
+                _lines.Append(ComposeLine(view, reaction.Hits[i], item));
+            }
+            return _lines.ToString();
+        }
+
         private void Bind()
         {
             if (_boundController == controller) return;
@@ -145,13 +160,7 @@ namespace DescensoCartas3D.Combat
         private void Write(BossReaction reaction, BossReactionOption item)
         {
             view.titleText.text = reaction.AnyItemHelps ? view.tituloConObjetos : view.tituloSinObjetos;
-            _lines.Clear();
-            for (int i = 0; i < reaction.Hits.Count; i++)
-            {
-                if (i > 0) _lines.Append('\n');
-                _lines.Append(ComposeLine(view, reaction.Hits[i], item));
-            }
-            view.linesText.text = _lines.ToString();
+            view.linesText.text = ComposeLines(reaction, item);
             // The width is the prefab's; the height follows the lines, so more heroes or a longer text still fit.
             _panel.sizeDelta = new Vector2(_panel.sizeDelta.x, view.linesText.preferredHeight + _textMargin);
         }

@@ -9,7 +9,7 @@ namespace DescensoCartas3D.Tests.EditMode
     /// Escape abre y cierra la pausa (no hay botón). Primero cierra Opciones, y nunca pausa mientras el combate usa
     /// Escape para otra cosa (detalle de carta, carta en la mano, elección de héroe de un objeto) ni con la derrota o
     /// la victoria en pantalla. En la reacción al golpe del Juez (DAI-37) solo la elección de héroe usa Escape: sin nada
-    /// que elegir, Escape queda libre para la pausa.
+    /// que elegir, Escape queda libre para la pausa o para la ventana de confirmación, si está abierta.
     /// </summary>
     public class MenuEscapeKeyTests
     {
@@ -24,9 +24,10 @@ namespace DescensoCartas3D.Tests.EditMode
 
         /// <summary>
         /// Una partida con la reacción abierta: Juicio Encadenado (12 × 10 = 120 de daño) sobre dos héroes encadenados de
-        /// 90 PV y un Fragmento de luz en la mano. Salvaría a cualquiera de los dos, así que usarlo pide elegir héroe.
+        /// 90 PV y ese objeto en la mano. El Fragmento de luz salvaría a cualquiera de los dos, así que usarlo pide elegir
+        /// héroe; el veneno baja el golpe a los dos y pide confirmación.
         /// </summary>
-        private CombatSession ReactionOnTwoHeroes()
+        private CombatSession ReactionOnTwoHeroes(CombatItemKind item = CombatItemKind.LightFragment)
         {
             const int doomedHealth = 90;
             _catalog = CombatCatalog.CreateRuntimeDefaults();
@@ -38,9 +39,9 @@ namespace DescensoCartas3D.Tests.EditMode
                 session.Heroes[i].Chain();
                 session.Heroes[i].SetHealth(doomedHealth);
             }
-            SetHand(session, CombatItemKind.LightFragment);
+            SetHand(session, item);
             ThrowJudge(session, 4, 4, 4);
-            Assert.That(session.TryOpenBossReaction(), Is.True, "El Fragmento de luz salvaría a cualquiera de los dos.");
+            Assert.That(session.TryOpenBossReaction(), Is.True, "El objeto salvaría a cualquiera de los dos.");
             return session;
         }
 
@@ -153,6 +154,22 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Assert
             Assert.That(usesEscape, Is.True);
+        }
+
+        [Test]
+        public void ReactionWaitingForAConfirmation_LeavesEscapeToTheWindow()
+        {
+            // Arrange: la ventana «¿Usar este objeto?» está abierta. Escape la cierra como su [X] (ModalDismiss), y eso solo
+            // pasa si la partida no dice que Escape es suyo.
+            CombatSession session = ReactionOnTwoHeroes(CombatItemKind.Poison);
+            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            Assert.That(session.Reaction.AwaitingConfirmationFor, Is.EqualTo(CombatItemKind.Poison));
+
+            // Act
+            bool usesEscape = MenuEscapeKey.SessionUsesEscape(session);
+
+            // Assert
+            Assert.That(usesEscape, Is.False);
         }
 
         [Test]

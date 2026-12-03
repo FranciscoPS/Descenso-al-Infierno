@@ -14,7 +14,8 @@ namespace DescensoCartas3D.Combat
     /// the prefab Resources/UI/ManoObjetos (<see cref="CombatItemHandView"/>): sizes, positions, the fan of cards and
     /// the blink are edited there. This component only decides what is visible, writes the texts and reads the clicks.
     /// While the Judge's hit waits for the player (DAI-37, <see cref="CombatController.IsReactionPaused"/>) the same hand
-    /// plays the reaction: only the items that improve the hit answer, and the context button is what accepts it.
+    /// plays the reaction: only the items that improve the hit answer, through the same window that confirms them in a turn
+    /// (<see cref="CombatItemConfirmationUI"/>), and the context button is what accepts the hit.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatItemHandUI : MonoBehaviour
@@ -184,8 +185,8 @@ namespace DescensoCartas3D.Combat
         private BossReaction ActiveReaction => controller != null && controller.IsReactionPaused ? controller.Session.Reaction : null;
 
         /// <summary>
-        /// DAI-37: the item whose result the notice shows: the one that waits for its hero or, if none does, the card under the
-        /// pointer when it improves the hit. Null outside a reaction and when there is neither.
+        /// DAI-37: the item whose result the notice shows: the one in use (waiting for its hero or its confirmation) or, if none
+        /// is, the card under the pointer when it improves the hit. Null outside a reaction and when there is neither.
         /// </summary>
         public CombatItemKind? ReactionItemInView
         {
@@ -193,7 +194,7 @@ namespace DescensoCartas3D.Combat
             {
                 BossReaction reaction = ActiveReaction;
                 if (reaction == null) return null;
-                if (reaction.AwaitingHeroFor.HasValue) return reaction.AwaitingHeroFor;
+                if (reaction.ItemInUse.HasValue) return reaction.ItemInUse;
                 for (int i = 0; i < _visibleCardCount; i++)
                 {
                     BossReactionOption option = _cards[i].IsHovered ? reaction.GetOption(_cards[i].Kind) : null;
@@ -220,7 +221,7 @@ namespace DescensoCartas3D.Combat
             IReadOnlyList<CombatItemKind> items = session.Items;
             // The item in use (choosing its hero, or waiting for its confirmation) is the gold card.
             CombatItemKind? chosen = reaction != null
-                ? reaction.AwaitingHeroFor
+                ? reaction.ItemInUse
                 : session.PendingTargetItem ?? session.PendingItemConfirmation;
             bool choosingHero = IsChoosingHero(session, reaction);
             for (int itemIndex = 0; itemIndex < items.Count; itemIndex++)
@@ -237,6 +238,11 @@ namespace DescensoCartas3D.Combat
                     // While a hero is chosen only the gold card answers: clicking it again puts the item back.
                     card.SetInteraction(selected, selected ? "CLIC PARA CANCELAR" : "ELIGE UN HÉROE");
                 }
+                else if (reaction != null && reaction.AwaitingConfirmationFor.HasValue)
+                {
+                    // The window is open over the hand: no card answers, as in a hero's turn.
+                    card.SetInteraction(false, "ESPERANDO CONFIRMACIÓN");
+                }
                 else if (reaction != null)
                 {
                     // Without an option the item does not react to a hit at all; with one, it may still change nothing here.
@@ -248,7 +254,7 @@ namespace DescensoCartas3D.Combat
                     card.SetInteraction(canUse, canUse ? "CLIC PARA USAR" : FormatUnavailable(reason));
                 }
                 card.SetSelected(selected);
-                card.SetReactionAvailable(helps && !choosingHero);
+                card.SetReactionAvailable(helps && !reaction.ItemInUse.HasValue);
                 card.SetClickHandler(OnItemClicked);
                 card.SetHoverHandler(null);
                 card.SetCardSize(view.cardSize);

@@ -608,11 +608,11 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>
-        /// DAI-37: uses an item of the hand on the pending hit. It must be in the hand and help (see
-        /// <see cref="BossReactionOption.Helps"/>). An item that goes to a hero goes to him at once when only one hero can
-        /// receive it; with several the reaction waits for <see cref="SelectReactionHero"/> (or <see cref="CancelReactionItem"/>)
-        /// and nothing is spent yet. Otherwise it applies at once: one use is spent, the Judge's roll (not the next one) and
-        /// the hero are changed, an Item event is published and the reaction recomputes. The reaction stays open.
+        /// DAI-37: starts using an item of the hand on the pending hit. It must be in the hand and help (see
+        /// <see cref="BossReactionOption.Helps"/>). When several heroes can receive it the reaction waits for
+        /// <see cref="SelectReactionHero"/>: picking him is the confirmation, as in a hero's turn. Otherwise it waits for
+        /// <see cref="ConfirmReactionItem"/>, with the window that says what it will do. <see cref="CancelReactionItem"/> takes
+        /// either back. Nothing is spent or changed yet.
         /// </summary>
         public CombatCommandResult UseReactionItem(CombatItemKind kind)
         {
@@ -621,6 +621,8 @@ namespace DescensoCartas3D.Combat
                 return CombatCommandResult.Failure("No hay un golpe del jefe esperando una decisión.");
             if (reaction.AwaitingHeroFor.HasValue)
                 return CombatCommandResult.Failure($"Elige el héroe que recibirá {GetItemName(reaction.AwaitingHeroFor.Value)} o cancela la elección.");
+            if (reaction.AwaitingConfirmationFor.HasValue)
+                return CombatCommandResult.Failure("Ya hay un objeto esperando confirmación.");
             if (GetItemUses(kind) <= 0)
                 return CombatCommandResult.Failure($"Ya no quedan usos de {GetItemName(kind)}.");
 
@@ -630,18 +632,30 @@ namespace DescensoCartas3D.Combat
             if (!option.Helps)
                 return CombatCommandResult.Failure($"{GetItemName(kind)} no mejora este golpe.");
 
-            if (!option.NeedsHero) return ApplyReactionItem(reaction, kind, null);
-            if (option.Candidates.Count == 1) return ApplyReactionItem(reaction, kind, option.Candidates[0]);
-
-            reaction.AwaitingHeroFor = kind;
+            if (option.NeedsHero && option.OnlyRecipient == null) reaction.AwaitingHeroFor = kind;
+            else reaction.AwaitingConfirmationFor = kind;
             reaction.Touch();
             return CombatCommandResult.Success();
         }
 
         /// <summary>
+        /// DAI-37: the player says yes to the item that waits for it. One use is spent, the Judge's roll (not the next one) and
+        /// the hero who receives it are changed, an Item event is published and the reaction recomputes. The reaction stays open.
+        /// </summary>
+        public CombatCommandResult ConfirmReactionItem()
+        {
+            BossReaction reaction = Reaction;
+            if (reaction == null || !reaction.AwaitingConfirmationFor.HasValue)
+                return CombatCommandResult.Failure("No hay un objeto esperando confirmación.");
+
+            CombatItemKind kind = reaction.AwaitingConfirmationFor.Value;
+            return ApplyReactionItem(reaction, kind, reaction.GetOption(kind).OnlyRecipient);
+        }
+
+        /// <summary>
         /// DAI-37: chooses the hero (by party index) who receives the item that waits for one. Only a hero the item helps
         /// (see <see cref="BossReaction.AwaitingHeroCandidates"/>) is valid; on any other the choice stays open. Applies the
-        /// item like <see cref="UseReactionItem"/>.
+        /// item like <see cref="ConfirmReactionItem"/>.
         /// </summary>
         public CombatCommandResult SelectReactionHero(int partyIndex)
         {
@@ -653,23 +667,23 @@ namespace DescensoCartas3D.Combat
             IReadOnlyList<HeroCombatantState> candidates = reaction.AwaitingHeroCandidates;
             for (int i = 0; i < candidates.Count; i++)
             {
-                if (candidates[i].PartyIndex != partyIndex) continue;
-                HeroCombatantState hero = candidates[i];
-                reaction.AwaitingHeroFor = null;
-                return ApplyReactionItem(reaction, kind, hero);
+                if (candidates[i].PartyIndex == partyIndex) return ApplyReactionItem(reaction, kind, candidates[i]);
             }
 
             return CombatCommandResult.Failure($"{GetItemName(kind)} no puede ir a ese héroe.");
         }
 
-        /// <summary>DAI-37: cancels the choice of hero: no item is spent and nothing changes except that the reaction no longer waits.</summary>
+        /// <summary>
+        /// DAI-37: the item in use, waiting for its hero or for its confirmation, goes back to the hand: nothing is spent and the
+        /// reaction stays open.
+        /// </summary>
         public CombatCommandResult CancelReactionItem()
         {
             BossReaction reaction = Reaction;
-            if (reaction == null || !reaction.AwaitingHeroFor.HasValue)
-                return CombatCommandResult.Failure("No hay una elección de héroe pendiente.");
+            if (reaction == null || !reaction.ItemInUse.HasValue)
+                return CombatCommandResult.Failure("No hay un objeto en uso que cancelar.");
 
-            reaction.AwaitingHeroFor = null;
+            reaction.ReleaseItem();
             reaction.Touch();
             return CombatCommandResult.Success();
         }
@@ -722,6 +736,7 @@ namespace DescensoCartas3D.Combat
         /// </summary>
         private CombatCommandResult ApplyReactionItem(BossReaction reaction, CombatItemKind kind, HeroCombatantState recipient)
         {
+            reaction.ReleaseItem();
             if (!_inventory.TryConsume(kind))
                 return CombatCommandResult.Failure($"Ya no quedan usos de {GetItemName(kind)}.");
 
@@ -737,13 +752,10 @@ namespace DescensoCartas3D.Combat
                 if (effect.HealAfterImpact > 0) pending.AddHealAfterImpact(recipient, effect.HealAfterImpact);
             }
 
-            reaction.AwaitingHeroFor = null;
             reaction.RecordUse(kind);
             reaction.Refresh(CollectReactionHand());
 
-            // Who "uses" the card in the log: the hero who receives it, or the only one the hit lands on. With several heroes
-            // hit and an item that needs none (Una pizca de veneno) nobody does.
-            HeroCombatantState user = recipient ?? (reaction.Hits.Count == 1 ? reaction.Hits[0].Hero : null);
+            HeroCombatantState user = reaction.UserOf(recipient);
             Publish(
                 CombatEventType.Item,
                 user != null

@@ -10,8 +10,8 @@ namespace DescensoCartas3D.Tests.EditMode
     /// La reacción al golpe del Juez (DAI-37): con el golpe ya tirado y antes de que caiga, los objetos de la mano que lo
     /// mejoran se pueden usar sobre él, o se acepta tal cual. Se prueba en el dominio: cuándo se abre (según mano, daño,
     /// escudo, Guardia, protección e inmunidad), qué hace cada objeto solo y combinado, que la previsión coincide con el
-    /// golpe real y no cambia el estado, que el objeto se gasta una vez y el daño cae una vez, y el caso de varios héroes
-    /// y de varias acciones. El Juez tira 3d8 con las caras fijadas a mano (dados físicos del jefe) y el azar mínimo hace
+    /// golpe real y no cambia el estado, que el objeto no se gasta hasta que el jugador lo confirma (2026-12-03), que se gasta
+    /// una vez y el daño cae una vez, y el caso de varios héroes y de varias acciones. El Juez tira 3d8 con las caras fijadas a mano (dados físicos del jefe) y el azar mínimo hace
     /// que siempre golpee al primer héroe vivo; el multiplicador base es ×10 (el golpe de 12 vale 120).
     /// </summary>
     public class BossReactionTests
@@ -323,7 +323,7 @@ namespace DescensoCartas3D.Tests.EditMode
             BossHitPreview ifUsed = reaction.GetOption(CombatItemKind.Poison).PreviewFor(hero);
 
             // Act
-            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            UseOnHit(session, CombatItemKind.Poison);
             BossHitPreview after = reaction.HitOn(hero);
             LandHit(session);
 
@@ -353,7 +353,7 @@ namespace DescensoCartas3D.Tests.EditMode
             BossHitPreview ifUsed = reaction.GetOption(CombatItemKind.StepBack).PreviewFor(hero);
 
             // Act
-            Succeeds(session.UseReactionItem(CombatItemKind.StepBack), "Usar Un paso atrás");
+            UseOnHit(session, CombatItemKind.StepBack);
             BossHitPreview after = reaction.HitOn(hero);
             var events = CaptureEvents(session);
             LandHit(session);
@@ -385,7 +385,7 @@ namespace DescensoCartas3D.Tests.EditMode
             BossHitPreview ifUsed = reaction.GetOption(CombatItemKind.LightFragment).PreviewFor(hero);
 
             // Act
-            Succeeds(session.UseReactionItem(CombatItemKind.LightFragment), "Usar el Fragmento de luz");
+            UseOnHit(session, CombatItemKind.LightFragment);
             BossHitPreview after = reaction.HitOn(hero);
             LandHit(session);
 
@@ -406,11 +406,11 @@ namespace DescensoCartas3D.Tests.EditMode
             HeroCombatantState hero = session.Heroes[0];
             JudgeThrows(session, Faces12, 90, CombatItemKind.LightFragment, CombatItemKind.Poison);
             Assert.That(session.TryOpenBossReaction(), Is.True);
-            Succeeds(session.UseReactionItem(CombatItemKind.LightFragment), "Usar el Fragmento de luz");
+            UseOnHit(session, CombatItemKind.LightFragment);
             bool poisonStillHelps = session.Reaction.GetOption(CombatItemKind.Poison).Helps;
 
             // Act
-            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            UseOnHit(session, CombatItemKind.Poison);
             LandHit(session);
 
             // Assert
@@ -432,10 +432,10 @@ namespace DescensoCartas3D.Tests.EditMode
             BossReaction reaction = session.Reaction;
 
             // Act
-            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            UseOnHit(session, CombatItemKind.Poison);
             bool stillFalls = reaction.HitOn(hero).Falls;
             bool stepBackStillHelps = reaction.GetOption(CombatItemKind.StepBack).Helps;
-            Succeeds(session.UseReactionItem(CombatItemKind.StepBack), "Usar Un paso atrás");
+            UseOnHit(session, CombatItemKind.StepBack);
             BossHitPreview both = reaction.HitOn(hero);
             LandHit(session);
 
@@ -456,7 +456,7 @@ namespace DescensoCartas3D.Tests.EditMode
             HeroCombatantState hero = session.Heroes[0];
             JudgeThrows(session, Faces23, 90, CombatItemKind.Poison, CombatItemKind.StepBack);
             Assert.That(session.TryOpenBossReaction(), Is.True);
-            Succeeds(session.UseReactionItem(CombatItemKind.StepBack), "Usar Un paso atrás");
+            UseOnHit(session, CombatItemKind.StepBack);
             var events = CaptureEvents(session);
 
             // Act
@@ -465,6 +465,193 @@ namespace DescensoCartas3D.Tests.EditMode
             // Assert
             Assert.That(hero.IsAlive, Is.False);
             Assert.That(events.Any(e => e.Type == CombatEventType.Heal), Is.False, "Un héroe caído no recibe la cura.");
+        }
+
+        // ------------------------------------------------------------------ la confirmación (AC-5, 2026-12-03)
+
+        [Test]
+        public void UseReactionItem_WaitsForTheConfirmationAndChangesNothing()
+        {
+            // Arrange: 90 PV contra 120
+            CombatSession session = AtBossTurn();
+            PendingBossAction pending = JudgeThrows(session, Faces12, 90, CombatItemKind.Poison);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+            BossReaction reaction = session.Reaction;
+            var events = CaptureEvents(session);
+
+            // Act
+            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+
+            // Assert
+            Assert.That(reaction.AwaitingConfirmationFor, Is.EqualTo(CombatItemKind.Poison));
+            Assert.That(reaction.ItemInUse, Is.EqualTo(CombatItemKind.Poison));
+            Assert.That(reaction.AwaitingHeroFor, Is.Null);
+            Assert.That(session.GetItemUses(CombatItemKind.Poison), Is.EqualTo(1));
+            Assert.That(reaction.Used, Is.Empty);
+            Assert.That(pending.Roll.Total, Is.EqualTo(120), "El golpe no cambia hasta confirmar.");
+            Assert.That(reaction.HitOn(session.Heroes[0]).Falls, Is.True);
+            Assert.That(events, Is.Empty);
+        }
+
+        [Test]
+        public void ConfirmReactionItem_SpendsTheItemAndKeepsTheReactionOpen()
+        {
+            // Arrange: el veneno espera la confirmación
+            CombatSession session = AtBossTurn();
+            PendingBossAction pending = JudgeThrows(session, Faces12, 90, CombatItemKind.Poison);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+
+            // Act
+            CombatCommandResult result = session.ConfirmReactionItem();
+
+            // Assert
+            Succeeds(result, "Confirmar el veneno");
+            Assert.That(session.IsBossReactionOpen, Is.True);
+            Assert.That(session.Reaction.ItemInUse, Is.Null);
+            Assert.That(session.Reaction.Used, Is.EqualTo(new[] { CombatItemKind.Poison }));
+            Assert.That(session.GetItemUses(CombatItemKind.Poison), Is.EqualTo(0));
+            Assert.That(pending.Roll.Total, Is.EqualTo(70));
+        }
+
+        [Test]
+        public void ConfirmReactionItem_WithNothingWaitingFails()
+        {
+            // Arrange: la reacción está abierta, pero nadie usó una carta
+            CombatSession session = AtBossTurn();
+            PendingBossAction pending = JudgeThrows(session, Faces12, 90, CombatItemKind.Poison);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+
+            // Act
+            CombatCommandResult result = session.ConfirmReactionItem();
+
+            // Assert
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(result.Error, Is.Not.Empty);
+            Assert.That(session.GetItemUses(CombatItemKind.Poison), Is.EqualTo(1));
+            Assert.That(pending.Roll.Total, Is.EqualTo(120));
+        }
+
+        [Test]
+        public void CancelReactionItem_WhileTheConfirmationWaitsSpendsNothingAndTheItemCanBeUsedAgain()
+        {
+            // Arrange: el veneno espera la confirmación
+            CombatSession session = AtBossTurn();
+            PendingBossAction pending = JudgeThrows(session, Faces12, 90, CombatItemKind.Poison);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+
+            // Act
+            CombatCommandResult result = session.CancelReactionItem();
+
+            // Assert
+            Succeeds(result, "Cancelar el veneno");
+            Assert.That(session.IsBossReactionOpen, Is.True, "Cancelar no acepta el golpe.");
+            Assert.That(session.Reaction.ItemInUse, Is.Null);
+            Assert.That(session.GetItemUses(CombatItemKind.Poison), Is.EqualTo(1));
+            Assert.That(pending.Roll.Total, Is.EqualTo(120));
+
+            // Act: ahora sí
+            UseOnHit(session, CombatItemKind.Poison);
+
+            // Assert
+            Assert.That(session.GetItemUses(CombatItemKind.Poison), Is.EqualTo(0));
+            Assert.That(pending.Roll.Total, Is.EqualTo(70));
+        }
+
+        [Test]
+        public void CancelReactionItem_WithNoItemInUseFails()
+        {
+            // Arrange
+            CombatSession session = AtBossTurn();
+            JudgeThrows(session, Faces12, 90, CombatItemKind.Poison);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+
+            // Act
+            CombatCommandResult result = session.CancelReactionItem();
+
+            // Assert
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(session.IsBossReactionOpen, Is.True);
+        }
+
+        [Test]
+        public void UseReactionItem_WhileAConfirmationWaitsFails()
+        {
+            // Arrange: el veneno espera la confirmación; Un paso atrás también ayudaría
+            CombatSession session = AtBossTurn();
+            JudgeThrows(session, Faces12, 90, CombatItemKind.Poison, CombatItemKind.StepBack);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+
+            // Act
+            CombatCommandResult result = session.UseReactionItem(CombatItemKind.StepBack);
+
+            // Assert
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(session.Reaction.AwaitingConfirmationFor, Is.EqualTo(CombatItemKind.Poison));
+            Assert.That(session.GetItemUses(CombatItemKind.StepBack), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AcceptBossReaction_WhileAConfirmationWaitsLandsTheHitAndSpendsNothing()
+        {
+            // Arrange: el veneno espera la confirmación
+            CombatSession session = AtBossTurn();
+            HeroCombatantState hero = session.Heroes[0];
+            JudgeThrows(session, Faces12, 90, CombatItemKind.Poison);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+            BossReaction reaction = session.Reaction;
+            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+
+            // Act
+            LandHit(session);
+
+            // Assert
+            Assert.That(reaction.ItemInUse, Is.Null);
+            Assert.That(session.GetItemUses(CombatItemKind.Poison), Is.EqualTo(1));
+            Assert.That(hero.IsAlive, Is.False, "El golpe cayó entero: 90 − 120.");
+        }
+
+        [Test]
+        public void UserOf_WithOneHeroHitIsHimWhateverTheItem()
+        {
+            // Arrange: el veneno no va a nadie; el Fragmento va a un héroe
+            CombatSession session = AtBossTurn();
+            HeroCombatantState hero = session.Heroes[0];
+            JudgeThrows(session, Faces12, 90, CombatItemKind.Poison, CombatItemKind.LightFragment);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+            BossReaction reaction = session.Reaction;
+
+            // Act
+            HeroCombatantState poison = reaction.UserOf(reaction.GetOption(CombatItemKind.Poison).OnlyRecipient);
+            HeroCombatantState fragment = reaction.UserOf(reaction.GetOption(CombatItemKind.LightFragment).OnlyRecipient);
+
+            // Assert
+            Assert.That(poison, Is.SameAs(hero));
+            Assert.That(fragment, Is.SameAs(hero));
+        }
+
+        [Test]
+        public void UserOf_WithTwoHeroesHitIsTheOneWhoReceivesTheItemOrNobody()
+        {
+            // Arrange: uno de 90 PV (cae) y otro de 500: el veneno baja el golpe a los dos, el Fragmento solo puede ir al primero
+            CombatSession session = AtBossTurn(chargedStrikeInterval: 1);
+            HeroCombatantState first = session.Heroes[0];
+            first.Chain();
+            session.Heroes[1].Chain();
+            session.Heroes[1].SetHealth(500);
+            JudgeThrows(session, Faces12, 90, CombatItemKind.Poison, CombatItemKind.LightFragment);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+            BossReaction reaction = session.Reaction;
+
+            // Act
+            HeroCombatantState poison = reaction.UserOf(reaction.GetOption(CombatItemKind.Poison).OnlyRecipient);
+            HeroCombatantState fragment = reaction.UserOf(reaction.GetOption(CombatItemKind.LightFragment).OnlyRecipient);
+
+            // Assert
+            Assert.That(poison, Is.Null);
+            Assert.That(fragment, Is.SameAs(first));
         }
 
         // ------------------------------------------------------------------ las órdenes
@@ -517,7 +704,7 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(session.TryOpenBossReaction(), Is.True);
 
             // Act
-            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            UseOnHit(session, CombatItemKind.Poison);
             int totalAfterFirst = pending.Roll.Total;
             CombatCommandResult second = session.UseReactionItem(CombatItemKind.Poison);
 
@@ -539,7 +726,7 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(session.TryOpenBossReaction(), Is.True);
 
             // Act
-            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            UseOnHit(session, CombatItemKind.Poison);
 
             // Assert: la mano quedó vacía y la pausa no termina sola
             Assert.That(session.Reaction.AnyItemHelps, Is.False);
@@ -561,7 +748,7 @@ namespace DescensoCartas3D.Tests.EditMode
             HeroCombatantState hero = session.Heroes[0];
             PendingBossAction pending = JudgeThrows(session, Faces12, 90, CombatItemKind.Poison);
             Assert.That(session.TryOpenBossReaction(), Is.True);
-            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            UseOnHit(session, CombatItemKind.Poison);
             var events = CaptureEvents(session);
 
             // Act
@@ -601,7 +788,7 @@ namespace DescensoCartas3D.Tests.EditMode
             PendingBossAction pending = JudgeThrows(session, Faces12, 90, CombatItemKind.Poison);
             Assert.That(session.TryOpenBossReaction(), Is.True);
             BossReaction first = session.Reaction;
-            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            UseOnHit(session, CombatItemKind.Poison);
             int[] facesBefore = pending.Roll.Faces.ToArray();
             int totalBefore = pending.Roll.Total;
 
@@ -737,7 +924,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void Revision_ChangesWhenAnItemIsUsedAndWhenAChoiceStartsAndIsCancelled()
+        public void Revision_ChangesWhenAnItemIsPutInUseCancelledAndUsed()
         {
             // Arrange: dos héroes golpeados por el golpe cargado: el Fragmento pide elegir héroe
             CombatSession session = AtBossTurn(chargedStrikeInterval: 1);
@@ -755,12 +942,15 @@ namespace DescensoCartas3D.Tests.EditMode
             Succeeds(session.CancelReactionItem(), "Cancelar la elección");
             int cancelled = reaction.Revision;
             Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            int confirming = reaction.Revision;
+            Succeeds(session.ConfirmReactionItem(), "Confirmar el veneno");
             int used = reaction.Revision;
 
             // Assert
             Assert.That(waiting, Is.Not.EqualTo(opened));
             Assert.That(cancelled, Is.Not.EqualTo(waiting));
-            Assert.That(used, Is.Not.EqualTo(cancelled));
+            Assert.That(confirming, Is.Not.EqualTo(cancelled));
+            Assert.That(used, Is.Not.EqualTo(confirming));
         }
 
         // ------------------------------------------------------------------ varios héroes y varias acciones (AC-7)
@@ -784,7 +974,7 @@ namespace DescensoCartas3D.Tests.EditMode
             bool opened = session.TryOpenBossReaction();
             BossReaction reaction = session.Reaction;
             int hitsBefore = reaction.Hits.Count;
-            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            UseOnHit(session, CombatItemKind.Poison);
             int firstDamage = reaction.HitOn(first).Damage;
             int secondDamage = reaction.HitOn(second).Damage;
             LandHit(session);
@@ -818,6 +1008,8 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Assert: espera al héroe y no gastó nada
             Assert.That(reaction.AwaitingHeroFor, Is.EqualTo(CombatItemKind.LightFragment));
+            Assert.That(reaction.ItemInUse, Is.EqualTo(CombatItemKind.LightFragment));
+            Assert.That(reaction.AwaitingConfirmationFor, Is.Null, "Elegir al héroe es la confirmación, como en el turno.");
             Assert.That(reaction.AwaitingHeroCandidates.Count, Is.EqualTo(2));
             Assert.That(session.GetItemUses(CombatItemKind.LightFragment), Is.EqualTo(1));
             Assert.That(first.HasDeathWard, Is.False);
@@ -828,7 +1020,7 @@ namespace DescensoCartas3D.Tests.EditMode
             LandHit(session);
 
             // Assert
-            Assert.That(reaction.AwaitingHeroFor, Is.Null);
+            Assert.That(reaction.ItemInUse, Is.Null);
             Assert.That(session.GetItemUses(CombatItemKind.LightFragment), Is.EqualTo(0));
             Assert.That(second.IsAlive, Is.True);
             Assert.That(second.Health, Is.EqualTo(savedHealth));
@@ -836,7 +1028,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void UseReactionItem_WithASingleCandidateGoesStraightToHim()
+        public void ConfirmReactionItem_WithASingleCandidateGoesToHimWithoutChoosing()
         {
             // Arrange: uno de 90 PV (cae) y otro de 500 (queda con 380): el Fragmento solo ayudaría al primero
             CombatSession session = AtBossTurn(chargedStrikeInterval: 1);
@@ -851,9 +1043,13 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Act
             Succeeds(session.UseReactionItem(CombatItemKind.LightFragment), "Usar el Fragmento de luz");
+            CombatItemKind? awaitingHero = session.Reaction.AwaitingHeroFor;
+            bool protectedBeforeConfirming = first.HasDeathWard;
+            Succeeds(session.ConfirmReactionItem(), "Confirmar el Fragmento de luz");
 
             // Assert
-            Assert.That(session.Reaction.AwaitingHeroFor, Is.Null, "Con un solo candidato no hay que elegir.");
+            Assert.That(awaitingHero, Is.Null, "Con un solo candidato no hay que elegir.");
+            Assert.That(protectedBeforeConfirming, Is.False);
             Assert.That(first.HasDeathWard, Is.True);
             Assert.That(second.HasDeathWard, Is.False);
             Assert.That(session.GetItemUses(CombatItemKind.LightFragment), Is.EqualTo(0));
@@ -929,6 +1125,29 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
+        public void ConfirmReactionItem_WhileAHeroChoiceWaitsFails()
+        {
+            // Arrange: la elección del Fragmento espera
+            CombatSession session = AtBossTurn(chargedStrikeInterval: 1);
+            session.Heroes[0].Chain();
+            session.Heroes[1].Chain();
+            session.Heroes[1].SetHealth(90);
+            JudgeThrows(session, Faces12, 90, CombatItemKind.LightFragment);
+            Assert.That(session.TryOpenBossReaction(), Is.True);
+            Succeeds(session.UseReactionItem(CombatItemKind.LightFragment), "Empezar a elegir héroe");
+
+            // Act
+            CombatCommandResult result = session.ConfirmReactionItem();
+
+            // Assert: falta saber a quién va
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(session.Reaction.AwaitingHeroFor, Is.EqualTo(CombatItemKind.LightFragment));
+            Assert.That(session.GetItemUses(CombatItemKind.LightFragment), Is.EqualTo(1));
+            Assert.That(session.Heroes[0].HasDeathWard, Is.False);
+            Assert.That(session.Heroes[1].HasDeathWard, Is.False);
+        }
+
+        [Test]
         public void BossActions_EachOneGetsItsOwnReaction()
         {
             // Arrange: con tres héroes vivos el Juez tiene dos acciones. En la primera (90 PV contra 120) se usa el veneno
@@ -937,7 +1156,7 @@ namespace DescensoCartas3D.Tests.EditMode
             JudgeThrows(session, Faces12, 90, CombatItemKind.Poison);
             Assert.That(session.TryOpenBossReaction(), Is.True);
             BossReaction firstReaction = session.Reaction;
-            Succeeds(session.UseReactionItem(CombatItemKind.Poison), "Usar el veneno");
+            UseOnHit(session, CombatItemKind.Poison);
             LandHit(session);
             Assert.That(hero.Health, Is.EqualTo(20), "90 − 70.");
 

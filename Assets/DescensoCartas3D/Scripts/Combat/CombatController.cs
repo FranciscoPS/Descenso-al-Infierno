@@ -149,7 +149,7 @@ namespace DescensoCartas3D.Combat
             _rollUI.Configure(this);
             _itemConfirmation = GetComponent<CombatItemConfirmationUI>();
             if (_itemConfirmation == null) _itemConfirmation = gameObject.AddComponent<CombatItemConfirmationUI>();
-            _itemConfirmation.Configure(this);
+            _itemConfirmation.Configure(this, _reactionNotice);
         }
 
         private void OnEnable()
@@ -335,14 +335,25 @@ namespace DescensoCartas3D.Combat
             Report(_session.CancelItemTargeting());
         }
 
-        // DAI-37: the commands of the reaction. Starting or cancelling a hero choice and accepting publish no event, so each
+        // DAI-37: the commands of the reaction. Putting an item in use, cancelling it and accepting publish no event, so each
         // command refreshes the views itself.
 
-        /// <summary>Uses an item of the hand on the Judge's hit that waits; if several heroes can take it, their choice starts.</summary>
+        /// <summary>
+        /// Starts using an item of the hand on the Judge's hit that waits: the window that confirms it opens or, if several heroes
+        /// can take it, their choice starts. Nothing is spent yet.
+        /// </summary>
         public void UseReactionItem(CombatItemKind item)
         {
             if (!IsReactionPaused) return;
             Report(_session.UseReactionItem(item));
+            RefreshPresentationState();
+        }
+
+        /// <summary>Uses the reaction item that waits for its confirmation.</summary>
+        public void ConfirmReactionItem()
+        {
+            if (!IsReactionPaused) return;
+            Report(_session.ConfirmReactionItem());
             RefreshPresentationState();
         }
 
@@ -354,7 +365,7 @@ namespace DescensoCartas3D.Combat
             RefreshPresentationState();
         }
 
-        /// <summary>Puts the reaction item that waits for a hero back in the hand, unspent. The hit keeps waiting.</summary>
+        /// <summary>Puts the reaction item in use (waiting for its hero or its confirmation) back in the hand, unspent. The hit keeps waiting.</summary>
         public void CancelReactionItem()
         {
             if (!IsReactionPaused) return;

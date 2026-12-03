@@ -3,7 +3,10 @@ using UnityEngine.UI;
 
 namespace DescensoCartas3D.Combat
 {
-    /// <summary>Vista de la pregunta de confirmación al usar un objeto (Resources/UI/ConfirmacionObjeto).</summary>
+    /// <summary>
+    /// Vista de la pregunta de confirmación al usar un objeto (Resources/UI/ConfirmacionObjeto), en el turno de un héroe y en la
+    /// reacción al golpe del Juez (DAI-37).
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatItemConfirmationView : MonoBehaviour
     {
@@ -17,5 +20,8 @@ namespace DescensoCartas3D.Combat
         public Text impactText;
         public Button confirmButton;
         public Button cancelButton;
+
+        [Tooltip("En lugar del héroe, en la reacción al golpe del Juez, cuando el golpe cae sobre varios y el objeto no va a uno solo (Una pizca de veneno).")]
+        public string contraElGolpe = "CONTRA EL GOLPE DEL JUEZ";
     }
 }

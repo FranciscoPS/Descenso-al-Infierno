@@ -7,7 +7,7 @@
 > **Type**: Integration
 > **Estimate**: L
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-12-02
+> **Last Updated**: 2026-12-03
 
 ## Context
 
@@ -34,10 +34,12 @@
 
 Decisiones del 2026-12-02:
 - **Cuándo se pausa**: solo si un objeto de la mano mejora ese golpe, sea letal o no. Sin objeto útil, el golpe llega como hoy.
-- **Usar un objeto**: un clic en la carta que parpadea lo usa al momento, sin ventana de confirmación.
+- **Usar un objeto**: un clic en la carta que parpadea lo usa al momento, sin ventana de confirmación. *Cambiado el 2026-12-03, abajo.*
 - El aviso y la mano sustituyen a la Puerta de Baldur de salvación.
 
 Siguen vigentes del 2026-11-30: Un paso atrás cuenta, se pueden usar varios objetos y el Rebobinador no cuenta.
+
+**2026-12-03** (cambio, es lo que manda): «falta confirmación a la hora de usar objeto para contrarestar al jefe, si hago click al item lo aplica directamente pero debería aparecer la misma vista de siempre en donde dice "Usar Objeto" que es basicamente la misma en otros momentos». Un clic en la carta abre la ventana de siempre. Si el objeto puede ir a dos o más héroes, elegirlo en el tablero es la confirmación, como en el turno de un héroe.
 
 ### Estado actual
 
@@ -64,7 +66,7 @@ Siguen vigentes del 2026-11-30: Un paso atrás cuenta, se pueden usar varios obj
   - Un paso atrás: −10 a esta tirada y, después del impacto, cura al héroe (100 PV del catálogo) si sigue vivo;
   - Fragmento de luz: solo si el golpe haría caer a ese héroe;
   - los de DAI-35 que reaccionan, cuando existan.
-- [ ] **AC-5 Usar**: un clic usa el objeto al momento y lo gasta una vez. El aviso y la placa recalculan. Se pueden usar varios; los que ya no ayudan dejan de parpadear. La pausa no termina sola. Si el objeto va a un héroe y hay uno solo golpeado, va a él; con varios, parpadean en el tablero los que pueden recibirlo y se elige con un clic. Clic derecho, Esc o la misma carta cancelan sin gastar.
+- [ ] **AC-5 Usar** (cambiado el 2026-12-03; antes un clic lo usaba al momento): un clic en la carta abre la ventana «¿USAR ESTE OBJETO?» con una línea por héroe golpeado. USAR OBJETO lo gasta una vez; CANCELAR, la [X], un clic afuera o Esc lo devuelven a la mano sin gastarlo y el golpe sigue esperando. El aviso y la placa recalculan. Se pueden usar varios; los que ya no ayudan dejan de parpadear. La pausa no termina sola. Si el objeto va a un héroe y hay uno solo golpeado, va a él; con varios, parpadean en el tablero los que pueden recibirlo y se elige con un clic. Clic derecho, Esc o la misma carta cancelan sin gastar.
 - [ ] **AC-6 Aceptar**: el botón TERMINAR TURNO dice ACEPTAR durante la pausa y es lo único que deja pasar el golpe. Parpadea cuando ya no queda objeto que ayude. El daño se aplica una sola vez, con el total corregido. Un clic afuera no hace nada. Esc cancela la elección de héroe o abre el menú de pausa; nunca acepta el golpe.
 - [ ] **AC-7 Varios héroes y varias acciones**: en Juicio Encadenado sobre dos héroes hay una sola pausa y una línea por héroe; los objetos que bajan la tirada los ayudan a todos. Cada acción del Juez se evalúa por separado.
 - [ ] **AC-8 Sin restos**: al aceptar, desactivar el controlador, reiniciar, ir al menú principal o salir de Play, la velocidad vuelve a ser normal. Si el controlador se desactiva con la pausa abierta, la acción pendiente y los objetos ya usados se conservan. Al reactivarlo se presenta de nuevo el golpe, sin volver a tirar ni aplicar daño dos veces.
@@ -120,6 +122,8 @@ Propuesta de partida (la decide `/dev-story`). Orden sugerido: reglas con tests,
 - Assets/DescensoCartas3D/Scripts/Combat/CombatItemHandUI.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatItemCardUI.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatPhaseBannerUI.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatItemConfirmationUI.cs (2026-12-03)
+- Assets/DescensoCartas3D/Scripts/Combat/Vistas/CombatItemConfirmationView.cs (2026-12-03)
 - Assets/DescensoCartas3D/Scripts/Combat/CombatReactionNoticeUI.cs (nuevo)
 - Assets/DescensoCartas3D/Scripts/Combat/Vistas/CombatReactionNoticeView.cs (nuevo)
 - Assets/DescensoCartas3D/Scripts/Menus/MenuEscapeKey.cs

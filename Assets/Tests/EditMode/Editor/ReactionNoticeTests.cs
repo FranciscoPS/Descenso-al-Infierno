@@ -127,7 +127,7 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange: (12 − 10) × 10 = 20; con un solo héroe golpeado el objeto va a él
             CombatSession session = HitOnTheMage(90, CombatItemKind.StepBack);
             int healing = session.GetItemDefinition(CombatItemKind.StepBack).Healing;
-            Succeeds(session.UseReactionItem(CombatItemKind.StepBack), "Usar Un paso atrás");
+            UseOnHit(session, CombatItemKind.StepBack);
 
             // Act
             string line = Line(session, 0);

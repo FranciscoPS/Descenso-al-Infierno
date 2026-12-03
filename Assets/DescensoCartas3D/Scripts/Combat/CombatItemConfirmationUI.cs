@@ -5,7 +5,8 @@ using UnityEngine.UI;
 namespace DescensoCartas3D.Combat
 {
     /// <summary>
-    /// The "use this item?" gate. The panel is the prefab Resources/UI/ConfirmacionObjeto
+    /// The "use this item?" gate, in a hero's turn and while the Judge's hit waits for the player (DAI-37,
+    /// <see cref="CombatController.IsReactionPaused"/>). The panel is the prefab Resources/UI/ConfirmacionObjeto
     /// (<see cref="CombatItemConfirmationView"/>); this component only fills it and reads the answer.
     /// </summary>
     [DisallowMultipleComponent]
@@ -19,6 +20,7 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private CombatItemConfirmationView view;
 
         private CombatController _boundController;
+        private CombatReactionNoticeUI _notice;
         private RectTransform _root;
         private ModalDismiss _dismiss;
 
@@ -51,10 +53,12 @@ namespace DescensoCartas3D.Combat
             Unbind();
         }
 
-        public void Configure(CombatController combatController)
+        /// <summary>Sets the combat the window asks for and the notice that writes what an item does to the Judge's hit (DAI-37).</summary>
+        public void Configure(CombatController combatController, CombatReactionNoticeUI reactionNotice)
         {
             Unbind();
             controller = combatController;
+            _notice = reactionNotice;
             EnsureView();
             if (Application.isPlaying && isActiveAndEnabled)
             {
@@ -81,22 +85,25 @@ namespace DescensoCartas3D.Combat
         {
             if (view == null) return;
             CombatSession session = controller != null ? controller.Session : null;
-            CombatItemKind? pending = session?.PendingItemConfirmation;
+            BossReaction reaction = controller != null && controller.IsReactionPaused ? session.Reaction : null;
+            CombatItemKind? pending = reaction != null ? reaction.AwaitingConfirmationFor : session?.PendingItemConfirmation;
             bool visible = pending.HasValue && !session.IsTerminal;
             if (_root.gameObject.activeSelf != visible) _root.gameObject.SetActive(visible);
             if (!visible) return;
 
             CombatItemKind kind = pending.Value;
             CombatItemDefinition definition = ResolveDefinition(kind);
-            HeroCombatantState actor = session.CurrentHero;
+            BossReactionOption option = reaction?.GetOption(kind);
+            HeroCombatantState actor = reaction != null ? reaction.UserOf(option.OnlyRecipient) : session.CurrentHero;
             _root.SetAsLastSibling();
             if (view.actorText != null)
                 view.actorText.text = actor != null
                     ? $"{actor.DisplayName} · {actor.Health}/{actor.MaxHealth} PV"
-                    : "HÉROE ACTIVO";
+                    : reaction != null ? view.contraElGolpe : "HÉROE ACTIVO";
             if (view.itemNameText != null) view.itemNameText.text = definition.DisplayName.ToUpperInvariant();
             if (view.descriptionText != null) view.descriptionText.text = definition.Description;
-            if (view.impactText != null) view.impactText.text = BuildImpactText(session, kind);
+            if (view.impactText != null)
+                view.impactText.text = reaction != null ? _notice.ComposeLines(reaction, option) : BuildImpactText(session, kind);
             CombatItemCardUI itemCard = view.itemCard;
             if (itemCard != null)
             {
@@ -144,7 +151,9 @@ namespace DescensoCartas3D.Combat
         private void OnConfirm()
         {
             SetButtonsInteractable(false);
-            controller?.ConfirmItemUse();
+            if (controller == null) return;
+            if (controller.IsReactionPaused) controller.ConfirmReactionItem();
+            else controller.ConfirmItemUse();
         }
 
         /// <summary>Cancelar (también con [X], clic afuera y Escape): el objeto no se gasta.</summary>
@@ -152,7 +161,9 @@ namespace DescensoCartas3D.Combat
         {
             if (view.cancelButton != null && !view.cancelButton.interactable) return;
             SetButtonsInteractable(false);
-            controller?.CancelItemUse();
+            if (controller == null) return;
+            if (controller.IsReactionPaused) controller.CancelReactionItem();
+            else controller.CancelItemUse();
         }
 
         private void SetButtonsInteractable(bool interactable)
