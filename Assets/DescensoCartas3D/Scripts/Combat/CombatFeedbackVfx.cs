@@ -915,6 +915,22 @@ namespace DescensoCartas3D.Combat
         private readonly Dictionary<CombatantState, int> _wards = new Dictionary<CombatantState, int>();
         private readonly Dictionary<CombatantState, ChainLockActor> _locks = new Dictionary<CombatantState, ChainLockActor>();
         private int _generation;
+        // Reaction hold of the Travel beat on its way (DAI-37). The braking plan is fixed when Travel is called; its times
+        // are fractions of the flight's own time, so they do not depend on how long the flight is.
+        private ReactionHold _hold;
+        private Beat _holdBeat;
+        private float _holdStart;
+        private float _holdStopT;
+        private float _holdBrake;
+        // This component moved the presentation speed below 1, so it is the one that gives it back.
+        private bool _holdSlowed;
+
+        /// <summary>
+        /// While true, item events produce no beat: no "USA objeto" title (1.5 s) gets in between a hanging projectile and its
+        /// impact during the reaction pause. The controller turns it on for the pause and off after; <see cref="Clear"/>
+        /// turns it off. False by default: items are presented as always.
+        /// </summary>
+        public bool SuppressItemBeats { get; set; }
 
         public bool IsBusy => isActiveAndEnabled && (_current != null || _queue.Count > 0 || HasBlockingActor()
                                                       || (_announcer != null && _announcer.IsAnnouncing));
@@ -1324,10 +1340,23 @@ namespace DescensoCartas3D.Combat
             if (combatant != null && _locks.TryGetValue(combatant, out ChainLockActor chainLock) && !chainLock.Broken) chainLock.Land();
         }
 
-        /// <summary>Finish the projectile flight before the controller commits damage. No text: the impact beat carries it.</summary>
-        public IEnumerator Travel(CombatantState source, IReadOnlyList<HeroCombatantState> targets, bool charged = false)
+        /// <summary>
+        /// Finish the projectile flight before the controller commits damage. No text: the impact beat carries it.
+        /// With a <paramref name="hold"/> (DAI-37) the scene slows down in real time until the projectile hangs in the air at
+        /// <see cref="CombatPacing.ReactionStopAt"/> of its path, and it stays there until <see cref="ReactionHold.Release"/>;
+        /// the flight and this coroutine then finish while the speed comes back, so the impact lands before the ramp is over.
+        /// While the hold is held this coroutine does not end, so whoever opens the reaction UI must watch
+        /// <see cref="ReactionHold.IsHeld"/> from another routine or from Update.
+        /// Without a hold (the default) it behaves exactly as it always did.
+        /// </summary>
+        public IEnumerator Travel(CombatantState source, IReadOnlyList<HeroCombatantState> targets, bool charged = false, ReactionHold hold = null)
         {
-            if (!isActiveAndEnabled) yield break;
+            if (!isActiveAndEnabled)
+            {
+                // Nothing will play: whoever waits on the hold must not hang.
+                if (hold != null) hold.State = ReactionHoldState.Done;
+                yield break;
+            }
             EnsureView();
             int generation = _generation;
             float travel = charged ? CombatPacing.Travel * 1.4f : CombatPacing.Travel;
@@ -1361,10 +1390,22 @@ namespace DescensoCartas3D.Combat
                 });
             };
             Enqueue(beat);
+            if (hold != null) BeginHold(hold, beat, source, travel);
             _lastTravelSource = source;
             _lastTravelCharged = charged;
             _lastTravelAt = float.MaxValue;
-            while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+            try
+            {
+                while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+            }
+            finally
+            {
+                // A hold still resuming when the beat ends finishes its ramp in LateUpdate: the impact lands while the speed is
+                // coming back. Any other end of this coroutine (the beat did not finish, the component was disabled or cleared)
+                // gives the speed back now. Stopping it from outside does not run this block: whoever does it calls Clear, as
+                // the controller's OnDisable does.
+                if (hold != null && !(beat.Finished && hold.State == ReactionHoldState.Resuming)) EndHold(hold);
+            }
             _lastTravelAt = _clock;
         }
 
@@ -1488,7 +1529,9 @@ namespace DescensoCartas3D.Combat
                     if (combatEvent.Target != null) _wards[combatEvent.Target] = combatEvent.Amount;
                     break;
                 case CombatEventType.Chain: EnqueueChain(combatEvent); break;
-                case CombatEventType.Item: EnqueueItem(combatEvent); break;
+                case CombatEventType.Item:
+                    if (!SuppressItemBeats) EnqueueItem(combatEvent);
+                    break;
                 case CombatEventType.Victory:
                 case CombatEventType.Defeat: EnqueueOutcome(combatEvent); break;
             }
@@ -1508,10 +1551,15 @@ namespace DescensoCartas3D.Combat
             if (active) PerformanceFrameBudget.RequestFullRate(1f);
         }
 
-        /// <summary>Cancel presentation without undoing any resolved game events.</summary>
+        /// <summary>
+        /// Cancel presentation without undoing any resolved game events. Also ends a reaction hold (the presentation speed goes
+        /// back to 1 and the hold is Done) and turns <see cref="SuppressItemBeats"/> off.
+        /// </summary>
         public void Clear()
         {
             _generation++;
+            EndHold();
+            SuppressItemBeats = false;
             for (int i = 0; i < _actors.Count; i++) _actors[i].Dispose(this);
             _actors.Clear();
             _labels.Clear();
@@ -1551,8 +1599,14 @@ namespace DescensoCartas3D.Combat
         // --------------------------------------------------------------- playback
         private void LateUpdate()
         {
-            if (_root == null) return;
-            float delta = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            if (_root == null)
+            {
+                EndHold();
+                return;
+            }
+            // The presentation clock follows the presentation speed: today's clamp times the speed, so at speed 1 it is the
+            // same number as before. The hit-stop freeze works as it always did.
+            float delta = CombatPresentationSpeed.Delta(Time.unscaledDeltaTime);
             if (_hitStop > 0f)
             {
                 _hitStop -= delta;
@@ -1560,7 +1614,11 @@ namespace DescensoCartas3D.Combat
             }
             _clock += delta;
             bool active = _current != null || _queue.Count > 0 || _actors.Count > 0 || _threat > 0.001f || _threatTarget > 0f;
-            if (!active) return;
+            if (!active)
+            {
+                StepHold(Mathf.Min(Time.unscaledDeltaTime, 0.1f));
+                return;
+            }
             bool needsFullRate = _current != null || _queue.Count > 0 || _threat > 0.001f || _threatTarget > 0f;
             for (int i = 0; i < _actors.Count && !needsFullRate; i++)
                 needsFullRate = _actors[i].NeedsFullRate(_clock);
@@ -1591,6 +1649,118 @@ namespace DescensoCartas3D.Combat
                 _flash.enabled = _flashColor.a > 0.003f;
                 _flash.color = _flashColor;
             }
+            // Last: the speed it sets is for the NEXT frame. This frame's _clock (above) and the projectile's Time.deltaTime were
+            // both advanced with the speed of the frame that just ended, so the beat and the flight stay in lockstep.
+            StepHold(Mathf.Min(Time.unscaledDeltaTime, 0.1f));
+        }
+
+        /// <summary>
+        /// Binds <paramref name="hold"/> to the flight of <paramref name="beat"/> and fixes its braking plan (DAI-37). The stop is
+        /// asked for as a fraction of the PATH, and the projectile flies along the <c>avance</c> curve of its prefab (slow start,
+        /// fast end), so the plan first finds the fraction of the flight TIME where that curve reaches it; the math is in
+        /// <see cref="ReactionSlowMotion"/>. A hold released before the flight started never slows anything.
+        /// </summary>
+        private void BeginHold(ReactionHold hold, Beat beat, CombatantState source, float travel)
+        {
+            if (hold.State != ReactionHoldState.Waiting) return;
+            if (_hold != null) EndHold();
+            VfxProyectil prefab = _catalog != null ? AttackFor(_catalog, source)?.proyectil : null;
+            AnimationCurve path = prefab != null ? prefab.avance : null;
+            _holdStopT = ReactionSlowMotion.TimeAtProgress(path, CombatPacing.ReactionStopAt);
+            _holdBrake = ReactionSlowMotion.BrakeSeconds(travel, _holdStopT, CombatPacing.ReactionSlowSeconds);
+            _holdStart = ReactionSlowMotion.BrakeStart(travel, _holdStopT, _holdBrake);
+            hold.Speed = 1f;
+            _hold = hold;
+            _holdBeat = beat;
+        }
+
+        /// <summary>
+        /// One frame of the reaction hold. The ramps are measured in REAL time (<paramref name="realDelta"/>, clamped like every
+        /// clock); the flight is counted with the projectile's own delta (<c>Time.deltaTime</c>), see below. Waiting until its
+        /// beat is on screen and the flight reaches the start of the braking; Slowing along
+        /// <see cref="ReactionSlowMotion.BrakingSpeed"/> until the braking time is over (or the flight reaches the stop point,
+        /// whichever comes first, so a long frame cannot carry the projectile past it by more than that one frame); Held at speed
+        /// 0 until <see cref="ReactionHold.Release"/>; Resuming along <see cref="ReactionSlowMotion.ResumingSpeed"/> (it may
+        /// outlast the beat: the impact lands while the speed is coming back); Done. Each ramp is sampled at the middle of the
+        /// frame about to start (elapsed + half a frame), which keeps the area under the ramp, and so the stop point, exact.
+        /// </summary>
+        private void StepHold(float realDelta)
+        {
+            ReactionHold hold = _hold;
+            if (hold == null) return;
+            Beat beat = _holdBeat;
+            ReactionHoldState state = hold.State;
+            // Over: released before slowing anything, or its beat ended or was cleared without the hold getting to resume.
+            if (state == ReactionHoldState.Done || beat == null || (beat.Finished && state != ReactionHoldState.Resuming))
+            {
+                EndHold();
+                return;
+            }
+            // Behind other beats in the queue: nothing changes until its flight is on screen.
+            if (!beat.Started) return;
+
+            // The flight is counted with the very delta the projectile moves with (Time.deltaTime, already scaled by the speed),
+            // not with the beat's clock: a long frame makes that clock lag behind the projectile (it clamps its delta to 0.1 s),
+            // and the hold has to stop the projectile, not the beat. The frame the beat starts in is not flight yet: the
+            // projectile is born at the end of it and first moves in the next one.
+            if (hold.Flight < 0f) hold.Flight = 0f;
+            else hold.Flight += Time.deltaTime;
+            float flight = hold.Flight;
+            if (state == ReactionHoldState.Waiting)
+            {
+                float start = _holdStart * beat.Duration;
+                if (flight < start) return;
+                // Frames are discrete: the flight passes the start point by a hair, and that hair is braking already due.
+                hold.State = state = ReactionHoldState.Slowing;
+                hold.Elapsed = flight - start;
+            }
+            else if (state != ReactionHoldState.Held) hold.Elapsed += realDelta;
+
+            PerformanceFrameBudget.RequestFullRate();
+            float speed;
+            if (state == ReactionHoldState.Slowing)
+            {
+                if (hold.Elapsed >= _holdBrake || flight >= _holdStopT * beat.Duration)
+                {
+                    hold.State = ReactionHoldState.Held;
+                    speed = 0f;
+                }
+                else speed = ReactionSlowMotion.BrakingSpeed(hold.Elapsed + 0.5f * realDelta, _holdBrake);
+            }
+            else if (state == ReactionHoldState.Held) speed = 0f;
+            else
+            {
+                float resume = CombatPacing.ReactionResumeSeconds;
+                if (hold.Elapsed >= ReactionSlowMotion.ResumingSeconds(resume, hold.From))
+                {
+                    EndHold();
+                    return;
+                }
+                speed = ReactionSlowMotion.ResumingSpeed(hold.Elapsed + 0.5f * realDelta, resume, hold.From);
+            }
+            hold.Speed = speed;
+            if (speed < 1f) _holdSlowed = true;
+            CombatPresentationSpeed.Set(speed);
+        }
+
+        /// <summary>Ends the hold now being driven (see <see cref="EndHold(ReactionHold)"/>).</summary>
+        private void EndHold() => EndHold(_hold);
+
+        /// <summary>
+        /// Marks <paramref name="hold"/> Done, so nobody waiting on it hangs. If it is the one being driven it is released from
+        /// this component and, when this component had slowed the presentation, the speed goes back to 1. Safe to call twice.
+        /// </summary>
+        private void EndHold(ReactionHold hold)
+        {
+            if (hold == null) return;
+            hold.State = ReactionHoldState.Done;
+            hold.Speed = 1f;
+            if (hold != _hold) return;
+            _hold = null;
+            _holdBeat = null;
+            if (!_holdSlowed) return;
+            _holdSlowed = false;
+            CombatPresentationSpeed.Restore();
         }
 
         /// <summary>Full-screen flash of this frame: the strongest request wins.</summary>

@@ -39,6 +39,49 @@ namespace DescensoCartas3D.Tests.EditMode
             => new BossDefinition("jefe_prueba", "Jefe de prueba", health, new DiceSpec(2, 8), "Golpe", chargedStrikeInterval, chainTargets, phases);
 
         /// <summary>
+        /// Un jefe sin fases como <see cref="PassiveBoss"/> pero con 3d8 de ataque: con las caras fijadas a mano
+        /// (<see cref="ThrowJudge"/>) el golpe puede valer de 3 a 24 (×10 = de 30 a 240).
+        /// </summary>
+        public static BossDefinition HittingBoss(int chargedStrikeInterval = 1000, int chainTargets = 1, int health = 10000)
+            => new BossDefinition("jefe_prueba", "Jefe de prueba", health, new DiceSpec(3, 8), "Golpe", chargedStrikeInterval, chainTargets);
+
+        /// <summary>
+        /// Deja en la mano exactamente estos objetos (uno de cada, sin repetir). Toma el inventario privado de la sesión
+        /// por reflexión, igual que <see cref="KeepStartingItems"/> toma el catálogo, y no toca el catálogo: los números de
+        /// los objetos (Fragmento de luz, Un paso atrás) se siguen leyendo de él.
+        /// </summary>
+        public static void SetHand(CombatSession session, params CombatItemKind[] kinds)
+        {
+            System.Reflection.FieldInfo field = typeof(CombatSession).GetField("_inventory",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var inventory = (CombatInventory)field.GetValue(session);
+            inventory.Clear();
+            for (int i = 0; i < kinds.Length; i++) inventory.Add(kinds[i]);
+        }
+
+        /// <summary>
+        /// Prepara la siguiente acción del Juez y fija las caras de su tirada física, sin resolverla. Exige una sesión
+        /// creada con dados físicos del jefe. Devuelve la acción pendiente.
+        /// </summary>
+        public static PendingBossAction ThrowJudge(CombatSession session, params int[] faces)
+        {
+            Succeeds(session.PrepareNextBossAction(), "Preparar la acción del jefe");
+            PendingBossAction pending = session.PendingBossAction;
+            Assert.That(pending, Is.Not.Null, "No hay una acción pendiente del jefe.");
+            Assert.That(pending.Roll, Is.Not.Null, "La acción del jefe no tiene tirada.");
+            Assert.That(session.CompletePhysicalBossRoll(pending, pending.Roll.Revision, faces), Is.True,
+                "No se pudieron fijar las caras de la tirada del jefe.");
+            return pending;
+        }
+
+        /// <summary>Deja caer el golpe pendiente del Juez: acepta la reacción si está abierta y resuelve la acción.</summary>
+        public static void LandHit(CombatSession session)
+        {
+            if (session.IsBossReactionOpen) Succeeds(session.AcceptBossReaction(), "Aceptar el golpe");
+            Succeeds(session.ResolvePendingBossAction(session.PendingBossAction), "Resolver el golpe del jefe");
+        }
+
+        /// <summary>
         /// Inicia la sesión y acepta las tres ofertas iniciales (opción 0), de modo que la sesión
         /// devuelta está en <see cref="CombatPhase.PlayerAction"/> con el héroe más veloz activo.
         /// </summary>
@@ -48,13 +91,15 @@ namespace DescensoCartas3D.Tests.EditMode
             BossDefinition boss,
             IRandomSource random = null,
             ICombatSpatialService spatial = null,
-            IRandomSource rewardRandom = null)
+            IRandomSource rewardRandom = null,
+            bool physicalBossRolls = false)
         {
             var session = new CombatSession(
                 catalog,
                 spatial ?? new EmptyBoard(),
                 random ?? new MinRandom(),
-                rewardRandom: rewardRandom ?? new MinRandom());
+                rewardRandom: rewardRandom ?? new MinRandom(),
+                physicalBossRolls: physicalBossRolls);
             CombatCommandResult started = session.Start(heroes, new BossCombatantState(boss));
             Assert.That(started.Succeeded, Is.True, "La sesión no inició: " + started.Error);
             AcceptRewards(session);

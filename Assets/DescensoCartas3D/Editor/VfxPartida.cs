@@ -383,6 +383,7 @@ namespace DescensoCartas3D.EditorTools
             int cuadro = 0;
             while (cuadro < 18 && Time.time - inicio < 14f)
             {
+                AceptarGolpe(controlador);
                 BossCombatantState juez = controlador.Session.Boss;
                 bool enFase = juez != null && juez.PhaseIndex >= 0;
                 if (enFase && _fase == "sin provocar") _fase = "provocada";
@@ -402,6 +403,7 @@ namespace DescensoCartas3D.EditorTools
             int cuadro = 0;
             while (controlador.Session.Phase == CombatPhase.BossTurn || controlador.IsPresentationBusy)
             {
+                AceptarGolpe(controlador);
                 if (Time.time - inicio > 30f) break;
                 if (Time.time - inicio > cuadro * 0.6f + 1.2f && cuadro < 14) BelmontBatch.Capture($"vj_{turno + 1}_juez_{++cuadro:00}");
                 if (!controlador.IsPresentationBusy && controlador.Session.Phase == CombatPhase.ItemReward) controlador.AcceptItemReward(0);
@@ -409,11 +411,22 @@ namespace DescensoCartas3D.EditorTools
             }
         }
 
+        /// <summary>
+        /// DAI-37: si un objeto de la mano mejora el golpe del Juez, el juego se queda parado hasta que alguien lo acepta.
+        /// Aquí nadie juega objetos: se acepta al momento. Con el juego parado <c>Time.time</c> no avanza, así que sin esto los
+        /// límites de tiempo de estos bucles no saltarían nunca.
+        /// </summary>
+        private static void AceptarGolpe(CombatController controlador)
+        {
+            if (controlador.IsReactionPaused) controlador.AcceptReaction();
+        }
+
         private static IEnumerator Esperar(CombatController controlador, float segundos)
         {
             float limite = Time.realtimeSinceStartup + segundos;
             while (controlador.IsPresentationBusy || controlador.Session.Phase == CombatPhase.ItemReward)
             {
+                AceptarGolpe(controlador);
                 if (!controlador.IsPresentationBusy && controlador.Session.Phase == CombatPhase.ItemReward) controlador.AcceptItemReward(0);
                 if (Time.realtimeSinceStartup > limite) throw new TimeoutException("Presentación");
                 yield return null;

@@ -208,9 +208,18 @@ namespace DescensoCartas3D.Combat
         /// confirmation shows before it is used. The roll's own rule, so no view multiplies on its own.
         /// </summary>
         public int ProjectTotal(int extraModifier = 0, int extraFactor = 1)
+            => ProjectTotal(extraModifier, 0, 0, extraFactor);
+
+        /// <summary>
+        /// The one formula every projection goes through (DAI-37): what this roll would total with one more modifier, one
+        /// more minimum (the subtotal never goes below the larger of the two minimums), one more sum on the multiplier and
+        /// one more factor, without changing it. <see cref="Total"/>, <see cref="TotalWithMultiplierSum"/> and the
+        /// Judge's pending hit (its preview and its real resolution) all read it, so they cannot drift.
+        /// </summary>
+        public int ProjectTotal(int extraModifier, int extraMinimum, int extraMultiplierSum, int extraFactor = 1)
         {
-            int adjusted = Mathf.Max(_minimum, Subtotal + extraModifier);
-            int multiplier = Mathf.Max(1, (_baseMultiplier + _multiplierSum) * _multiplierFactor * Mathf.Max(1, extraFactor));
+            int adjusted = Mathf.Max(Mathf.Max(_minimum, extraMinimum), Subtotal + extraModifier);
+            int multiplier = Mathf.Max(1, (_baseMultiplier + _multiplierSum + extraMultiplierSum) * _multiplierFactor * Mathf.Max(1, extraFactor));
             return Mathf.Max(0, adjusted * multiplier);
         }
 
@@ -219,7 +228,7 @@ namespace DescensoCartas3D.Combat
         /// shared by several heroes, and a Guardia only changes its own hero's part. Never below ×1.
         /// </summary>
         public int TotalWithMultiplierSum(int extraSum)
-            => Mathf.Max(0, AdjustedSubtotal * MultiplierWithSum(extraSum));
+            => ProjectTotal(0, 0, extraSum);
 
         /// <summary>The multiplier this roll would have with an extra sum on it, never below ×1.</summary>
         public int MultiplierWithSum(int extraSum)
@@ -623,6 +632,10 @@ namespace DescensoCartas3D.Combat
         public bool PreventedByImmunity { get; }
         public bool DeathPrevented { get; }
         public bool Died { get; }
+        /// <summary>The target's health once the hit has landed (DAI-37: what a preview reads, and what <see cref="DamageResolver.Apply"/> writes).</summary>
+        public int HealthAfter { get; }
+        /// <summary>The target's shield once the hit has landed.</summary>
+        public int ShieldAfter { get; }
 
         public DamageResult(
             int requested,
@@ -630,7 +643,9 @@ namespace DescensoCartas3D.Combat
             int healthLost,
             bool preventedByImmunity,
             bool deathPrevented,
-            bool died)
+            bool died,
+            int healthAfter = 0,
+            int shieldAfter = 0)
         {
             Requested = requested;
             Absorbed = absorbed;
@@ -638,41 +653,65 @@ namespace DescensoCartas3D.Combat
             PreventedByImmunity = preventedByImmunity;
             DeathPrevented = deathPrevented;
             Died = died;
+            HealthAfter = healthAfter;
+            ShieldAfter = shieldAfter;
         }
     }
 
     internal static class DamageResolver
     {
-        public static DamageResult Apply(CombatantState target, int amount, DamageType type)
+        /// <summary>
+        /// What a hit does to a combatant in the given state, without touching anything: the one computation behind both
+        /// <see cref="Apply"/> and every preview (DAI-37), so they cannot drift. The ward and its health are arguments, not
+        /// read from a target, so a preview can ask what a ward that has not been granted yet would do.
+        /// </summary>
+        public static DamageResult Evaluate(
+            int health, int shield, bool immune, bool hasDeathWard, int deathWardHealth, int amount, DamageType type)
         {
-            if (target == null || !target.IsAlive || amount <= 0)
-                return new DamageResult(Mathf.Max(0, amount), 0, 0, false, false, false);
+            if (health <= 0 || amount <= 0)
+                return new DamageResult(Mathf.Max(0, amount), 0, 0, false, false, false, health, shield);
 
-            if (target.IsDamageImmune)
-                return new DamageResult(amount, 0, 0, true, false, false);
+            if (immune)
+                return new DamageResult(amount, 0, 0, true, false, false, health, shield);
 
-            int absorbed = type == DamageType.True ? 0 : Mathf.Min(target.Shield, amount);
-            if (absorbed > 0) target.SetShield(target.Shield - absorbed);
-            int healthDamage = amount - absorbed;
-            int nextHealth = target.Health - healthDamage;
+            int absorbed = type == DamageType.True ? 0 : Mathf.Min(shield, amount);
+            int nextHealth = health - (amount - absorbed);
             bool deathPrevented = false;
 
-            if (nextHealth <= 0 && target.TryConsumeDeathWard(out int healthOnSave))
+            if (nextHealth <= 0 && hasDeathWard)
             {
-                nextHealth = healthOnSave;
+                nextHealth = deathWardHealth;
                 deathPrevented = true;
             }
 
-            int previousHealth = target.Health;
-            target.SetHealth(nextHealth);
+            nextHealth = Mathf.Max(0, nextHealth);
             return new DamageResult(
                 amount,
                 absorbed,
                 // A ward can leave a hero with more health than the blow found (Fragmento de luz: 10 PV): that is no loss.
-                Mathf.Max(0, previousHealth - target.Health),
+                Mathf.Max(0, health - nextHealth),
                 false,
                 deathPrevented,
-                previousHealth > 0 && !target.IsAlive);
+                nextHealth <= 0,
+                nextHealth,
+                shield - absorbed);
+        }
+
+        /// <summary>What a hit would do to <paramref name="target"/> as it is now; the target is not changed (no shield spent, no ward consumed).</summary>
+        public static DamageResult Preview(CombatantState target, int amount, DamageType type)
+            => Evaluate(target.Health, target.Shield, target.IsDamageImmune, target.HasDeathWard, target.DeathWardHealth, amount, type);
+
+        public static DamageResult Apply(CombatantState target, int amount, DamageType type)
+        {
+            if (target == null) return new DamageResult(Mathf.Max(0, amount), 0, 0, false, false, false);
+
+            DamageResult result = Preview(target, amount, type);
+            if (!target.IsAlive || amount <= 0 || result.PreventedByImmunity) return result;
+
+            if (result.Absorbed > 0) target.SetShield(result.ShieldAfter);
+            if (result.DeathPrevented) target.TryConsumeDeathWard(out _);
+            target.SetHealth(result.HealthAfter);
+            return result;
         }
 
         public static int Heal(CombatantState target, int amount)

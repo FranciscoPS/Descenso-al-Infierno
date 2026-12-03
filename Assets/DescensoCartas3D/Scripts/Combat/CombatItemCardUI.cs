@@ -56,6 +56,18 @@ namespace DescensoCartas3D.Combat
         [Tooltip("Opacidad del velo: mínima y máxima del latido.")]
         [SerializeField] private Vector2 selectionWashAlpha = new Vector2(0.12f, 0.24f);
 
+        [Header("Carta que mejora el golpe del Juez (DAI-37)")]
+        [Tooltip("Halo alrededor de la carta que se puede usar en la reacción: parpadea hasta que se usa o se acepta el golpe.")]
+        [SerializeField] private Graphic reactionHalo;
+        [Tooltip("Velo sobre la placa de esa carta: parpadea con el halo.")]
+        [SerializeField] private Graphic reactionWash;
+        [Tooltip("Parpadeos por segundo.")]
+        [SerializeField, Range(0.2f, 6f)] private float reactionBlinkRate = 1.8f;
+        [Tooltip("Opacidad del halo: mínima y máxima del parpadeo. Con el cursor encima se queda en la máxima.")]
+        [SerializeField] private Vector2 reactionHaloAlpha = new Vector2(0.1f, 1f);
+        [Tooltip("Opacidad del velo: mínima y máxima del parpadeo. Con el cursor encima se queda en la mínima, para leer la carta.")]
+        [SerializeField] private Vector2 reactionWashAlpha = new Vector2(0f, 0.3f);
+
         private CombatItemCardMotionUI _motion;
         private CombatItemDefinition _definition;
         private Action<CombatItemCardUI> _clickHandler;
@@ -69,6 +81,8 @@ namespace DescensoCartas3D.Combat
         private bool _interactable = true;
         private bool _selected;
         private float _selectedAt;
+        private bool _reactionAvailable;
+        private float _reactionSince;
         private bool _hasDefinitionBinding;
         private bool _resolved;
 
@@ -159,11 +173,31 @@ namespace DescensoCartas3D.Combat
             PulseSelection();
         }
 
+        /// <summary>
+        /// DAI-37: the card improves the Judge's hit that waits and can be used on it. Its own halo and veil (from the prefab)
+        /// blink; with the pointer on it they stay still, so the card can be read.
+        /// </summary>
+        public void SetReactionAvailable(bool available)
+        {
+            if (_reactionAvailable == available) return;
+            _reactionAvailable = available;
+            _reactionSince = Time.unscaledTime;
+            PulseReaction();
+        }
+
         private void Update()
         {
-            if (!_selected) return;
-            PulseSelection();
+            if (!_selected && !_reactionAvailable) return;
+            if (_selected) PulseSelection();
+            if (_reactionAvailable) PulseReaction();
             PerformanceFrameBudget.RequestFullRate(0.1f);
+        }
+
+        private void PulseReaction()
+        {
+            float wave = 0.5f + 0.5f * Mathf.Cos((Time.unscaledTime - _reactionSince) * reactionBlinkRate * Mathf.PI * 2f);
+            SetLayer(reactionHalo, _reactionAvailable, _hovered ? reactionHaloAlpha.y : Mathf.Lerp(reactionHaloAlpha.x, reactionHaloAlpha.y, wave));
+            SetLayer(reactionWash, _reactionAvailable, _hovered ? reactionWashAlpha.x : Mathf.Lerp(reactionWashAlpha.x, reactionWashAlpha.y, wave));
         }
 
         private void PulseSelection()

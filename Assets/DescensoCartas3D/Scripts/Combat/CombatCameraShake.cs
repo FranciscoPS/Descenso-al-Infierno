@@ -29,6 +29,7 @@ namespace DescensoCartas3D.Combat
         private float _punchDuration;
         private float _punchElapsed;
         private float _seed;
+        private float _noiseTime;
 
         /// <summary>Scales every shake and punch; 0 turns them off (camera motion accessibility setting).</summary>
         public float Intensity { get; set; } = 1f;
@@ -130,7 +131,7 @@ namespace DescensoCartas3D.Combat
         private void LateUpdate()
         {
             if (!_active || _driven) return;
-            float delta = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            float delta = CombatPresentationSpeed.Delta(Time.unscaledDeltaTime);
             Advance(delta, out Vector3 offset, out Quaternion rotation, out float punch);
             transform.localPosition = _basePosition + _baseRotation * offset;
             transform.localRotation = _baseRotation * rotation;
@@ -143,7 +144,10 @@ namespace DescensoCartas3D.Combat
             PerformanceFrameBudget.RequestFullRate();
 
             float shake = _trauma * _trauma;
-            float time = Time.unscaledTime * Frequency;
+            // The noise runs on the same (presentation-speed scaled) delta as the decay: a frozen presentation holds one fixed
+            // offset instead of jittering, and at speed 1 it advances at the same rate as the real clock did.
+            _noiseTime += delta * Frequency;
+            float time = _noiseTime;
             float x = (Mathf.PerlinNoise(_seed, time) * 2f - 1f) * shake;
             float y = (Mathf.PerlinNoise(_seed + 31f, time) * 2f - 1f) * shake;
             float roll = (Mathf.PerlinNoise(_seed + 67f, time) * 2f - 1f) * shake;

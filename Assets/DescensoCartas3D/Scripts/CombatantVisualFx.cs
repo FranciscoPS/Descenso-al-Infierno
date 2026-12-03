@@ -144,7 +144,8 @@ namespace DescensoCartas3D
         private void LateUpdate()
         {
             if (!_moving && !_flashing && !_colorDirty && _tintWeight == _tintTarget) return;
-            float delta = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            // Real-time clock scaled by the presentation speed (1 = as before): flash, hop, lunge and shake slow down with the scene.
+            float delta = DescensoCartas3D.Combat.CombatPresentationSpeed.Delta(Time.unscaledDeltaTime);
             UpdateColors(delta);
             UpdateMotion(delta);
         }

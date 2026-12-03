@@ -96,9 +96,14 @@ namespace DescensoCartas3D.Combat
             if (!visible) return;
             bool busy = controller != null && controller.IsPresentationBusy;
             string title = BuildTitle(session);
-            string instruction = busy && session != null && !session.IsTerminal
-                ? "Resolviendo…"
-                : BuildInstruction(session);
+            string instruction;
+            // DAI-37: the Judge's hit waits for the player. The presentation is still busy, but nothing is resolving.
+            if (controller != null && controller.IsReactionPaused)
+                instruction = session.Reaction.AwaitingHeroFor.HasValue
+                    ? "Haz clic en un héroe que parpadea."
+                    : "Usa un objeto o acepta el golpe.";
+            else if (busy && session != null && !session.IsTerminal) instruction = "Resolviendo…";
+            else instruction = BuildInstruction(session);
             string message = title + "\n" + instruction;
             if (!force && message == _lastMessage) return;
 

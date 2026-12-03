@@ -38,7 +38,7 @@ Del feedback de playtest del 2026-11-28:
 
 Del feedback de Francisco del 2026-11-30 (el resto de ese feedback está en el épico *Dados, multiplicadores y objetos*, DAI-32):
 
-- DAI-41 — Cerrar ventanas con clic afuera y con un botón [X] → `story-001-dai-41-cerrar-ventanas-con-x.md` (Complete). Va antes de DAI-37, que usa su cierre.
+- DAI-41 — Cerrar ventanas con clic afuera y con un botón [X] → `story-001-dai-41-cerrar-ventanas-con-x.md` (Complete). Va antes de DAI-37, que usa su regla de Esc.
 - DAI-42 — Marcas de umbral en la barra de vida del Juez → `story-002-dai-42-marcas-en-la-barra-del-juez.md` (Ready)
 
 Del feedback de Francisco del 2026-12-02:

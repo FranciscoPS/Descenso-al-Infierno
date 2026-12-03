@@ -7,7 +7,7 @@
 > **Type**: Integration
 > **Estimate**: L
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-11-30
+> **Last Updated**: 2026-12-02
 
 ## Context
 
@@ -36,13 +36,13 @@ Decisiones del mismo día: la lista, los nombres y los valores de la tabla. Por 
 |---|---|---|
 | Cáliz de ira | Puerta de Baldur, tirada propia | +5 al multiplicador de la tirada (×10 → ×15) |
 | Corona de espinas | Puerta de Baldur, tirada propia | Factor ×3 del multiplicador. El héroe que tira pierde 30 PV (daño verdadero) al aceptar. No se puede usar con 30 PV o menos |
-| Grillete del Juez | Mano, o salvación (DAI-37) | −5 al multiplicador de la próxima tirada del Juez (×10 → ×5) |
+| Grillete del Juez | Mano, o reacción (DAI-37) | −5 al multiplicador de la próxima tirada del Juez (×10 → ×5) |
 | Moneda de Caronte | Puerta de Baldur, tirada propia | La tirada no baja de la mitad de su máximo (1d10: mínimo 5 antes del multiplicador) |
 | Giro del destino | Puerta de Baldur, tirada propia | El dado más bajo muestra su cara opuesta (lados + 1 − cara: en un d10, el 1 pasa a 10) |
-| Velo de ceniza | Mano, o salvación | El héroe elegido no recibe daño del próximo golpe del Juez |
-| Sangre bendita | Mano, o salvación | Cura 60 PV al héroe elegido; puede pasar del máximo |
-| Escudo de huesos | Mano, o salvación | 40 de escudo a todos los héroes vivos |
-| Chivo expiatorio | Mano, o salvación | El próximo ataque normal del Juez cae sobre el héroe que elijas |
+| Velo de ceniza | Mano, o reacción | El héroe elegido no recibe daño del próximo golpe del Juez |
+| Sangre bendita | Mano, o reacción | Cura 60 PV al héroe elegido; puede pasar del máximo |
+| Escudo de huesos | Mano, o reacción | 40 de escudo a todos los héroes vivos |
+| Chivo expiatorio | Mano, o reacción | El próximo ataque normal del Juez cae sobre el héroe que elijas |
 | Reloj de arena | Mano | La habilidad del héroe activo queda lista al instante |
 
 ### Estado actual
@@ -72,6 +72,7 @@ Decisiones del mismo día: la lista, los nombres y los valores de la tabla. Por 
 - [ ] **AC-6 Lectura**: cada objeto tiene nombre, descripción corta y carta con el mismo marco que las demás, con su pictograma. Lo que deja pendiente (Velo, Chivo, Grillete) se ve en la placa del héroe o del Juez.
 - [ ] **AC-7 Inspector**: los valores (+5, ×3, 30 PV, −5, 60, 40) se editan en el catálogo.
 - [ ] **AC-8 Tests**: cada objeto tiene tests EditMode de su regla, y los existentes siguen en verde.
+- [ ] **AC-9 Reacción**: Grillete del Juez, Velo de ceniza, Sangre bendita, Escudo de huesos y Chivo expiatorio se usan también en la reacción de DAI-37, cuando ayudan. Chivo expiatorio cambia el objetivo del golpe pendiente (solo en ataques normales y si hay otro héroe vivo), y el aviso dice si el elegido caería.
 
 ---
 
@@ -92,7 +93,7 @@ Propuesta de partida (la decide `/dev-story`):
    - Sangre y Escudo de huesos: efectos `Heal` y `Shield` fijos.
    - Reloj: pone la recarga del héroe activo a 0.
 4. **Vista.** Carta (`CartaObjeto.prefab`, `CombatItemCardUI`) con pictograma por tipo (`CombatVfxIcons`; si falta alguno, se pinta igual que los demás), marcas de placa y anuncios en `CombatFeedbackVfx`.
-5. **Salvación.** Que cada objeto defensivo pueda decir si salva a un héroe frente a un daño dado (por ejemplo, un `PreviewRescue`). Lo usará DAI-37; aquí basta con dejarlo preparado y probado.
+5. **Reacción.** Los cinco objetos de AC-9 se enganchan a la de DAI-37: cada comportamiento dice si ayuda frente a un golpe y qué le hace. El parpadeo, el aviso y ACEPTAR ya existen.
 6. **README.** Tabla de objetos.
 
 ---
@@ -100,7 +101,7 @@ Propuesta de partida (la decide `/dev-story`):
 ## Out of Scope
 
 - DAI-36: elegir dos objetos por umbral.
-- DAI-37: usar objetos en la Puerta de Baldur de salvación.
+- DAI-37: la reacción en sí (cámara lenta, aviso y mano). Aquí solo se enganchan cinco objetos.
 - Arte ilustrado de las cartas nuevas.
 
 ---
@@ -141,6 +142,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
   - Chivo manda el ataque al héroe elegido aunque el azar diga otro.
   - Reloj deja la recarga en 0.
 - **AC-4** (Play Mode): Sangre bendita se da desde el tablero y la placa suma 60. Escudo de huesos pide confirmación y da 40 de escudo a los tres.
+- **AC-9** (EditMode): cada uno de los cinco ayuda o no frente a un golpe dado. Chivo expiatorio manda el golpe pendiente a otro héroe y el daño se aplica una vez.
 
 ---
 
@@ -158,5 +160,5 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 ## Dependencies
 
-- Depends on: `production/epics/dados-y-objetos/story-001-dai-33-escala-x10-y-multiplicador.md`
-- Unlocks: `production/epics/dados-y-objetos/story-004-dai-36-dos-objetos-por-umbral.md`, `story-005-dai-37-salvacion-ante-golpe-letal.md`
+- Depends on: `production/epics/dados-y-objetos/story-001-dai-33-escala-x10-y-multiplicador.md`, `production/epics/dados-y-objetos/story-005-dai-37-salvacion-ante-golpe-letal.md` (la reacción donde se enganchan cinco objetos)
+- Unlocks: `production/epics/dados-y-objetos/story-004-dai-36-dos-objetos-por-umbral.md`

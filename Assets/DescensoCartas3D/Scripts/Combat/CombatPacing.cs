@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace DescensoCartas3D.Combat
 {
@@ -78,6 +79,14 @@ namespace DescensoCartas3D.Combat
         [Tooltip("Pausa tras el último aterrizaje para ver dónde cayó cada carta.")]
         [Min(0f)] public float quakeLandHold = 1f;
 
+        [Header("Reacción al golpe del Juez")]
+        [Tooltip("Segundos de tiempo real que tarda todo en frenar, desde la velocidad normal hasta quedar quieto, mientras el proyectil del Juez vuela hacia el héroe. Si el vuelo es demasiado corto para tanto freno, se acorta solo.")]
+        [Min(0.1f)] public float reactionSlowSeconds = 0.8f;
+        [Tooltip("Segundos de tiempo real que tarda todo en volver a la velocidad normal cuando el jugador acepta el golpe.")]
+        [Min(0.05f)] public float reactionResumeSeconds = 0.35f;
+        [Tooltip("Punto del CAMINO del proyectil donde queda suspendido en el aire, en proporción a la distancia hasta el héroe (0,8 = al 80 % del trayecto, cerca del héroe). Se mide sobre el camino y no sobre el tiempo de vuelo: el proyectil arranca despacio y llega rápido, así que el 80 % del tiempo es solo el 63 % del camino.")]
+        [Range(0.3f, 0.95f)] public float reactionStopAt = 0.8f;
+
         public void Apply()
         {
             CombatPacing.Apply(this);
@@ -112,6 +121,12 @@ namespace DescensoCartas3D.Combat
         public static int QuakeFlips { get; private set; } = 2;
         public static int QuakeSpins { get; private set; } = 1;
         public static float QuakeLandHold { get; private set; } = 1f;
+        /// <summary>Real seconds the scene takes to brake to a standstill while the Judge's projectile flies (DAI-37).</summary>
+        public static float ReactionSlowSeconds { get; private set; } = 0.8f;
+        /// <summary>Real seconds the scene takes to get back to normal speed when the player accepts the strike (DAI-37).</summary>
+        public static float ReactionResumeSeconds { get; private set; } = 0.35f;
+        /// <summary>Fraction of the projectile's PATH (not of its flight time) where it hangs in the air (DAI-37).</summary>
+        public static float ReactionStopAt { get; private set; } = 0.8f;
 
         public static void Apply(CombatPacingProfile profile)
         {
@@ -142,9 +157,205 @@ namespace DescensoCartas3D.Combat
             QuakeFlips = Mathf.Clamp(profile.quakeFlips, 0, 6);
             QuakeSpins = Mathf.Clamp(profile.quakeSpins, 0, 6);
             QuakeLandHold = Mathf.Max(0f, profile.quakeLandHold);
+            ReactionSlowSeconds = Mathf.Max(0.1f, profile.reactionSlowSeconds);
+            ReactionResumeSeconds = Mathf.Max(0.05f, profile.reactionResumeSeconds);
+            ReactionStopAt = Mathf.Clamp(profile.reactionStopAt, 0.3f, 0.95f);
         }
 
         /// <summary>A beat that shows text never ends before the read hold.</summary>
         public static float Readable(float natural) => Mathf.Max(natural, ReadHold);
+    }
+
+    /// <summary>
+    /// The one owner of the presentation speed (DAI-37): 1 is normal, 0 is a full stop. It fixes
+    /// <see cref="Time.timeScale"/> (the particles, the projectile, the chains, the island, the cards and the shaders follow it
+    /// by themselves) AND scales the real-time clocks of the scene side (<see cref="CombatFeedbackVfx"/>,
+    /// <c>CombatantVisualFx</c>, <see cref="CombatCameraShake"/>, <see cref="CombatCameraDirector"/>) through
+    /// <see cref="Delta"/>, so both kinds of clock slow down together and a beat never ends while its projectile hangs.
+    /// The interface (hand, notice, buttons, menus, plates and the red threat vignette) keeps reading unscaled time. Nothing
+    /// else in the game writes <see cref="Time.timeScale"/>.
+    ///
+    /// <see cref="Time.timeScale"/> survives a scene change, and in the editor a Play session: a stale 0 would freeze the next
+    /// run. So the speed goes back to 1 when Play starts, when the application quits and whenever the active scene changes
+    /// (not when any scene unloads: the dice unload their physics scene right after the impact, with the speed coming back).
+    /// </summary>
+    public static class CombatPresentationSpeed
+    {
+        /// <summary>The longest real frame a presentation clock accepts (the clamp the clocks always had).</summary>
+        private const float MaxFrameSeconds = 0.1f;
+
+        /// <summary>Current speed, 0 to 1 (1 = normal).</summary>
+        public static float Current { get; private set; } = 1f;
+
+        /// <summary>Sets the speed (clamped to 0..1; NaN counts as normal speed) and <see cref="Time.timeScale"/> with it.</summary>
+        public static void Set(float speed)
+        {
+            Current = float.IsNaN(speed) ? 1f : Mathf.Clamp01(speed);
+            Time.timeScale = Current;
+        }
+
+        /// <summary>Back to normal speed.</summary>
+        public static void Restore() => Set(1f);
+
+        /// <summary>
+        /// The seconds a presentation clock advances this frame: today's clamp on the real delta, times the speed. At speed 1
+        /// it is exactly what <c>Mathf.Min(Time.unscaledDeltaTime, 0.1f)</c> always was; at 0 the clock stands still.
+        /// </summary>
+        public static float Delta(float unscaledDeltaTime) => Mathf.Min(unscaledDeltaTime, MaxFrameSeconds) * Current;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOnStartup()
+        {
+            // Take the handlers off first: with domain reload disabled this runs once per Play over the same statics.
+            Application.quitting -= Restore;
+            Application.quitting += Restore;
+            SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+            SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            Restore();
+        }
+
+        private static void OnActiveSceneChanged(Scene previous, Scene next) => Restore();
+    }
+
+    /// <summary>
+    /// The braking plan of a reaction hold and its speed ramps (DAI-37), as pure functions.
+    ///
+    /// Let <c>travel</c> be the seconds of the flight, <c>T</c> the real seconds of braking and
+    /// <c>S(tau)</c> the speed (1 to 0) <c>tau</c> seconds into the braking. S is a smoothstep:
+    /// <c>S(tau) = 1 - u²(3 - 2u)</c> with <c>u = tau / T</c>. Because smoothstep(u) + smoothstep(1 - u) = 1, the area under S
+    /// is exactly T / 2 (the same as a straight ramp, but it eases in and out). The projectile's own clock therefore
+    /// advances T / 2 seconds during the braking, that is T / (2 · travel) of the flight TIME.
+    ///
+    /// The projectile moves along the prefab's <c>avance</c> curve, so the stop is asked for as a fraction of the PATH and
+    /// <see cref="TimeAtProgress"/> turns it into a fraction of the time, <c>stopT</c>. To come to rest at stopT the braking
+    /// starts at <c>t0 = stopT - T / (2 · travel)</c> (<see cref="BrakeStart"/>). If that is negative the flight is too short
+    /// for the braking: it shortens to <c>T' = 2 · travel · stopT</c> and starts at the very start of the flight
+    /// (<see cref="BrakeSeconds"/>); t0 is then exactly 0 and the area under S is T' / 2 = travel · stopT.
+    /// The same ramp up (<see cref="ResumingSpeed"/>) brings the speed back to 1.
+    /// </summary>
+    public static class ReactionSlowMotion
+    {
+        /// <summary>The latest fraction of the flight time where a projectile may be held: it must still be in the air.</summary>
+        public const float MaxStopTime = 0.98f;
+
+        private const int BisectionSteps = 24;
+
+        /// <summary>
+        /// The fraction of the flight TIME at which a projectile moving along <paramref name="path"/> (the prefab's
+        /// <c>avance</c> curve: time 0..1 to progress 0..1) has covered <paramref name="progress"/> of its way. Bisection over
+        /// 0..1 on the clamped curve, like the projectile reads it. Without a curve the path is straight, so it is the progress
+        /// itself. Never later than <see cref="MaxStopTime"/>.
+        /// </summary>
+        public static float TimeAtProgress(AnimationCurve path, float progress)
+        {
+            progress = Mathf.Clamp01(progress);
+            if (path == null || path.length == 0) return Mathf.Min(progress, MaxStopTime);
+            float low = 0f;
+            float high = 1f;
+            for (int i = 0; i < BisectionSteps; i++)
+            {
+                float middle = 0.5f * (low + high);
+                if (Mathf.Clamp01(path.Evaluate(middle)) < progress) low = middle;
+                else high = middle;
+            }
+            return Mathf.Min(high, MaxStopTime);
+        }
+
+        /// <summary>Real seconds the braking really takes: the wanted ones, or less when the flight is too short to hold them.</summary>
+        public static float BrakeSeconds(float travel, float stopTime, float slowSeconds)
+            => Mathf.Max(0f, Mathf.Min(slowSeconds, 2f * travel * stopTime));
+
+        /// <summary>Fraction of the flight time where the braking starts, so that it ends at <paramref name="stopTime"/>.</summary>
+        public static float BrakeStart(float travel, float stopTime, float brakeSeconds)
+            => travel <= 0f ? 0f : Mathf.Max(0f, stopTime - brakeSeconds / (2f * travel));
+
+        /// <summary>Speed (1 to 0) after <paramref name="elapsed"/> real seconds of a braking of <paramref name="brakeSeconds"/>.</summary>
+        public static float BrakingSpeed(float elapsed, float brakeSeconds)
+        {
+            if (brakeSeconds <= 0f) return 0f;
+            float u = Mathf.Clamp01(elapsed / brakeSeconds);
+            return 1f - u * u * (3f - 2f * u);
+        }
+
+        /// <summary>Real seconds to get back to 1 from <paramref name="fromSpeed"/>: proportional to what is missing.</summary>
+        public static float ResumingSeconds(float resumeSeconds, float fromSpeed)
+            => Mathf.Max(0f, resumeSeconds) * (1f - Mathf.Clamp01(fromSpeed));
+
+        /// <summary>Speed (<paramref name="fromSpeed"/> up to 1) after <paramref name="elapsed"/> real seconds of resuming.</summary>
+        public static float ResumingSpeed(float elapsed, float resumeSeconds, float fromSpeed)
+        {
+            float from = Mathf.Clamp01(fromSpeed);
+            float length = ResumingSeconds(resumeSeconds, from);
+            if (length <= 0f || elapsed >= length) return 1f;
+            float u = Mathf.Clamp01(elapsed / length);
+            return from + (1f - from) * (u * u * (3f - 2f * u));
+        }
+    }
+
+    /// <summary>Where a <see cref="ReactionHold"/> is in its life.</summary>
+    public enum ReactionHoldState
+    {
+        /// <summary>Not slowing yet: the flight has not started, or has not reached the point where the braking starts.</summary>
+        Waiting,
+        /// <summary>Braking: the speed goes from 1 to 0 over real time.</summary>
+        Slowing,
+        /// <summary>Speed 0, the projectile hangs in the air until <see cref="ReactionHold.Release"/>.</summary>
+        Held,
+        /// <summary>Released: the speed goes back to 1 over real time.</summary>
+        Resuming,
+        /// <summary>Over: the speed is back to normal (or was never lowered). Terminal.</summary>
+        Done
+    }
+
+    /// <summary>
+    /// A request, passed to <see cref="CombatFeedbackVfx.Travel"/>, to hold the Judge's projectile in the air (DAI-37): one
+    /// per Travel call, not reusable. The feedback drives it (<see cref="ReactionHoldState.Waiting"/> to
+    /// <see cref="ReactionHoldState.Held"/>); the controller only watches <see cref="IsHeld"/> and calls
+    /// <see cref="Release"/> when the player accepts the strike. It always ends in <see cref="ReactionHoldState.Done"/>,
+    /// also when the presentation is cleared, disabled or destroyed, so waiting on it can never hang.
+    /// </summary>
+    public sealed class ReactionHold
+    {
+        /// <summary>Where the hold is. Set by the feedback and by <see cref="Release"/>.</summary>
+        public ReactionHoldState State { get; internal set; } = ReactionHoldState.Waiting;
+
+        /// <summary>True while the projectile hangs still and waits for <see cref="Release"/>: the moment to open the reaction UI.</summary>
+        public bool IsHeld => State == ReactionHoldState.Held;
+
+        /// <summary>True once the hold is over (also when it never got to hold anything).</summary>
+        public bool IsDone => State == ReactionHoldState.Done;
+
+        /// <summary>The speed the feedback last asked for (1 before it starts).</summary>
+        internal float Speed = 1f;
+
+        /// <summary>Seconds the projectile has flown, on its own (speed-scaled) clock; negative until its first frame.</summary>
+        internal float Flight = -1f;
+
+        /// <summary>Real seconds into the braking or the resuming now in progress.</summary>
+        internal float Elapsed;
+
+        /// <summary>The speed the resuming starts from (0 when released while held).</summary>
+        internal float From;
+
+        /// <summary>
+        /// The player accepted the strike: let the projectile go on. While <see cref="ReactionHoldState.Waiting"/> there is no
+        /// slow motion at all; while slowing or held the speed ramps back up from where it is. Does nothing when already
+        /// resuming or done.
+        /// </summary>
+        public void Release()
+        {
+            switch (State)
+            {
+                case ReactionHoldState.Waiting:
+                    State = ReactionHoldState.Done;
+                    break;
+                case ReactionHoldState.Slowing:
+                case ReactionHoldState.Held:
+                    From = Speed;
+                    Elapsed = 0f;
+                    State = ReactionHoldState.Resuming;
+                    break;
+            }
+        }
     }
 }

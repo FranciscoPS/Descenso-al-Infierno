@@ -14,7 +14,7 @@ Feedback de Francisco del 2026-11-30. El combate pasa a escala ×10. Cada tirada
 Además:
 
 - se suman diez objetos, y en cada umbral de vida del Juez se eligen dos;
-- la Puerta de Baldur se abre ante un golpe letal si un objeto puede salvar al héroe;
+- el golpe del Juez entra en cámara lenta y se pausa si un objeto de la mano puede ayudar;
 - las casillas con dado muestran un dado pequeño sobre la carta;
 - se mide el azar de los dados físicos para que se sienta justo.
 
@@ -26,10 +26,10 @@ En el orden de trabajo sugerido:
 
 1. DAI-33 — Escala ×10: multiplicador ×10 siempre visible en la Puerta de Baldur → `story-001-dai-33-escala-x10-y-multiplicador.md`. Es la base de las demás.
 2. DAI-39 — Azar que se sienta justo: medir los dados y dados justos → `story-007-dai-39-azar-justo.md`. Es independiente: la medición puede ir en paralelo.
-3. DAI-35 — Diez cartas de objeto nuevas → `story-003-dai-35-diez-objetos-nuevos.md`
-4. DAI-36 — En cada umbral se eligen dos objetos: uno de tres y otro de tres nuevos → `story-004-dai-36-dos-objetos-por-umbral.md`
-5. DAI-34 — Casillas especiales que cambian el multiplicador (Furia y Amparo) → `story-002-dai-34-casillas-furia-y-amparo.md`
-6. DAI-37 — Salvación: la Puerta de Baldur se abre ante un golpe letal si un objeto salvaría al héroe → `story-005-dai-37-salvacion-ante-golpe-letal.md`. Va después de DAI-41 (legibilidad-ui), que define cómo se cierra la ventana.
+3. DAI-37 — Reacción al golpe del Juez: cámara lenta y pausa si un objeto de la mano puede ayudar → `story-005-dai-37-salvacion-ante-golpe-letal.md`. Va después de DAI-41 (legibilidad-ui), que define la regla de Esc.
+4. DAI-35 — Diez cartas de objeto nuevas → `story-003-dai-35-diez-objetos-nuevos.md`. Cinco se enganchan a la reacción de DAI-37.
+5. DAI-36 — En cada umbral se eligen dos objetos: uno de tres y otro de tres nuevos → `story-004-dai-36-dos-objetos-por-umbral.md`
+6. DAI-34 — Casillas especiales que cambian el multiplicador (Furia y Amparo) → `story-002-dai-34-casillas-furia-y-amparo.md`
 7. DAI-38 — Dado pequeño sobre la carta al activar una casilla con dado (máximo 1 s) → `story-006-dai-38-dado-pequeno-en-casillas.md`
 
 Del mismo feedback, en otros épicos: DAI-40 (gameplay-juez), DAI-41 y DAI-42 (legibilidad-ui).
@@ -42,7 +42,7 @@ Del mismo feedback, en otros épicos: DAI-40 (gameplay-juez), DAI-41 y DAI-42 (l
 | 002 | DAI-34 — Casillas Furia y Amparo | Integration | Complete | N/A (minimal) |
 | 003 | DAI-35 — Diez objetos nuevos | Integration | Ready | N/A (minimal) |
 | 004 | DAI-36 — Dos objetos por umbral | Integration | Ready | N/A (minimal) |
-| 005 | DAI-37 — Salvación ante un golpe letal | Integration | Ready | N/A (minimal) |
+| 005 | DAI-37 — Reacción al golpe del Juez | Integration | Ready | N/A (minimal) |
 | 006 | DAI-38 — Dado pequeño en las casillas | Visual/Feel | Ready | N/A (minimal) |
 | 007 | DAI-39 — Azar que se sienta justo | Logic | Complete | N/A (minimal) |
 

@@ -32,6 +32,42 @@ namespace DescensoCartas3D.Combat
 
         internal int PoisonModifier { get; }
 
+        // DAI-37: the heals that land after the impact, queued by items used in the reaction (Un paso atrás), one entry per
+        // hero. They live here, not in the reaction: the reaction closes when the player accepts, the heals wait for the hit.
+        private readonly List<KeyValuePair<HeroCombatantState, int>> _healsAfterImpact =
+            new List<KeyValuePair<HeroCombatantState, int>>(3);
+
+        /// <summary>DAI-37: the player accepted the hit in the reaction. The reaction never reopens for this action.</summary>
+        internal bool ReactionAccepted { get; set; }
+
+        /// <summary>DAI-37: the PV each hero gets back after the impact if he is still alive, in the order they were queued.</summary>
+        internal IReadOnlyList<KeyValuePair<HeroCombatantState, int>> HealsAfterImpact => _healsAfterImpact;
+
+        /// <summary>DAI-37: queues a heal for <paramref name="hero"/> that lands after the impact; several add up.</summary>
+        internal void AddHealAfterImpact(HeroCombatantState hero, int amount)
+        {
+            if (hero == null || amount <= 0) return;
+            for (int i = 0; i < _healsAfterImpact.Count; i++)
+            {
+                if (_healsAfterImpact[i].Key != hero) continue;
+                _healsAfterImpact[i] = new KeyValuePair<HeroCombatantState, int>(hero, _healsAfterImpact[i].Value + amount);
+                return;
+            }
+
+            _healsAfterImpact.Add(new KeyValuePair<HeroCombatantState, int>(hero, amount));
+        }
+
+        /// <summary>DAI-37: the heal queued for <paramref name="hero"/> after the impact (0 when none).</summary>
+        internal int GetHealAfterImpact(HeroCombatantState hero)
+        {
+            for (int i = 0; i < _healsAfterImpact.Count; i++)
+            {
+                if (_healsAfterImpact[i].Key == hero) return _healsAfterImpact[i].Value;
+            }
+
+            return 0;
+        }
+
         internal PendingBossAction(BossCombatantState actor, BossActionKind kind, HeroCombatantState[] targets,
             DiceRoll roll, string purpose, int actionNumber, int poisonModifier, HeroRelocation[] relocations = null)
         {

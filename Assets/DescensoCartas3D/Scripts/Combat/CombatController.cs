@@ -48,6 +48,7 @@ namespace DescensoCartas3D.Combat
         private SpecialSlotTooltipUI _slotTooltip;
         private StatusMarkTooltipUI _markTooltip;
         private CombatItemHandUI _itemHand;
+        private CombatReactionNoticeUI _reactionNotice;
         private CombatItemOfferUI _itemOffer;
         private CombatRollUI _rollUI;
         private CombatItemConfirmationUI _itemConfirmation;
@@ -56,6 +57,8 @@ namespace DescensoCartas3D.Combat
         private CombatFeedbackVfx _feedback;
         private CombatDiceStageUI _bossDiceStage;
         private PendingBossAction _presentedBossAction;
+        // The Judge's hit hangs in the air, or has no projectile to hang, and the player decides (DAI-37).
+        private bool _reactionWaiting;
         private Coroutine _feedbackRoutine;
         private bool _bossPresentationActive;
         private bool _hideBossAfterFeedback;
@@ -71,6 +74,11 @@ namespace DescensoCartas3D.Combat
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
         public bool IsPresentationBusy => _bossPresentationActive || (_feedback != null && _feedback.IsBusy)
                                           || (_rollUI != null && _rollUI.IsPresentingDice);
+        /// <summary>
+        /// DAI-37: the Judge's hit is held and waits for the player: the hand is open and only <see cref="AcceptReaction"/>
+        /// lets it through. <see cref="IsPresentationBusy"/> stays true for everything else.
+        /// </summary>
+        public bool IsReactionPaused => _reactionWaiting && _session != null && _session.Reaction != null;
         public bool CanChoosePrimaryAction => !IsPresentationBusy && _session != null && _session.Phase == CombatPhase.PlayerAction;
         public Card3D ActiveCard => CanChoosePrimaryAction ? _spatial?.GetCard(_session.CurrentHero) : null;
         public Card3D CurrentHeroCard => _session != null ? _spatial?.GetCard(_session.CurrentHero) : null;
@@ -122,6 +130,9 @@ namespace DescensoCartas3D.Combat
             _itemHand = GetComponent<CombatItemHandUI>();
             if (_itemHand == null) _itemHand = gameObject.AddComponent<CombatItemHandUI>();
             _itemHand.Configure(this);
+            _reactionNotice = GetComponent<CombatReactionNoticeUI>();
+            if (_reactionNotice == null) _reactionNotice = gameObject.AddComponent<CombatReactionNoticeUI>();
+            _reactionNotice.Configure(this, _itemHand);
             _itemOffer = GetComponent<CombatItemOfferUI>();
             if (_itemOffer == null) _itemOffer = gameObject.AddComponent<CombatItemOfferUI>();
             _itemOffer.Configure(this);
@@ -161,13 +172,13 @@ namespace DescensoCartas3D.Combat
             _actionMenu?.SetInspectionEnabled(false);
             UnbindHostEvents();
             UnbindSessionEvents();
-            if (_bossRoutine != null)
-            {
-                StopCoroutine(_bossRoutine);
-                _bossRoutine = null;
-            }
-            if (_feedbackRoutine != null) StopCoroutine(_feedbackRoutine);
+            // All of them, not one by one: FlyToImpact is nested in the boss routine and starts the held flight on its own, and
+            // Unity does not document that stopping the outer routine stops those. Clear, below, ends the hold and brings the
+            // speed back. The session keeps its open reaction, so enabling again presents the same hit.
+            StopAllCoroutines();
+            _bossRoutine = null;
             _feedbackRoutine = null;
+            _reactionWaiting = false;
             _bossPresentationActive = false;
             if (_bossDiceStage != null) _bossDiceStage.Hide();
             _feedback?.Clear();
@@ -214,6 +225,7 @@ namespace DescensoCartas3D.Combat
         public void HideItemUI()
         {
             _itemHand?.Hide();
+            _reactionNotice?.Hide();
             _itemOffer?.Hide();
             _rollUI?.Hide();
             _itemConfirmation?.Hide();
@@ -313,6 +325,41 @@ namespace DescensoCartas3D.Combat
         {
             if (_session == null) return;
             Report(_session.CancelItemTargeting());
+        }
+
+        // DAI-37: the commands of the reaction. Starting or cancelling a hero choice and accepting publish no event, so each
+        // command refreshes the views itself.
+
+        /// <summary>Uses an item of the hand on the Judge's hit that waits; if several heroes can take it, their choice starts.</summary>
+        public void UseReactionItem(CombatItemKind item)
+        {
+            if (!IsReactionPaused) return;
+            Report(_session.UseReactionItem(item));
+            RefreshPresentationState();
+        }
+
+        /// <summary>Gives the reaction item that waits for a hero to this one.</summary>
+        public void SelectReactionHero(int partyIndex)
+        {
+            if (!IsReactionPaused) return;
+            Report(_session.SelectReactionHero(partyIndex));
+            RefreshPresentationState();
+        }
+
+        /// <summary>Puts the reaction item that waits for a hero back in the hand, unspent. The hit keeps waiting.</summary>
+        public void CancelReactionItem()
+        {
+            if (!IsReactionPaused) return;
+            Report(_session.CancelReactionItem());
+            RefreshPresentationState();
+        }
+
+        /// <summary>Lets the Judge's hit through as it stands. Nothing else ends the reaction.</summary>
+        public void AcceptReaction()
+        {
+            if (!IsReactionPaused) return;
+            Report(_session.AcceptBossReaction());
+            RefreshPresentationState();
         }
 
         public void AcceptItemReward(int optionIndex)
@@ -563,6 +610,8 @@ namespace DescensoCartas3D.Combat
             {
                 if (_bossRoutine != null) StopCoroutine(_bossRoutine);
                 _bossRoutine = StartCoroutine(RunBossTurn());
+                // DAI-37: disabled with the reaction open, the hand is still on screen; it comes back when the hit hangs again.
+                ViewStateChanged?.Invoke();
                 return;
             }
 
@@ -945,8 +994,7 @@ namespace DescensoCartas3D.Combat
                     _bossDiceStage.Hide();
                 }
 
-                if (_feedback != null && action.Roll != null && action.Targets.Count > 0)
-                    yield return _feedback.Travel(action.Actor, action.Targets, action.Kind == BossActionKind.ChargedStrike);
+                if (action.Roll != null && action.Targets.Count > 0) yield return FlyToImpact(session, action);
                 if (!IsCurrentBossAction(session, action)) break;
                 Report(session.ResolvePendingBossAction(action));
                 _presentedBossAction = null;
@@ -970,6 +1018,45 @@ namespace DescensoCartas3D.Combat
             _bossPresentationActive = false;
             _bossRoutine = null;
             RefreshPresentationState();
+        }
+
+        /// <summary>
+        /// The flight of the Judge's hit, up to the impact (DAI-37). When no item of the hand improves the hit, it is the plain
+        /// flight. When one does, the flight brakes until it hangs in the air, the player uses items or accepts
+        /// (<see cref="IsReactionPaused"/>), and only then it goes on. The phase stays BossTurn and the roll is the one
+        /// already thrown; the damage lands once, after this routine. A hold that is Done without having been held (the
+        /// flight was cut) still waits for the player, with nothing in the air: the game cannot get stuck with the hand
+        /// hidden.
+        /// </summary>
+        private IEnumerator FlyToImpact(CombatSession session, PendingBossAction action)
+        {
+            bool charged = action.Kind == BossActionKind.ChargedStrike;
+            if (!session.TryOpenBossReaction())
+            {
+                if (_feedback != null) yield return _feedback.Travel(action.Actor, action.Targets, charged);
+                yield break;
+            }
+
+            var hold = new ReactionHold();
+            Coroutine flight = null;
+            if (_feedback != null)
+            {
+                _feedback.SuppressItemBeats = true;
+                flight = StartCoroutine(_feedback.Travel(action.Actor, action.Targets, charged, hold));
+                while (!hold.IsHeld && !hold.IsDone) yield return null;
+            }
+
+            _reactionWaiting = true;
+            // The physics runs by script, so nothing moves the colliders to where the cards hang: the next pick syncs them.
+            PhysicsQuerySync.MarkTransformsDirty();
+            RefreshPresentationState();
+            while (session.Reaction != null && IsCurrentBossAction(session, action)) yield return null;
+            _reactionWaiting = false;
+            RefreshPresentationState();
+
+            hold.Release();
+            if (flight != null) yield return flight;
+            if (_feedback != null) _feedback.SuppressItemBeats = false;
         }
 
         private bool IsCurrentBossAction(CombatSession session, PendingBossAction action)

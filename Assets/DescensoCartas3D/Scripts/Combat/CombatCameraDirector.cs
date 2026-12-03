@@ -194,7 +194,8 @@ namespace DescensoCartas3D.Combat
                 _shake.Intensity = reducedMotion ? 0f : shakeIntensity;
             }
 
-            float delta = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            // The blend and the shake follow the presentation speed (1 = as before); the decision timers (phase settle) stay real.
+            float delta = CombatPresentationSpeed.Delta(Time.unscaledDeltaTime);
             CameraShotRequest desired = Choose();
             Commit(desired);
 

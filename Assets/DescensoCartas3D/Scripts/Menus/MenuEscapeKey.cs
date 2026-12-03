@@ -20,8 +20,10 @@ namespace DescensoCartas3D.Menus
     /// La tecla Escape de los menús: abre la pausa y la vuelve a cerrar (no hay botón de pausa). Si Opciones está
     /// abierto, Escape lo cierra primero y deja la pausa como estaba.
     /// <para>Antes de pausar respeta los usos que Escape ya tenía en el combate: cerrar el detalle de una carta,
-    /// soltar la carta que se sostiene (al colocarla o al moverla) y cancelar la elección de héroe de un objeto. En
-    /// esos casos Escape hace eso y no pausa. Con la derrota o la victoria en pantalla no hace nada.</para>
+    /// soltar la carta que se sostiene (al colocarla o al moverla) y cancelar la elección de héroe de un objeto, también
+    /// la de un objeto usado en la reacción al golpe del Juez (DAI-37). En esos casos Escape hace eso y no pausa. Con la
+    /// reacción abierta y nada que elegir, Escape abre la pausa: nunca acepta el golpe. Con la derrota o la victoria en
+    /// pantalla no hace nada.</para>
     /// <para>Va en un objeto siempre activo (el canvas de la escena) y corre antes que el resto de scripts, para
     /// decidir con el estado de antes de la pulsación. La decisión es <see cref="Decide"/>, probada en EditMode.</para>
     /// </summary>
@@ -100,8 +102,18 @@ namespace DescensoCartas3D.Menus
             }
             if (_table != null && _table.IsHoldingCard) return true;
             if (_actionMenu != null && _actionMenu.IsDetailOpen) return true;
-            CombatSession session = _controller != null ? _controller.Session : null;
-            return session != null && session.Phase == CombatPhase.ItemTargeting;
+            return SessionUsesEscape(_controller != null ? _controller.Session : null);
+        }
+
+        /// <summary>
+        /// Si la partida espera que se elija el héroe de un objeto, que es lo que Escape cancela: en tu turno, o en la
+        /// reacción al golpe del Juez (DAI-37). Con la reacción abierta y ninguna elección pendiente, Escape queda libre.
+        /// </summary>
+        internal static bool SessionUsesEscape(CombatSession session)
+        {
+            if (session == null) return false;
+            return session.Phase == CombatPhase.ItemTargeting
+                   || (session.Reaction != null && session.Reaction.AwaitingHeroFor.HasValue);
         }
     }
 }

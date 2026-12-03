@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -12,6 +13,8 @@ namespace DescensoCartas3D.Combat
     /// and a click on one applies it; right click, Escape, the context button or the card itself cancel. The panel is
     /// the prefab Resources/UI/ManoObjetos (<see cref="CombatItemHandView"/>): sizes, positions, the fan of cards and
     /// the blink are edited there. This component only decides what is visible, writes the texts and reads the clicks.
+    /// While the Judge's hit waits for the player (DAI-37, <see cref="CombatController.IsReactionPaused"/>) the same hand
+    /// plays the reaction: only the items that improve the hit answer, and the context button is what accepts it.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class CombatItemHandUI : MonoBehaviour
@@ -127,8 +130,9 @@ namespace DescensoCartas3D.Combat
         {
             if (view == null) return;
             CombatSession session = controller != null ? controller.Session : null;
+            BossReaction reaction = ActiveReaction;
             bool visible = session != null
-                           && !controller.IsPresentationBusy
+                           && (!controller.IsPresentationBusy || reaction != null)
                            && session.Phase != CombatPhase.Preparation
                            && session.Phase != CombatPhase.RollDecision
                            && session.Phase != CombatPhase.ItemReward
@@ -141,17 +145,19 @@ namespace DescensoCartas3D.Combat
                 return;
             }
 
-            RefreshCards(session);
-            RefreshContext(session);
-            RefreshTargets(session);
+            RefreshCards(session, reaction);
+            RefreshContext(session, reaction);
+            RefreshTargets(session, reaction);
         }
 
         private void Update()
         {
             StepCover();
+            BossReaction reaction = ActiveReaction;
+            // Every frame, not only on a change: pressing ACEPTAR and letting go outside selects it without any change of state.
+            if (reaction != null && view != null) ReleaseContextFocus();
             if (_targets.Count == 0 || controller == null) return;
-            CombatSession session = controller.Session;
-            if (session == null || session.Phase != CombatPhase.ItemTargeting)
+            if (!IsChoosingHero(controller.Session, reaction))
             {
                 ClearTargets();
                 return;
@@ -160,28 +166,69 @@ namespace DescensoCartas3D.Combat
             PerformanceFrameBudget.RequestFullRate(0.1f);
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1))
             {
-                controller.CancelItemTargeting();
+                CancelHeroChoice(reaction);
                 return;
             }
 
             int target = PickTarget(Input.mousePosition);
             SetHoveredTarget(target >= 0 ? _targets[target].Glow : null);
-            if (target >= 0 && Input.GetMouseButtonDown(0)) controller.SelectItemTarget(_targets[target].PartyIndex);
+            if (target < 0 || !Input.GetMouseButtonDown(0)) return;
+            if (reaction != null) controller.SelectReactionHero(_targets[target].PartyIndex);
+            else controller.SelectItemTarget(_targets[target].PartyIndex);
         }
 
+        /// <summary>The panel of the hand in the canvas.</summary>
+        internal RectTransform Root => _root;
 
+        /// <summary>The reaction the player is deciding now (DAI-37), or null: with one, the hand plays it and not the turn.</summary>
+        private BossReaction ActiveReaction => controller != null && controller.IsReactionPaused ? controller.Session.Reaction : null;
 
-        private void RefreshCards(CombatSession session)
+        /// <summary>
+        /// DAI-37: the item whose result the notice shows: the one that waits for its hero or, if none does, the card under the
+        /// pointer when it improves the hit. Null outside a reaction and when there is neither.
+        /// </summary>
+        public CombatItemKind? ReactionItemInView
+        {
+            get
+            {
+                BossReaction reaction = ActiveReaction;
+                if (reaction == null) return null;
+                if (reaction.AwaitingHeroFor.HasValue) return reaction.AwaitingHeroFor;
+                for (int i = 0; i < _visibleCardCount; i++)
+                {
+                    BossReactionOption option = _cards[i].IsHovered ? reaction.GetOption(_cards[i].Kind) : null;
+                    if (option != null && option.Helps) return option.Kind;
+                }
+                return null;
+            }
+        }
+
+        /// <summary>An item waits for its hero: in the reaction if there is one, else in the player's turn.</summary>
+        private static bool IsChoosingHero(CombatSession session, BossReaction reaction)
+            => reaction != null ? reaction.AwaitingHeroFor.HasValue : session != null && session.Phase == CombatPhase.ItemTargeting;
+
+        /// <summary>The item goes back to the hand, unspent.</summary>
+        private void CancelHeroChoice(BossReaction reaction)
+        {
+            if (reaction != null) controller.CancelReactionItem();
+            else controller.CancelItemTargeting();
+        }
+
+        private void RefreshCards(CombatSession session, BossReaction reaction)
         {
             int cardIndex = 0;
             IReadOnlyList<CombatItemKind> items = session.Items;
             // The item in use (choosing its hero, or waiting for its confirmation) is the gold card.
-            CombatItemKind? chosen = session.PendingTargetItem ?? session.PendingItemConfirmation;
-            bool choosingHero = session.Phase == CombatPhase.ItemTargeting;
+            CombatItemKind? chosen = reaction != null
+                ? reaction.AwaitingHeroFor
+                : session.PendingTargetItem ?? session.PendingItemConfirmation;
+            bool choosingHero = IsChoosingHero(session, reaction);
             for (int itemIndex = 0; itemIndex < items.Count; itemIndex++)
             {
                 CombatItemKind kind = items[itemIndex];
                 bool selected = chosen.HasValue && chosen.Value == kind;
+                BossReactionOption option = reaction != null ? reaction.GetOption(kind) : null;
+                bool helps = option != null && option.Helps;
                 CombatItemCardUI card = AcquireCard(cardIndex, out bool newlyVisible);
                 if (card == null) break;
                 card.Bind(ResolveDefinition(kind));
@@ -190,12 +237,18 @@ namespace DescensoCartas3D.Combat
                     // While a hero is chosen only the gold card answers: clicking it again puts the item back.
                     card.SetInteraction(selected, selected ? "CLIC PARA CANCELAR" : "ELIGE UN HÉROE");
                 }
+                else if (reaction != null)
+                {
+                    // Without an option the item does not react to a hit at all; with one, it may still change nothing here.
+                    card.SetInteraction(helps, helps ? "CLIC PARA USAR" : option == null ? "SOLO EN TU TURNO" : "NO MEJORA ESTE GOLPE");
+                }
                 else
                 {
                     bool canUse = session.CanUseItem(kind, out string reason);
                     card.SetInteraction(canUse, canUse ? "CLIC PARA USAR" : FormatUnavailable(reason));
                 }
                 card.SetSelected(selected);
+                card.SetReactionAvailable(helps && !choosingHero);
                 card.SetClickHandler(OnItemClicked);
                 card.SetHoverHandler(null);
                 card.SetCardSize(view.cardSize);
@@ -211,6 +264,7 @@ namespace DescensoCartas3D.Combat
             {
                 _cards[i].SetClickHandler(null);
                 _cards[i].SetHoverHandler(null);
+                _cards[i].SetReactionAvailable(false);
                 if (_cards[i].gameObject.activeSelf) _cards[i].gameObject.SetActive(false);
             }
 
@@ -254,14 +308,16 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        private void RefreshContext(CombatSession session)
+        private void RefreshContext(CombatSession session, BossReaction reaction)
         {
             if (view.contextPanel == null) return;
+            bool choosingHero = IsChoosingHero(session, reaction);
             string label = null;
-            if (session.Phase == CombatPhase.RollDecision) label = "CONFIRMAR TIRADA";
+            if (choosingHero) label = "CANCELAR";
+            else if (reaction != null) label = "ACEPTAR";
+            else if (session.Phase == CombatPhase.RollDecision) label = "CONFIRMAR TIRADA";
             // A hero can end its turn without acting (just move, or wait).
             else if (session.Phase == CombatPhase.PostAction || session.Phase == CombatPhase.PlayerAction) label = "TERMINAR TURNO";
-            else if (session.Phase == CombatPhase.ItemTargeting) label = "CANCELAR";
 
             bool visible = label != null;
             if (view.contextPanel.gameObject.activeSelf != visible) view.contextPanel.gameObject.SetActive(visible);
@@ -271,23 +327,38 @@ namespace DescensoCartas3D.Combat
                 return;
             }
             if (view.contextLabel != null) view.contextLabel.text = label;
-            SetContextAttention(session.Phase != CombatPhase.ItemTargeting && session.ShouldSuggestEndTurn);
+            SetContextAttention(!choosingHero && (reaction != null ? !reaction.AnyItemHelps : session.ShouldSuggestEndTurn));
+            if (reaction != null) ReleaseContextFocus();
+        }
+
+        /// <summary>
+        /// A mouse press leaves the button selected, and Enter or Space press whatever is selected: in a reaction only a click on
+        /// ACEPTAR lets the hit through (DAI-37).
+        /// </summary>
+        private void ReleaseContextFocus()
+        {
+            EventSystem events = EventSystem.current;
+            if (events == null || view.contextButton == null) return;
+            if (events.currentSelectedGameObject == view.contextButton.gameObject) events.SetSelectedGameObject(null);
         }
 
         /// <summary>
         /// Light the heroes the pending item can go to. Each blinks with the colour of the hand's view; the one under the
         /// pointer stays lit. Called on every change of the combat state, so a hero that stops being valid goes dark.
         /// </summary>
-        private void RefreshTargets(CombatSession session)
+        private void RefreshTargets(CombatSession session, BossReaction reaction)
         {
             ClearTargets();
-            if (session.Phase != CombatPhase.ItemTargeting || !session.PendingTargetItem.HasValue) return;
+            if (!IsChoosingHero(session, reaction) || (reaction == null && !session.PendingTargetItem.HasValue)) return;
 
+            IReadOnlyList<HeroCombatantState> candidates = reaction != null ? reaction.AwaitingHeroCandidates : null;
             IReadOnlyList<HeroCombatantState> heroes = session.Heroes;
             for (int i = 0; i < heroes.Count; i++)
             {
                 HeroCombatantState hero = heroes[i];
-                if (hero == null || !hero.IsAlive || !session.CanSelectItemTarget(hero.PartyIndex, out _)) continue;
+                if (hero == null || !hero.IsAlive) continue;
+                bool canReceive = candidates != null ? candidates.Contains(hero) : session.CanSelectItemTarget(hero.PartyIndex, out _);
+                if (!canReceive) continue;
                 Transform visual = controller.GetCombatantVisual(hero);
                 Card3D card = visual != null ? visual.GetComponent<Card3D>() : null;
                 if (card == null) continue;
@@ -433,22 +504,27 @@ namespace DescensoCartas3D.Combat
         {
             if (card == null || controller == null) return;
             CombatSession session = controller.Session;
-            if (session != null && session.Phase == CombatPhase.ItemTargeting)
+            BossReaction reaction = ActiveReaction;
+            if (IsChoosingHero(session, reaction))
             {
                 // The gold card clicked again: the item goes back to the hand.
-                if (session.PendingTargetItem == card.Kind) controller.CancelItemTargeting();
+                CombatItemKind? inUse = reaction != null ? reaction.AwaitingHeroFor : session.PendingTargetItem;
+                if (inUse == card.Kind) CancelHeroChoice(reaction);
                 return;
             }
-            controller.UseItem(card.Kind);
+            if (reaction != null) controller.UseReactionItem(card.Kind);
+            else controller.UseItem(card.Kind);
         }
 
         private void OnContextAction()
         {
             CombatSession session = controller != null ? controller.Session : null;
             if (session == null) return;
-            if (session.Phase == CombatPhase.RollDecision) controller.ConfirmRoll();
+            BossReaction reaction = ActiveReaction;
+            if (IsChoosingHero(session, reaction)) CancelHeroChoice(reaction);
+            else if (reaction != null) controller.AcceptReaction();
+            else if (session.Phase == CombatPhase.RollDecision) controller.ConfirmRoll();
             else if (session.Phase == CombatPhase.PostAction || session.Phase == CombatPhase.PlayerAction) controller.EndTurn();
-            else if (session.Phase == CombatPhase.ItemTargeting) controller.CancelItemTargeting();
         }
 
         private static string FormatUnavailable(string reason)

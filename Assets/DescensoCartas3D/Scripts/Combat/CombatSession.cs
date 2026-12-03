@@ -86,6 +86,8 @@ namespace DescensoCartas3D.Combat
         private readonly List<QuakeSlot> _quakeSlots = new List<QuakeSlot>();
         private readonly List<HeroRelocation> _quakePlan = new List<HeroRelocation>();
         private int _nextBossRollModifier;
+        // DAI-37: the reaction to the Judge's hit that is rolled but has not landed (a sub-state of BossTurn); null when closed.
+        private BossReaction _reaction;
         private bool _resolvingBossAction;
         private bool _movementUsesBonus;
         private CombatPhase _movementReturnPhase;
@@ -109,6 +111,15 @@ namespace DescensoCartas3D.Combat
         public HeroCombatantState MovementHero { get; private set; }
         public PendingRoll PendingRoll { get; private set; }
         public PendingBossAction PendingBossAction { get; private set; }
+        /// <summary>
+        /// DAI-37: the reaction to the Judge's pending hit, open while the player may use items from the hand on it before
+        /// it lands; null otherwise. A sub-state of <see cref="CombatPhase.BossTurn"/>: the phase never changes. It only
+        /// exists for the current <see cref="PendingBossAction"/>: a reaction whose action went away reads as null.
+        /// </summary>
+        public BossReaction Reaction
+            => _reaction != null && Phase == CombatPhase.BossTurn && _reaction.Pending == PendingBossAction ? _reaction : null;
+        /// <summary>DAI-37: a reaction is open (<see cref="Reaction"/> is not null).</summary>
+        public bool IsBossReactionOpen => Reaction != null;
         public CombatItemKind? PendingItemConfirmation => _pendingConfirmationItem?.Kind;
         public CombatItemKind? PendingTargetItem => _pendingTargetItem?.Kind;
         /// <summary>What the boss's next roll will get from items (Una pizca de veneno), shown on its plate until it lands.</summary>
@@ -491,6 +502,8 @@ namespace DescensoCartas3D.Combat
             // Clear before publishing: event handlers must never commit this impact twice.
             _resolvingBossAction = true;
             PendingBossAction = null;
+            // DAI-37: resolving with a reaction still open closes it, so the game is never left stuck. Accepting first is the normal way.
+            CloseBossReaction();
             bool chainStep = pending.Kind == BossActionKind.Chain;
             bool freeStep = chainStep || pending.Kind == BossActionKind.Quake;
             if (chainStep) _bossChainStepDone = true;
@@ -527,6 +540,9 @@ namespace DescensoCartas3D.Combat
                         ApplyPreparedBossDamage(pending);
                         break;
                 }
+
+                // DAI-37: what the items used in the reaction heal after the impact, to the heroes still standing.
+                ApplyHealsAfterImpact(pending);
             }
             finally { _resolvingBossAction = false; }
 
@@ -536,6 +552,217 @@ namespace DescensoCartas3D.Combat
                 && (chainStep || !Boss.IsChainTurn || _bossChainStepDone || CountChainedHeroes() > 0))
                 EndBossPhase();
             return CombatCommandResult.Success();
+        }
+
+        /// <summary>
+        /// DAI-37: the Judge's pending hit as it stands now, on every living target of the pending Attack or Charged strike:
+        /// the damage after each hero's own Guardia, his shield, death ward and immunity, and what he is left with. Read-only:
+        /// the roll, the heroes and the inventory do not change and no Guardia is spent. Empty when no rolled hit is pending.
+        /// </summary>
+        public IReadOnlyList<BossHitPreview> PreviewPendingBossHit()
+        {
+            var hits = new List<BossHitPreview>(3);
+            PendingBossAction pending = PendingBossAction;
+            if (pending != null && pending.Roll != null && pending.Roll.IsResolved) BossHitProjection.Fill(pending, hits);
+            return hits;
+        }
+
+        /// <summary>
+        /// DAI-37: the controller calls this once the Judge's roll is resolved and before the hit lands. Opens the reaction
+        /// and returns true only when some item of the hand improves the hit (see <see cref="BossReaction"/>). False for a
+        /// Chain or a Quake (no roll), an unresolved roll, outside BossTurn, while resolving, and for an action the player
+        /// already accepted. Idempotent: with the reaction already open for this action it stays open, keeps the items
+        /// already used and returns true even if nothing helps any more (the pause never ends by itself). Nothing is spent,
+        /// rolled or applied by opening it; <see cref="ExecuteNextBossAction"/> never calls it.
+        /// </summary>
+        public bool TryOpenBossReaction()
+        {
+            PendingBossAction pending = PendingBossAction;
+            if (Phase != CombatPhase.BossTurn || _resolvingBossAction || pending == null) return false;
+            if ((pending.Kind != BossActionKind.Attack && pending.Kind != BossActionKind.ChargedStrike)
+                || pending.Roll == null || !pending.Roll.IsResolved) return false;
+            if (Reaction != null) return true;
+
+            CloseBossReaction();
+            if (pending.ReactionAccepted) return false;
+
+            var reaction = new BossReaction(pending);
+            reaction.Refresh(CollectReactionHand());
+            if (!reaction.AnyItemHelps) return false;
+            _reaction = reaction;
+            return true;
+        }
+
+        /// <summary>
+        /// DAI-37: uses an item of the hand on the pending hit. It must be in the hand and help (see
+        /// <see cref="BossReactionOption.Helps"/>). An item that goes to a hero goes to him at once when only one hero can
+        /// receive it; with several the reaction waits for <see cref="SelectReactionHero"/> (or <see cref="CancelReactionItem"/>)
+        /// and nothing is spent yet. Otherwise it applies at once: one use is spent, the Judge's roll (not the next one) and
+        /// the hero are changed, an Item event is published and the reaction recomputes. The reaction stays open.
+        /// </summary>
+        public CombatCommandResult UseReactionItem(CombatItemKind kind)
+        {
+            BossReaction reaction = Reaction;
+            if (reaction == null)
+                return CombatCommandResult.Failure("No hay un golpe del jefe esperando una decisión.");
+            if (reaction.AwaitingHeroFor.HasValue)
+                return CombatCommandResult.Failure($"Elige el héroe que recibirá {GetItemName(reaction.AwaitingHeroFor.Value)} o cancela la elección.");
+            if (GetItemUses(kind) <= 0)
+                return CombatCommandResult.Failure($"Ya no quedan usos de {GetItemName(kind)}.");
+
+            BossReactionOption option = reaction.GetOption(kind);
+            if (option == null)
+                return CombatCommandResult.Failure($"{GetItemName(kind)} no sirve contra el golpe del jefe.");
+            if (!option.Helps)
+                return CombatCommandResult.Failure($"{GetItemName(kind)} no mejora este golpe.");
+
+            if (!option.NeedsHero) return ApplyReactionItem(reaction, kind, null);
+            if (option.Candidates.Count == 1) return ApplyReactionItem(reaction, kind, option.Candidates[0]);
+
+            reaction.AwaitingHeroFor = kind;
+            reaction.Touch();
+            return CombatCommandResult.Success();
+        }
+
+        /// <summary>
+        /// DAI-37: chooses the hero (by party index) who receives the item that waits for one. Only a hero the item helps
+        /// (see <see cref="BossReaction.AwaitingHeroCandidates"/>) is valid; on any other the choice stays open. Applies the
+        /// item like <see cref="UseReactionItem"/>.
+        /// </summary>
+        public CombatCommandResult SelectReactionHero(int partyIndex)
+        {
+            BossReaction reaction = Reaction;
+            if (reaction == null || !reaction.AwaitingHeroFor.HasValue)
+                return CombatCommandResult.Failure("No hay un objeto esperando héroe.");
+
+            CombatItemKind kind = reaction.AwaitingHeroFor.Value;
+            IReadOnlyList<HeroCombatantState> candidates = reaction.AwaitingHeroCandidates;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (candidates[i].PartyIndex != partyIndex) continue;
+                HeroCombatantState hero = candidates[i];
+                reaction.AwaitingHeroFor = null;
+                return ApplyReactionItem(reaction, kind, hero);
+            }
+
+            return CombatCommandResult.Failure($"{GetItemName(kind)} no puede ir a ese héroe.");
+        }
+
+        /// <summary>DAI-37: cancels the choice of hero: no item is spent and nothing changes except that the reaction no longer waits.</summary>
+        public CombatCommandResult CancelReactionItem()
+        {
+            BossReaction reaction = Reaction;
+            if (reaction == null || !reaction.AwaitingHeroFor.HasValue)
+                return CombatCommandResult.Failure("No hay una elección de héroe pendiente.");
+
+            reaction.AwaitingHeroFor = null;
+            reaction.Touch();
+            return CombatCommandResult.Success();
+        }
+
+        /// <summary>
+        /// DAI-37: the player accepts the hit as it stands. Closes the reaction (the phase stays BossTurn) and remembers it for
+        /// this action, so it never reopens for it. The controller then calls <see cref="ResolvePendingBossAction"/>,
+        /// which applies the corrected roll once and then the heals queued for after the impact.
+        /// </summary>
+        public CombatCommandResult AcceptBossReaction()
+        {
+            BossReaction reaction = Reaction;
+            if (reaction == null)
+                return CombatCommandResult.Failure("No hay un golpe del jefe esperando una decisión.");
+
+            reaction.Pending.ReactionAccepted = true;
+            CloseBossReaction();
+            return CombatCommandResult.Success();
+        }
+
+        /// <summary>DAI-37: closes the reaction (accepted, resolved, or its action went away). Safe to call when none is open.</summary>
+        internal void CloseBossReaction()
+        {
+            if (_reaction == null) return;
+            _reaction.Close();
+            _reaction = null;
+        }
+
+        /// <summary>The items of the hand that react to a Judge's hit, each with its uses left and what it would do.</summary>
+        private List<ReactionItem> CollectReactionHand()
+        {
+            IReadOnlyList<CombatItemKind> items = _inventory.Items;
+            var hand = new List<ReactionItem>(items.Count);
+            for (int i = 0; i < items.Count; i++)
+            {
+                CombatItemKind kind = items[i];
+                int uses = _inventory.GetUses(kind);
+                if (uses <= 0 || !_itemBehaviors.TryGetValue(kind, out ICombatItemBehavior behavior) || !behavior.ReactsToBossHit)
+                    continue;
+                hand.Add(new ReactionItem(kind, uses, behavior.ReactionNeedsHero, behavior.DescribeReaction(this)));
+            }
+
+            return hand;
+        }
+
+        /// <summary>
+        /// Spends one use of the item and applies what <see cref="ICombatItemBehavior.DescribeReaction"/> says to the pending
+        /// hit: the roll part to the Judge's roll (never <c>_nextBossRollModifier</c>), the hero part to
+        /// <paramref name="recipient"/>. The hit is not landed here: damage is applied once, by <see cref="ResolvePendingBossAction"/>.
+        /// </summary>
+        private CombatCommandResult ApplyReactionItem(BossReaction reaction, CombatItemKind kind, HeroCombatantState recipient)
+        {
+            if (!_inventory.TryConsume(kind))
+                return CombatCommandResult.Failure($"Ya no quedan usos de {GetItemName(kind)}.");
+
+            PendingBossAction pending = reaction.Pending;
+            BossHitEffect effect = _itemBehaviors[kind].DescribeReaction(this);
+            string itemName = GetItemName(kind);
+
+            if (effect.RollModifier != 0) pending.Roll.AddModifier(effect.Label, effect.RollModifier);
+            if (effect.RollMinimum > 0) pending.Roll.SetMinimum(effect.RollMinimum, effect.Label);
+            if (recipient != null)
+            {
+                if (effect.WardHealth > 0) recipient.GrantDeathWard(effect.WardHealth);
+                if (effect.HealAfterImpact > 0) pending.AddHealAfterImpact(recipient, effect.HealAfterImpact);
+            }
+
+            reaction.AwaitingHeroFor = null;
+            reaction.RecordUse(kind);
+            reaction.Refresh(CollectReactionHand());
+
+            // Who "uses" the card in the log: the hero who receives it, or the only one the hit lands on. With several heroes
+            // hit and an item that needs none (Una pizca de veneno) nobody does.
+            HeroCombatantState user = recipient ?? (reaction.Hits.Count == 1 ? reaction.Hits[0].Hero : null);
+            Publish(
+                CombatEventType.Item,
+                user != null
+                    ? $"{user.DisplayName} usa {itemName} contra el golpe de {Boss.DisplayName}."
+                    : $"Se usa {itemName} contra el golpe de {Boss.DisplayName}.",
+                user,
+                recipient);
+            if (effect.ChangesRoll)
+                Publish(CombatEventType.Roll, $"Tirada del jefe modificada: {pending.Roll.Describe()}.", Boss);
+            if (recipient != null && effect.WardHealth > 0)
+                Publish(
+                    CombatEventType.Item,
+                    $"{recipient.DisplayName} queda protegido hasta su próximo golpe letal: sobrevivirá con {effect.WardHealth} PV y será inmune al daño el resto del turno en que se active.",
+                    recipient,
+                    recipient);
+            if (recipient != null && effect.HealAfterImpact > 0)
+                Publish(
+                    CombatEventType.Item,
+                    $"{recipient.DisplayName} recuperará {effect.HealAfterImpact} PV después del impacto si sigue en pie.",
+                    recipient,
+                    recipient);
+            return CombatCommandResult.Success();
+        }
+
+        /// <summary>The heals the reaction queued land once the whole hit has landed, on each hero still alive, unless the combat ended.</summary>
+        private void ApplyHealsAfterImpact(PendingBossAction pending)
+        {
+            IReadOnlyList<KeyValuePair<HeroCombatantState, int>> heals = pending.HealsAfterImpact;
+            for (int i = 0; i < heals.Count && !IsTerminal; i++)
+            {
+                HeroCombatantState hero = heals[i].Key;
+                if (hero.IsAlive) ApplyHealing(hero, hero, heals[i].Value);
+            }
         }
 
         public int GetItemUses(CombatItemKind item)
@@ -1303,6 +1530,7 @@ namespace DescensoCartas3D.Combat
             _bossActionsExecuted = 0;
             _bossChainStepDone = false;
             PendingBossAction = null;
+            CloseBossReaction();
             Boss.BeginTurn();
             TransitionTo(CombatPhase.BossTurn);
             Publish(
@@ -1324,7 +1552,7 @@ namespace DescensoCartas3D.Combat
             DiceRoll roll = CreateRoll(Boss.AttackDice, _physicalBossRolls);
             if (Boss.AttackBonus != 0) roll.AddModifier("Fase", Boss.AttackBonus);
             if (_nextBossRollModifier != 0)
-                roll.AddModifier("Veneno", _nextBossRollModifier);
+                roll.AddModifier(PoisonItemBehavior.RollLabel, _nextBossRollModifier);
             return roll;
         }
 
@@ -1558,6 +1786,7 @@ namespace DescensoCartas3D.Combat
             {
                 PendingRoll = null;
                 PendingBossAction = null;
+                CloseBossReaction();
                 MovementHero = null;
                 _pendingConfirmationItem = null;
                 _pendingTargetItem = null;
@@ -1574,6 +1803,7 @@ namespace DescensoCartas3D.Combat
             {
                 PendingRoll = null;
                 PendingBossAction = null;
+                CloseBossReaction();
                 MovementHero = null;
                 _pendingConfirmationItem = null;
                 _pendingTargetItem = null;
@@ -1754,6 +1984,12 @@ namespace DescensoCartas3D.Combat
         public override void Enter(CombatSession session)
         {
             session.Publish(CombatEventType.State, "Fase del jefe.", session.Boss);
+        }
+
+        // DAI-37: the reaction is a sub-state of this phase; leaving the phase leaves it.
+        public override void Exit(CombatSession session)
+        {
+            session.CloseBossReaction();
         }
     }
 

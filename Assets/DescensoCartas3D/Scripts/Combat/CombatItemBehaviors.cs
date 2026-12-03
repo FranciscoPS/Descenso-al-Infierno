@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace DescensoCartas3D.Combat
 {
@@ -9,6 +10,18 @@ namespace DescensoCartas3D.Combat
         string Validate(CombatSession session);
         string ValidateTarget(CombatSession session, HeroCombatantState target);
         void Apply(CombatSession session, HeroCombatantState target);
+
+        /// <summary>DAI-37: the item can be used on a Judge's hit that is rolled but has not landed (the reaction).</summary>
+        bool ReactsToBossHit { get; }
+
+        /// <summary>DAI-37: in a reaction the item goes to one hero, who receives its hero part (a heal after the impact, a ward).</summary>
+        bool ReactionNeedsHero { get; }
+
+        /// <summary>
+        /// DAI-37: what the item does to a hit that has not landed. The one description both the projection (what the hit
+        /// would look like) and the real use read, so they cannot disagree.
+        /// </summary>
+        BossHitEffect DescribeReaction(CombatSession session);
     }
 
     internal abstract class CombatItemBehaviorBase : ICombatItemBehavior
@@ -18,6 +31,9 @@ namespace DescensoCartas3D.Combat
         public virtual string Validate(CombatSession session) => string.Empty;
         public virtual string ValidateTarget(CombatSession session, HeroCombatantState target) => string.Empty;
         public abstract void Apply(CombatSession session, HeroCombatantState target);
+        public virtual bool ReactsToBossHit => false;
+        public virtual bool ReactionNeedsHero => false;
+        public virtual BossHitEffect DescribeReaction(CombatSession session) => default;
     }
 
     internal abstract class PendingRollItemBehavior : CombatItemBehaviorBase
@@ -61,33 +77,63 @@ namespace DescensoCartas3D.Combat
 
     internal sealed class PoisonItemBehavior : CombatItemBehaviorBase
     {
+        /// <summary>What Una pizca de veneno takes off a roll of the Judge: the next one when used from the hand, the pending one in a reaction (DAI-37).</summary>
+        internal const int RollChange = -5;
+
+        /// <summary>The label that modifier carries on the roll.</summary>
+        internal const string RollLabel = "Veneno";
+
         public override CombatItemKind Kind => CombatItemKind.Poison;
+        public override bool ReactsToBossHit => true;
+
+        public override BossHitEffect DescribeReaction(CombatSession session)
+            => new BossHitEffect(RollLabel, rollModifier: RollChange);
 
         public override void Apply(CombatSession session, HeroCombatantState target)
         {
-            session.AddNextBossRollModifier(-5);
+            session.AddNextBossRollModifier(RollChange);
             session.Publish(
                 CombatEventType.Item,
-                "El próximo dado del jefe recibirá -5.",
+                $"El próximo dado del jefe recibirá {RollChange.ToString(CultureInfo.InvariantCulture)}.",
                 session.CurrentHero,
                 session.Boss,
-                -5);
+                RollChange);
         }
     }
 
     internal sealed class StepBackItemBehavior : PendingRollItemBehavior
     {
+        /// <summary>What Un paso atrás takes off a roll: the hero's own from the hand, the Judge's pending one in a reaction (DAI-37).</summary>
+        internal const int RollChange = -10;
+
+        /// <summary>The least that roll can be after the item.</summary>
+        internal const int RollFloor = 0;
+
+        /// <summary>The label that modifier carries on the roll.</summary>
+        internal const string RollLabel = "Un paso atrás";
+
         public override CombatItemKind Kind => CombatItemKind.StepBack;
+        public override bool ReactsToBossHit => true;
+        // The heal after the impact goes to the hero who "uses" the card.
+        public override bool ReactionNeedsHero => true;
+
+        public override BossHitEffect DescribeReaction(CombatSession session)
+            => new BossHitEffect(RollLabel, RollChange, RollFloor, healAfterImpact: session.GetItemDefinition(Kind).Healing);
 
         public override void Apply(CombatSession session, HeroCombatantState target)
         {
-            session.ConfigurePendingRoll("Un paso atrás", -10, 0, session.GetItemDefinition(Kind).Healing);
+            session.ConfigurePendingRoll(RollLabel, RollChange, RollFloor, session.GetItemDefinition(Kind).Healing);
         }
     }
 
     internal sealed class LightFragmentItemBehavior : TargetedHeroItemBehavior
     {
         public override CombatItemKind Kind => CombatItemKind.LightFragment;
+        public override bool ReactsToBossHit => true;
+        public override bool ReactionNeedsHero => true;
+
+        public override BossHitEffect DescribeReaction(CombatSession session)
+            => new BossHitEffect(wardHealth: session.GetItemDefinition(Kind).SavedHealth);
 
         public override void Apply(CombatSession session, HeroCombatantState target)
         {

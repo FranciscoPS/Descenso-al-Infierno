@@ -519,6 +519,8 @@ namespace DescensoCartas3D.EditorTools
             while (Time.realtimeSinceStartup < deadline)
             {
                 Probe();
+                // DAI-37: a hit that an item of the hand would soften hangs in the air until someone accepts it.
+                if (controller.IsReactionPaused) controller.AcceptReaction();
                 if (controller.Session.Phase == CombatPhase.BossTurn && bossStarted < 0f) bossStarted = Time.realtimeSinceStartup;
                 if (bossStarted > 0f && !capturedTelegraph && Time.realtimeSinceStartup - bossStarted > 1.6f)
                 {
@@ -581,6 +583,7 @@ namespace DescensoCartas3D.EditorTools
             while (controller.IsPresentationBusy || controller.Session.Phase == CombatPhase.ItemReward)
             {
                 Probe();
+                if (controller.IsReactionPaused) controller.AcceptReaction();
                 if (!controller.IsPresentationBusy && controller.Session.Phase == CombatPhase.ItemReward) controller.AcceptItemReward(0);
                 if (Time.realtimeSinceStartup > deadline) throw new TimeoutException("Presentación");
                 yield return null;
