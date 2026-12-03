@@ -2,7 +2,7 @@
 
 > **Epic**: Dados, multiplicadores y objetos (DAI-32)
 > **Jira**: DAI-37 — https://blackdoorstudios.atlassian.net/browse/DAI-37 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Feature
 > **Type**: Integration
 > **Estimate**: L
@@ -175,3 +175,31 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: `production/epics/dados-y-objetos/story-001-dai-33-escala-x10-y-multiplicador.md`, `production/epics/legibilidad-ui/story-001-dai-41-cerrar-ventanas-con-x.md` (la regla de Esc de `MenuEscapeKey`)
 - Unlocks: `production/epics/dados-y-objetos/story-003-dai-35-diez-objetos-nuevos.md` (engancha cinco objetos a la reacción)
+
+---
+
+## Completion Notes
+**Completed**: 2026-12-02
+**Criteria**: 10/10 passing (AC-2, AC-5 y AC-6 confirmados por Francisco jugando, con ratón y teclado reales; el resto con tests EditMode, una partida en Play y capturas)
+**Deviations**: `Prefabs/Entorno/Entorno_Abismo.prefab` está fuera de `## Files`: son 136 valores `m_Positions` que Unity reescribe al correr la escena; quedó dentro del commit `037b860` y no es de esta historia. −5 y −10 siguen como constantes del código (ya eran literales). Los textos «SOLO EN TU TURNO» y «NO MEJORA ESTE GOLPE» (`CombatItemHandUI.cs`) y los dos del banner (`CombatPhaseBannerUI.cs`) están en el código porque el proyecto no tiene localización. El código está en el commit `037b860` («feat: pending cards»), que no cita DAI-37. No se hizo `ReaccionInstaller.cs`: los prefabs se editaron a mano.
+**Test Evidence**: capturas en el comentario de cierre de DAI-37 (ver `production/qa/evidence/story-005-dai-37-salvacion-ante-golpe-letal-evidence.md`); 443 de 443 tests EditMode, con 92 nuevos (`BossReactionTests`, `ReactionSlowMotionTests`, `ReactionNoticeTests` y 5 de `MenuEscapeKeyTests`)
+**Reviewed by**: self, no independent review (el especialista de motor revisó el uso de la API de Unity: 0 roturas y 1 riesgo, corregido; no es la revisión de código del framework)
+
+## Calls beyond the design
+- «Ayuda» = el objeto deja con más PV a un héroe al que el golpe le quita vida, solo o junto con otros de la mano; quien no pierde PV no cuenta (`Scripts/Combat/BossReaction.cs`) · kept 2026-12-02
+- Un segundo Fragmento de luz pisa la protección del primero, y uno que al final no hace falta se queda como protección del héroe (`Scripts/Combat/CombatSession.cs`) · kept 2026-12-02
+- Con una elección de héroe abierta no se puede usar otro objeto (`Scripts/Combat/CombatSession.cs`) · kept 2026-12-02
+- Un paso atrás cura al único golpeado, o al que se elija si son varios, después de todo el golpe (`Scripts/Combat/CombatItemBehaviors.cs`) · kept 2026-12-02
+- −5 (Veneno) y −10 (Un paso atrás) siguen fijos en el código; el catálogo no tiene esos campos (`Scripts/Combat/CombatItemBehaviors.cs`) · kept 2026-12-02
+- El 80 % se mide sobre el recorrido del proyectil; frena y retoma con curva suave (`Scripts/Combat/CombatPacing.cs`, `Scripts/Combat/CombatFeedbackVfx.cs`) · kept 2026-12-02
+- El impacto llega con la velocidad aún subiendo, unos 0,2 s después de ACEPTAR (`Scripts/Combat/CombatFeedbackVfx.cs`) · kept 2026-12-02
+- Las placas y la viñeta roja siguen en tiempo real; límites del Inspector: parada 0,3–0,95, frenar ≥ 0,1 s, retomar ≥ 0,05 s (`Scripts/Combat/CombatPacing.cs`) · kept 2026-12-02
+- Si el vuelo no se pudo parar, la pausa espera igual al jugador (`Scripts/Combat/CombatController.cs`) · kept 2026-12-02
+- Parpadeo turquesa a 1,8 por segundo; con el cursor encima la carta queda fija (`Resources/UI/CartaObjeto.prefab`) · kept 2026-12-02
+- Pies de carta «SOLO EN TU TURNO» y «NO MEJORA ESTE GOLPE» (`Scripts/Combat/CombatItemHandUI.cs`) · kept 2026-12-02
+- El botón dice CANCELAR mientras se elige héroe; el banner dice «Usa un objeto o acepta el golpe.» y «Haz clic en un héroe que parpadea.» (`Scripts/Combat/CombatItemHandUI.cs`, `Scripts/Combat/CombatPhaseBannerUI.cs`) · kept 2026-12-02
+- Enter y Espacio no aceptan el golpe: el botón se deselecciona durante la pausa (`Scripts/Combat/CombatItemHandUI.cs`) · kept 2026-12-02
+- El aviso va fijo encima del botón, de 440 de ancho, sobre una carta levantada y bajo las ventanas (`Resources/UI/AvisoObjeto.prefab`) · kept 2026-12-02
+- Textos del aviso: «SIN MÁS OBJETOS» cuando nada ayuda, « +100» de la cura, «SI LO ELIGES: 10 PV» con varios candidatos y solo «CAE» para quien cae igual; la flecha solo si el daño cambia (`Scripts/Combat/Vistas/CombatReactionNoticeView.cs`) · kept 2026-12-02
+- Si falta un texto en el prefab del aviso, el aviso se apaga en lugar de mostrarse a medias (`Scripts/Combat/CombatReactionNoticeUI.cs`) · kept 2026-12-02
+- No hay instalador: los prefabs se editaron a mano, y `BelmontBatch` y `VfxPartida` aceptan el golpe al momento sin usar objetos (`Editor/BelmontBatch.cs`, `Editor/VfxPartida.cs`) · kept 2026-12-02

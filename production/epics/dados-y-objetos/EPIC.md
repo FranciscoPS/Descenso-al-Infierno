@@ -42,7 +42,7 @@ Del mismo feedback, en otros épicos: DAI-40 (gameplay-juez), DAI-41 y DAI-42 (l
 | 002 | DAI-34 — Casillas Furia y Amparo | Integration | Complete | N/A (minimal) |
 | 003 | DAI-35 — Diez objetos nuevos | Integration | Ready | N/A (minimal) |
 | 004 | DAI-36 — Dos objetos por umbral | Integration | Ready | N/A (minimal) |
-| 005 | DAI-37 — Reacción al golpe del Juez | Integration | Ready | N/A (minimal) |
+| 005 | DAI-37 — Reacción al golpe del Juez | Integration | Complete | N/A (minimal) |
 | 006 | DAI-38 — Dado pequeño en las casillas | Visual/Feel | Ready | N/A (minimal) |
 | 007 | DAI-39 — Azar que se sienta justo | Logic | Complete | N/A (minimal) |
 
