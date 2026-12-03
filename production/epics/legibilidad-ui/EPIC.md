@@ -5,7 +5,7 @@
 > **Architecture Module**: UI de combate (`Scripts/Combat/*UI.cs`, `Scripts/Combat/Vistas/`, prefabs en `Resources/UI`, `CombatUITheme`)
 > **Status**: Ready
 > **Jira**: DAI-20 — https://blackdoorstudios.atlassian.net/browse/DAI-20
-> **Stories**: story-001 (DAI-41) — Complete; story-002 (DAI-42) — Ready; story-003 (DAI-44) — Complete; el resto del alcance, sin historia todavía
+> **Stories**: story-001 (DAI-41) — Complete; story-002 (DAI-42) — Complete; story-003 (DAI-44) — Complete; el resto del alcance, sin historia todavía
 
 ## Overview
 
@@ -39,7 +39,7 @@ Del feedback de playtest del 2026-11-28:
 Del feedback de Francisco del 2026-11-30 (el resto de ese feedback está en el épico *Dados, multiplicadores y objetos*, DAI-32):
 
 - DAI-41 — Cerrar ventanas con clic afuera y con un botón [X] → `story-001-dai-41-cerrar-ventanas-con-x.md` (Complete). Va antes de DAI-37, que usa su regla de Esc.
-- DAI-42 — Marcas de umbral en la barra de vida del Juez → `story-002-dai-42-marcas-en-la-barra-del-juez.md` (Ready)
+- DAI-42 — Marcas de umbral en la barra de vida del Juez → `story-002-dai-42-marcas-en-la-barra-del-juez.md` (Complete)
 
 Del feedback de Francisco del 2026-12-02:
 
@@ -50,7 +50,7 @@ Del feedback de Francisco del 2026-12-02:
 | # | Story | Type | Status | ADR |
 |---|-------|------|--------|-----|
 | 001 | DAI-41 — Cerrar ventanas con clic afuera y con un botón [X] | UI | Complete | N/A (minimal) |
-| 002 | DAI-42 — Marcas de umbral en la barra de vida del Juez | UI | Ready | N/A (minimal) |
+| 002 | DAI-42 — Marcas de umbral en la barra de vida del Juez | UI | Complete | N/A (minimal) |
 | 003 | DAI-44 — Tooltip al pasar el puntero por las marcas y chips de las placas | UI | Complete | N/A (minimal) |
 
 ## Definition of Done

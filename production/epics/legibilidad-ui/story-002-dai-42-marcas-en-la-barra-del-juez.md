@@ -2,7 +2,7 @@
 
 > **Epic**: Legibilidad de la UI de combate (DAI-20)
 > **Jira**: DAI-42 — https://blackdoorstudios.atlassian.net/browse/DAI-42 (Tarea)
-> **Status**: In Progress
+> **Status**: Complete
 > **Layer**: Presentation
 > **Type**: UI
 > **Estimate**: S
@@ -125,3 +125,25 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 - Depends on: None (comparte con `production/epics/dados-y-objetos/story-004-dai-36-dos-objetos-por-umbral.md` el paso de los umbrales a datos: lo hace la primera de las dos)
 - Unlocks: None
+
+---
+
+## Completion Notes
+**Completed**: 2026-12-02
+**Criteria**: 6/6 passing (AC-5 confirmado por Francisco con la flecha de 20; AC-1 a AC-4 y AC-6 con tests EditMode, una partida en Play y capturas)
+**Deviations**: `Prefabs/Entorno/Entorno_Abismo.prefab` está fuera de `## Files`: son 136 valores que Unity reescribe al correr la escena; quedó dentro del commit `d609cb5` y no es de esta historia. `CombatSession.cs`, `CombatController.cs`, `ThresholdMarks.cs` y `ThresholdMarkTests.cs` no estaban en la lista original; los autorizó Francisco el 2026-12-02 y ya están en `## Files`. El primer criterio del ticket de Jira decía «icono de carta» e «icono de aviso»: se corrigió el 2026-12-02 tras el cambio de Francisco (sin iconos). El código está en `d609cb5` («marks in life»), que no nombra DAI-42.
+**Test Evidence**: capturas en el comentario de cierre de DAI-42 (ver `production/qa/evidence/story-002-dai-42-marcas-en-la-barra-del-juez-evidence.md`); 455 de 455 tests EditMode, con 12 nuevos (7 de `ThresholdMarkTests` y 5 de `RewardMilestoneTests`)
+**Reviewed by**: self, no independent review (`unity-specialist` y `unity-ui-specialist` revisaron el uso de la API de Unity y de uGUI sobre la versión con iconos; no es la revisión de código del framework)
+
+## Calls beyond the design
+- Los umbrales de recompensa van de 1 a 99, sin repetidos y de mayor a menor; una lista vacía no da recompensas; se leen al crear el combate (`Scripts/Combat/CombatCatalog.cs`, `Scripts/Combat/CombatRewardSystem.cs`) · kept 2026-12-02
+- Las marcas ya se ven en la preparación, antes de empezar el combate (`Scripts/Combat/CombatCardStatusUI.cs`) · kept 2026-12-02
+- Si una recompensa y una fase coinciden, la flecha de la fase sube 14 unidades sobre la dorada y su raya se dibuja encima (`Resources/UI/PlacaEstadoJefe.prefab`, `separacionUmbrales`; `Scripts/Combat/ThresholdMarks.cs`) · kept 2026-12-02
+- Una marca apagada sigue gris aunque el Juez se cure; solo un enlace nuevo de la placa la enciende, y si la barra empieza por debajo de un umbral sale gris sin destello (`Scripts/Combat/CombatCardStatusUI.cs`) · kept 2026-12-02
+- El destello dura 0,8 s: de casi blanco a gris, con la flecha a 1,6 veces su tamaño (`Resources/UI/PlacaEstadoJefe.prefab`, sección «Marcas de umbral en la barra del Juez») · kept 2026-12-02
+- Colores: dorado para recompensas, rojo para fases, gris para la marca cruzada y casi blanco para el destello (`Resources/UI/PlacaEstadoJefe.prefab`) · kept 2026-12-02
+- La raya es corta: 5 de ancho, en el 26 % de arriba de la barra y con borde oscuro (`Resources/UI/PlacaEstadoJefe.prefab`, `UmbralPlantilla/Linea`) · kept 2026-12-02
+- La flecha sale de `Belmont/Flecha.png`; apagada queda de un gris algo oliva (`Resources/UI/PlacaEstadoJefe.prefab`, `UmbralPlantilla/Flecha`) · kept 2026-12-02
+- Las marcas no tienen tooltip al pasar el cursor (`Resources/UI/PlacaEstadoJefe.prefab`) · kept 2026-12-02
+- Distribución de la placa del Juez: barra más baja (borde de arriba al 42 %, antes al 50 %), nombre más arriba (y 8, antes −1,5), número 4 unidades más abajo y chip de escudo más bajo; ese sitio se abrió para los iconos y se conservó (`Resources/UI/PlacaEstadoJefe.prefab`) · kept 2026-12-02
+- La flecha mide 20×20 (unos 7 px a 1080p), tras comparar con una de 32 (`Resources/UI/PlacaEstadoJefe.prefab`, `UmbralPlantilla/Flecha`) · kept 2026-12-02

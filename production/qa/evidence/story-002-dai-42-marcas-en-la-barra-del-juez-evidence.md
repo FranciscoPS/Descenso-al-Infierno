@@ -6,24 +6,19 @@
 
 ## Dónde están las imágenes
 
-En disco, en `production/qa/evidence/story-002-dai-42-marcas-en-la-barra-del-juez/`, hasta que se cierre la historia (`.gitignore` las excluye). Al cerrar, las cuatro marcadas con «sí» van al comentario de DAI-42 y todas las imágenes salen del repositorio.
+El repositorio no guarda imágenes de evidencia. Se subieron el 2026-12-02 al comentario de cierre del ticket **DAI-42**:
+https://blackdoorstudios.atlassian.net/browse/DAI-42?focusedCommentId=10104 (la historia se cerró ese día).
+Las dos «antes» son de la barra del Juez sin marcas. Las dos «después» son de la versión sin iconos, tomadas en Play (Unity 6000.3.5f2, en batch).
 
-| Imagen | Qué muestra | Al ticket |
-|---|---|---|
-| `antes_1_barra_1920x1080.png` | La barra del Juez antes de la historia, desde la cámara de juego | sí |
-| `antes_2_primer_plano.png` | La misma placa, de cerca | sí |
-| `despues_1_marcas_al_empezar_1920x1080.png` | Las cinco marcas al empezar el combate, desde la cámara de juego | sí |
-| `despues_2_primer_plano.png` | 780/1000: la marca del 80 % ya gris, las otras cuatro encendidas | sí |
-| `despues_1_primer_plano.png` | Las cinco marcas al empezar, de cerca | no |
-| `despues_1_marcas_al_empezar_1280x720.png` | Las cinco marcas a 1280 × 720 | no |
-| `despues_2_una_apagada_1920x1080.png` | 780/1000 desde la cámara de juego | no |
-| `despues_3_destello_primer_plano.png` | El destello de la marca del 60 %, con la barra pasando por 597/1000 | no |
-| `despues_4_primer_plano.png` | 580/1000 con un escudo de 40 y el −5 de Una pizca de veneno | no |
-| `despues_5_coinciden_75_50_25.png` | Recompensas en 75/50/25 % y la fase en el 50 %: la flecha roja sobre la dorada | no |
-| `despues_5_coinciden_80_60_50_40_20.png` | Una quinta recompensa en el 50 %, que coincide con la fase | no |
-| `comparacion_flechas_20_32.png` | La placa desde la cámara de juego con la flecha actual (20) y con una de 32 | no |
+| Imagen | Qué muestra |
+|---|---|
+| `antes_1_barra_1920x1080.png` | La barra del Juez antes de la historia, desde la cámara de juego |
+| `antes_2_primer_plano.png` | La misma placa, de cerca |
+| `despues_1_marcas_al_empezar_1920x1080.png` | Las cinco marcas al empezar el combate, desde la cámara de juego |
+| `despues_2_primer_plano.png` | 780/1000: la marca del 80 % ya gris, las otras cuatro encendidas |
 
-Las «después» son de la versión sin iconos, tomadas en Play el 2026-12-02 (Unity 6000.3.5f2, en batch). El sello `stamp.txt` lleva 11 archivos.
+En disco se hicieron además ocho capturas: las cinco marcas de cerca y a 1280 × 720; 780/1000 desde la cámara de juego; el destello de la marca del 60 % con la barra pasando por 597/1000; 580/1000 con un escudo de 40 y el −5 de Una pizca de veneno; dos con una recompensa que coincide con la fase (recompensas en 75/50/25 % y una quinta en el 50 % con las de siempre); y la comparación de la flecha de 20 con una de 32. Solo las cuatro de arriba están en el ticket.
+El sello llevaba 11 archivos, todos `UNCHANGED` el 2026-12-02, al cerrar.
 
 ## Qué se verificó
 
@@ -35,18 +30,19 @@ Las «después» son de la versión sin iconos, tomadas en Play el 2026-12-02 (U
   - AC-4: si una recompensa y la fase coinciden, la flecha de la fase queda encima de la otra y su raya se dibuja después.
   - AC-5: ninguna raya atraviesa una cifra, ninguna flecha pisa el número ni el nombre, y el número y los chips se dibujan después de las marcas.
 - **Validaciones del editor**: `BossPresentationValidation`, `CombatRulesValidation` y `DiceValidation`, las tres en PASS.
+- En batch no hay una persona mirando: Francisco confirmó AC-5 (la lectura de las marcas desde la cámara de juego) al cerrar con `/story-done`, con la flecha de 20.
 
-## Para decidir al cerrar
+## Al cerrar
 
-- **AC-5, lectura desde la cámara de juego.** A 1920 × 1080 la flecha mide unos 7 px: las doradas se distinguen y la roja, pegada a una barra también roja, cuesta más. Con una flecha de 32 miden unos 11 px. Esa versión pasó las mismas 107 comprobaciones, pero no es la que quedó en el prefab.
+- **AC-5, lectura desde la cámara de juego.** A 1920 × 1080 la flecha mide unos 7 px: las doradas se distinguen y la roja, pegada a una barra también roja, cuesta más. Francisco lo dio por bueno el 2026-12-02 y la flecha quedó en 20. Con una de 32 miden unos 11 px; esa versión pasó las mismas 107 comprobaciones, pero no es la que está en el prefab (`comparacion_flechas_20_32.png` se quedó en disco, fuera del ticket).
 - **Chip de escudo.** Si el Juez tuviera escudo, su chip taparía casi toda la marca del 80 %. Hoy solo los héroes ganan escudo.
 
 ## Sign-off
 
 | Rol | Aprobación | Fecha |
 |---|---|---|
-| Dirección creativa | [ ] Pendiente | |
-| UI | [ ] Pendiente | |
-| QA | [ ] Pendiente | |
+| Dirección creativa | [x] Approved — Francisco | 2026-12-02 |
+| UI | [x] Approved — Francisco | 2026-12-02 |
+| QA | [x] Approved — Francisco | 2026-12-02 |
 
-*Una sola persona puede firmar todos los roles.*
+*Una sola persona firma todos los roles.*
