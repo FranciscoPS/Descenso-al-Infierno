@@ -146,19 +146,29 @@ namespace DescensoCartas3D.Combat
 
     internal sealed class BossRewardMilestoneTracker
     {
-        private static readonly int[] Thresholds = { 80, 60, 40, 20 };
+        private readonly int[] _thresholds;
         private readonly HashSet<int> _claimed = new HashSet<int>();
+
+        /// <summary>
+        /// Thresholds are percent of the Judge's maximum health, highest first, as <see cref="CombatCatalog.RewardThresholds"/>
+        /// gives them; crossings are reported in that order.
+        /// </summary>
+        public BossRewardMilestoneTracker(IReadOnlyList<int> thresholds)
+        {
+            _thresholds = new int[thresholds.Count];
+            for (int i = 0; i < _thresholds.Length; i++) _thresholds[i] = thresholds[i];
+        }
 
         public IReadOnlyList<int> CaptureCrossings(int previousHealth, int currentHealth, int maximumHealth)
         {
-            var crossed = new List<int>(Thresholds.Length);
+            var crossed = new List<int>(_thresholds.Length);
             if (maximumHealth <= 0 || currentHealth <= 0) return crossed;
 
             float previousPercent = previousHealth * 100f / maximumHealth;
             float currentPercent = currentHealth * 100f / maximumHealth;
-            for (int i = 0; i < Thresholds.Length; i++)
+            for (int i = 0; i < _thresholds.Length; i++)
             {
-                int threshold = Thresholds[i];
+                int threshold = _thresholds[i];
                 if (_claimed.Contains(threshold)) continue;
                 if (previousPercent > threshold && currentPercent <= threshold)
                 {

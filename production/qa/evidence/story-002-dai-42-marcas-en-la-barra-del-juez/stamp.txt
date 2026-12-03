@@ -1,0 +1,11 @@
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/ThresholdMarks.cs 184896e05a2d33651763ddc828ec4ae79bd2b3fc
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatStatusPlate.cs fb51a20c24a810374842972ee0c9dbb387715de7
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatCardStatusUI.cs b2e63eef21dbfab4da3c76f5f7cfb9bea1b2aad1
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatCatalog.cs 9e12dff9aac37971538b29d8f9cd939a354290d8
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatRewardSystem.cs ae6675a13d26e6fe46353eef510d3ff3da097492
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatSession.cs 0043f0898db15445259750c0e6a014c50de68790
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Scripts/Combat/CombatController.cs 4eb82ff9453e1bf3dedfd62f2833bcf21c16d769
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/UI/PlacaEstadoJefe.prefab c1ea0a2184db42d06216cb15bc21c58ebd456f9f
+Reviewed-Content-Hash: Assets/DescensoCartas3D/Resources/CombatData/DefaultCombatCatalog.asset 2f4662091a5fbf1ba12414fdc06faff70cbfb2b0
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/RewardMilestoneTests.cs fa9beeafb47b336724ec1c7c16febaf939c7ea98
+Reviewed-Content-Hash: Assets/Tests/EditMode/Editor/ThresholdMarkTests.cs 6df883b2a921770009fc1ed76a72c6d76e4e531e

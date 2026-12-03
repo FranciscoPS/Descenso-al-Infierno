@@ -63,7 +63,7 @@ namespace DescensoCartas3D.Combat
         private readonly Dictionary<CombatItemKind, ICombatItemBehavior> _itemBehaviors;
         private readonly Dictionary<CombatPhase, ICombatState> _states;
         private readonly Queue<int> _pendingRewardMilestones = new Queue<int>();
-        private readonly BossRewardMilestoneTracker _rewardMilestones = new BossRewardMilestoneTracker();
+        private readonly BossRewardMilestoneTracker _rewardMilestones;
         private readonly ItemRewardOfferGenerator _rewardOffers;
         private readonly HashSet<CombatItemKind> _acquiredItemKinds = new HashSet<CombatItemKind>();
 
@@ -216,6 +216,7 @@ namespace DescensoCartas3D.Combat
             _firstRoundEffectPrepared = firstRoundEffectPrepared;
             _itemBehaviors = CombatItemBehaviorFactory.Create();
             _rewardOffers = new ItemRewardOfferGenerator(_catalog.StartingItems, rewardRandom ?? random);
+            _rewardMilestones = new BossRewardMilestoneTracker(_catalog.RewardThresholds);
             _states = new Dictionary<CombatPhase, ICombatState>
             {
                 { CombatPhase.Preparation, new PreparationCombatState() },

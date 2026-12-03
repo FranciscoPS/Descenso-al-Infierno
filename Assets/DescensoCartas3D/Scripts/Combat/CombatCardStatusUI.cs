@@ -11,7 +11,8 @@ namespace DescensoCartas3D.Combat
     /// reference on the card prefab and on the boss): size, fonts, colours and the lift above
     /// the card are edited there, never here. This component only instantiates the plate,
     /// billboards it towards the camera, keeps it above its card and writes the values: the
-    /// health number on the bar, a blue chip with the shield pictogram, and the impact
+    /// health number on the bar, a blue chip with the shield pictogram, the threshold marks on
+    /// the Judge's bar (<see cref="ThresholdMarks"/>), and the impact
     /// animation (drain, ghost segment, flash and punch). A plate never leaves the pitch of
     /// its own card, so it cannot overlap a neighbour. If no prefab can be found the plate is
     /// built in code as a fallback.
@@ -52,6 +53,7 @@ namespace DescensoCartas3D.Combat
         private CombatantState _combatant;
         private string _previewName;
         private int _previewMaximumHealth;
+        private BossDefinition _bossDefinition; // whose phases the bar marks, in preparation and in combat; null on a hero's plate
         private bool _isBoss;
         private CombatController _boundController;
         private Card3D _boundCard;
@@ -91,6 +93,12 @@ namespace DescensoCartas3D.Combat
         private readonly List<Image> _effectChips = new List<Image>(3);
         private readonly List<StatusMark> _marks = new List<StatusMark>(3); // one per chip of the row, as painted
         private string _displayedEffects;
+
+        // Threshold marks on the Judge's bar (DAI-42): clones of the plate's template, set up again on every bind.
+        private RectTransform _thresholdRoot;
+        private RectTransform _thresholdTemplate;
+        private readonly List<ThresholdMarkView> _thresholdViews = new List<ThresholdMarkView>(5);
+        private readonly List<ThresholdMark> _thresholds = new List<ThresholdMark>(5); // what each view in use stands for
         private float _shownHealth = -1f;
         private float _healthFrom;
         private float _healthTo;
@@ -202,12 +210,12 @@ namespace DescensoCartas3D.Combat
 
         public void Configure(Transform targetView, BossCombatantState boss, CombatController combatController)
         {
-            ConfigureTarget(targetView, null, boss, boss?.Definition?.DisplayName, boss?.Definition?.MaxHealth ?? 1, combatController, true);
+            ConfigureTarget(targetView, null, boss, boss?.Definition?.DisplayName, boss?.Definition?.MaxHealth ?? 1, combatController, true, boss?.Definition);
         }
 
         public void Configure(Transform targetView, BossDefinition definition, CombatController combatController)
         {
-            ConfigureTarget(targetView, null, null, definition?.DisplayName, definition?.MaxHealth ?? 1, combatController, true);
+            ConfigureTarget(targetView, null, null, definition?.DisplayName, definition?.MaxHealth ?? 1, combatController, true, definition);
         }
 
         public void Clear()
@@ -223,7 +231,7 @@ namespace DescensoCartas3D.Combat
         }
 
         private void ConfigureTarget(Transform targetView, Card3D cardView, CombatantState combatant, string previewName,
-            int previewMaximumHealth, CombatController combatController, bool isBoss)
+            int previewMaximumHealth, CombatController combatController, bool isBoss, BossDefinition bossDefinition = null)
         {
             UnbindController();
             UnbindCard();
@@ -232,6 +240,7 @@ namespace DescensoCartas3D.Combat
             _combatant = combatant;
             _previewName = previewName;
             _previewMaximumHealth = Mathf.Max(1, previewMaximumHealth);
+            _bossDefinition = bossDefinition;
             _isBoss = isBoss || combatant is BossCombatantState;
             controller = combatController;
             _presentationConfigured = false;
@@ -239,6 +248,7 @@ namespace DescensoCartas3D.Combat
             // A plate loaded from Resources before we knew the kind of combatant is swapped for the right one.
             if (_fromPrefab && !_isChildPlate && platePrefab == null && _plateIsBoss != _isBoss) DiscardView();
             EnsureView();
+            SetUpThresholdMarks();
             if (isActiveAndEnabled)
             {
                 BindController();
@@ -383,6 +393,7 @@ namespace DescensoCartas3D.Combat
             _healthAnimStart = -1f;
             _ghostAnimStart = -1f;
             ApplyHealthVisual(health, maximumHealth, health);
+            UpdateThresholdMarks(Time.unscaledTime, maximumHealth, false); // a bar that starts below a threshold shows it spent, with no flash
             if (_ghostFill != null)
                 _ghostFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(health / (float)maximumHealth), 1f);
         }
@@ -458,6 +469,8 @@ namespace DescensoCartas3D.Combat
                 else active = true;
             }
 
+            if (UpdateThresholdMarks(now, maximumHealth, true)) active = true;
+
             if (_ghostAnimStart >= 0f && _ghostFill != null)
             {
                 float t = Mathf.Clamp01((now - _ghostAnimStart - GhostDelay) / GhostDuration);
@@ -527,6 +540,10 @@ namespace DescensoCartas3D.Combat
             _effectTemplate = null;
             _effectChips.Clear();
             _displayedEffects = null;
+            _thresholdRoot = null;
+            _thresholdTemplate = null;
+            _thresholdViews.Clear();
+            _thresholds.Clear();
             _plate = null;
             _fromPrefab = false;
             _presentationConfigured = false;
@@ -573,6 +590,11 @@ namespace DescensoCartas3D.Combat
                 foreach (Transform child in _effectsRow)
                     if (child.name.StartsWith("Marca_") && child.TryGetComponent(out Image existing)) _effectChips.Add(existing);
             }
+            _thresholdRoot = plate.ThresholdMarksRoot;
+            _thresholdTemplate = plate.ThresholdMarkTemplate;
+            _thresholdViews.Clear(); // a new plate makes its own marks: the ones of the old plate went with it
+            _thresholds.Clear();
+            if (_thresholdTemplate != null) _thresholdTemplate.gameObject.SetActive(false);
             if (_flashOverlay != null) _flashOverlay.color = new Color(1f, 1f, 1f, 0f);
             _baseScale = viewRoot.localScale;
             _lift = plate.Lift;
@@ -782,6 +804,113 @@ namespace DescensoCartas3D.Combat
             if (existing == null) existing = new GameObject("CombatCardStatusWorld");
             _worldRoot = existing.transform;
             return _worldRoot;
+        }
+
+        // ------------------------------------------------- threshold marks on the Judge's bar (DAI-42)
+        /// <summary>One threshold mark on the plate: the parts of its clone (null when the template lacks one) and how far its crossing has gone.</summary>
+        private sealed class ThresholdMarkView
+        {
+            public RectTransform Root;
+            public Image Line;
+            public Image Arrow;
+            public Vector2 ArrowRest; // the arrow's place in the template, over the line
+            public bool Crossed;
+            public float FlashStart = -1f;
+
+            public void Paint(Color color, float arrowScale)
+            {
+                if (Line != null) Line.color = color;
+                if (Arrow == null) return;
+                Arrow.color = color;
+                Arrow.rectTransform.localScale = new Vector3(arrowScale, arrowScale, 1f);
+            }
+        }
+
+        /// <summary>
+        /// One mark per threshold on the Judge's bar, all lit: the reward thresholds of the controller (the catalog's) and the
+        /// health threshold of every phase of the boss this plate shows, in preparation or in combat. It runs on every bind, so
+        /// a threshold changed in the data moves its mark. A plate without the container or the template has no marks.
+        /// </summary>
+        private void SetUpThresholdMarks()
+        {
+            _thresholds.Clear();
+            if (_thresholdRoot != null && _thresholdTemplate != null && _bossDefinition != null && controller != null)
+            {
+                var phases = new List<float>(_bossDefinition.Phases.Count);
+                foreach (BossPhaseDefinition phase in _bossDefinition.Phases)
+                    if (phase != null) phases.Add(phase.HealthThreshold);
+                ThresholdMarks.Build(controller.RewardThresholds, phases, _thresholds);
+            }
+
+            while (_thresholdViews.Count < _thresholds.Count) _thresholdViews.Add(CreateThresholdMark());
+            for (int i = 0; i < _thresholdViews.Count; i++)
+            {
+                ThresholdMarkView view = _thresholdViews[i];
+                bool used = i < _thresholds.Count;
+                view.Root.gameObject.SetActive(used);
+                if (!used) continue;
+
+                ThresholdMark mark = _thresholds[i];
+                bool reward = mark.Kind == ThresholdMarkKind.Reward;
+                float x = ThresholdMarks.AnchorX(mark.Percent);
+                view.Root.anchorMin = new Vector2(x, view.Root.anchorMin.y);
+                view.Root.anchorMax = new Vector2(x, view.Root.anchorMax.y);
+                if (view.Arrow != null)
+                    view.Arrow.rectTransform.anchoredPosition = view.ArrowRest + new Vector2(0f, mark.OverReward ? _plate.SeparacionUmbrales : 0f);
+                view.Crossed = false;
+                view.FlashStart = -1f;
+                view.Paint(reward ? _plate.UmbralRecompensa : _plate.UmbralFase, 1f);
+            }
+        }
+
+        private ThresholdMarkView CreateThresholdMark()
+        {
+            RectTransform root = Instantiate(_thresholdTemplate, _thresholdRoot, false);
+            root.name = "Umbral_" + _thresholdViews.Count;
+            T Part<T>(string partName) where T : Component
+            {
+                Transform part = root.Find(partName);
+                return part != null ? part.GetComponent<T>() : null;
+            }
+
+            var arrow = Part<Image>("Flecha");
+            return new ThresholdMarkView
+            {
+                Root = root,
+                Line = Part<Image>("Linea"),
+                Arrow = arrow,
+                ArrowRest = arrow != null ? arrow.rectTransform.anchoredPosition : Vector2.zero
+            };
+        }
+
+        /// <summary>
+        /// Turns grey, with a flash, every mark the bar has reached. It reads <c>_shownHealth</c>, the animated value, never the
+        /// domain's: a mark goes out as the bar drains past it, not before, and a held plate does not get here. A crossed mark
+        /// stays grey even if the health grows back, until the next bind. Returns true while a flash is playing.
+        /// </summary>
+        /// <param name="flash">False when the bar jumps to its value (the first one of a bind): the marks below it are already grey.</param>
+        private bool UpdateThresholdMarks(float now, int maximumHealth, bool flash)
+        {
+            float shownPercent = _shownHealth * 100f / maximumHealth; // the reward tracker's own percent, of the health on screen
+            bool flashing = false;
+            for (int i = 0; i < _thresholds.Count; i++)
+            {
+                ThresholdMarkView view = _thresholdViews[i];
+                if (!view.Crossed && ThresholdMarks.IsCrossed(shownPercent, _thresholds[i].Percent))
+                {
+                    view.Crossed = true;
+                    view.FlashStart = flash ? now : -1f;
+                    if (!flash) view.Paint(_plate.UmbralCruzado, 1f);
+                }
+
+                if (view.FlashStart < 0f) continue;
+                float t = Mathf.Clamp01((now - view.FlashStart) / _plate.DuracionDestelloUmbral);
+                float eased = 1f - (1f - t) * (1f - t);
+                view.Paint(Color.Lerp(_plate.UmbralDestello, _plate.UmbralCruzado, eased), Mathf.Lerp(_plate.EscalaDestelloUmbral, 1f, eased));
+                if (t >= 1f) view.FlashStart = -1f;
+                else flashing = true;
+            }
+            return flashing;
         }
 
         // ------------------------------------------------- fallback (no prefab)

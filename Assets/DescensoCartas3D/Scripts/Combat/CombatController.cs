@@ -71,6 +71,12 @@ namespace DescensoCartas3D.Combat
         public CombatSession Session => _session;
         /// <summary>The catalog's base multiplier (×10 in the game), for the views that word a change to it as a share ("+50%").</summary>
         public int BaseMultiplier => catalog != null ? catalog.BaseMultiplier : CombatCatalog.DefaultBaseMultiplier;
+        /// <summary>
+        /// The Judge's reward thresholds (percent of his maximum health, highest first) as the catalog sets them, for the views that mark
+        /// them (DAI-42). A new list on every read: keep it, do not poll it.
+        /// </summary>
+        public IReadOnlyList<int> RewardThresholds
+            => catalog != null ? catalog.RewardThresholds : CombatCatalog.CreateDefaultRewardThresholds();
         public bool HasStarted => _session != null && _session.Phase != CombatPhase.Preparation;
         public bool IsPresentationBusy => _bossPresentationActive || (_feedback != null && _feedback.IsBusy)
                                           || (_rollUI != null && _rollUI.IsPresentingDice);

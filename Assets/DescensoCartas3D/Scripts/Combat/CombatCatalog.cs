@@ -16,6 +16,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField] private BossDefinition boss;
         [SerializeField] private SlotEffectDefinition[] slotEffects;
         [SerializeField] private CombatItemDefinition[] startingItems;
+        [Tooltip("Porcentaje de la vida máxima del Juez al que el grupo gana una recompensa de objetos: se gana al bajar a ese porcentaje o menos, una vez por umbral. Cada valor va de 1 a 99 (lo que quede fuera se corrige), sin repetir; el orden da igual. Vacío: el Juez no da recompensas por vida.")]
+        [SerializeField] private int[] rewardThresholds = CreateDefaultRewardThresholds();
 
         /// <summary>What every roll's multiplier starts at; never below ×1.</summary>
         public int BaseMultiplier => Mathf.Max(1, baseMultiplier);
@@ -31,6 +33,27 @@ namespace DescensoCartas3D.Combat
         public BossDefinition Boss => boss;
         public IReadOnlyList<SlotEffectDefinition> SlotEffects => slotEffects ?? Array.Empty<SlotEffectDefinition>();
         public IReadOnlyList<CombatItemDefinition> StartingItems => startingItems ?? Array.Empty<CombatItemDefinition>();
+
+        /// <summary>
+        /// The Judge's reward thresholds as percent of his maximum health, ready to use: each clamped to 1..99, repeats dropped, highest
+        /// first (the order a falling health bar meets them). Empty means no reward thresholds; the defaults do not come back.
+        /// Builds a new list on every read: keep it, do not poll it.
+        /// </summary>
+        public IReadOnlyList<int> RewardThresholds
+        {
+            get
+            {
+                var sanitized = new List<int>(rewardThresholds.Length);
+                for (int i = 0; i < rewardThresholds.Length; i++)
+                {
+                    int percent = Mathf.Clamp(rewardThresholds[i], 1, 99);
+                    if (!sanitized.Contains(percent)) sanitized.Add(percent);
+                }
+
+                sanitized.Sort((left, right) => right.CompareTo(left));
+                return sanitized;
+            }
+        }
 
         public HeroDefinition ResolveHero(string cardKey)
         {
@@ -52,6 +75,7 @@ namespace DescensoCartas3D.Combat
             boss = CreateDefaultBoss();
             slotEffects = CreateDefaultSlotEffects();
             startingItems = CreateDefaultItems();
+            rewardThresholds = CreateDefaultRewardThresholds();
         }
 
         /// <summary>Resources path of the catalog the game plays with.</summary>
@@ -73,6 +97,15 @@ namespace DescensoCartas3D.Combat
             catalog.ConfigureDefaults();
             return catalog;
         }
+
+        /// <summary>
+        /// The reward thresholds a catalog starts with, as percent of the Judge's maximum health: the party earns items at 80, 60, 40
+        /// and 20 %. A new array on every call. Only a default; the asset decides.
+        /// </summary>
+        public static int[] CreateDefaultRewardThresholds() => new[] { 80, 60, 40, 20 };
+
+        /// <summary>Sets the raw thresholds exactly as given, unsanitized, the way an Inspector edit can leave them. For tests.</summary>
+        internal void SetRewardThresholds(params int[] percents) => rewardThresholds = percents;
 
         private static HeroDefinition[] CreateDefaultHeroes()
         {

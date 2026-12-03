@@ -91,5 +91,35 @@ namespace DescensoCartas3D.Combat
         public Color MarcaTirada => marcaTirada;
         public Color MarcaVeneno => marcaVeneno;
         public Color MarcaAccionExtra => marcaAccionExtra;
+
+        [Header("Marcas de umbral en la barra del Juez")]
+        [Tooltip("Contenedor de las marcas de umbral (solo en la placa del Juez; la del héroe lo deja vacío). Hijo de la barra de vida y el último de sus hijos, para que el número de vida y los chips queden encima. Debe medir de ancho lo mismo que la barra (no que su relleno, que lleva un margen de 2 por lado) y estar corrido 2 a la izquierda: así una marca al p % queda justo donde termina el relleno cuando la vida es p %. Vacío = sin marcas.")]
+        [SerializeField] private RectTransform thresholdMarksRoot;
+        [Tooltip("Plantilla (inactiva, hija del contenedor) de una marca: una raíz sin gráfico con dos hijos directos, 'Linea' (Image: la raya sobre la barra) y 'Flecha' (Image: encima de la raya). El código solo coloca la marca en horizontal y le pone el color; tamaños, anclajes y pivotes son los de la plantilla. Vacío = sin marcas.")]
+        [SerializeField] private RectTransform thresholdMarkTemplate;
+        [Tooltip("Cuando una recompensa y una fase comparten umbral, cuánto sube la flecha de la fase sobre la de la recompensa, para que se vean las dos (unidades de la placa).")]
+        [SerializeField, Min(0f)] private float separacionUmbrales = 14f;
+        [Tooltip("Color de la marca de un umbral de recompensa: la vida a la que el Juez da un objeto.")]
+        [SerializeField] private Color umbralRecompensa = new Color(1f, 0.82f, 0.28f, 1f);
+        [Tooltip("Color de la marca de un umbral de fase: la vida a la que el Juez cambia de fase.")]
+        [SerializeField] private Color umbralFase = new Color(0.95f, 0.18f, 0.18f, 1f);
+        [Tooltip("Color de una marca ya cruzada: la barra bajó hasta su umbral y la marca no vuelve a encenderse.")]
+        [SerializeField] private Color umbralCruzado = new Color(0.5f, 0.5f, 0.54f, 0.9f);
+        [Tooltip("Color del destello de una marca en el instante en que la barra la cruza; de ahí se apaga hasta el gris.")]
+        [SerializeField] private Color umbralDestello = new Color(1f, 0.97f, 0.88f, 1f);
+        [Tooltip("Cuánto dura ese destello, en segundos.")]
+        [SerializeField, Min(0.05f)] private float duracionDestelloUmbral = 0.8f;
+        [Tooltip("Cuántas veces su tamaño mide la flecha al empezar el destello; de ahí vuelve a su tamaño. 1 = no crece.")]
+        [SerializeField, Min(1f)] private float escalaDestelloUmbral = 1.6f;
+
+        public RectTransform ThresholdMarksRoot => thresholdMarksRoot;
+        public RectTransform ThresholdMarkTemplate => thresholdMarkTemplate;
+        public float SeparacionUmbrales => separacionUmbrales;
+        public Color UmbralRecompensa => umbralRecompensa;
+        public Color UmbralFase => umbralFase;
+        public Color UmbralCruzado => umbralCruzado;
+        public Color UmbralDestello => umbralDestello;
+        public float DuracionDestelloUmbral => duracionDestelloUmbral;
+        public float EscalaDestelloUmbral => escalaDestelloUmbral;
     }
 }

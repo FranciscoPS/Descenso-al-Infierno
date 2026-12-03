@@ -349,3 +349,4 @@ MonoBehaviour:
       - maxBaseTotal: 90
         damage: 500
       topDamage: 700
+  rewardThresholds: 500000003c0000002800000014000000

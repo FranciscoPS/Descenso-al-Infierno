@@ -2,12 +2,12 @@
 
 > **Epic**: Legibilidad de la UI de combate (DAI-20)
 > **Jira**: DAI-42 — https://blackdoorstudios.atlassian.net/browse/DAI-42 (Tarea)
-> **Status**: Ready
+> **Status**: In Progress
 > **Layer**: Presentation
 > **Type**: UI
 > **Estimate**: S
 > **Manifest Version**: N/A (minimal — no control manifest)
-> **Last Updated**: 2026-11-30
+> **Last Updated**: 2026-12-02
 
 ## Context
 
@@ -22,13 +22,19 @@
 **Engine Notes**: none
 
 **Control Manifest Rules (this layer)**:
-- Required: las marcas leen los umbrales de los datos (recompensas en el catálogo, fases en `BossPhaseDefinition`); colores e iconos editables en `PlacaEstadoJefe.prefab`
+- Required: las marcas leen los umbrales de los datos (recompensas en el catálogo, fases en `BossPhaseDefinition`); colores editables en `PlacaEstadoJefe.prefab`
 - Forbidden: copiar los porcentajes en la vista; apagar una marca antes de que la barra drene (la placa retiene la presentación)
 - Guardrail: `RewardMilestoneTests` y `EscaladaJuezTests` siguen en verde
 
 ### Lo que pide Francisco (2026-11-30)
 
 «Poner unas marcas o algo en la barra de vida del jefe para indicar que, si llegan a eso, ahí es donde le vamos a dar item, y su fase o demás; debería bastar con una barra o una flecha arriba o algo por el estilo.»
+
+### Cambio de Francisco (2026-12-02, al ver la primera versión)
+
+«No necesito que tenga iconos, deja las flechas y barras de color osea quita los íconos y lo demás esta bien»
+
+Las marcas quedan sin icono: el color dice qué es cada una. AC-1, la línea *Required* y las notas 2 y 5 ya lo recogen. El ticket de Jira conserva el texto original.
 
 ### Estado actual
 
@@ -44,9 +50,9 @@
 
 *Del ticket DAI-42 y la decisión de Francisco del 2026-11-30:*
 
-- [ ] **AC-1 Marcas**: sobre la barra del Juez hay una raya con una flecha encima en cada umbral, en su porcentaje exacto:
-  - recompensas: dorada, con el icono de objeto;
-  - fases: roja, con el triángulo de aviso.
+- [ ] **AC-1 Marcas**: sobre la barra del Juez hay una raya con una flecha encima en cada umbral, en su porcentaje exacto, sin icono (cambio del 2026-12-02):
+  - recompensas: dorada;
+  - fases: roja.
 - [ ] **AC-2 Cruce**: cuando la barra drena por debajo de una marca, la marca se apaga a gris con un destello, a la vez que drena, no antes.
 - [ ] **AC-3 Datos**: los umbrales de recompensa pasan del código al catálogo (editables en el Inspector; si DAI-36 ya lo hizo, se usa ese campo), y los de fase salen de `BossPhaseDefinition`. Cambiar un umbral mueve su marca.
 - [ ] **AC-4 Coinciden**: si un umbral de recompensa coincide con uno de fase, las dos marcas van juntas y la de fase queda encima.
@@ -60,10 +66,10 @@
 Propuesta de partida (la decide `/dev-story`):
 
 1. **Datos.** Si DAI-36 no se hizo antes, el catálogo gana `rewardThresholds` y `BossRewardMilestoneTracker` lo lee. Así las dos historias comparten el mismo campo.
-2. **Placa.** `CombatStatusPlate` gana un contenedor `thresholdMarks` sobre la barra y una plantilla de marca: raya, flecha e icono. Al enlazar con el Juez, crea una marca por umbral, en la x que corresponde a su porcentaje.
+2. **Placa.** `CombatStatusPlate` gana un contenedor `thresholdMarks` sobre la barra y una plantilla de marca: raya y flecha (sin icono desde el 2026-12-02). Al enlazar con el Juez, crea una marca por umbral, en la x que corresponde a su porcentaje.
 3. **Estado.** Cada marca se apaga cuando la vida *presentada* (no la del dominio) baja de su umbral, con el mismo drenaje que ya anima la barra.
 4. **Prefab.** Editar `PlacaEstadoJefe.prefab` con el contenedor y la plantilla, colores en el Inspector.
-5. **Icono.** El ticket dice «icono de carta». Se propone el frasco, que es el pictograma de los objetos en todo el juego (el mismo pictograma siempre significa lo mismo). Confirmarlo al cerrar.
+5. **Icono.** Descartado por Francisco el 2026-12-02: las marcas no llevan icono. (El ticket dice «icono de carta» y aquí se proponía el frasco de los objetos.)
 6. **README.** La línea de placas de nombre y vida.
 
 ---
@@ -77,14 +83,20 @@ Propuesta de partida (la decide `/dev-story`):
 
 ## Files
 
+- Assets/DescensoCartas3D/Scripts/Combat/ThresholdMarks.cs (nuevo)
 - Assets/DescensoCartas3D/Scripts/Combat/CombatStatusPlate.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatCardStatusUI.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatRewardSystem.cs
 - Assets/DescensoCartas3D/Scripts/Combat/CombatCatalog.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatSession.cs
+- Assets/DescensoCartas3D/Scripts/Combat/CombatController.cs
 - Assets/DescensoCartas3D/Resources/UI/PlacaEstadoJefe.prefab
 - Assets/DescensoCartas3D/Resources/CombatData/DefaultCombatCatalog.asset
 - Assets/Tests/EditMode/Editor/RewardMilestoneTests.cs
+- Assets/Tests/EditMode/Editor/ThresholdMarkTests.cs (nuevo)
 - README.md
+
+Con cada archivo nuevo va su `.meta`.
 
 ---
 
