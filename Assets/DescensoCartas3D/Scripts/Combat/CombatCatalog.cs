@@ -180,7 +180,7 @@ namespace DescensoCartas3D.Combat
                     "furia", "Furia", CombatColorPalette.Damage, new DiceSpec(1, 2),
                     new CombatEffectDefinition(CombatEffectKind.NextRollMultiplier, EffectAmountMode.Fixed, 5)),
                 new SlotEffectDefinition(
-                    "guardia", "Guardia", new Color(0.95f, 0.78f, 0.3f, 1f), new DiceSpec(1, 2),
+                    "guardia", "Guardia", new Color(0.95f, 0.15f, 0.6f, 1f), new DiceSpec(1, 2),
                     new CombatEffectDefinition(CombatEffectKind.IncomingBossMultiplier, EffectAmountMode.Fixed, 5))
             };
         }

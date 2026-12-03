@@ -317,9 +317,10 @@ MonoBehaviour:
   auraAlphaLow: 0.1
   auraAlphaHigh: 0.75
   latidoSegundos: 4.5
-  latidoBrilloMin: 0.45
+  latidoBrilloMin: 1
   latidoBrilloMax: 1.9
   latidoCrecimiento: 1.08
+  especialValidaBrillo: 1.25
   cuerpo: {fileID: 4555452055585421809}
   halo: {fileID: 1601875705093525939}
   rota: {fileID: 1307323420367693903}

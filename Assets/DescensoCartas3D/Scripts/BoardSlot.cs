@@ -30,10 +30,12 @@ namespace DescensoCartas3D
         [Tooltip("Segundos de un latido completo (sube y baja): muy lento, solo para que se note que la casilla es especial.")]
         [SerializeField, Min(0.5f)] private float latidoSegundos = 4.5f;
         [Tooltip("Brillo de la casilla en lo más bajo y en lo más alto del latido (multiplica la emisión). Mientras se resalta para colocar una carta manda ese resaltado.")]
-        [SerializeField, Min(0f)] private float latidoBrilloMin = 0.45f;
+        [SerializeField, Min(0f)] private float latidoBrilloMin = 1f;
         [SerializeField, Min(0f)] private float latidoBrilloMax = 1.9f;
         [Tooltip("Cuánto crece el halo en lo alto del latido (1 = no crece).")]
         [SerializeField, Min(1f)] private float latidoCrecimiento = 1.08f;
+        [Tooltip("Con una carta en el aire, la casilla especial conserva su color y solo late su brillo: de su color a su color por este valor (1 = no late).")]
+        [SerializeField, Min(1f)] private float especialValidaBrillo = 1.25f;
 
         [Header("Piezas del prefab")]
         [Tooltip("Renderer de la casilla (el que recibe el color de estado). Vacío = el primero que se encuentre.")]
@@ -302,9 +304,10 @@ namespace DescensoCartas3D
         private Color ResolveValidColor(float blend)
         {
             if (!HasSpecialEffect) return Color.Lerp(validLow, validHigh, blend);
-            Color low = Color.Lerp(ActiveSpecialEffectColor, Color.black, 0.28f);
-            Color high = Color.Lerp(Color.Lerp(ActiveSpecialEffectColor, validHigh, 0.4f), Color.white, 0.32f);
-            return Color.Lerp(low, high, blend);
+            // A special slot keeps its hue: mixing in the gold or white of a valid slot made them all look alike.
+            Color c = ActiveSpecialEffectColor * Mathf.Lerp(1f, especialValidaBrillo, blend);
+            c.a = ActiveSpecialEffectColor.a;
+            return c;
         }
 
         private void Apply(Color albedo, Color emission)

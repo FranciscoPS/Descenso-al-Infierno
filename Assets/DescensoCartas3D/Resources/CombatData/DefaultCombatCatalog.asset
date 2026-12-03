@@ -210,7 +210,7 @@ MonoBehaviour:
       fixedAmount: 5
   - id: guardia
     displayName: Guardia
-    color: {r: 0.95, g: 0.78, b: 0.3, a: 1}
+    color: {r: 0.95, g: 0.15, b: 0.6, a: 1}
     dice:
       count: 1
       sides: 2
