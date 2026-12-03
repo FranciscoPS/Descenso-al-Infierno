@@ -47,7 +47,7 @@ namespace DescensoCartas3D.Combat
         /// <summary>A Guardia lowered a Judge strike on one hero; Amount is the damage that hero was spared.</summary>
         Ward,
         /// <summary>The Judge's gavels broke slots of the board until the end of the combat (DAI-28); Amount is how many.</summary>
-        BossBurn
+        BossGavel
     }
 
     public enum DamageType

@@ -32,10 +32,10 @@ namespace DescensoCartas3D.Tests.EditMode
         public void TearDown() => Object.DestroyImmediate(_catalog);
 
         /// <summary>Un Juez de 3d8 que solo ataca: sus umbrales no golpean el suelo ni encadenan.</summary>
-        private static BossDefinition Judge(int phasePercent = PhasePercent, int eventPercent = EventPercent, int burnPerSection = 0)
+        private static BossDefinition Judge(int phasePercent = PhasePercent, int eventPercent = EventPercent, int gavelsPerSection = 0)
             => new BossDefinition("jefe_prueba", "Jefe de prueba", JudgeHealth, new DiceSpec(3, 8), "Golpe", 1000, 1, "Golpe de prueba",
                     new BossPhaseDefinition("Fase", PhaseHealth / (float)JudgeHealth, new DiceSpec(3, 8), 1, multiplierPercent: phasePercent))
-                .WithLifeEvents(new BossLifeEventDefinition("Sentencia de prueba", EventHealth / (float)JudgeHealth, false, burnPerSection, 0,
+                .WithLifeEvents(new BossLifeEventDefinition("Sentencia de prueba", EventHealth / (float)JudgeHealth, false, gavelsPerSection, 0,
                     multiplierPercent: eventPercent));
 
         private CombatSession StartCombat(BossDefinition judge, ICombatSpatialService board = null, IReadOnlyList<HeroCombatantState> party = null)
@@ -238,7 +238,7 @@ namespace DescensoCartas3D.Tests.EditMode
             List<HeroCombatantState> party = DefaultParty();
             var board = new QuakeBoard(Sections * PerSection, PerSection);
             for (int i = 0; i < party.Count; i++) board.Put(party[i], i * PerSection);
-            CombatSession session = StartCombat(Judge(burnPerSection: 2), board, party);
+            CombatSession session = StartCombat(Judge(gavelsPerSection: 2), board, party);
             var events = new List<CombatEvent>();
             session.EventRaised += events.Add;
 
@@ -251,7 +251,7 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Assert
             Assert.That(events.Single(e => e.Type == CombatEventType.PhaseChange).Message, Does.EndWith("Sus tiradas valen un 20% más."));
-            string sentence = events.Single(e => e.Type == CombatEventType.BossBurn).Message;
+            string sentence = events.Single(e => e.Type == CombatEventType.BossGavel).Message;
             Assert.That(sentence, Does.Contain("dicta Sentencia de prueba: 6 casilla(s) rotas"));
             Assert.That(sentence, Does.EndWith("Sus tiradas valen un 25% más."));
         }

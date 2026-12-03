@@ -80,7 +80,7 @@ namespace DescensoCartas3D.Combat
         }
 
         // -------------------------------------------------------------------- beats
-        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge, SlotSpawn, Quake, Burn }
+        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge, SlotSpawn, Quake, Gavel }
 
         private struct Step
         {
@@ -1033,7 +1033,7 @@ namespace DescensoCartas3D.Combat
                 case BeatKind.Charge: return CombatBeatKind.Charge;
                 case BeatKind.SlotSpawn: return CombatBeatKind.SlotSpawn;
                 case BeatKind.Quake: return CombatBeatKind.Quake;
-                case BeatKind.Burn: return CombatBeatKind.Burn;
+                case BeatKind.Gavel: return CombatBeatKind.Gavel;
             }
             switch (beat.Label)
             {
@@ -1384,7 +1384,7 @@ namespace DescensoCartas3D.Combat
         /// slot may break; the round banner fades away while there are gavels, because it covers the ones raised over the back
         /// row. Call it once the session has resolved the step. Slots that already look broken are left alone.
         /// </summary>
-        public IEnumerator Burn(CombatantState source, IReadOnlyList<BoardSlot> slots, string burnName)
+        public IEnumerator Gavels(CombatantState source, IReadOnlyList<BoardSlot> slots, string gavelName)
         {
             if (!isActiveAndEnabled) yield break;
             EnsureView();
@@ -1402,12 +1402,12 @@ namespace DescensoCartas3D.Combat
             float lead = CombatPacing.ReadHold;
             float stagger = CombatPacing.GavelStagger;
             int last = struck.Count - 1;
-            var beat = new Beat { Kind = BeatKind.Burn, Source = source, Duration = lead + stagger * last + timing.Total + CombatPacing.GavelHold, Label = "burn" };
+            var beat = new Beat { Kind = BeatKind.Gavel, Source = source, Duration = lead + stagger * last + timing.Total + CombatPacing.GavelHold, Label = "gavel" };
             beat.Build = b =>
             {
                 At(b, 0f, () =>
                 {
-                    string words = string.IsNullOrWhiteSpace(burnName) ? "SENTENCIA" : burnName.ToUpperInvariant();
+                    string words = string.IsNullOrWhiteSpace(gavelName) ? "SENTENCIA" : gavelName.ToUpperInvariant();
                     _announcer?.Show(Name(source) + " DICTA " + words, AttackColor, VfxIcon.Warning, lead, AnnouncementStyle.Major);
                     Visual(source)?.Flash(Color.Lerp(AttackColor, Color.white, 0.2f), lead, 0.7f);
                     // The event by health made his rolls worth more than his phase alone does.

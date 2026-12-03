@@ -14,7 +14,7 @@ namespace DescensoCartas3D.Combat
         /// <summary>Free step on entering a phase that strikes the ground: every living card flies to a new slot; no dice, no damage (DAI-27).</summary>
         Quake,
         /// <summary>Free step of an event by health: the gavels break empty slots until the end; no dice, no damage (DAI-28).</summary>
-        Burn
+        Gavel
     }
 
     /// <summary>
@@ -31,8 +31,8 @@ namespace DescensoCartas3D.Combat
         public int ActionNumber { get; }
         /// <summary>For <see cref="BossActionKind.Quake"/>: where each card lands, decided when the action is prepared.</summary>
         public IReadOnlyList<HeroRelocation> Relocations { get; }
-        /// <summary>For <see cref="BossActionKind.Burn"/>: the <see cref="QuakeSlot.Id"/> of the slots that break, decided when the action is prepared.</summary>
-        public IReadOnlyList<int> BurnedSlots { get; }
+        /// <summary>For <see cref="BossActionKind.Gavel"/>: the <see cref="QuakeSlot.Id"/> of the slots that break, decided when the action is prepared.</summary>
+        public IReadOnlyList<int> GavelSlots { get; }
 
         internal int PoisonModifier { get; }
 
@@ -74,7 +74,7 @@ namespace DescensoCartas3D.Combat
 
         internal PendingBossAction(BossCombatantState actor, BossActionKind kind, HeroCombatantState[] targets,
             DiceRoll roll, string purpose, int actionNumber, int poisonModifier, HeroRelocation[] relocations = null,
-            int[] burnedSlots = null)
+            int[] gavelSlots = null)
         {
             Actor = actor;
             Kind = kind;
@@ -84,7 +84,7 @@ namespace DescensoCartas3D.Combat
             ActionNumber = actionNumber;
             PoisonModifier = poisonModifier;
             Relocations = relocations != null ? Array.AsReadOnly(relocations) : Array.Empty<HeroRelocation>();
-            BurnedSlots = burnedSlots != null ? Array.AsReadOnly(burnedSlots) : Array.Empty<int>();
+            GavelSlots = gavelSlots != null ? Array.AsReadOnly(gavelSlots) : Array.Empty<int>();
         }
     }
 }

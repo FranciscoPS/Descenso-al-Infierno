@@ -41,7 +41,7 @@ namespace DescensoCartas3D.Combat
         /// <summary>The Judge strikes the ground and the cards fly to new slots: the whole table is in play.</summary>
         Quake,
         /// <summary>The Judge's gavels break slots of every section (DAI-28): the whole table is in play.</summary>
-        Burn
+        Gavel
     }
 
     /// <summary>The beat on screen right now: who acts, on whom, and how far along it is.</summary>

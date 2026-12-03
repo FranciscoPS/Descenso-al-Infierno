@@ -48,6 +48,7 @@ Francisco aprobó el borrador y pidió empezar el desarrollo el mismo día. La m
    - Título: «EL JUEZ DICTA SENTENCIA». Casilla rota: versión B (centro hundido); las otras dos se borraron.
    - Los textos de arriba que hablan de fuego son el pedido original. Las reglas de qué casillas se rompen no cambian.
 2. **El multiplicador del Juez.** «Quiero que ahora cuando entre a segunda fase el jefe, su multiplicador pase a ser 20% siempre y para la ultima fase sea del 25%». Confirmó que es **+20 %** desde la fase 2 (×12) y **+25 %** desde este evento (×12,5), en todas sus tiradas.
+3. **El mazo es definitivo (2026-12-03).** «el mazo queda definitivo». El código todavía decía `Burn…`, de cuando era fuego. Francisco aprobó renombrarlo a `Gavel…` antes de cerrar, también en los campos del catálogo que se ven en el Inspector. No cambia nada al jugar.
 
 ### Estado actual
 
@@ -92,10 +93,10 @@ Francisco aprobó el borrador y pidió empezar el desarrollo el mismo día. La m
 ## Implementation Notes
 
 1. **Datos.** `BossDefinition` gana una lista de eventos por vida (`BossLifeEventDefinition`), aparte de las fases: umbral, golpe al suelo, cartas en especial, casillas que se rompen por sección, cuántas especiales, lo que dicta el Juez y el porcentaje de sus tiradas. La fase (`BossPhaseDefinition`) gana también el suyo. El Juez lleva uno al 30 % en `DefaultCombatCatalog.asset` y en `CombatCatalog.CreateDefaultBoss`.
-2. **Regla pura** (`BossBurnRule`). Recibe las casillas con su sección, los máximos, cuántas deben quedar libres y un `IRandomSource`; devuelve las que se rompen. `QuakeSlot` gana la sección.
+2. **Regla pura** (`BossGavelRule`). Recibe las casillas con su sección, los máximos, cuántas deben quedar libres y un `IRandomSource`; devuelve las que se rompen. `QuakeSlot` gana la sección.
 3. **Sesión.** Cada evento se marca como pendiente donde hoy se evalúa la fase.
    - Orden en `TryPreparePhaseEntryStep`: golpe, mazos, cadenas. Si un turno cruza el 50 % y el 30 %, hay un solo golpe.
-   - Los mazos se planean al prepararlos, con las cartas ya en su casilla nueva, en un paso libre (`BossActionKind.Burn`, `ActionNumber` 0).
+   - Los mazos se planean al prepararlos, con las cartas ya en su casilla nueva, en un paso libre (`BossActionKind.Gavel`, `ActionNumber` 0).
    - Si el golpe no tiene dónde caer, los mazos llegan igual.
    - El porcentaje va en el estado del Juez y `CreateBossAttackRoll` se lo pone a cada tirada; se aplica al final (`DiceRoll.MultiplierPercent`).
 4. **Tablero.** `ICombatSpatialService` gana el método que rompe casillas. `BoardSlot` guarda el estado y `CanAccept` lo rechaza. `FillQuakeSlots` las da por bloqueadas y `FillGridEffects` las salta.
@@ -110,7 +111,6 @@ Francisco aprobó el borrador y pidió empezar el desarrollo el mismo día. La m
 - El derrumbe de la isla: sigue al 25 % (`vida` en `Isla.prefab`).
 - Cambiar el golpe, las cadenas o la fase del 50 %.
 - El texto del ticket DAI-28 en Jira.
-- Renombrar `Burn…` en el código (`BossBurnRule`, `BossActionKind.Burn`, `burnPerSection`…): espera a que Francisco confirme que los mazos se quedan.
 
 ---
 
@@ -118,7 +118,7 @@ Francisco aprobó el borrador y pidió empezar el desarrollo el mismo día. La m
 
 Los tocados de verdad (cada archivo nuevo de `Assets/` va con su `.meta`).
 
-- Assets/DescensoCartas3D/Scripts/Combat/BossBurnRule.cs (nuevo)
+- Assets/DescensoCartas3D/Scripts/Combat/BossGavelRule.cs (nuevo; hasta el 2026-12-03, `BossBurnRule.cs`)
 - Assets/DescensoCartas3D/Scripts/Vfx/MartilloJuez.cs (nuevo)
 - Assets/DescensoCartas3D/Editor/CasillaRotaBuilder.cs (nuevo)
 - Assets/DescensoCartas3D/Editor/VfxVolumenMartillo.cs (nuevo)
@@ -127,7 +127,7 @@ Los tocados de verdad (cada archivo nuevo de `Assets/` va con su `.meta`).
 - Assets/DescensoCartas3D/Models/Generated/Vfx/Vfx_Martillo_Madera.asset, Vfx_Martillo_Oro.asset y Vfx_Martillo_Sombra.asset (nuevos)
 - Assets/DescensoCartas3D/Materials/EfectosVolumen/MV_Martillo_Madera.mat, MV_Martillo_Oro.mat y MV_Martillo_Sombra.mat (nuevos)
 - Assets/DescensoCartas3D/Prefabs/Vfx/Volumen/Vol_Juez_Martillo.prefab y Vol_Juez_Martillazo.prefab (nuevos)
-- Assets/Tests/EditMode/Editor/BossBurnTests.cs (nuevo)
+- Assets/Tests/EditMode/Editor/BossGavelTests.cs (nuevo; hasta el 2026-12-03, `BossBurnTests.cs`)
 - Assets/Tests/EditMode/Editor/BossMultiplierTests.cs (nuevo)
 - Assets/Tests/EditMode/Editor/MartilloJuezTests.cs (nuevo)
 - Assets/DescensoCartas3D/Scripts/BoardSlot.cs
@@ -168,7 +168,7 @@ Los tocados de verdad (cada archivo nuevo de `Assets/` va con su `.meta`).
 
 N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria above.
 
-- **AC-1 a AC-4** (EditMode, `BossBurnTests`, azar fijo y tablero en memoria):
+- **AC-1 a AC-4** (EditMode, `BossGavelTests`, azar fijo y tablero en memoria):
   - Setup: el Juez por encima del 30 %; un golpe lo deja en el 30 % exacto o menos.
   - Verify: al terminar el turno llegan el golpe y los mazos, en ese orden, y la ronda sigue con el héroe que venía. 2 casillas rotas por sección, ninguna con carta, 1 de ellas especial si la sección tiene alguna libre. PV, escudos y acciones del Juez no cambian.
   - Repetir: último héroe de la ronda; un turno que cruza el 50 % y el 30 %; golpe sin dónde caer; sección con una sola candidata; golpe que mata al Juez (no hay evento); segundo golpe bajo el 30 % (no se repite).
@@ -184,11 +184,11 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 **Story Type**: Integration
 **Required evidence**:
-- `BossBurnTests`, `MartilloJuezTests` y `BossMultiplierTests` en verde, con el resto de la suite EditMode.
+- `BossGavelTests`, `MartilloJuezTests` y `BossMultiplierTests` en verde, con el resto de la suite EditMode.
 - 2 capturas "antes" y 2 "después" con la cámara de juego. Se suben al comentario de cierre de DAI-28; las imágenes no se commitean (`Docs/guia-de-trabajo.md`, sección 9).
-- Sello en `production/qa/evidence/story-006-dai-28-casillas-rotas-al-30/stamp.txt`.
+- Sign-off en `production/qa/evidence/story-006-dai-28-casillas-rotas-al-30-evidence.md` y sello en `production/qa/evidence/story-006-dai-28-casillas-rotas-al-30/stamp.txt`.
 
-**Status**: [ ] Not yet created
+**Status**: [x] Created 2026-12-03 (530 de 530 tests; falta el visto bueno de Francisco)
 
 ---
 

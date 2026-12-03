@@ -5,10 +5,9 @@ namespace DescensoCartas3D.Combat
 {
     /// <summary>
     /// Pure rule of the Judge's gavels (DAI-28): which slots they break until the end of the combat. Only empty slots break,
-    /// never one with a card, living or fallen. The special ones go first: a section that has one free loses it. (The rules
-    /// still call it "burn": the first version of the event was a fire.)
+    /// never one with a card, living or fallen. The special ones go first: a section that has one free loses it.
     /// </summary>
-    public static class BossBurnRule
+    public static class BossGavelRule
     {
         /// <summary>
         /// Picks up to <paramref name="perSection"/> random empty slots of every section. Always

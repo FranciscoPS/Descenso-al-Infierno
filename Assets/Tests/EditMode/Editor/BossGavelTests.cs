@@ -10,10 +10,10 @@ namespace DescensoCartas3D.Tests.EditMode
 {
     /// <summary>
     /// DAI-28: al 30 % de vida el Juez golpea el suelo otra vez y rompe casillas con sus mazos. Primero la regla pura
-    /// (<see cref="BossBurnRule"/>), luego su momento en <see cref="CombatSession"/> sobre un tablero en memoria
+    /// (<see cref="BossGavelRule"/>), luego su momento en <see cref="CombatSession"/> sobre un tablero en memoria
     /// (<see cref="QuakeBoard"/>) y por último el tablero de verdad (<see cref="BoardCombatAdapter"/>, <see cref="BoardSlot"/>).
     /// </summary>
-    public class BossBurnTests
+    public class BossGavelTests
     {
         private const int Sections = 3;
         private const int PerSection = 5;
@@ -60,7 +60,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void TryPlan_AnySeed_BurnsTwoEmptySlotsPerSectionAndExactlyOneIsSpecial()
+        public void TryPlan_AnySeed_BreaksTwoEmptySlotsPerSectionAndExactlyOneIsSpecial()
         {
             for (uint seed = 1; seed <= 100; seed++)
             {
@@ -68,18 +68,18 @@ namespace DescensoCartas3D.Tests.EditMode
                 List<HeroCombatantState> party = DefaultParty();
                 var occupants = new Dictionary<int, HeroCombatantState> { { 0, party[0] }, { 5, party[1] }, { 10, party[2] } };
                 List<QuakeSlot> slots = Slots(occupants, 1, 2, 6, 7, 11, 12);
-                var burned = new List<int>();
+                var broken = new List<int>();
 
                 // Act
-                bool planned = BossBurnRule.TryPlan(slots, 2, 1, 3, new SeededRandom(seed), burned);
+                bool planned = BossGavelRule.TryPlan(slots, 2, 1, 3, new SeededRandom(seed), broken);
 
                 // Assert
                 Assert.That(planned, Is.True, "semilla " + seed);
-                Assert.That(burned, Is.Unique, "semilla " + seed);
-                Assert.That(burned.Any(occupants.ContainsKey), Is.False, "semilla " + seed);
+                Assert.That(broken, Is.Unique, "semilla " + seed);
+                Assert.That(broken.Any(occupants.ContainsKey), Is.False, "semilla " + seed);
                 for (int section = 0; section < Sections; section++)
                 {
-                    List<int> here = burned.Where(id => id / PerSection == section).ToList();
+                    List<int> here = broken.Where(id => id / PerSection == section).ToList();
                     Assert.That(here.Count, Is.EqualTo(2), "semilla " + seed);
                     Assert.That(here.Count(id => slots[id].HasEffect), Is.EqualTo(1), "semilla " + seed);
                 }
@@ -87,23 +87,23 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void TryPlan_SectionWithoutSpecials_BurnsTwoNormalOnesThere()
+        public void TryPlan_SectionWithoutSpecials_BreaksTwoNormalOnesThere()
         {
             for (uint seed = 1; seed <= 50; seed++)
             {
                 // Arrange: especiales en las secciones 0 y 2; la única de la 1 está bajo una carta.
                 var occupants = new Dictionary<int, HeroCombatantState> { { 7, DefaultParty()[0] } };
                 List<QuakeSlot> slots = Slots(occupants, 1, 7, 11, 12);
-                var burned = new List<int>();
+                var broken = new List<int>();
 
                 // Act
-                BossBurnRule.TryPlan(slots, 2, 1, 3, new SeededRandom(seed), burned);
+                BossGavelRule.TryPlan(slots, 2, 1, 3, new SeededRandom(seed), broken);
 
                 // Assert
-                List<int> middle = burned.Where(id => id / PerSection == 1).ToList();
+                List<int> middle = broken.Where(id => id / PerSection == 1).ToList();
                 Assert.That(middle.Count, Is.EqualTo(2), "semilla " + seed);
                 Assert.That(middle.Any(id => slots[id].HasEffect), Is.False, "semilla " + seed);
-                Assert.That(burned.Count(id => slots[id].HasEffect), Is.EqualTo(2), "semilla " + seed);
+                Assert.That(broken.Count(id => slots[id].HasEffect), Is.EqualTo(2), "semilla " + seed);
             }
         }
 
@@ -120,9 +120,9 @@ namespace DescensoCartas3D.Tests.EditMode
                 var one = new List<int>();
 
                 // Act: caben tres, dos y una rotas.
-                BossBurnRule.TryPlan(slots, 2, 1, 3, new SeededRandom(seed), three);
-                BossBurnRule.TryPlan(slots, 2, 1, 4, new SeededRandom(seed), two);
-                BossBurnRule.TryPlan(slots, 2, 1, 5, new SeededRandom(seed), one);
+                BossGavelRule.TryPlan(slots, 2, 1, 3, new SeededRandom(seed), three);
+                BossGavelRule.TryPlan(slots, 2, 1, 4, new SeededRandom(seed), two);
+                BossGavelRule.TryPlan(slots, 2, 1, 5, new SeededRandom(seed), one);
 
                 // Assert
                 Assert.That(three.Count, Is.EqualTo(3), "semilla " + seed);
@@ -134,7 +134,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void TryPlan_FallenHeroOrBlockedSlot_NeverBurns()
+        public void TryPlan_FallenHeroOrBlockedSlot_NeverBreaks()
         {
             for (uint seed = 1; seed <= 50; seed++)
             {
@@ -148,28 +148,28 @@ namespace DescensoCartas3D.Tests.EditMode
                     new QuakeSlot(2, null, true, false),
                     new QuakeSlot(3, null, false, false)
                 };
-                var burned = new List<int>();
+                var broken = new List<int>();
 
                 // Act
-                BossBurnRule.TryPlan(slots, 2, 1, 0, new SeededRandom(seed), burned);
+                BossGavelRule.TryPlan(slots, 2, 1, 0, new SeededRandom(seed), broken);
 
                 // Assert: se rompe la que hay.
-                Assert.That(burned, Is.EqualTo(new[] { 3 }), "semilla " + seed);
+                Assert.That(broken, Is.EqualTo(new[] { 3 }), "semilla " + seed);
             }
         }
 
         [Test]
-        public void TryPlan_OnlySpecialSlotsLeft_BurnsOne()
+        public void TryPlan_OnlySpecialSlotsLeft_BreaksOne()
         {
             // Arrange
             var slots = new List<QuakeSlot> { new QuakeSlot(0, null, false, true), new QuakeSlot(1, null, false, true) };
-            var burned = new List<int>();
+            var broken = new List<int>();
 
             // Act
-            BossBurnRule.TryPlan(slots, 2, 1, 0, new MinRandom(), burned);
+            BossGavelRule.TryPlan(slots, 2, 1, 0, new MinRandom(), broken);
 
             // Assert
-            Assert.That(burned.Count, Is.EqualTo(1));
+            Assert.That(broken.Count, Is.EqualTo(1));
         }
 
         [Test]
@@ -178,15 +178,15 @@ namespace DescensoCartas3D.Tests.EditMode
             // Arrange: cuatro libres en dos secciones, tres deben quedar.
             var slots = new List<QuakeSlot>();
             for (int id = 0; id < 4; id++) slots.Add(new QuakeSlot(id, null, false, false, id / 2));
-            var burned = new List<int>();
+            var broken = new List<int>();
 
             // Act
-            bool planned = BossBurnRule.TryPlan(slots, 2, 1, 3, new MaxRandom(), burned);
-            bool none = BossBurnRule.TryPlan(slots, 2, 1, 4, new MaxRandom(), new List<int>());
+            bool planned = BossGavelRule.TryPlan(slots, 2, 1, 3, new MaxRandom(), broken);
+            bool none = BossGavelRule.TryPlan(slots, 2, 1, 4, new MaxRandom(), new List<int>());
 
             // Assert
             Assert.That(planned, Is.True);
-            Assert.That(burned.Count, Is.EqualTo(1));
+            Assert.That(broken.Count, Is.EqualTo(1));
             Assert.That(none, Is.False, "Sin sitio de sobra no se rompe nada.");
         }
 
@@ -243,7 +243,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void JudgeAtExactlyTheThreshold_WhenTheTurnEnds_StrikesThenBurnsThenTheRoundGoesOn()
+        public void JudgeAtExactlyTheThreshold_WhenTheTurnEnds_StrikesThenBreaksThenTheRoundGoesOn()
         {
             // Arrange
             List<HeroCombatantState> party = DefaultParty();
@@ -258,24 +258,24 @@ namespace DescensoCartas3D.Tests.EditMode
             EndTurn(session);
             PendingBossAction quake = Prepare(session);
             Succeeds(session.ResolvePendingBossAction(quake), "Golpe");
-            PendingBossAction burn = Prepare(session);
-            Succeeds(session.ResolvePendingBossAction(burn), "Sentencia");
+            PendingBossAction gavels = Prepare(session);
+            Succeeds(session.ResolvePendingBossAction(gavels), "Sentencia");
             PendingBossAction after = Prepare(session);
 
             // Assert
             Assert.That(duringTheTurn, Is.EqualTo(CombatPhase.PlayerAction), "El evento espera a que termine el turno.");
             Assert.That(quake.Kind, Is.EqualTo(BossActionKind.Quake));
-            Assert.That(burn.Kind, Is.EqualTo(BossActionKind.Burn));
-            Assert.That(burn.ActionNumber, Is.EqualTo(0));
-            Assert.That(burn.Roll, Is.Null);
-            Assert.That(burn.Purpose, Is.EqualTo("Sentencia de prueba"));
+            Assert.That(gavels.Kind, Is.EqualTo(BossActionKind.Gavel));
+            Assert.That(gavels.ActionNumber, Is.EqualTo(0));
+            Assert.That(gavels.Roll, Is.Null);
+            Assert.That(gavels.Purpose, Is.EqualTo("Sentencia de prueba"));
             Assert.That(after, Is.Null);
             Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
             Assert.That(session.CurrentHero, Is.SameAs(party[1]));
             Assert.That(session.Boss.TurnsTaken, Is.EqualTo(0), "No gasta el turno del Juez.");
             Assert.That(session.Boss.PhaseIndex, Is.EqualTo(-1), "No es una fase.");
             Assert.That(events.Any(e => e.Type == CombatEventType.PhaseChange), Is.False);
-            Assert.That(events.Single(e => e.Type == CombatEventType.BossBurn).Amount, Is.EqualTo(6));
+            Assert.That(events.Single(e => e.Type == CombatEventType.BossGavel).Amount, Is.EqualTo(6));
             Assert.That(board.Broken.Count, Is.EqualTo(6));
             for (int i = 0; i < party.Count; i++)
             {
@@ -317,12 +317,12 @@ namespace DescensoCartas3D.Tests.EditMode
             List<BossActionKind> steps = RunSteps(session);
 
             // Assert
-            Assert.That(steps, Is.EqualTo(new[] { BossActionKind.Quake, BossActionKind.Burn, BossActionKind.Attack, BossActionKind.Attack }));
+            Assert.That(steps, Is.EqualTo(new[] { BossActionKind.Quake, BossActionKind.Gavel, BossActionKind.Attack, BossActionKind.Attack }));
             Assert.That(session.Round, Is.EqualTo(2));
         }
 
         [Test]
-        public void OneTurnThatCrossesThePhaseAndTheEvent_StrikesOnceThenBurnsThenChains()
+        public void OneTurnThatCrossesThePhaseAndTheEvent_StrikesOnceThenBreaksThenChains()
         {
             // Arrange: los dos umbrales entre dos de recompensa (40 y 20 %), para que el turno no abra una.
             List<HeroCombatantState> party = DefaultParty();
@@ -335,12 +335,12 @@ namespace DescensoCartas3D.Tests.EditMode
             List<BossActionKind> steps = RunSteps(session);
 
             // Assert
-            Assert.That(steps, Is.EqualTo(new[] { BossActionKind.Quake, BossActionKind.Burn, BossActionKind.Chain }));
+            Assert.That(steps, Is.EqualTo(new[] { BossActionKind.Quake, BossActionKind.Gavel, BossActionKind.Chain }));
             Assert.That(session.CurrentHero, Is.SameAs(party[1]));
         }
 
         [Test]
-        public void EventWithNowhereForTheCardsToLand_StillBurns()
+        public void EventWithNowhereForTheCardsToLand_StillBreaks()
         {
             // Arrange: la única casilla normal libre de cada carta es la suya; las demás son especiales.
             List<HeroCombatantState> party = DefaultParty();
@@ -355,7 +355,7 @@ namespace DescensoCartas3D.Tests.EditMode
             List<BossActionKind> steps = RunSteps(session);
 
             // Assert
-            Assert.That(steps, Is.EqualTo(new[] { BossActionKind.Burn }));
+            Assert.That(steps, Is.EqualTo(new[] { BossActionKind.Gavel }));
             Assert.That(board.Broken.Count, Is.EqualTo(3), "Una especial por sección.");
         }
 
@@ -444,7 +444,7 @@ namespace DescensoCartas3D.Tests.EditMode
 
             // Assert
             var expected = new List<BossActionKind> { BossActionKind.Attack, BossActionKind.Attack };
-            expected.InsertRange(afterAction, new[] { BossActionKind.Quake, BossActionKind.Burn });
+            expected.InsertRange(afterAction, new[] { BossActionKind.Quake, BossActionKind.Gavel });
             Assert.That(kinds, Is.EqualTo(expected));
             Assert.That(round, Is.EqualTo(1), "El turno del Juez no se cierra con pasos pendientes.");
             Assert.That(session.Round, Is.EqualTo(2));
@@ -452,7 +452,7 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void SpecialSlotThatBurns_LosesItsEffectWithoutAnybodyReceivingIt()
+        public void SpecialSlotThatBreaks_LosesItsEffectWithoutAnybodyReceivingIt()
         {
             // Arrange: solo hay especiales libres, así que se rompe una por sección.
             List<HeroCombatantState> party = DefaultParty();
@@ -505,9 +505,9 @@ namespace DescensoCartas3D.Tests.EditMode
                 Assert.That(lifeEvent.HealthThreshold, Is.EqualTo(0.3f));
                 Assert.That(lifeEvent.Quake, Is.True);
                 Assert.That(lifeEvent.CardsOnSpecial, Is.EqualTo(0));
-                Assert.That(lifeEvent.BurnPerSection, Is.EqualTo(2));
-                Assert.That(lifeEvent.BurnSpecialsPerSection, Is.EqualTo(1));
-                Assert.That(lifeEvent.BurnName, Is.EqualTo("Sentencia"));
+                Assert.That(lifeEvent.GavelsPerSection, Is.EqualTo(2));
+                Assert.That(lifeEvent.GavelSpecialsPerSection, Is.EqualTo(1));
+                Assert.That(lifeEvent.GavelName, Is.EqualTo("Sentencia"));
             }
         }
 
@@ -588,9 +588,9 @@ namespace DescensoCartas3D.Tests.EditMode
             adapter.SpawnRoundEffects(new[] { Potencia() }, new MinRandom());
             var snapshot = new List<QuakeSlot>();
             adapter.FillQuakeSlots(snapshot);
-            var burned = new List<int>();
-            BossBurnRule.TryPlan(snapshot, 2, 1, 1, new MinRandom(), burned);
-            adapter.BreakSlots(burned);
+            var broken = new List<int>();
+            BossGavelRule.TryPlan(snapshot, 2, 1, 1, new MinRandom(), broken);
+            adapter.BreakSlots(broken);
             adapter.ShowBrokenSlots();
             List<BoardSlot> special = slots.Where(s => s.HasSpecialEffect).ToList();
             HeroCombatantState hero = DefaultParty()[0];

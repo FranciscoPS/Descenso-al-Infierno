@@ -158,12 +158,12 @@ MonoBehaviour:
       chainOnEnter: 1
       multiplierPercent: 20
     lifeEvents:
-    - burnName: Sentencia
+    - gavelName: Sentencia
       healthThreshold: 0.3
       quake: 1
       cardsOnSpecial: 0
-      burnPerSection: 2
-      burnSpecialsPerSection: 1
+      gavelsPerSection: 2
+      gavelSpecialsPerSection: 1
       multiplierPercent: 25
   slotEffects:
   - id: potencia

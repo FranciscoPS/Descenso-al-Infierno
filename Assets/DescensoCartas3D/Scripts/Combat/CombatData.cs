@@ -337,7 +337,7 @@ namespace DescensoCartas3D.Combat
     public sealed class BossLifeEventDefinition
     {
         [Tooltip("Lo que el Juez dicta mientras sus mazos rompen casillas: el título dice «EL JUEZ DICTA» y este nombre.")]
-        [SerializeField] private string burnName;
+        [SerializeField] private string gavelName;
         [Tooltip("Parte de la vida máxima a la que ocurre (0,3 = al quedar en 30 % o menos). Una vez por combate.")]
         [SerializeField, Range(0.01f, 1f)] private float healthThreshold;
         [Tooltip("Golpe al suelo antes de los mazos: las cartas de héroes vivos caen en otra casilla, como al cambiar de fase.")]
@@ -345,33 +345,33 @@ namespace DescensoCartas3D.Combat
         [Tooltip("Cuántas cartas pueden caer en una casilla especial con efecto en ese golpe. 0: todas en casillas normales.")]
         [SerializeField, Min(0)] private int cardsOnSpecial;
         [Tooltip("Cuántas casillas libres se rompen en cada sección. Quedan rotas hasta el final del combate. 0: no hay mazos.")]
-        [SerializeField, Min(0)] private int burnPerSection;
+        [SerializeField, Min(0)] private int gavelsPerSection;
         [Tooltip("De las que se rompen en cada sección, cuántas son especiales: siempre que la sección las tenga libres, y nunca más. Pierden su efecto.")]
-        [SerializeField, Min(0)] private int burnSpecialsPerSection;
+        [SerializeField, Min(0)] private int gavelSpecialsPerSection;
         [Tooltip("Cuánto más valen todas las tiradas del Juez desde que baja a esta vida, en % de su multiplicador (25 = ×10 pasa a ×12,5). No se suma al de la fase ni baja: manda el mayor. 0 = no cambia.")]
         [SerializeField, Min(0)] private int multiplierPercent;
 
-        public string BurnName => string.IsNullOrWhiteSpace(burnName) ? "Sentencia" : burnName;
+        public string GavelName => string.IsNullOrWhiteSpace(gavelName) ? "Sentencia" : gavelName;
         public float HealthThreshold => Mathf.Clamp01(healthThreshold);
         public bool Quake => quake;
         public int CardsOnSpecial => Mathf.Max(0, cardsOnSpecial);
-        public int BurnPerSection => Mathf.Max(0, burnPerSection);
-        public int BurnSpecialsPerSection => Mathf.Max(0, burnSpecialsPerSection);
+        public int GavelsPerSection => Mathf.Max(0, gavelsPerSection);
+        public int GavelSpecialsPerSection => Mathf.Max(0, gavelSpecialsPerSection);
         /// <summary>How much more every roll of the boss is worth from this health on, in percent (25 = ×10 becomes ×12.5). 0: no change.</summary>
         public int MultiplierPercent => Mathf.Max(0, multiplierPercent);
 
         /// <summary>Needed by serialization.</summary>
         public BossLifeEventDefinition() { }
 
-        public BossLifeEventDefinition(string burnName, float healthThreshold, bool quake, int burnPerSection,
-            int burnSpecialsPerSection, int cardsOnSpecial = 0, int multiplierPercent = 0)
+        public BossLifeEventDefinition(string gavelName, float healthThreshold, bool quake, int gavelsPerSection,
+            int gavelSpecialsPerSection, int cardsOnSpecial = 0, int multiplierPercent = 0)
         {
             this.multiplierPercent = Mathf.Max(0, multiplierPercent);
-            this.burnName = burnName;
+            this.gavelName = gavelName;
             this.healthThreshold = Mathf.Clamp01(healthThreshold);
             this.quake = quake;
-            this.burnPerSection = Mathf.Max(0, burnPerSection);
-            this.burnSpecialsPerSection = Mathf.Max(0, burnSpecialsPerSection);
+            this.gavelsPerSection = Mathf.Max(0, gavelsPerSection);
+            this.gavelSpecialsPerSection = Mathf.Max(0, gavelSpecialsPerSection);
             this.cardsOnSpecial = Mathf.Max(0, cardsOnSpecial);
         }
     }

@@ -202,7 +202,7 @@ namespace DescensoCartas3D.Combat
                     return true;
 
                 case CombatBeatKind.Quake:
-                case CombatBeatKind.Burn:
+                case CombatBeatKind.Gavel:
                     // Every card flies, or the gavels break slots of every section: the whole table, never a close-up.
                     return Follow(options.FollowBoss, CameraShotKind.Table, null, out request);
 

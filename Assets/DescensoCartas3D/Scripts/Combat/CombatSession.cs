@@ -86,8 +86,8 @@ namespace DescensoCartas3D.Combat
         // DAI-28: events by health, apart from the phases, from the highest threshold down; each happens once. Their ground
         // strike is the same _quakePending as a phase's (one strike per turn) and their fires wait here, after it.
         private readonly List<BossLifeEventDefinition> _bossLifeEvents = new List<BossLifeEventDefinition>();
-        private readonly Queue<BossLifeEventDefinition> _burnsPending = new Queue<BossLifeEventDefinition>();
-        private readonly List<int> _burnPlan = new List<int>();
+        private readonly Queue<BossLifeEventDefinition> _gavelsPending = new Queue<BossLifeEventDefinition>();
+        private readonly List<int> _gavelPlan = new List<int>();
         private int _nextLifeEvent;
         private readonly List<QuakeSlot> _quakeSlots = new List<QuakeSlot>();
         private readonly List<HeroRelocation> _quakePlan = new List<HeroRelocation>();
@@ -513,7 +513,7 @@ namespace DescensoCartas3D.Combat
             // DAI-37: resolving with a reaction still open closes it, so the game is never left stuck. Accepting first is the normal way.
             CloseBossReaction();
             bool chainStep = pending.Kind == BossActionKind.Chain;
-            bool entryStep = pending.Kind == BossActionKind.Quake || pending.Kind == BossActionKind.Burn;
+            bool entryStep = pending.Kind == BossActionKind.Quake || pending.Kind == BossActionKind.Gavel;
             bool freeStep = chainStep || entryStep;
             if (chainStep) _bossChainStepDone = true;
             else if (!freeStep) _bossActionsExecuted++;
@@ -538,8 +538,8 @@ namespace DescensoCartas3D.Combat
                     case BossActionKind.Quake:
                         ApplyQuake(pending);
                         break;
-                    case BossActionKind.Burn:
-                        ApplyBurn(pending);
+                    case BossActionKind.Gavel:
+                        ApplyGavels(pending);
                         break;
                     case BossActionKind.ChargedStrike:
                         Publish(CombatEventType.State,
@@ -1629,7 +1629,7 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>A threshold was crossed and some of its free steps have not been played yet.</summary>
-        private bool OwesEntrySteps => _quakePending || _burnsPending.Count > 0 || _phaseChainPending;
+        private bool OwesEntrySteps => _quakePending || _gavelsPending.Count > 0 || _phaseChainPending;
 
         /// <summary>
         /// The next free step owed by a threshold just crossed: the ground strike first, then the gavels (DAI-28), then the entry
@@ -1638,8 +1638,8 @@ namespace DescensoCartas3D.Combat
         private bool TryPreparePhaseEntryStep()
         {
             if (_quakePending && TryPrepareQuake()) return true;
-            while (_burnsPending.Count > 0)
-                if (TryPrepareBurn(_burnsPending.Dequeue())) return true;
+            while (_gavelsPending.Count > 0)
+                if (TryPrepareGavels(_gavelsPending.Dequeue())) return true;
             return _phaseChainPending && TryPrepareEntryChain();
         }
 
@@ -1647,14 +1647,14 @@ namespace DescensoCartas3D.Combat
         /// Plans which slots the gavels break (DAI-28) with the cards already on the slots the strike gave them. The board keeps
         /// at least one empty slot per living hero. False when nothing can break.
         /// </summary>
-        private bool TryPrepareBurn(BossLifeEventDefinition lifeEvent)
+        private bool TryPrepareGavels(BossLifeEventDefinition lifeEvent)
         {
             _quakeSlots.Clear();
             _spatial.FillQuakeSlots(_quakeSlots);
-            if (!BossBurnRule.TryPlan(_quakeSlots, lifeEvent.BurnPerSection, lifeEvent.BurnSpecialsPerSection,
-                    CountLivingHeroes(), _random, _burnPlan)) return false;
-            PendingBossAction = new PendingBossAction(Boss, BossActionKind.Burn, Array.Empty<HeroCombatantState>(), null,
-                lifeEvent.BurnName, 0, 0, burnedSlots: _burnPlan.ToArray());
+            if (!BossGavelRule.TryPlan(_quakeSlots, lifeEvent.GavelsPerSection, lifeEvent.GavelSpecialsPerSection,
+                    CountLivingHeroes(), _random, _gavelPlan)) return false;
+            PendingBossAction = new PendingBossAction(Boss, BossActionKind.Gavel, Array.Empty<HeroCombatantState>(), null,
+                lifeEvent.GavelName, 0, 0, gavelSlots: _gavelPlan.ToArray());
             return true;
         }
 
@@ -1692,11 +1692,11 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>Breaks the planned slots (DAI-28). No damage, no shields, no actions spent; a special one loses its effect for good.</summary>
-        private void ApplyBurn(PendingBossAction pending)
+        private void ApplyGavels(PendingBossAction pending)
         {
-            int broken = _spatial.BreakSlots(pending.BurnedSlots);
+            int broken = _spatial.BreakSlots(pending.GavelSlots);
             if (broken <= 0) return;
-            Publish(CombatEventType.BossBurn,
+            Publish(CombatEventType.BossGavel,
                 $"{Boss.DisplayName} dicta {pending.Purpose}: {broken} casilla(s) rotas hasta el final del combate.{BossMultiplierNote}",
                 Boss, amount: broken);
         }
@@ -1855,7 +1855,7 @@ namespace DescensoCartas3D.Combat
                         : lifeEvent.CardsOnSpecial;
                     _quakePending = true;
                 }
-                if (lifeEvent.BurnPerSection > 0) _burnsPending.Enqueue(lifeEvent);
+                if (lifeEvent.GavelsPerSection > 0) _gavelsPending.Enqueue(lifeEvent);
                 Boss.RaiseMultiplierPercent(lifeEvent.MultiplierPercent);
             }
         }
@@ -1863,7 +1863,7 @@ namespace DescensoCartas3D.Combat
         private void BuildBossLifeEvents()
         {
             _bossLifeEvents.Clear();
-            _burnsPending.Clear();
+            _gavelsPending.Clear();
             _nextLifeEvent = 0;
             IReadOnlyList<BossLifeEventDefinition> configured = Boss.Definition.LifeEvents;
             for (int i = 0; i < configured.Count; i++)

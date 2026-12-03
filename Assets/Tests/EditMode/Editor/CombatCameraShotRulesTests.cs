@@ -322,8 +322,8 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [TestCase(CombatBeatKind.Quake)]
-        [TestCase(CombatBeatKind.Burn)]
-        public void BossShakesOrBurnsTheBoard_ShowsTheWholeTable(CombatBeatKind kind)
+        [TestCase(CombatBeatKind.Gavel)]
+        public void BossShakesOrBreaksTheBoard_ShowsTheWholeTable(CombatBeatKind kind)
         {
             // Arrange
             CameraDirectorContext context = Beat(CombatPhase.BossTurn, kind, _boss, null, 0);

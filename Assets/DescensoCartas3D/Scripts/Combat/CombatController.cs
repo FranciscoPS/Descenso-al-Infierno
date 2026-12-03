@@ -994,7 +994,7 @@ namespace DescensoCartas3D.Combat
                         case BossActionKind.Quake:
                             yield return _feedback.Quake(action.Actor, action.Targets, action.Purpose);
                             break;
-                        case BossActionKind.Burn:
+                        case BossActionKind.Gavel:
                             break; // Shown once it is resolved, below.
                         case BossActionKind.ChargedStrike:
                             yield return _feedback.Charge(action.Actor, action.Targets, action.Purpose, action.ActionNumber, session.BossActionBudget);
@@ -1025,9 +1025,9 @@ namespace DescensoCartas3D.Combat
                 // presented the same way, one iteration of this loop later: the slots are already broken in the rules.
                 if (_feedback != null && action.Kind == BossActionKind.Quake)
                     yield return _feedback.QuakeFlight(action.Targets);
-                if (action.Kind == BossActionKind.Burn)
+                if (action.Kind == BossActionKind.Gavel)
                 {
-                    if (_feedback != null) yield return _feedback.Burn(action.Actor, _spatial.BrokenSlots, action.Purpose);
+                    if (_feedback != null) yield return _feedback.Gavels(action.Actor, _spatial.BrokenSlots, action.Purpose);
                     _spatial.ShowBrokenSlots();
                 }
                 if (_bossDiceStage != null) _bossDiceStage.Clear();
