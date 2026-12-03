@@ -79,6 +79,14 @@ namespace DescensoCartas3D.Combat
         [Tooltip("Pausa tras el último aterrizaje para ver dónde cayó cada carta.")]
         [Min(0f)] public float quakeLandHold = 1f;
 
+        [Header("Fuego que rompe casillas (DAI-28)")]
+        [Tooltip("Segundos que arde el fuego sobre cada casilla antes de empezar a deshacerse.")]
+        [Min(0.5f)] public float burnSeconds = 2f;
+        [Tooltip("Segundos que tarda el fuego en deshacerse. La casilla rota aparece debajo al empezar.")]
+        [Min(0.1f)] public float burnDissolve = 0.8f;
+        [Tooltip("Pausa al final para ver qué casillas quedaron rotas.")]
+        [Min(0f)] public float burnHold = 0.8f;
+
         [Header("Reacción al golpe del Juez")]
         [Tooltip("Segundos de tiempo real que tarda todo en frenar, desde la velocidad normal hasta quedar quieto, mientras el proyectil del Juez vuela hacia el héroe. Si el vuelo es demasiado corto para tanto freno, se acorta solo.")]
         [Min(0.1f)] public float reactionSlowSeconds = 0.8f;
@@ -121,6 +129,12 @@ namespace DescensoCartas3D.Combat
         public static int QuakeFlips { get; private set; } = 2;
         public static int QuakeSpins { get; private set; } = 1;
         public static float QuakeLandHold { get; private set; } = 1f;
+        /// <summary>How long the Judge's fire burns on a slot before it starts to come apart (DAI-28).</summary>
+        public static float BurnSeconds { get; private set; } = 2f;
+        /// <summary>How long the fire takes to come apart, with the broken tile already under it (DAI-28).</summary>
+        public static float BurnDissolve { get; private set; } = 0.8f;
+        /// <summary>The pause at the end to read which slots broke (DAI-28).</summary>
+        public static float BurnHold { get; private set; } = 0.8f;
         /// <summary>Real seconds the scene takes to brake to a standstill while the Judge's projectile flies (DAI-37).</summary>
         public static float ReactionSlowSeconds { get; private set; } = 0.8f;
         /// <summary>Real seconds the scene takes to get back to normal speed when the player accepts the strike (DAI-37).</summary>
@@ -157,6 +171,9 @@ namespace DescensoCartas3D.Combat
             QuakeFlips = Mathf.Clamp(profile.quakeFlips, 0, 6);
             QuakeSpins = Mathf.Clamp(profile.quakeSpins, 0, 6);
             QuakeLandHold = Mathf.Max(0f, profile.quakeLandHold);
+            BurnSeconds = Mathf.Max(0.5f, profile.burnSeconds);
+            BurnDissolve = Mathf.Max(0.1f, profile.burnDissolve);
+            BurnHold = Mathf.Max(0f, profile.burnHold);
             ReactionSlowSeconds = Mathf.Max(0.1f, profile.reactionSlowSeconds);
             ReactionResumeSeconds = Mathf.Max(0.05f, profile.reactionResumeSeconds);
             ReactionStopAt = Mathf.Clamp(profile.reactionStopAt, 0.3f, 0.95f);

@@ -44,7 +44,9 @@ namespace DescensoCartas3D.Combat
         /// <summary>The Judge's ground strike threw a hero's card to another slot (one event per card).</summary>
         BossQuake,
         /// <summary>A Guardia lowered a Judge strike on one hero; Amount is the damage that hero was spared.</summary>
-        Ward
+        Ward,
+        /// <summary>The Judge's fire broke slots of the board until the end of the combat (DAI-28); Amount is how many.</summary>
+        BossBurn
     }
 
     public enum DamageType
@@ -761,5 +763,11 @@ namespace DescensoCartas3D.Combat
         /// False (and nothing moves) when a move is invalid.
         /// </summary>
         bool Relocate(IReadOnlyList<HeroRelocation> moves);
+        /// <summary>
+        /// Breaks these slots of the last <see cref="FillQuakeSlots"/> until the end of the combat (DAI-28): nobody stands or
+        /// lands on them again, and one that held an effect loses it without anybody receiving it. Only the board's
+        /// bookkeeping changes; the fire and the broken tile are the presentation's job. Returns how many broke.
+        /// </summary>
+        int BreakSlots(IReadOnlyList<int> slotIds);
     }
 }

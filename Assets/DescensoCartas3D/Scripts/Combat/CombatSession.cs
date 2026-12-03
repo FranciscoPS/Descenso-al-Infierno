@@ -83,6 +83,12 @@ namespace DescensoCartas3D.Combat
         // DAI-45: a phase that chains on entry was entered and its chain is still owed (once, however many thresholds one
         // blow crosses).
         private bool _phaseChainPending;
+        // DAI-28: events by health, apart from the phases, from the highest threshold down; each happens once. Their ground
+        // strike is the same _quakePending as a phase's (one strike per turn) and their fires wait here, after it.
+        private readonly List<BossLifeEventDefinition> _bossLifeEvents = new List<BossLifeEventDefinition>();
+        private readonly Queue<BossLifeEventDefinition> _burnsPending = new Queue<BossLifeEventDefinition>();
+        private readonly List<int> _burnPlan = new List<int>();
+        private int _nextLifeEvent;
         private readonly List<QuakeSlot> _quakeSlots = new List<QuakeSlot>();
         private readonly List<HeroRelocation> _quakePlan = new List<HeroRelocation>();
         private int _nextBossRollModifier;
@@ -260,6 +266,7 @@ namespace DescensoCartas3D.Combat
 
             Boss = boss;
             BuildBossPhases();
+            BuildBossLifeEvents();
             _inventory.Clear();
             _pendingConfirmationItem = null;
             _pendingTargetItem = null;
@@ -441,7 +448,7 @@ namespace DescensoCartas3D.Combat
             }
             // The ground strike and the entry chain normally end the turn of the hero who entered the phase
             // (FinishHeroTurn). A phase entered during the Judge's own turn would play them here as free steps
-            // (ActionNumber 0); nothing does that today. DAI-28 (burning slots) chains its free step after the strike.
+            // (ActionNumber 0); nothing does that today. DAI-28: the fire of an event by health comes after the strike.
             if (TryPreparePhaseEntryStep()) return CombatCommandResult.Success();
             if (_bossActionsExecuted >= _bossActionBudget)
             {
@@ -506,7 +513,8 @@ namespace DescensoCartas3D.Combat
             // DAI-37: resolving with a reaction still open closes it, so the game is never left stuck. Accepting first is the normal way.
             CloseBossReaction();
             bool chainStep = pending.Kind == BossActionKind.Chain;
-            bool freeStep = chainStep || pending.Kind == BossActionKind.Quake;
+            bool entryStep = pending.Kind == BossActionKind.Quake || pending.Kind == BossActionKind.Burn;
+            bool freeStep = chainStep || entryStep;
             if (chainStep) _bossChainStepDone = true;
             else if (!freeStep) _bossActionsExecuted++;
             try
@@ -530,6 +538,9 @@ namespace DescensoCartas3D.Combat
                     case BossActionKind.Quake:
                         ApplyQuake(pending);
                         break;
+                    case BossActionKind.Burn:
+                        ApplyBurn(pending);
+                        break;
                     case BossActionKind.ChargedStrike:
                         Publish(CombatEventType.State,
                             $"{Boss.DisplayName} descarga {Boss.Definition.ChargedStrikeName} sobre {DescribeTargets(pending.Targets)}.",
@@ -548,8 +559,10 @@ namespace DescensoCartas3D.Combat
             finally { _resolvingBossAction = false; }
 
             // The turn ends after the last action unless the free chain step is still due. A strike that interrupts the
-            // round (DAI-43) never closes a turn of the Judge: the next PrepareNextBossAction resumes the round.
-            if (!IsTerminal && !_quakeInterrupt && _bossActionsExecuted >= _bossActionBudget
+            // round (DAI-43) never closes a turn of the Judge: the next PrepareNextBossAction resumes the round. Neither does an
+            // entry step (it is shown after resolving, before anything else happens) nor an action with entry steps still owed
+            // (DAI-28): the next PrepareNextBossAction plays them and then closes the turn.
+            if (!IsTerminal && !_quakeInterrupt && !entryStep && !OwesEntrySteps && _bossActionsExecuted >= _bossActionBudget
                 && (chainStep || !Boss.IsChainTurn || _bossChainStepDone || CountChainedHeroes() > 0))
                 EndBossPhase();
             return CombatCommandResult.Success();
@@ -1064,6 +1077,7 @@ namespace DescensoCartas3D.Combat
             if (target == Boss && Boss.IsAlive)
             {
                 EvaluateBossPhase();
+                EvaluateBossLifeEvents();
                 IReadOnlyList<int> crossed = _rewardMilestones.CaptureCrossings(
                     previousHealth,
                     Boss.Health,
@@ -1502,7 +1516,8 @@ namespace DescensoCartas3D.Combat
             // DAI-43: the turn that entered a striking phase ends with the Judge's ground strike, after the reward
             // and the movement of that turn and before the next turn begins. DAI-45: a phase that chains on entry
             // chains right after the strike, or on its own when there is no strike.
-            if ((_quakePending || _phaseChainPending) && !CheckTerminalState() && TryPreparePhaseEntryStep())
+            // DAI-28: the fire of an event by health goes between the strike and the chain.
+            if (OwesEntrySteps && !CheckTerminalState() && TryPreparePhaseEntryStep())
             {
                 BeginQuakeInterrupt();
                 return;
@@ -1600,9 +1615,35 @@ namespace DescensoCartas3D.Combat
             return true;
         }
 
-        /// <summary>The next free step owed by a phase just entered: its ground strike first, then its entry chain (DAI-45).</summary>
+        /// <summary>A threshold was crossed and some of its free steps have not been played yet.</summary>
+        private bool OwesEntrySteps => _quakePending || _burnsPending.Count > 0 || _phaseChainPending;
+
+        /// <summary>
+        /// The next free step owed by a threshold just crossed: the ground strike first, then the fire (DAI-28), then the entry
+        /// chain of the phase (DAI-45). A step with nothing to do is dropped and the next one follows.
+        /// </summary>
         private bool TryPreparePhaseEntryStep()
-            => (_quakePending && TryPrepareQuake()) || (_phaseChainPending && TryPrepareEntryChain());
+        {
+            if (_quakePending && TryPrepareQuake()) return true;
+            while (_burnsPending.Count > 0)
+                if (TryPrepareBurn(_burnsPending.Dequeue())) return true;
+            return _phaseChainPending && TryPrepareEntryChain();
+        }
+
+        /// <summary>
+        /// Plans the fire (DAI-28) with the cards already on the slots the strike gave them. The board keeps at least one empty
+        /// slot per living hero. False when nothing can burn.
+        /// </summary>
+        private bool TryPrepareBurn(BossLifeEventDefinition lifeEvent)
+        {
+            _quakeSlots.Clear();
+            _spatial.FillQuakeSlots(_quakeSlots);
+            if (!BossBurnRule.TryPlan(_quakeSlots, lifeEvent.BurnPerSection, lifeEvent.BurnSpecialsPerSection,
+                    CountLivingHeroes(), _random, _burnPlan)) return false;
+            PendingBossAction = new PendingBossAction(Boss, BossActionKind.Burn, Array.Empty<HeroCombatantState>(), null,
+                lifeEvent.BurnName, 0, 0, burnedSlots: _burnPlan.ToArray());
+            return true;
+        }
 
         /// <summary>
         /// DAI-45: a phase that chains on entry restarts the charged-strike cycle, so the Judge's next turn opens with the
@@ -1635,6 +1676,16 @@ namespace DescensoCartas3D.Combat
                 HeroCombatantState hero = pending.Relocations[i].Hero;
                 Publish(CombatEventType.BossQuake, $"{hero.DisplayName} cae en {_spatial.GetLocation(hero)}.", Boss, hero);
             }
+        }
+
+        /// <summary>Breaks the planned slots (DAI-28). No damage, no shields, no actions spent; a special one loses its effect for good.</summary>
+        private void ApplyBurn(PendingBossAction pending)
+        {
+            int broken = _spatial.BreakSlots(pending.BurnedSlots);
+            if (broken <= 0) return;
+            Publish(CombatEventType.BossBurn,
+                $"{Boss.DisplayName} descarga {pending.Purpose}: {broken} casilla(s) rotas hasta el final del combate.",
+                Boss, amount: broken);
         }
 
         private void ApplyChains(PendingBossAction pending)
@@ -1767,6 +1818,41 @@ namespace DescensoCartas3D.Combat
                 }
                 nextIndex++;
             }
+        }
+
+        /// <summary>
+        /// DAI-28: marks as owed every event by health whose threshold was just reached, once per combat. A phase entered by the
+        /// same blow shares its ground strike with them: there is only one.
+        /// </summary>
+        private void EvaluateBossLifeEvents()
+        {
+            float healthRatio = Boss.Health / (float)Boss.MaxHealth;
+            for (; _nextLifeEvent < _bossLifeEvents.Count && healthRatio <= _bossLifeEvents[_nextLifeEvent].HealthThreshold; _nextLifeEvent++)
+            {
+                BossLifeEventDefinition lifeEvent = _bossLifeEvents[_nextLifeEvent];
+                if (lifeEvent.Quake)
+                {
+                    _quakeCardsOnSpecial = _quakePending
+                        ? Math.Min(_quakeCardsOnSpecial, lifeEvent.CardsOnSpecial)
+                        : lifeEvent.CardsOnSpecial;
+                    _quakePending = true;
+                }
+                if (lifeEvent.BurnPerSection > 0) _burnsPending.Enqueue(lifeEvent);
+            }
+        }
+
+        private void BuildBossLifeEvents()
+        {
+            _bossLifeEvents.Clear();
+            _burnsPending.Clear();
+            _nextLifeEvent = 0;
+            IReadOnlyList<BossLifeEventDefinition> configured = Boss.Definition.LifeEvents;
+            for (int i = 0; i < configured.Count; i++)
+            {
+                if (configured[i] != null) _bossLifeEvents.Add(configured[i]);
+            }
+
+            _bossLifeEvents.Sort((left, right) => right.HealthThreshold.CompareTo(left.HealthThreshold));
         }
 
         private void BuildBossPhases()

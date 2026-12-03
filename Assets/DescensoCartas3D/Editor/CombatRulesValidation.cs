@@ -339,6 +339,7 @@ namespace DescensoCartas3D.EditorTools
             public void ClearEffects() { }
             public void FillQuakeSlots(List<QuakeSlot> results) => results.Clear();
             public bool Relocate(IReadOnlyList<HeroRelocation> moves) => false;
+            public int BreakSlots(IReadOnlyList<int> slotIds) => 0;
         }
 
         /// <summary>
@@ -375,6 +376,7 @@ namespace DescensoCartas3D.EditorTools
             public void ClearEffects() => _active.Clear();
             public void FillQuakeSlots(List<QuakeSlot> results) => results.Clear();
             public bool Relocate(IReadOnlyList<HeroRelocation> moves) => false;
+            public int BreakSlots(IReadOnlyList<int> slotIds) => 0;
             public void Place(HeroCombatantState hero, SlotEffectDefinition effect) => _active[hero] = effect;
         }
     }

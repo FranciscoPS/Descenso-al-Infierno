@@ -220,6 +220,7 @@ namespace DescensoCartas3D.Tests.EditMode
             public virtual void ClearEffects() { }
             public virtual void FillQuakeSlots(List<QuakeSlot> results) => results.Clear();
             public virtual bool Relocate(IReadOnlyList<HeroRelocation> moves) => false;
+            public virtual int BreakSlots(IReadOnlyList<int> slotIds) => 0;
         }
 
         /// <summary>
@@ -257,7 +258,8 @@ namespace DescensoCartas3D.Tests.EditMode
 
         /// <summary>
         /// Un tablero de N casillas numeradas en memoria para el golpe al suelo del Juez (DAI-27): guarda dónde está
-        /// cada héroe, qué casillas tienen efecto y cuáles están bloqueadas, y recoloca a todos a la vez.
+        /// cada héroe, qué casillas tienen efecto y cuáles están bloqueadas, y recoloca a todos a la vez. También guarda las
+        /// que rompe el fuego (DAI-28); con <c>slotsPerSection</c> las reparte en secciones seguidas de ese tamaño.
         /// </summary>
         public sealed class QuakeBoard : EmptyBoard
         {
@@ -269,7 +271,18 @@ namespace DescensoCartas3D.Tests.EditMode
             public int ConsumedCount { get; private set; }
             public override bool HasActiveSlotEffect => _effects.Count > 0;
 
-            public QuakeBoard(int slotCount) => _slotCount = slotCount;
+            private readonly int _slotsPerSection;
+            private readonly HashSet<int> _broken = new HashSet<int>();
+
+            public QuakeBoard(int slotCount, int slotsPerSection = 0)
+            {
+                _slotCount = slotCount;
+                _slotsPerSection = slotsPerSection;
+            }
+
+            /// <summary>Las casillas rotas, en el orden en que se rompieron.</summary>
+            public IReadOnlyCollection<int> Broken => _broken;
+            public int SectionOf(int slot) => _slotsPerSection > 0 ? slot / _slotsPerSection : 0;
 
             public void Put(HeroCombatantState hero, int slot) => _position[hero] = slot;
             public void AddEffect(int slot, SlotEffectDefinition effect) => _effects[slot] = effect;
@@ -295,8 +308,20 @@ namespace DescensoCartas3D.Tests.EditMode
                     HeroCombatantState occupant = null;
                     foreach (KeyValuePair<HeroCombatantState, int> entry in _position)
                         if (entry.Value == id) occupant = entry.Key;
-                    results.Add(new QuakeSlot(id, occupant, false, _effects.ContainsKey(id)));
+                    results.Add(new QuakeSlot(id, occupant, _broken.Contains(id), _effects.ContainsKey(id), SectionOf(id)));
                 }
+            }
+
+            public override int BreakSlots(IReadOnlyList<int> slotIds)
+            {
+                int broken = 0;
+                for (int i = 0; i < slotIds.Count; i++)
+                {
+                    if (!_broken.Add(slotIds[i])) continue;
+                    _effects.Remove(slotIds[i]);
+                    broken++;
+                }
+                return broken;
             }
 
             public override bool Relocate(IReadOnlyList<HeroRelocation> moves)

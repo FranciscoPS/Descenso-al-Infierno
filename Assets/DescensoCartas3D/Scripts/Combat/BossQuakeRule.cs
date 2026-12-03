@@ -3,20 +3,23 @@ using System.Collections.Generic;
 
 namespace DescensoCartas3D.Combat
 {
-    /// <summary>One slot of the board as the quake rule sees it (DAI-27). <see cref="Id"/> is opaque: only the spatial service reads it.</summary>
+    /// <summary>One slot of the board as the quake (DAI-27) and burn (DAI-28) rules see it. <see cref="Id"/> is opaque: only the spatial service reads it.</summary>
     public readonly struct QuakeSlot
     {
         /// <summary>Opaque identifier given by the spatial service.</summary>
         public int Id { get; }
         /// <summary>The hero whose card stands here, or null.</summary>
         public HeroCombatantState Occupant { get; }
-        /// <summary>Something that is not a hero card stands here: nobody can land on it.</summary>
+        /// <summary>The slot is broken (DAI-28) or something that is not a hero card stands here: nobody can land on it.</summary>
         public bool IsBlocked { get; }
         /// <summary>The slot still holds an unconsumed special effect.</summary>
         public bool HasEffect { get; }
+        /// <summary>Which section of the board the slot belongs to; the number only tells sections apart.</summary>
+        public int Section { get; }
 
-        public QuakeSlot(int id, HeroCombatantState occupant, bool isBlocked, bool hasEffect)
+        public QuakeSlot(int id, HeroCombatantState occupant, bool isBlocked, bool hasEffect, int section = 0)
         {
+            Section = section;
             Id = id;
             Occupant = occupant;
             IsBlocked = isBlocked;

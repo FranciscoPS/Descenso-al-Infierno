@@ -1,3 +1,4 @@
+using DescensoCartas3D.Vfx;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -40,6 +41,12 @@ namespace DescensoCartas3D
         [Tooltip("Halo de las casillas especiales: un hijo del prefab con su propio material. Vacío = se crea uno al jugar.")]
         [SerializeField] private Renderer halo;
 
+        [Header("Casilla rota (DAI-28)")]
+        [Tooltip("La casilla agrietada: un hijo apagado del prefab que sustituye al cuerpo cuando el fuego del Juez la rompe.")]
+        [SerializeField] private GameObject rota;
+        [Tooltip("Prefab del fuego que arde encima antes de que aparezca rota. Vacío = se rompe sin fuego.")]
+        [SerializeField] private FuegoCasilla fuego;
+
         [Header("Colocación")]
         [SerializeField, Min(0f)] private float restHeight = 0.06f;
 
@@ -59,6 +66,10 @@ namespace DescensoCartas3D
         public bool HasGridPosition => _initialized || section != null;
         public bool HasSpecialEffect { get; private set; }
         public Color ActiveSpecialEffectColor { get; private set; }
+        /// <summary>The Judge's fire broke this slot (DAI-28): no card stands here again in this combat. A rule, set at once.</summary>
+        public bool IsBroken { get; private set; }
+        /// <summary>The broken tile is already on screen (the fire has been shown).</summary>
+        public bool LooksBroken { get; private set; }
 
         private Renderer _renderer;
         private MaterialPropertyBlock _propertyBlock;
@@ -87,13 +98,15 @@ namespace DescensoCartas3D
             Renderer[] renderers = _renderer == null ? GetComponentsInChildren<Renderer>(true) : System.Array.Empty<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (renderers[i] != null && renderers[i] != halo && renderers[i].gameObject.name != "SpecialEffectBorder")
+                if (renderers[i] != null && renderers[i] != halo
+                    && (rota == null || !renderers[i].transform.IsChildOf(rota.transform)) && renderers[i].gameObject.name != "SpecialEffectBorder")
                 {
                     _renderer = renderers[i];
                     break;
                 }
             }
             if (halo != null) halo.gameObject.SetActive(false);
+            if (rota != null) rota.SetActive(false);
             _propertyBlock = new MaterialPropertyBlock();
             if (_renderer != null)
             {
@@ -164,9 +177,45 @@ namespace DescensoCartas3D
         }
 
         public bool CanAccept(Card3D card)
-            => card != null && isActiveAndEnabled && (Occupant == null || Occupant == card);
+            => card != null && isActiveAndEnabled && !IsBroken && (Occupant == null || Occupant == card);
 
         internal void SetOccupant(Card3D card) => Occupant = card;
+
+        /// <summary>
+        /// Breaks the slot until the scene is loaded again (DAI-28). Only the rule changes here: the tile keeps its look until
+        /// <see cref="Ignite"/> and <see cref="ShowBroken"/>.
+        /// </summary>
+        internal void Break()
+        {
+            if (IsBroken) return;
+            IsBroken = true;
+            if (Board != null) Board.OnSlotAvailabilityChanged(this);
+        }
+
+        /// <summary>Lights the fire over a broken slot, which stops glowing as a special one.</summary>
+        internal void Ignite(float burn, float dissolve)
+        {
+            if (!IsBroken || LooksBroken) return;
+            ClearSpecialEffect();
+            if (fuego != null) Instantiate(fuego, PlacePoint, Quaternion.identity, transform.parent).Arder(burn, dissolve);
+        }
+
+        /// <summary>The cracked tile takes the place of the slot: still, with no glow, pulse or highlight. Does nothing on a whole slot.</summary>
+        internal void ShowBroken()
+        {
+            if (!IsBroken || LooksBroken) return;
+            LooksBroken = true;
+            _state = Highlight.Normal;
+            ClearSpecialEffect();
+            if (rota == null) return;
+            // The same tile laid in four ways (turned, mirrored), so neighbours do not show the same cracks. It never moves.
+            int lay = gridPosition.x + gridPosition.y * 3;
+            Transform tile = rota.transform;
+            if ((lay & 2) != 0) tile.localRotation *= Quaternion.Euler(0f, 180f, 0f);
+            if ((lay & 1) != 0) tile.localScale = Vector3.Scale(tile.localScale, new Vector3(-1f, 1f, 1f));
+            rota.SetActive(true);
+            if (_renderer != null) _renderer.enabled = false;
+        }
 
         internal bool Attach(BoardManager3D owner)
         {
@@ -182,7 +231,7 @@ namespace DescensoCartas3D
 
         public void SetHighlight(Highlight state)
         {
-            if (_state == state) return;
+            if (_state == state || (IsBroken && state != Highlight.Normal)) return;
 
             _state = state;
             ApplyCurrentHighlight();
@@ -202,6 +251,7 @@ namespace DescensoCartas3D
 
         public void SetSpecialEffectColor(Color color)
         {
+            if (IsBroken) return;
             ActiveSpecialEffectColor = color;
             HasSpecialEffect = true;
             EnsureAura();

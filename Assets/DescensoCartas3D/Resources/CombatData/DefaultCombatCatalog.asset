@@ -156,6 +156,13 @@ MonoBehaviour:
       quakeOnEnter: 1
       cardsOnSpecial: 0
       chainOnEnter: 1
+    lifeEvents:
+    - burnName: Fuego del Veredicto
+      healthThreshold: 0.3
+      quake: 1
+      cardsOnSpecial: 0
+      burnPerSection: 2
+      burnSpecialsPerSection: 1
   slotEffects:
   - id: potencia
     displayName: Potencia

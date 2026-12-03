@@ -5,7 +5,7 @@
 > **Architecture Module**: Combate (`CombatController`, el `Jefe` de la escena con `PlacaEstadoJefe`, `Carta.prefab`)
 > **Status**: Ready
 > **Jira**: DAI-22 — https://blackdoorstudios.atlassian.net/browse/DAI-22
-> **Stories**: story-001 (DAI-9) — Complete; story-002 (DAI-27) — Complete; story-003 (DAI-40) — Ready; story-004 (DAI-43) — Complete; story-005 (DAI-45) — Complete; DAI-28 — sin historia todavía
+> **Stories**: story-001 (DAI-9) — Complete; story-002 (DAI-27) — Complete; story-003 (DAI-40) — Ready; story-004 (DAI-43) — Complete; story-005 (DAI-45) — Complete; story-006 (DAI-28) — In Progress
 
 ## Overview
 
@@ -14,8 +14,8 @@ con la misma estructura raíz-con-escala-1 (`Cuerpo` + `Placa`) que las cartas d
 pecadores (README, "Carta y jefe").
 
 Desde el feedback de playtest del 2026-11-28, la épica cubre también **mecánicas nuevas del
-Juez en su segunda fase**: romper la posición que armó el jugador (DAI-27) e incendiar
-casillas (DAI-28). Las reglas que ya existían (acciones n−1, cadenas, golpe cargado, fase
+Juez en su segunda fase**: romper la posición que armó el jugador (DAI-27) y, al 30 % de
+vida, repetir el golpe y romper casillas con fuego (DAI-28). Las reglas que ya existían (acciones n−1, cadenas, golpe cargado, fase
 Veredicto final) están cubiertas por `BossCycleTests`. Lo nuevo entra en el turno del Juez
 como pasos que no gastan acciones, igual que Encadenar.
 
@@ -25,11 +25,10 @@ Del brief, paso 0 del Build order:
 
 - DAI-9 — Agregar la carta del Juez al gameplay: cambiar la cara de la carta del Juez por su arte, en grande en la mesa (aclarado por Francisco el 2026-11-19) → `story-001-dai-9-arte-de-la-carta-del-juez.md` (Complete)
 
-Del feedback de playtest del 2026-11-28, en este orden (las dos pasan en el primer turno del
-Juez en la fase 2, antes de sus acciones):
+Del feedback de playtest del 2026-11-28 (DAI-28, rediseñada por Francisco el 2026-12-02):
 
 - DAI-27 — Al cambiar de fase, el Juez golpea el suelo y reacomoda las cartas al azar → `story-002-dai-27-golpe-que-reacomoda-las-cartas.md` (Complete)
-- DAI-28 — Fase 2: el Juez incendia una casilla libre de cada sección, justo después del golpe → sin historia todavía (depende de DAI-27)
+- DAI-28 — Al 30 % de vida, el Juez reacomoda las cartas otra vez y rompe dos casillas de cada sección → `story-006-dai-28-casillas-rotas-al-30.md` (In Progress)
 
 Del feedback de Francisco del 2026-11-30 (el resto de ese feedback está en el épico *Dados, multiplicadores y objetos*, DAI-32):
 
@@ -52,6 +51,7 @@ Del pedido de Francisco del 2026-12-02 (reinicia el ciclo de cadenas al entrar e
 | 003 | DAI-40 — El Juez reparte sus golpes: el último golpeado cuenta la mitad | Logic | Ready | N/A (minimal) |
 | 004 | DAI-43 — El golpe al suelo llega al terminar el turno del héroe que cambió la fase | Integration | Complete | N/A (minimal) |
 | 005 | DAI-45 — Al entrar en la fase 2, el Juez encadena en el acto y su siguiente turno abre con el Juicio Encadenado | Integration | Complete | N/A (minimal) |
+| 006 | DAI-28 — Al 30 % de vida, el Juez reacomoda las cartas otra vez y rompe dos casillas de cada sección | Integration | In Progress | N/A (minimal) |
 
 ## Definition of Done
 

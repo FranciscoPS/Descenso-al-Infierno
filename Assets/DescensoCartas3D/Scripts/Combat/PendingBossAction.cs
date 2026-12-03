@@ -12,7 +12,9 @@ namespace DescensoCartas3D.Combat
         /// <summary>Guaranteed hit on every chained sinner with a single roll; the chains break after it.</summary>
         ChargedStrike,
         /// <summary>Free step on entering a phase that strikes the ground: every living card flies to a new slot; no dice, no damage (DAI-27).</summary>
-        Quake
+        Quake,
+        /// <summary>Free step of an event by health: empty slots burn and stay broken until the end; no dice, no damage (DAI-28).</summary>
+        Burn
     }
 
     /// <summary>
@@ -29,6 +31,8 @@ namespace DescensoCartas3D.Combat
         public int ActionNumber { get; }
         /// <summary>For <see cref="BossActionKind.Quake"/>: where each card lands, decided when the action is prepared.</summary>
         public IReadOnlyList<HeroRelocation> Relocations { get; }
+        /// <summary>For <see cref="BossActionKind.Burn"/>: the <see cref="QuakeSlot.Id"/> of the slots that burn, decided when the action is prepared.</summary>
+        public IReadOnlyList<int> BurnedSlots { get; }
 
         internal int PoisonModifier { get; }
 
@@ -69,7 +73,8 @@ namespace DescensoCartas3D.Combat
         }
 
         internal PendingBossAction(BossCombatantState actor, BossActionKind kind, HeroCombatantState[] targets,
-            DiceRoll roll, string purpose, int actionNumber, int poisonModifier, HeroRelocation[] relocations = null)
+            DiceRoll roll, string purpose, int actionNumber, int poisonModifier, HeroRelocation[] relocations = null,
+            int[] burnedSlots = null)
         {
             Actor = actor;
             Kind = kind;
@@ -79,6 +84,7 @@ namespace DescensoCartas3D.Combat
             ActionNumber = actionNumber;
             PoisonModifier = poisonModifier;
             Relocations = relocations != null ? Array.AsReadOnly(relocations) : Array.Empty<HeroRelocation>();
+            BurnedSlots = burnedSlots != null ? Array.AsReadOnly(burnedSlots) : Array.Empty<int>();
         }
     }
 }

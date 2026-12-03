@@ -324,6 +324,48 @@ namespace DescensoCartas3D.Combat
     }
 
     /// <summary>
+    /// Something the boss does once when its health falls to a threshold, without changing phase (DAI-28): same dice, same
+    /// chains, no announcement. It plays when the turn of the hero who caused it ends: the ground strike first, then the fire.
+    /// </summary>
+    [Serializable]
+    public sealed class BossLifeEventDefinition
+    {
+        [Tooltip("Nombre del fuego que rompe casillas (título de una línea).")]
+        [SerializeField] private string burnName;
+        [Tooltip("Parte de la vida máxima a la que ocurre (0,3 = al quedar en 30 % o menos). Una vez por combate.")]
+        [SerializeField, Range(0.01f, 1f)] private float healthThreshold;
+        [Tooltip("Golpe al suelo antes del fuego: las cartas de héroes vivos caen en otra casilla, como al cambiar de fase.")]
+        [SerializeField] private bool quake;
+        [Tooltip("Cuántas cartas pueden caer en una casilla especial con efecto en ese golpe. 0: todas en casillas normales.")]
+        [SerializeField, Min(0)] private int cardsOnSpecial;
+        [Tooltip("Cuántas casillas libres arden en cada sección. Quedan rotas hasta el final del combate. 0: no hay fuego.")]
+        [SerializeField, Min(0)] private int burnPerSection;
+        [Tooltip("De las que arden en cada sección, cuántas pueden ser especiales. Pierden su efecto.")]
+        [SerializeField, Min(0)] private int burnSpecialsPerSection;
+
+        public string BurnName => string.IsNullOrWhiteSpace(burnName) ? "Fuego" : burnName;
+        public float HealthThreshold => Mathf.Clamp01(healthThreshold);
+        public bool Quake => quake;
+        public int CardsOnSpecial => Mathf.Max(0, cardsOnSpecial);
+        public int BurnPerSection => Mathf.Max(0, burnPerSection);
+        public int BurnSpecialsPerSection => Mathf.Max(0, burnSpecialsPerSection);
+
+        /// <summary>Needed by serialization.</summary>
+        public BossLifeEventDefinition() { }
+
+        public BossLifeEventDefinition(string burnName, float healthThreshold, bool quake, int burnPerSection,
+            int burnSpecialsPerSection, int cardsOnSpecial = 0)
+        {
+            this.burnName = burnName;
+            this.healthThreshold = Mathf.Clamp01(healthThreshold);
+            this.quake = quake;
+            this.burnPerSection = Mathf.Max(0, burnPerSection);
+            this.burnSpecialsPerSection = Mathf.Max(0, burnSpecialsPerSection);
+            this.cardsOnSpecial = Mathf.Max(0, cardsOnSpecial);
+        }
+    }
+
+    /// <summary>
     /// The boss and its charged-strike cycle. Every <see cref="ChargedStrikeInterval"/> boss turns
     /// it lands a guaranteed hit: on the turn before, its last action chains <see cref="ChainTargets"/>
     /// living sinners (they cannot move on their next turn); on the strike turn, its first action hits
@@ -346,6 +388,8 @@ namespace DescensoCartas3D.Combat
         [Tooltip("Nombre del golpe al suelo que reacomoda las cartas al cambiar de fase (título de una línea).")]
         [SerializeField] private string quakeName = "Golpe del Veredicto";
         [SerializeField] private BossPhaseDefinition[] phases;
+        [Tooltip("Lo que hace una vez al bajar a cierta vida, aparte de las fases: golpe al suelo y casillas que arden (DAI-28).")]
+        [SerializeField] private BossLifeEventDefinition[] lifeEvents;
 
         public string Id => id;
         public string QuakeName => string.IsNullOrWhiteSpace(quakeName) ? "Golpe al suelo" : quakeName;
@@ -356,6 +400,8 @@ namespace DescensoCartas3D.Combat
         public int ChargedStrikeInterval => Mathf.Max(1, chargedStrikeInterval);
         public int ChainTargets => Mathf.Max(1, chainTargets);
         public IReadOnlyList<BossPhaseDefinition> Phases => phases ?? Array.Empty<BossPhaseDefinition>();
+        /// <summary>What the boss does once at a health threshold, apart from its phases (DAI-28).</summary>
+        public IReadOnlyList<BossLifeEventDefinition> LifeEvents => lifeEvents ?? Array.Empty<BossLifeEventDefinition>();
 
         public BossDefinition(
             string id,
@@ -390,6 +436,13 @@ namespace DescensoCartas3D.Combat
             this.chargedStrikeInterval = Mathf.Max(1, chargedStrikeInterval);
             this.chainTargets = Mathf.Max(1, chainTargets);
             this.phases = phases ?? Array.Empty<BossPhaseDefinition>();
+        }
+
+        /// <summary>Sets the events by health and returns this same definition, for bosses built in code.</summary>
+        public BossDefinition WithLifeEvents(params BossLifeEventDefinition[] events)
+        {
+            lifeEvents = events ?? Array.Empty<BossLifeEventDefinition>();
+            return this;
         }
     }
 

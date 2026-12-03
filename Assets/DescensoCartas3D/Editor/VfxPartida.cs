@@ -23,13 +23,15 @@ namespace DescensoCartas3D.EditorTools
     /// Logs/BelmontCaptures/vfx_partida.txt con los errores de ejecución que hayan salido y la flotación medida. Batch:
     /// <c>-executeMethod DescensoCartas3D.EditorTools.VfxPartida.Grabar</c> (sale con 1 si hubo errores).
     /// <c>VfxPartida.GrabarMarcas</c> es más corta: pone todas las marcas y chips de las placas y captura el tooltip de cada
-    /// una en mk_*.png (DAI-44).
+    /// una en mk_*.png (DAI-44). <c>VfxPartida.GrabarCasillasRotas</c> lleva al Juez a su segunda fase y luego al 30 % de su
+    /// vida, y captura el golpe, el fuego, las casillas rotas y su tooltip en cr_*.png (DAI-28).
     /// </summary>
     [InitializeOnLoad]
     public static class VfxPartida
     {
         private const string Bandera = "VfxPartida.Activa";
         private const string BanderaMarcas = "VfxPartida.Marcas";
+        private const string BanderaRotas = "VfxPartida.Rotas";
         private const string Salida = "Logs/BelmontCaptures";
         private const string RutaEscena = "Assets/DescensoCartas3D/Scenes/MesaAuto.unity";
         private static readonly Stack<IEnumerator> Rutinas = new Stack<IEnumerator>();
@@ -41,6 +43,7 @@ namespace DescensoCartas3D.EditorTools
         private static float _alturaMin = float.MaxValue, _alturaMax = float.MinValue;
         private static string _fase = "sin provocar";
         private static string _marcas = "sin probar";
+        private static string _rotas = "sin probar";
 
         static VfxPartida()
         {
@@ -51,13 +54,17 @@ namespace DescensoCartas3D.EditorTools
         }
 
         /// <summary>Entrada para -executeMethod: abre MesaAuto, entra en Play y juega.</summary>
-        public static void Grabar() => Entrar(false);
+        public static void Grabar() => Entrar(false, false);
 
         /// <summary>Entrada para -executeMethod: solo los tooltips de las marcas de las placas.</summary>
-        public static void GrabarMarcas() => Entrar(true);
+        public static void GrabarMarcas() => Entrar(true, false);
 
-        private static void Entrar(bool marcas)
+        /// <summary>Entrada para -executeMethod: solo el evento del 30 % y las casillas que rompe.</summary>
+        public static void GrabarCasillasRotas() => Entrar(false, true);
+
+        private static void Entrar(bool marcas, bool rotas)
         {
+            SessionState.SetBool(BanderaRotas, rotas);
             SessionState.SetBool(Bandera, true);
             SessionState.SetBool(BanderaMarcas, marcas);
             EditorSceneManager.OpenScene(RutaEscena, OpenSceneMode.Single);
@@ -75,10 +82,12 @@ namespace DescensoCartas3D.EditorTools
             _alturaMax = float.MinValue;
             _fase = "sin provocar";
             _marcas = "sin probar";
+            _rotas = "sin probar";
             Application.logMessageReceived -= AlRegistrar;
             Application.logMessageReceived += AlRegistrar;
             Rutinas.Clear();
-            Rutinas.Push(SessionState.GetBool(BanderaMarcas, false) ? Marcas() : Partida());
+            Rutinas.Push(SessionState.GetBool(BanderaRotas, false) ? CasillasRotas()
+                : SessionState.GetBool(BanderaMarcas, false) ? Marcas() : Partida());
         }
 
         private static void AlRegistrar(string mensaje, string pila, LogType tipo)
@@ -130,7 +139,7 @@ namespace DescensoCartas3D.EditorTools
             string juez = _jefeMedido != null && _tableroMedido != null
                 ? $"desfase final del Juez respecto de la isla: {((_jefeMedido.position.y - _tableroMedido.position.y) - _jefeSobreIsla) * 100f:F1} cm"
                 : "desfase del Juez: sin medir";
-            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\n{juez}\nfase 2 del Juez: {_fase}\nmarcas de las placas: {_marcas}\n\n" + string.Join("\n\n", Errores);
+            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\n{juez}\nfase 2 del Juez: {_fase}\nmarcas de las placas: {_marcas}\ncasillas rotas: {_rotas}\n\n" + string.Join("\n\n", Errores);
             File.WriteAllText(Path.Combine(Salida, "vfx_partida.txt"), informe);
             Debug.Log("[VfxPartida] " + informe.Split('\n')[0]);
             EditorApplication.Exit(bien && Errores.Count == 0 ? 0 : 1);
@@ -271,6 +280,86 @@ namespace DescensoCartas3D.EditorTools
             foreach (StatusMarkKind tipo in Enum.GetValues(typeof(StatusMarkKind)))
                 if (!explicadas.Contains(tipo)) throw new InvalidOperationException("Ninguna placa muestra " + tipo);
             _marcas = $"{marcas.Count} explicadas, de {explicadas.Count} clases; ningún elemento de la interfaz las tapa";
+        }
+
+        /// <summary>
+        /// DAI-28: un turno lleva al Juez a la fase 2 y el siguiente al 30 %. Captura el tablero antes, un cuadro cada 0,4 s
+        /// hasta que vuelve a jugar un héroe, las casillas rotas, su tooltip y, si existen las mallas de comparación
+        /// (Casilla_Rota_B y _C), el tablero con cada versión. Falla si no arde ninguna casilla o si una tiene carta.
+        /// </summary>
+        private static IEnumerator CasillasRotas()
+        {
+            yield return 1.5f;
+            CombatController controlador = Object.FindAnyObjectByType<CombatController>();
+            BoardManager3D tablero = Object.FindAnyObjectByType<BoardManager3D>();
+            SpecialSlotTooltipUI tooltip = Object.FindAnyObjectByType<SpecialSlotTooltipUI>(FindObjectsInactive.Include);
+            if (controlador == null || tablero == null || tooltip == null) throw new InvalidOperationException("Sin CombatController, BoardManager3D o SpecialSlotTooltipUI en MesaAuto");
+            yield return Empezar(controlador, tablero);
+            BossCombatantState juez = controlador.Session.Boss;
+
+            juez.SetHealth(juez.MaxHealth / 2 + 1);
+            yield return Accion(controlador, true, "cr_fase", Array.Empty<float>());
+            yield return TerminarTurno(controlador, null);
+            yield return HastaUnHeroe(controlador, null);
+
+            juez.SetHealth(juez.MaxHealth * 3 / 10 + 1);
+            yield return Accion(controlador, true, "cr_golpe", Array.Empty<float>());
+            yield return TerminarTurno(controlador, "cr_00_antes");
+            yield return HastaUnHeroe(controlador, "cr_evento");
+            yield return 1f;
+
+            List<BoardSlot> rotas = tablero.Slots.Where(s => s != null && s.IsBroken).ToList();
+            if (rotas.Count == 0) throw new InvalidOperationException("No se rompió ninguna casilla");
+            if (rotas.Any(s => s.IsOccupied || !s.LooksBroken)) throw new InvalidOperationException("Una casilla rota tiene carta o no se ve rota");
+            BelmontBatch.Capture("cr_90_rotas");
+            bool abierto = false;
+            BelmontBatch.Capture("cr_91_tooltip", true, () => abierto = tooltip.ExplainAt(Camera.main.WorldToScreenPoint(rotas[0].PlacePoint)));
+            if (!abierto) throw new InvalidOperationException("La casilla rota no abre su tooltip");
+            foreach (string version in new[] { "B", "C" })
+            {
+                var malla = AssetDatabase.LoadAssetAtPath<Mesh>($"Assets/DescensoCartas3D/Models/Generated/Entorno/Casilla_Rota_{version}.asset");
+                if (malla == null) continue;
+                foreach (BoardSlot casilla in rotas) casilla.transform.Find("Rota").GetComponent<MeshFilter>().sharedMesh = malla;
+                yield return 0.2f;
+                BelmontBatch.Capture("cr_92_version_" + version);
+            }
+            _rotas = string.Join(", ", rotas.GroupBy(s => s.Section != null ? s.Section.name : "sin sección").Select(g => g.Key + " " + g.Count()));
+        }
+
+        /// <summary>
+        /// Termina el turno del héroe cuando la presentación y la recompensa de su golpe han acabado (antes, el juego lo
+        /// rechaza). Con <paramref name="captura"/>, guarda el tablero justo antes.
+        /// </summary>
+        private static IEnumerator TerminarTurno(CombatController controlador, string captura)
+        {
+            HeroCombatantState heroe = controlador.Session.CurrentHero;
+            float limite = Time.realtimeSinceStartup + 120f;
+            yield return 1.5f;
+            yield return Esperar(controlador, 120f);
+            yield return 1.5f;
+            if (captura != null) BelmontBatch.Capture(captura);
+            while (controlador.Session.CurrentHero == heroe && controlador.Session.Phase != CombatPhase.BossTurn)
+            {
+                if (Time.realtimeSinceStartup > limite) throw new TimeoutException("El turno no termina");
+                controlador.EndTurn();
+                yield return null;
+            }
+        }
+
+        /// <summary>Espera a que vuelva a jugar un héroe; con <paramref name="prefijo"/>, captura un cuadro cada 0,4 s.</summary>
+        private static IEnumerator HastaUnHeroe(CombatController controlador, string prefijo)
+        {
+            float inicio = Time.time;
+            float limite = Time.realtimeSinceStartup + 180f;
+            int cuadro = 0;
+            yield return 0.1f;
+            while (controlador.Session.Phase == CombatPhase.BossTurn || controlador.IsPresentationBusy)
+            {
+                AceptarGolpe(controlador);
+                if (Time.realtimeSinceStartup > limite) throw new TimeoutException("El evento del Juez no termina");
+                if (prefijo != null && cuadro < 40 && Time.time - inicio > cuadro * 0.4f) BelmontBatch.Capture($"{prefijo}_{++cuadro:00}");
+                yield return null;
+            }
         }
 
         private static Vector2 CentroEnPantalla(RectTransform marca)

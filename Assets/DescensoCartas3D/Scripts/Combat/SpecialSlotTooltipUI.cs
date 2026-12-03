@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace DescensoCartas3D.Combat
 {
     /// <summary>
-    /// Tooltip of a special board slot. The panel is the prefab Resources/UI/TooltipCasilla
+    /// Tooltip of a special board slot, and of one the Judge's fire broke (DAI-28). The panel is the prefab Resources/UI/TooltipCasilla
     /// (<see cref="SpecialSlotTooltipView"/>): size, font, header colour and pointer offset are edited there.
     /// </summary>
     [DisallowMultipleComponent]
@@ -23,8 +23,10 @@ namespace DescensoCartas3D.Combat
         private RectTransform panel;
         private Text tooltipText;
         private string _headerHex = "C98CFF";
+        private float _authoredHeight;
         private CombatController _boundController;
         private SlotEffectDefinition _visibleEffect;
+        private bool _brokenVisible;
         private Vector2 _lastPointerPosition;
         private bool _pointerInitialized;
         private bool _refreshRequested = true;
@@ -48,7 +50,7 @@ namespace DescensoCartas3D.Combat
         {
             RuntimePerformanceCounters.RecordUpdate(RuntimeUpdateKind.SlotTooltip);
             if (panel == null || tooltipText == null) return;
-            if (controller == null || !controller.HasActiveSlotEffect)
+            if (!HasSomethingToExplain)
             {
                 RefreshAvailability();
                 return;
@@ -62,22 +64,51 @@ namespace DescensoCartas3D.Combat
             _pointerInitialized = true;
             _lastPointerPosition = pointerPosition;
             _refreshRequested = false;
+            ExplainAt(pointerPosition);
+        }
 
+        /// <summary>
+        /// Opens the tooltip of the slot under this point of the screen, or hides it. True when there was something to explain.
+        /// Update calls it with the pointer; the captures call it with the centre of a slot.
+        /// </summary>
+        internal bool ExplainAt(Vector2 pointerPosition)
+        {
+            if (panel == null || tooltipText == null || controller == null) return false;
             BoardSlot slot = FindHoveredSlot(pointerPosition);
+            if (slot != null && slot.LooksBroken && ExplainsBroken)
+            {
+                if (!_brokenVisible)
+                {
+                    _brokenVisible = true;
+                    _visibleEffect = null;
+                    tooltipText.text = $"<color=#{ColorUtility.ToHtmlStringRGB(view.brokenHeaderColor)}><b>{view.brokenTitle}</b></color>\n{view.brokenText}";
+                    // Its text is shorter than any effect's: the panel closes around it, with the margins of the prefab.
+                    float margins = panel.rect.height - tooltipText.rectTransform.rect.height;
+                    panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, tooltipText.preferredHeight + margins + view.brokenBottomMargin);
+                }
+
+                PositionPanel(pointerPosition);
+                Show();
+                return true;
+            }
+
             if (slot == null || !controller.TryGetSlotEffect(slot, out SlotEffectDefinition effect))
             {
                 Hide();
-                return;
+                return false;
             }
 
-            if (_visibleEffect != effect)
+            if (_visibleEffect != effect || _brokenVisible)
             {
                 _visibleEffect = effect;
+                _brokenVisible = false;
+                panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, _authoredHeight);
                 tooltipText.text = $"<color=#{_headerHex}><b>{effect.DisplayName}</b></color>\n{effect.Describe(controller.BaseMultiplier)}";
             }
 
             PositionPanel(pointerPosition);
             Show();
+            return true;
         }
 
         private void OnDestroy()
@@ -117,9 +148,14 @@ namespace DescensoCartas3D.Combat
             RefreshAvailability();
         }
 
+        private bool HasSomethingToExplain => controller != null && (controller.HasActiveSlotEffect || controller.HasBrokenSlots);
+
+        private bool ExplainsBroken
+            => view != null && (!string.IsNullOrWhiteSpace(view.brokenTitle) || !string.IsNullOrWhiteSpace(view.brokenText));
+
         private void RefreshAvailability()
         {
-            bool active = controller != null && controller.HasActiveSlotEffect;
+            bool active = HasSomethingToExplain;
             if (!active) Hide();
             if (active) _refreshRequested = true;
             enabled = active;
@@ -153,6 +189,7 @@ namespace DescensoCartas3D.Combat
             panel = (RectTransform)view.transform;
             tooltipText = view.tooltipText;
             _headerHex = ColorUtility.ToHtmlStringRGB(view.headerColor);
+            _authoredHeight = panel.rect.height;
             Canvas own = panel.GetComponentInParent<Canvas>();
             if (own != null) canvas = own.rootCanvas;
         }
@@ -180,6 +217,7 @@ namespace DescensoCartas3D.Combat
         private void Hide()
         {
             _visibleEffect = null;
+            _brokenVisible = false;
             if (panel != null && panel.gameObject.activeSelf) panel.gameObject.SetActive(false);
         }
     }

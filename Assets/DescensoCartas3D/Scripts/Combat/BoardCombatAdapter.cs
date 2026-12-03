@@ -22,6 +22,8 @@ namespace DescensoCartas3D.Combat
         private readonly List<BoardSlot> _unsectionedSlots = new List<BoardSlot>();
         private readonly List<SlotEffectDefinition> _gridEffects = new List<SlotEffectDefinition>();
         private readonly List<SlotEffectSpawn> _roundSpawns = new List<SlotEffectSpawn>();
+        private readonly List<BoardSlot> _brokenSlots = new List<BoardSlot>();
+        private readonly List<BoardSection> _quakeSections = new List<BoardSection>();
 
         private const int EffectsPerGrid = 2;
         private BoardSlot[] _quakeSnapshot;
@@ -57,6 +59,9 @@ namespace DescensoCartas3D.Combat
             => card != null && _heroesByCard.TryGetValue(card, out HeroCombatantState hero) ? hero : null;
 
         public bool HasActiveSlotEffect => _activeEffects.Count > 0;
+
+        /// <summary>The slots the Judge's fire has broken in this combat (DAI-28).</summary>
+        public IReadOnlyList<BoardSlot> BrokenSlots => _brokenSlots;
 
         public bool TryGetSlotEffect(BoardSlot slot, out SlotEffectDefinition effect)
         {
@@ -132,7 +137,7 @@ namespace DescensoCartas3D.Combat
             for (int i = 0; i < slots.Count; i++)
             {
                 BoardSlot slot = slots[i];
-                if (slot == null || !slot.isActiveAndEnabled) continue;
+                if (slot == null || !slot.isActiveAndEnabled || slot.IsBroken) continue;
                 if (slot.Section == null)
                 {
                     _unsectionedSlots.Add(slot);
@@ -173,15 +178,50 @@ namespace DescensoCartas3D.Combat
             // which Relocate resolves against even if the strike is resolved seconds later.
             IReadOnlyList<BoardSlot> slots = _board.Slots;
             _quakeSnapshot = new BoardSlot[slots.Count];
+            _quakeSections.Clear();
             for (int i = 0; i < slots.Count; i++)
             {
                 BoardSlot slot = slots[i];
                 _quakeSnapshot[i] = slot;
                 if (slot == null || !slot.isActiveAndEnabled) continue;
                 HeroCombatantState occupant = GetHero(slot.Occupant);
-                bool blocked = slot.IsOccupied && occupant == null;
-                results.Add(new QuakeSlot(i, occupant, blocked, _activeEffects.ContainsKey(slot)));
+                bool blocked = slot.IsBroken || (slot.IsOccupied && occupant == null);
+                int section = _quakeSections.IndexOf(slot.Section);
+                if (section < 0)
+                {
+                    section = _quakeSections.Count;
+                    _quakeSections.Add(slot.Section);
+                }
+                results.Add(new QuakeSlot(i, occupant, blocked, _activeEffects.ContainsKey(slot), section));
             }
+        }
+
+        /// <summary>
+        /// Breaks these slots of the last snapshot (DAI-28). One that is gone, already broken or taken by a card meanwhile is
+        /// skipped. The effect of a special one is dropped without being consumed. The tiles change look later, with the fire.
+        /// </summary>
+        public int BreakSlots(IReadOnlyList<int> slotIds)
+        {
+            if (slotIds == null) throw new ArgumentNullException(nameof(slotIds));
+            int broken = 0;
+            for (int i = 0; _quakeSnapshot != null && i < slotIds.Count; i++)
+            {
+                int id = slotIds[i];
+                BoardSlot slot = id >= 0 && id < _quakeSnapshot.Length ? _quakeSnapshot[id] : null;
+                if (slot == null || slot.IsBroken || slot.IsOccupied) continue;
+                _activeEffects.Remove(slot);
+                slot.Break();
+                _brokenSlots.Add(slot);
+                broken++;
+            }
+            return broken;
+        }
+
+        /// <summary>Every broken slot looks broken from here on, whether or not its fire was shown.</summary>
+        public void ShowBrokenSlots()
+        {
+            for (int i = 0; i < _brokenSlots.Count; i++)
+                if (_brokenSlots[i] != null) _brokenSlots[i].ShowBroken();
         }
 
         /// <summary>
@@ -212,7 +252,7 @@ namespace DescensoCartas3D.Combat
             for (int i = 0; i < targets.Length; i++)
             {
                 bool free = !targets[i].IsOccupied || Array.IndexOf(cards, targets[i].Occupant) >= 0;
-                if (!targets[i].isActiveAndEnabled || !free || !landing.Add(targets[i])) return false;
+                if (!targets[i].isActiveAndEnabled || targets[i].IsBroken || !free || !landing.Add(targets[i])) return false;
             }
 
             for (int i = 0; i < cards.Length; i++) _board.Remove(cards[i]);

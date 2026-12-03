@@ -321,6 +321,20 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Boss));
         }
 
+        [TestCase(CombatBeatKind.Quake)]
+        [TestCase(CombatBeatKind.Burn)]
+        public void BossShakesOrBurnsTheBoard_ShowsTheWholeTable(CombatBeatKind kind)
+        {
+            // Arrange
+            CameraDirectorContext context = Beat(CombatPhase.BossTurn, kind, _boss, null, 0);
+
+            // Act
+            CameraShotRequest shot = CombatCameraShotRules.Select(context);
+
+            // Assert
+            Assert.That(shot.Kind, Is.EqualTo(CameraShotKind.Table));
+        }
+
         [Test]
         public void BossProjectile_ArrivesOnTheVictimWithTheImpact()
         {

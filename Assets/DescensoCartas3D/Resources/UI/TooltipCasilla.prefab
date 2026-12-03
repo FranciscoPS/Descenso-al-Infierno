@@ -171,3 +171,7 @@ MonoBehaviour:
   tooltipText: {fileID: 6025360551815851600}
   headerColor: {r: 0.79, g: 0.55, b: 1, a: 1}
   pointerOffset: {x: 18, y: -18}
+  brokenTitle: Casilla rota
+  brokenText: "Nadie puede colocarse ni moverse aqu\xED"
+  brokenHeaderColor: {r: 0.95, g: 0.42, b: 0.38, a: 1}
+  brokenBottomMargin: 16

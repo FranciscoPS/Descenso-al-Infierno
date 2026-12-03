@@ -78,7 +78,7 @@ namespace DescensoCartas3D.Combat
         }
 
         // -------------------------------------------------------------------- beats
-        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge, SlotSpawn, Quake }
+        private enum BeatKind { Generic, Damage, Heal, Shield, Round, Turn, Telegraph, Travel, WindUp, Cast, Slot, Item, Move, Chain, Charge, SlotSpawn, Quake, Burn }
 
         private struct Step
         {
@@ -984,6 +984,7 @@ namespace DescensoCartas3D.Combat
                 case BeatKind.Charge: return CombatBeatKind.Charge;
                 case BeatKind.SlotSpawn: return CombatBeatKind.SlotSpawn;
                 case BeatKind.Quake: return CombatBeatKind.Quake;
+                case BeatKind.Burn: return CombatBeatKind.Burn;
             }
             switch (beat.Label)
             {
@@ -1321,6 +1322,50 @@ namespace DescensoCartas3D.Combat
                             BlockUntil = CombatPacing.QuakeFlight
                         });
                     }
+                });
+            };
+            Enqueue(beat);
+            while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+        }
+
+        /// <summary>
+        /// The Judge's fire (DAI-28): its one-line title, then the flames on the slots he has just broken, which are eaten away
+        /// and leave the cracked tiles. The title goes first because it covers the front row of the board, where a slot may burn.
+        /// Call it once the session has resolved the step. Slots that already look broken are left alone.
+        /// </summary>
+        public IEnumerator Burn(CombatantState source, IReadOnlyList<BoardSlot> slots, string burnName)
+        {
+            if (!isActiveAndEnabled) yield break;
+            EnsureView();
+            int generation = _generation;
+            var burning = new List<BoardSlot>();
+            for (int i = 0; slots != null && i < slots.Count; i++)
+                if (slots[i] != null && slots[i].IsBroken && !slots[i].LooksBroken) burning.Add(slots[i]);
+            if (burning.Count == 0) yield break;
+            float burn = CombatPacing.BurnSeconds;
+            float dissolve = CombatPacing.BurnDissolve;
+            float lead = CombatPacing.ReadHold;
+            var beat = new Beat { Kind = BeatKind.Burn, Source = source, Duration = lead + burn + dissolve + CombatPacing.BurnHold, Label = "burn" };
+            beat.Build = b =>
+            {
+                string fire = string.IsNullOrWhiteSpace(burnName) ? "SU FUEGO" : burnName.ToUpperInvariant();
+                At(b, 0f, () =>
+                {
+                    _announcer?.Show(Name(source) + " DESCARGA " + fire, AttackColor, VfxIcon.Flame, lead, AnnouncementStyle.Major);
+                    Visual(source)?.Flash(Color.Lerp(AttackColor, Color.white, 0.2f), lead, 0.7f);
+                });
+                At(b, lead, () =>
+                {
+                    _cameraShake?.Shake(0.35f, 0.5f);
+                    for (int i = 0; i < burning.Count; i++)
+                        if (burning[i] != null) burning[i].Ignite(burn, dissolve);
+                });
+                // The tile breaks under the flame, as it starts to come apart.
+                At(b, lead + burn, () =>
+                {
+                    _cameraShake?.Shake(0.25f, 0.35f);
+                    for (int i = 0; i < burning.Count; i++)
+                        if (burning[i] != null) burning[i].ShowBroken();
                 });
             };
             Enqueue(beat);

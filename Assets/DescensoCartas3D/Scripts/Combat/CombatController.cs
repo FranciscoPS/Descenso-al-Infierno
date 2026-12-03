@@ -93,6 +93,8 @@ namespace DescensoCartas3D.Combat
             => CanChoosePrimaryAction ? _session.CurrentHero?.AbilityCooldownRemaining ?? 0 : 0;
         public bool CanMoveActiveCard => !IsPresentationBusy && _session != null && _session.CanCurrentHeroMove;
         public bool HasActiveSlotEffect => _spatial != null && _spatial.HasActiveSlotEffect;
+        /// <summary>The Judge's fire has broken some slot of the board (DAI-28).</summary>
+        public bool HasBrokenSlots => _spatial != null && _spatial.BrokenSlots.Count > 0;
         /// <summary>The pointer is on a mark or chip of a plate and its tooltip is open: the card and slot tooltips step aside (DAI-44).</summary>
         public bool IsExplainingMark => _markTooltip != null && _markTooltip.IsShowing;
         public IReadOnlyList<CombatItemDefinition> ItemDefinitions
@@ -958,6 +960,8 @@ namespace DescensoCartas3D.Combat
         private IEnumerator RunBossTurn()
         {
             _bossPresentationActive = true;
+            // A fire whose presentation was cut short leaves its slots broken in the rules: they look it from here on.
+            _spatial?.ShowBrokenSlots();
             yield return null;
             while (_session != null && _session.Phase == CombatPhase.BossTurn)
             {
@@ -979,6 +983,8 @@ namespace DescensoCartas3D.Combat
                         case BossActionKind.Quake:
                             yield return _feedback.Quake(action.Actor, action.Targets, action.Purpose);
                             break;
+                        case BossActionKind.Burn:
+                            break; // Shown once it is resolved, below.
                         case BossActionKind.ChargedStrike:
                             yield return _feedback.Charge(action.Actor, action.Targets, action.Purpose, action.ActionNumber, session.BossActionBudget);
                             break;
@@ -1004,10 +1010,15 @@ namespace DescensoCartas3D.Combat
                 if (!IsCurrentBossAction(session, action)) break;
                 Report(session.ResolvePendingBossAction(action));
                 _presentedBossAction = null;
-                // The rules already moved the cards; they now fly (visually only) to their new slots. The next free
-                // step of the turn (DAI-28, burning slots) is presented the same way, one iteration of this loop later.
+                // The rules already moved the cards; they now fly (visually only) to their new slots. The fire (DAI-28) is
+                // presented the same way, one iteration of this loop later: the slots are already broken in the rules.
                 if (_feedback != null && action.Kind == BossActionKind.Quake)
                     yield return _feedback.QuakeFlight(action.Targets);
+                if (action.Kind == BossActionKind.Burn)
+                {
+                    if (_feedback != null) yield return _feedback.Burn(action.Actor, _spatial.BrokenSlots, action.Purpose);
+                    _spatial.ShowBrokenSlots();
+                }
                 if (_bossDiceStage != null) _bossDiceStage.Clear();
                 while (_feedback != null && _feedback.IsBusy) yield return null;
                 FinalizeVictoryVisuals();

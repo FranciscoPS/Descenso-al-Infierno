@@ -165,6 +165,7 @@ namespace DescensoCartas3D.Combat
                         : combatEvent.Message;
                 case CombatEventType.PhaseChange:
                 case CombatEventType.BossQuake:
+                case CombatEventType.BossBurn:
                     return combatEvent.Message;
                 case CombatEventType.Death:
                 case CombatEventType.Victory:
