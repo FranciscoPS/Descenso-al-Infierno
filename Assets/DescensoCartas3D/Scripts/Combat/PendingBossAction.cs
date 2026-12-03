@@ -13,7 +13,7 @@ namespace DescensoCartas3D.Combat
         ChargedStrike,
         /// <summary>Free step on entering a phase that strikes the ground: every living card flies to a new slot; no dice, no damage (DAI-27).</summary>
         Quake,
-        /// <summary>Free step of an event by health: empty slots burn and stay broken until the end; no dice, no damage (DAI-28).</summary>
+        /// <summary>Free step of an event by health: the gavels break empty slots until the end; no dice, no damage (DAI-28).</summary>
         Burn
     }
 
@@ -31,7 +31,7 @@ namespace DescensoCartas3D.Combat
         public int ActionNumber { get; }
         /// <summary>For <see cref="BossActionKind.Quake"/>: where each card lands, decided when the action is prepared.</summary>
         public IReadOnlyList<HeroRelocation> Relocations { get; }
-        /// <summary>For <see cref="BossActionKind.Burn"/>: the <see cref="QuakeSlot.Id"/> of the slots that burn, decided when the action is prepared.</summary>
+        /// <summary>For <see cref="BossActionKind.Burn"/>: the <see cref="QuakeSlot.Id"/> of the slots that break, decided when the action is prepared.</summary>
         public IReadOnlyList<int> BurnedSlots { get; }
 
         internal int PoisonModifier { get; }

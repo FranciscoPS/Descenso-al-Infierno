@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace DescensoCartas3D.Combat
 {
     /// <summary>
-    /// Tooltip of a special board slot, and of one the Judge's fire broke (DAI-28). The panel is the prefab Resources/UI/TooltipCasilla
+    /// Tooltip of a special board slot, and of one the Judge's gavel broke (DAI-28). The panel is the prefab Resources/UI/TooltipCasilla
     /// (<see cref="SpecialSlotTooltipView"/>): size, font, header colour and pointer offset are edited there.
     /// </summary>
     [DisallowMultipleComponent]

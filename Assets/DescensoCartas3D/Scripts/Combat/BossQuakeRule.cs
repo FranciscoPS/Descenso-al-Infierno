@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace DescensoCartas3D.Combat
 {
-    /// <summary>One slot of the board as the quake (DAI-27) and burn (DAI-28) rules see it. <see cref="Id"/> is opaque: only the spatial service reads it.</summary>
+    /// <summary>One slot of the board as the quake (DAI-27) and slot-breaking (DAI-28) rules see it. <see cref="Id"/> is opaque: only the spatial service reads it.</summary>
     public readonly struct QuakeSlot
     {
         /// <summary>Opaque identifier given by the spatial service.</summary>

@@ -4,17 +4,18 @@ using System.Collections.Generic;
 namespace DescensoCartas3D.Combat
 {
     /// <summary>
-    /// Pure rule of the Judge's fire (DAI-28): which slots burn, and so stay broken until the end of the combat. Only empty
-    /// slots burn, never one with a card, living or fallen. The special ones go first: a section that has one free loses it.
+    /// Pure rule of the Judge's gavels (DAI-28): which slots they break until the end of the combat. Only empty slots break,
+    /// never one with a card, living or fallen. The special ones go first: a section that has one free loses it. (The rules
+    /// still call it "burn": the first version of the event was a fire.)
     /// </summary>
     public static class BossBurnRule
     {
         /// <summary>
         /// Picks up to <paramref name="perSection"/> random empty slots of every section. Always
         /// <paramref name="specialsPerSection"/> of them have an effect, never more, and fewer only when the section has fewer
-        /// free; the rest are normal. A section with fewer candidates burns what it has. At least <paramref name="keepFree"/>
+        /// free; the rest are normal. A section with fewer candidates loses what it has. At least <paramref name="keepFree"/>
         /// empty slots are left on the whole board: random picks are dropped until that holds, the normal ones first.
-        /// Fills <paramref name="result"/> with the <see cref="QuakeSlot.Id"/> of each slot; false when nothing burns.
+        /// Fills <paramref name="result"/> with the <see cref="QuakeSlot.Id"/> of each slot; false when nothing breaks.
         /// </summary>
         public static bool TryPlan(
             IReadOnlyList<QuakeSlot> slots,
@@ -30,7 +31,7 @@ namespace DescensoCartas3D.Combat
             result.Clear();
             if (perSection <= 0) return false;
 
-            // Sections in the order the board lists them, so the same random sequence always burns the same slots.
+            // Sections in the order the board lists them, so the same random sequence always breaks the same slots.
             var sections = new List<int>();
             int free = 0;
             for (int i = 0; i < slots.Count; i++)

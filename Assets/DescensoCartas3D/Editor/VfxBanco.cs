@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using DescensoCartas3D.Combat;
 using DescensoCartas3D.Entorno;
 using DescensoCartas3D.Vfx;
 using UnityEditor;
@@ -16,8 +17,8 @@ namespace DescensoCartas3D.EditorTools
     /// (Mago y Ahorcado en la fila de delante de la sección de abajo, el Golem detrás del Ahorcado), lanza cada momento
     /// del combate tal como lo hace el juego (los prefabs del catálogo y de los perfiles de héroe, con los tiempos de
     /// CombatPacing) y lo graba cuadro a cuadro con la cámara del juego, con su tinta y su acabado. Por prueba guarda una
-    /// hoja de contacto (Logs/VfxBanco/&lt;prueba&gt;.png, a 12 cuadros por segundo, recortada alrededor de la acción) y un
-    /// cuadro grande del momento clave (&lt;prueba&gt;_clave.png). No guarda la escena.
+    /// hoja de contacto (Logs/VfxBanco/&lt;prueba&gt;.png, a 12 cuadros por segundo si la prueba no pide más, recortada
+    /// alrededor de la acción) y un cuadro grande del momento clave (&lt;prueba&gt;_clave.png). No guarda la escena.
     /// Batch: <c>-executeMethod DescensoCartas3D.EditorTools.VfxBanco.Grabar</c> (regenera antes los efectos con volumen)
     /// o <c>.GrabarSinRegenerar</c>; con <c>-vfxPruebas a,b</c> graba sólo esas pruebas.
     /// </summary>
@@ -48,6 +49,17 @@ namespace DescensoCartas3D.EditorTools
         private static EscaladaJuez _escalada;
         private static ParticleSystem[] _sistemasEscalada = new ParticleSystem[0];
 
+        /// <summary>Un mazo del Juez sobre su casilla (pruebas martillo): se posa a mano en cada cuadro.</summary>
+        private sealed class Mazo
+        {
+            public MartilloJuez Pieza;
+            public BoardSlot Casilla;
+            public float Tiempo;
+            public bool Golpeo;
+        }
+
+        private static readonly List<Mazo> Mazos = new List<Mazo>();
+
         private sealed class Paso
         {
             public float En;
@@ -69,6 +81,7 @@ namespace DescensoCartas3D.EditorTools
             public string Nombre;
             public float Duracion;
             public float Clave;
+            public float Fps = VfxBanco.Fps;
             public readonly List<Paso> Pasos = new List<Paso>();
             public readonly List<Foco> Focos = new List<Foco>();
 
@@ -207,14 +220,17 @@ namespace DescensoCartas3D.EditorTools
         {
             GameObject go = GameObject.Find(carta);
             if (go == null) return null;
-            foreach (BoardSlot slot in Object.FindObjectsByType<BoardSlot>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            {
-                if (slot.Section == null || slot.Section.name != seccion || slot.GridPosition != casilla) continue;
-                go.transform.SetPositionAndRotation(slot.PlacePoint, slot.PlaceRotation);
-                return go.transform;
-            }
-            Debug.LogWarning($"[VfxBanco] No hay casilla {casilla} en {seccion}: {carta} se queda donde está.");
+            BoardSlot slot = Casilla(seccion, casilla);
+            if (slot != null) go.transform.SetPositionAndRotation(slot.PlacePoint, slot.PlaceRotation);
+            else Debug.LogWarning($"[VfxBanco] No hay casilla {casilla} en {seccion}: {carta} se queda donde está.");
             return go.transform;
+        }
+
+        private static BoardSlot Casilla(string seccion, Vector2Int casilla)
+        {
+            foreach (BoardSlot slot in Object.FindObjectsByType<BoardSlot>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (slot.Section != null && slot.Section.name == seccion && slot.GridPosition == casilla) return slot;
+            return null;
         }
 
         // ================================================================= pruebas
@@ -275,12 +291,61 @@ namespace DescensoCartas3D.EditorTools
                 var fase = new Prueba { Nombre = "isla_fase2", Duracion = 3.6f, Clave = 3.2f }.Mira(0f, AnchoRender, jefe);
                 fase.A(0.1f, () => Escalar(escalada, isla, 0));
                 lista.Add(fase);
+                // El 30 %: un mazo por casilla. Seis en la mesa, con dos vecinas de la misma fila y dos de la misma columna, y uno
+                // solo de cerca a 30 cuadros por segundo, para juzgar el gesto.
+                MartilloJuez.Ritmo ritmo = CombatPacing.GavelTiming;
+                var seis = new List<BoardSlot>
+                {
+                    Casilla("Seccion_Izquierda", new Vector2Int(0, 0)), Casilla("Seccion_Izquierda", new Vector2Int(0, 1)),
+                    Casilla("Seccion_Abajo", new Vector2Int(0, 1)), Casilla("Seccion_Abajo", new Vector2Int(2, 1)),
+                    Casilla("Seccion_Derecha", new Vector2Int(0, 1)), Casilla("Seccion_Derecha", new Vector2Int(2, 1))
+                };
+                var martillo = new Prueba { Nombre = "martillo", Duracion = 5f * CombatPacing.GavelStagger + ritmo.Total + 0.8f, Clave = 1.25f }.Mira(0f, AnchoRender, jefe);
+                martillo.A(0f, () => Martillear(seis, jefe, CombatPacing.GavelStagger));
+                lista.Add(martillo);
+                BoardSlot una = Casilla("Seccion_Derecha", new Vector2Int(1, 0));
+                var cerca = new Prueba { Nombre = "martillo_cerca", Duracion = ritmo.Total + 0.5f, Clave = ritmo.Aparece + ritmo.Sube + 0.2f, Fps = 30f }.Mira(0f, AnchoCerca, una.transform);
+                cerca.A(0f, () => Martillear(new List<BoardSlot> { una }, jefe, 0f));
+                lista.Add(cerca);
                 // El 25 % de vida: con la isla ya partida, se desmorona y brota el anillo de fuego.
                 var vida = new Prueba { Nombre = "isla_vida25", Duracion = 4f, Clave = 3.6f }.Mira(0f, AnchoRender, jefe);
                 vida.A(0.1f, () => Escalar(escalada, isla, 1));
                 lista.Add(vida);
             }
             return lista;
+        }
+
+        /// <summary>Un mazo por casilla, como lo hace el juego: de fuera adentro y cada uno <paramref name="retraso"/> después del anterior.</summary>
+        private static void Martillear(List<BoardSlot> casillas, Transform jefe, float retraso)
+        {
+            Vector3 derecha = Camera.main.transform.right;
+            casillas.Sort((a, b) => MartilloJuez.DeFueraADentro(a.transform.position, b.transform.position, jefe.position, derecha));
+            for (int i = 0; i < casillas.Count; i++)
+            {
+                Vector3 en = casillas[i].transform.position;
+                MartilloJuez pieza = Object.Instantiate(_catalogo.martillo, en, _catalogo.martillo.Giro(en, jefe.position, derecha));
+                pieza.Posar(en, 0f, CombatPacing.GavelTiming);
+                Mazos.Add(new Mazo { Pieza = pieza, Casilla = casillas[i], Tiempo = -retraso * i });
+            }
+        }
+
+        private static void AvanzarMazos(float dt)
+        {
+            MartilloJuez.Ritmo ritmo = CombatPacing.GavelTiming;
+            foreach (Mazo mazo in Mazos)
+            {
+                mazo.Tiempo += dt;
+                if (mazo.Tiempo < 0f) continue;
+                mazo.Pieza.Posar(mazo.Casilla.transform.position, mazo.Tiempo, ritmo);
+                if (mazo.Golpeo || mazo.Tiempo < ritmo.Golpe) continue;
+                mazo.Golpeo = true;
+                mazo.Casilla.Break();
+                mazo.Casilla.ShowBroken();
+                // En modo edición la casilla no ha pasado por Awake: no sabe apagar su losa entera.
+                ((Renderer)new SerializedObject(mazo.Casilla).FindProperty("cuerpo").objectReferenceValue).enabled = false;
+                VfxCel golpe = VfxCel.Lanzar(_catalogo.martillazo, mazo.Casilla.PlacePoint, Vector3.zero, _catalogo.Escala(_catalogo.martillazo));
+                if (golpe != null) Registrar(golpe.gameObject);
+            }
         }
 
         /// <summary>Entra en una etapa de la isla (las anteriores quedan aplicadas) y registra sus partículas para avanzarlas.</summary>
@@ -452,6 +517,7 @@ namespace DescensoCartas3D.EditorTools
 
         private static void Avanzar(float dt)
         {
+            AvanzarMazos(dt);
             if (_escalada != null)
             {
                 _escalada.Avanzar(dt);
@@ -479,13 +545,13 @@ namespace DescensoCartas3D.EditorTools
         // ================================================================== grabar
         private static void GrabarPrueba(Prueba prueba, Camera camara)
         {
-            int cuadros = Mathf.CeilToInt(prueba.Duracion * Fps);
+            int cuadros = Mathf.CeilToInt(prueba.Duracion * prueba.Fps);
             int filas = Mathf.CeilToInt(cuadros / (float)Columnas);
             var hoja = HojaNegra(filas);
             var rt = new RenderTexture(AnchoRender, AltoRender, 24);
             var tesela = new RenderTexture(AnchoTesela, AltoTesela, 0);
-            float dt = 1f / Fps;
-            int cuadroClave = Mathf.RoundToInt(prueba.Clave * Fps);
+            float dt = 1f / prueba.Fps;
+            int cuadroClave = Mathf.RoundToInt(prueba.Clave * prueba.Fps);
             foreach (Paso paso in prueba.Pasos) paso.Hecho = false;
             try
             {
@@ -525,6 +591,8 @@ namespace DescensoCartas3D.EditorTools
                 foreach (Vivo vivo in Vivos)
                     if (vivo.Go != null) Object.DestroyImmediate(vivo.Go);
                 Vivos.Clear();
+                foreach (Mazo mazo in Mazos) Object.DestroyImmediate(mazo.Pieza.gameObject);
+                Mazos.Clear();
                 _escalada = null;
                 _sistemasEscalada = new ParticleSystem[0];
                 Object.DestroyImmediate(hoja);

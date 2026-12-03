@@ -115,3 +115,5 @@ MonoBehaviour:
   paso: {fileID: 159938694950628396, guid: 2591589e5a16f6143a55f23b7c520a96, type: 3}
   ondaPolvo: {fileID: 7418265354702160774, guid: 6fecd298dd1f0cf4faf4a6573c213c26, type: 3}
   grieta: {fileID: 2929207230661578835, guid: 66cfbc2788fea2045aedbd177b13ea49, type: 3}
+  martillo: {fileID: 2011095837048482039, guid: d9730b5fc32908648b15b41e5a373349, type: 3}
+  martillazo: {fileID: 7206367404121473590, guid: 8d0f6f51f9885bd4fa1438df54e99c6c, type: 3}

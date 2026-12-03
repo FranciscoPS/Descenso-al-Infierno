@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using UnityEngine;
 
@@ -45,7 +46,7 @@ namespace DescensoCartas3D.Combat
         BossQuake,
         /// <summary>A Guardia lowered a Judge strike on one hero; Amount is the damage that hero was spared.</summary>
         Ward,
-        /// <summary>The Judge's fire broke slots of the board until the end of the combat (DAI-28); Amount is how many.</summary>
+        /// <summary>The Judge's gavels broke slots of the board until the end of the combat (DAI-28); Amount is how many.</summary>
         BossBurn
     }
 
@@ -140,6 +141,7 @@ namespace DescensoCartas3D.Combat
         private int _baseMultiplier = 1;
         private int _multiplierSum;
         private int _multiplierFactor = 1;
+        private int _multiplierPercent;
         private int _minimum;
         private string _minimumLabel;
 
@@ -159,6 +161,16 @@ namespace DescensoCartas3D.Combat
         /// changed it does not matter: +5 and ×2 make ×30 either way (DAI-33).
         /// </summary>
         public int Multiplier => Mathf.Max(1, (_baseMultiplier + _multiplierSum) * _multiplierFactor);
+        /// <summary>
+        /// How much more the Judge's phase makes his rolls worth, in percent of <see cref="Multiplier"/> (+20 turns ×10 into
+        /// ×12). Always 0 on a roll that is not his. It is applied last, so a Guardia still takes half of the strike.
+        /// </summary>
+        public int MultiplierPercent => _multiplierPercent;
+        /// <summary>The multiplier in force as the player reads it, percentage included ("10", "12", "12,5").</summary>
+        public string MultiplierText
+            => (Multiplier * (100 + _multiplierPercent) / 100m).ToString("0.##", CultureInfo.InvariantCulture).Replace('.', ',');
+        /// <summary>What the faces alone come to with the multiplier in force: no bonuses and no minimum (the dice tray, DAI-33).</summary>
+        public int FaceResult => WithPercent(FaceTotal * Multiplier);
         public int Minimum => _minimum;
         public string MinimumLabel => _minimumLabel;
         public bool IsResolved { get; private set; }
@@ -196,7 +208,7 @@ namespace DescensoCartas3D.Combat
             }
         }
 
-        /// <summary>(faces + bonuses) × multiplier, never below zero.</summary>
+        /// <summary>(faces + bonuses) × multiplier, plus the percentage of the Judge's phase on his rolls; never below zero.</summary>
         public int Total => ProjectTotal();
 
         public DiceRoll(DiceSpec spec)
@@ -222,8 +234,11 @@ namespace DescensoCartas3D.Combat
         {
             int adjusted = Mathf.Max(Mathf.Max(_minimum, extraMinimum), Subtotal + extraModifier);
             int multiplier = Mathf.Max(1, (_baseMultiplier + _multiplierSum + extraMultiplierSum) * _multiplierFactor * Mathf.Max(1, extraFactor));
-            return Mathf.Max(0, adjusted * multiplier);
+            return Mathf.Max(0, WithPercent(adjusted * multiplier));
         }
+
+        /// <summary>Adds the percentage of the Judge's phase to a result and rounds it to a whole number, halves up.</summary>
+        private int WithPercent(int value) => (value * (100 + _multiplierPercent) + 50) / 100;
 
         /// <summary>
         /// What this roll would total with an extra sum on its multiplier, without changing it: the Judge's one roll is
@@ -240,6 +255,12 @@ namespace DescensoCartas3D.Combat
         internal void SetBaseMultiplier(int baseMultiplier)
         {
             _baseMultiplier = Mathf.Max(1, baseMultiplier);
+        }
+
+        /// <summary>The percentage the Judge's phase adds to this roll of his (see <see cref="MultiplierPercent"/>).</summary>
+        internal void SetMultiplierPercent(int percent)
+        {
+            _multiplierPercent = Mathf.Max(0, percent);
         }
 
         public void Roll(IRandomSource random)
@@ -320,7 +341,7 @@ namespace DescensoCartas3D.Combat
             }
 
             if (_minimum > 0) builder.Append(" min ").Append(_minimum);
-            builder.Append(" x").Append(Multiplier);
+            builder.Append(" x").Append(MultiplierText);
             builder.Append(" = ").Append(Total);
             return builder.ToString();
         }
@@ -573,6 +594,11 @@ namespace DescensoCartas3D.Combat
         /// <summary>Dice of every attack in the current phase (base 2d8, later phases 3d8).</summary>
         public DiceSpec AttackDice { get; private set; }
         public int AttackBonus { get; private set; }
+        /// <summary>
+        /// How much more all his rolls are worth now, in percent (0 in the base phase). Set by the phases and the events by
+        /// health he has reached; it never goes down.
+        /// </summary>
+        public int MultiplierPercent { get; private set; }
         /// <summary>How many sinners the boss chains before its charged strike in the current phase.</summary>
         public int ChainTargets { get; private set; }
         public int PhaseIndex { get; private set; } = -1;
@@ -622,7 +648,14 @@ namespace DescensoCartas3D.Combat
             AttackDice = phase.AttackDice;
             AttackBonus = phase.AttackBonus;
             ChainTargets = phase.ChainTargets;
+            RaiseMultiplierPercent(phase.MultiplierPercent);
             return true;
+        }
+
+        /// <summary>From now on his rolls are worth at least this much more: the highest percentage reached is the one in force.</summary>
+        internal void RaiseMultiplierPercent(int percent)
+        {
+            MultiplierPercent = Mathf.Max(MultiplierPercent, percent);
         }
     }
 
@@ -766,7 +799,7 @@ namespace DescensoCartas3D.Combat
         /// <summary>
         /// Breaks these slots of the last <see cref="FillQuakeSlots"/> until the end of the combat (DAI-28): nobody stands or
         /// lands on them again, and one that held an effect loses it without anybody receiving it. Only the board's
-        /// bookkeeping changes; the fire and the broken tile are the presentation's job. Returns how many broke.
+        /// bookkeeping changes; the gavel and the broken tile are the presentation's job. Returns how many broke.
         /// </summary>
         int BreakSlots(IReadOnlyList<int> slotIds);
     }

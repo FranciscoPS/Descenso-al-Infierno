@@ -70,6 +70,8 @@ namespace DescensoCartas3D.Combat
             public Vector2 Screen;
             public float Radius = 60f;
             public float Top;
+            /// <summary>The card's lower edge on screen: what hangs from the card starts here.</summary>
+            public float Bottom;
             public bool Visible;
             public int Frame = -1;
             /// <summary>Screen rect of the combatant's status plate (local to the root), when it has one on screen.</summary>
@@ -769,6 +771,49 @@ namespace DescensoCartas3D.Combat
             }
         }
 
+        /// <summary>One of the Judge's gavels on its slot, which it follows: the slot floats with the island (DAI-28).</summary>
+        private sealed class GavelActor : Actor
+        {
+            public MartilloJuez Prefab;
+            public BoardSlot Slot;
+            public Quaternion Facing;
+            public MartilloJuez.Ritmo Timing;
+            private MartilloJuez _gavel;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (Slot == null) return;
+                if (_gavel == null) _gavel = Instantiate(Prefab, Slot.transform.position, Facing);
+                _gavel.Posar(Slot.transform.position, Elapsed(now), Timing);
+            }
+
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                if (_gavel != null) Destroy(_gavel.gameObject);
+                _gavel = null;
+            }
+        }
+
+        /// <summary>The round banner fades away for a while and comes back: the gavels of the back row go up right behind it (DAI-28).</summary>
+        private sealed class BannerAsideActor : Actor
+        {
+            /// <summary>Seconds it takes to leave, and to come back.</summary>
+            public const float Fade = 0.2f;
+            public CanvasGroup Banner;
+
+            public override void Draw(CombatFeedbackVfx fx, float now, float delta)
+            {
+                if (Banner == null) return;
+                float elapsed = Elapsed(now);
+                Banner.alpha = 1f - Mathf.Clamp01(Mathf.Min(elapsed, Duration - elapsed) / Fade);
+            }
+
+            public override void Dispose(CombatFeedbackVfx fx)
+            {
+                if (Banner != null) Banner.alpha = 1f;
+            }
+        }
+
         /// <summary>A fallen combatant: two strokes of ink cross the card out over blood, smoke and rising ash.</summary>
         private sealed class DeathActor : PrefabActor
         {
@@ -793,6 +838,8 @@ namespace DescensoCartas3D.Combat
             public CombatFloatingValueView View;
             public RectTransform Root;
             public int Lane;
+            /// <summary>It hangs from the card's lower edge, and the next ones below it, instead of stacking above the plate.</summary>
+            public bool Hangs;
             /// <summary>Requested size over the prefab's reference size: the whole value is scaled by it.</summary>
             public float Scale = 1f;
             public Vector2 Bounds;
@@ -806,7 +853,9 @@ namespace DescensoCartas3D.Combat
             public float Rise;
             public bool Placed;
 
-            public Vector2 Preferred => new Vector2(Anchor.Screen.x, Anchor.Top + 10f + Bounds.y * 0.5f + Lane * (Bounds.y + 4f));
+            public Vector2 Preferred => new Vector2(Anchor.Screen.x, Hangs
+                ? Anchor.Bottom - Lane * (Bounds.y + 4f)
+                : Anchor.Top + 10f + Bounds.y * 0.5f + Lane * (Bounds.y + 4f));
 
             /// <summary>Centre icon and number as a pair, at the sizes the prefab gives them, and fit the ink blot behind.</summary>
             public void Measure()
@@ -1329,47 +1378,84 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>
-        /// The Judge's fire (DAI-28): its one-line title, then the flames on the slots he has just broken, which are eaten away
-        /// and leave the cracked tiles. The title goes first because it covers the front row of the board, where a slot may burn.
-        /// Call it once the session has resolved the step. Slots that already look broken are left alone.
+        /// The Judge passes sentence (DAI-28): his one-line title, then a gavel for each slot he has just broken. Each one appears
+        /// on the centre of its slot, tilts up, waits and drops on it at once; with every blow the tile breaks and the camera
+        /// shakes, and the last blow is the hardest. The title goes first because it covers the front row of the board, where a
+        /// slot may break; the round banner fades away while there are gavels, because it covers the ones raised over the back
+        /// row. Call it once the session has resolved the step. Slots that already look broken are left alone.
         /// </summary>
         public IEnumerator Burn(CombatantState source, IReadOnlyList<BoardSlot> slots, string burnName)
         {
             if (!isActiveAndEnabled) yield break;
             EnsureView();
             int generation = _generation;
-            var burning = new List<BoardSlot>();
+            var struck = new List<BoardSlot>();
             for (int i = 0; slots != null && i < slots.Count; i++)
-                if (slots[i] != null && slots[i].IsBroken && !slots[i].LooksBroken) burning.Add(slots[i]);
-            if (burning.Count == 0) yield break;
-            float burn = CombatPacing.BurnSeconds;
-            float dissolve = CombatPacing.BurnDissolve;
+                if (slots[i] != null && slots[i].IsBroken && !slots[i].LooksBroken) struck.Add(slots[i]);
+            if (struck.Count == 0) yield break;
+            Camera view = _camera != null ? _camera : Camera.main;
+            Vector3 right = view != null ? view.transform.right : Vector3.right;
+            Transform card = source != null && _controller != null ? _controller.GetCombatantVisual(source) : null;
+            Vector3 judge = card != null ? card.position : Vector3.zero;
+            struck.Sort((a, b) => MartilloJuez.DeFueraADentro(a.transform.position, b.transform.position, judge, right));
+            MartilloJuez.Ritmo timing = CombatPacing.GavelTiming;
             float lead = CombatPacing.ReadHold;
-            var beat = new Beat { Kind = BeatKind.Burn, Source = source, Duration = lead + burn + dissolve + CombatPacing.BurnHold, Label = "burn" };
+            float stagger = CombatPacing.GavelStagger;
+            int last = struck.Count - 1;
+            var beat = new Beat { Kind = BeatKind.Burn, Source = source, Duration = lead + stagger * last + timing.Total + CombatPacing.GavelHold, Label = "burn" };
             beat.Build = b =>
             {
-                string fire = string.IsNullOrWhiteSpace(burnName) ? "SU FUEGO" : burnName.ToUpperInvariant();
                 At(b, 0f, () =>
                 {
-                    _announcer?.Show(Name(source) + " DESCARGA " + fire, AttackColor, VfxIcon.Flame, lead, AnnouncementStyle.Major);
+                    string words = string.IsNullOrWhiteSpace(burnName) ? "SENTENCIA" : burnName.ToUpperInvariant();
+                    _announcer?.Show(Name(source) + " DICTA " + words, AttackColor, VfxIcon.Warning, lead, AnnouncementStyle.Major);
                     Visual(source)?.Flash(Color.Lerp(AttackColor, Color.white, 0.2f), lead, 0.7f);
+                    // The event by health made his rolls worth more than his phase alone does.
+                    if (source is BossCombatantState boss && boss.MultiplierPercent > PhasePercent(boss))
+                        AddLabel(Capture(source), "+" + boss.MultiplierPercent + "%", AttackColor, VfxIcon.Sword, CombatPacing.FloatingValue, 46, hangs: true);
+                    MartilloJuez gavel = _catalog != null ? _catalog.martillo : null;
+                    for (int i = 0; gavel != null && i < struck.Count; i++)
+                    {
+                        // From the beat's own start, not from this frame: the pose is then exactly down when the blow's step runs.
+                        Add(new GavelActor
+                        {
+                            Prefab = gavel, Slot = struck[i], Facing = gavel.Giro(struck[i].transform.position, judge, right),
+                            Timing = timing, Started = b.StartedAt + lead + stagger * i, Duration = timing.Total
+                        });
+                    }
+                    CanvasGroup banner = gavel != null ? BannerGroup() : null;
+                    if (banner != null)
+                        Add(new BannerAsideActor
+                        {
+                            Banner = banner, Started = b.StartedAt + lead - BannerAsideActor.Fade,
+                            Duration = BannerAsideActor.Fade * 2f + stagger * last + timing.Total
+                        });
                 });
-                At(b, lead, () =>
+                for (int i = 0; i < struck.Count; i++)
                 {
-                    _cameraShake?.Shake(0.35f, 0.5f);
-                    for (int i = 0; i < burning.Count; i++)
-                        if (burning[i] != null) burning[i].Ignite(burn, dissolve);
-                });
-                // The tile breaks under the flame, as it starts to come apart.
-                At(b, lead + burn, () =>
-                {
-                    _cameraShake?.Shake(0.25f, 0.35f);
-                    for (int i = 0; i < burning.Count; i++)
-                        if (burning[i] != null) burning[i].ShowBroken();
-                });
+                    BoardSlot slot = struck[i];
+                    bool hardest = i == last;
+                    At(b, lead + stagger * i + timing.Golpe, () => StrikeSlot(slot, hardest));
+                }
             };
             Enqueue(beat);
             while (isActiveAndEnabled && generation == _generation && !beat.Finished) yield return null;
+        }
+
+        /// <summary>A gavel lands: the tile breaks under it, chips and dust fly, the cards on the table jump and the camera shakes.</summary>
+        private void StrikeSlot(BoardSlot slot, bool hardest)
+        {
+            if (slot == null) return;
+            slot.ShowBroken();
+            if (_catalog != null && _catalog.martillazo != null)
+                VfxCel.Lanzar(_catalog.martillazo, slot.PlacePoint, Vector3.zero, _catalog.Escala(_catalog.martillazo, hardest ? 1.2f : 1f));
+            _hitStop = Mathf.Min(hardest ? 0.09f : 0.05f, CombatPacing.HitStop);
+            _cameraShake?.Shake(hardest ? 1f : 0.7f, hardest ? 0.8f : 0.4f);
+            _cameraShake?.Punch(hardest ? -5f : -1.2f, hardest ? 0.5f : 0.25f);
+            if (hardest) Add(new ScreenFlashActor { Color = Color.white, Peak = 0.2f, Duration = 0.35f });
+            IReadOnlyList<HeroCombatantState> heroes = _controller != null && _controller.Session != null ? _controller.Session.Heroes : null;
+            for (int i = 0; heroes != null && i < heroes.Count; i++)
+                if (heroes[i].IsAlive) Visual(heroes[i])?.Hop(hardest ? 0.2f : 0.1f, 0.3f);
         }
 
         /// <summary>A card closer than this (squared, metres) to its slot's place point is already there and does not fly.</summary>
@@ -2306,9 +2392,11 @@ namespace DescensoCartas3D.Combat
                     Add(new AuraActor { Anchor = origin, Color = AttackColor, Duration = b.Duration, Strength = 1.2f });
                     if (boss != null)
                     {
-                        AddLabel(origin, boss.AttackDice.Notation, AttackColor, VfxIcon.Dice, CombatPacing.FloatingValue, 46);
-                        AddLabel(origin, "×" + boss.ChainTargets, AttackColor, VfxIcon.Chain, CombatPacing.FloatingValue, 46);
-                        if (boss.AttackBonus > 0) AddLabel(origin, "+" + boss.AttackBonus, AttackColor, VfxIcon.Sword, CombatPacing.FloatingValue, 46);
+                        AddLabel(origin, boss.AttackDice.Notation, AttackColor, VfxIcon.Dice, CombatPacing.FloatingValue, 46, hangs: true);
+                        AddLabel(origin, "×" + boss.ChainTargets, AttackColor, VfxIcon.Chain, CombatPacing.FloatingValue, 46, hangs: true);
+                        if (boss.AttackBonus > 0) AddLabel(origin, "+" + boss.AttackBonus, AttackColor, VfxIcon.Sword, CombatPacing.FloatingValue, 46, hangs: true);
+                        int percent = PhasePercent(boss);
+                        if (percent > 0) AddLabel(origin, "+" + percent + "%", AttackColor, VfxIcon.Sword, CombatPacing.FloatingValue, 46, hangs: true);
                     }
                     CombatantVisualFx visual = Visual(combatEvent.Source);
                     visual?.Flash(Color.Lerp(AttackColor, Color.white, 0.4f), 0.9f, 1f);
@@ -2769,6 +2857,15 @@ namespace DescensoCartas3D.Combat
             return "TURNO " + Genitive(actor) + actions;
         }
 
+        /// <summary>How much more the boss's phase makes his rolls worth, in percent, whatever an event by health has added since.</summary>
+        private static int PhasePercent(BossCombatantState boss)
+        {
+            IReadOnlyList<BossPhaseDefinition> phases = boss.Definition.Phases;
+            return phases != null && boss.PhaseIndex >= 0 && boss.PhaseIndex < phases.Count && phases[boss.PhaseIndex] != null
+                ? phases[boss.PhaseIndex].MultiplierPercent
+                : 0;
+        }
+
         private static string PhaseName(CombatEvent combatEvent)
         {
             if (combatEvent.Source is BossCombatantState boss && boss.Definition != null)
@@ -2885,14 +2982,16 @@ namespace DescensoCartas3D.Combat
 
         /// <summary>
         /// A floating value over a card. Its look is the prefab Resources/UI/ValorFlotante; <paramref name="size"/>
-        /// only says how important it is: the whole value is scaled against the prefab's reference size.
+        /// only says how important it is: the whole value is scaled against the prefab's reference size. With
+        /// <paramref name="hangs"/> it hangs from the card's lower edge: the Judge's plate is right under the round banner, so
+        /// what he announces about himself has no room above it.
         /// </summary>
-        private void AddLabel(Anchor anchor, string text, Color color, VfxIcon icon, float duration, int size)
+        private void AddLabel(Anchor anchor, string text, Color color, VfxIcon icon, float duration, int size, bool hangs = false)
         {
             if (anchor == null || string.IsNullOrWhiteSpace(text)) return;
             int lane = 0;
             for (int i = 0; i < _labels.Count; i++)
-                if (_labels[i].Anchor == anchor && _labels[i].Elapsed(_clock) < _labels[i].Duration * 0.7f) lane++;
+                if (_labels[i].Anchor == anchor && _labels[i].Hangs == hangs && _labels[i].Elapsed(_clock) < _labels[i].Duration * 0.7f) lane++;
 
             CombatFloatingValueView view = CombatUIViews.Spawn<CombatFloatingValueView>(_labelLayer, "ValorFlotante");
             if (view == null || view.text == null) return;
@@ -2907,7 +3006,7 @@ namespace DescensoCartas3D.Combat
 
             var actor = new LabelActor
             {
-                Anchor = anchor, View = view, Root = root, Color = color, Duration = duration, Lane = lane,
+                Anchor = anchor, View = view, Root = root, Color = color, Duration = duration, Lane = lane, Hangs = hangs,
                 Scale = size / Mathf.Max(1f, view.referenceSize), BlockUntil = Mathf.Min(duration, 0.7f)
             };
             actor.Measure();
@@ -3084,6 +3183,7 @@ namespace DescensoCartas3D.Combat
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, screen, uiCamera, out anchor.Screen);
             anchor.Visible = true;
             anchor.Top = anchor.Screen.y + anchor.Radius * 0.6f;
+            anchor.Bottom = anchor.Screen.y - anchor.Radius * 0.6f;
             if (!hasBounds) return;
             Vector2 minimum = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
             Vector2 maximum = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
@@ -3097,7 +3197,11 @@ namespace DescensoCartas3D.Combat
                 minimum = Vector2.Min(minimum, local);
                 maximum = Vector2.Max(maximum, local);
             }
-            if (maximum.y > minimum.y) anchor.Top = maximum.y;
+            if (maximum.y > minimum.y)
+            {
+                anchor.Top = maximum.y;
+                anchor.Bottom = minimum.y;
+            }
             anchor.Radius = Mathf.Clamp(Mathf.Max(maximum.x - minimum.x, maximum.y - minimum.y) * 0.6f, 44f, 130f);
             RaiseTopAbovePlate(anchor, uiCamera);
         }
@@ -3142,6 +3246,14 @@ namespace DescensoCartas3D.Combat
             IReadOnlyList<RectTransform> hud = CombatLabelObstacle.Active;
             for (int i = 0; i < hud.Count; i++)
                 if (hud[i] != null && TryLocalRect(hud[i], out Rect hudRect)) _labelBounds.Add(hudRect);
+        }
+
+        /// <summary>The round banner as one piece to fade. It gets its CanvasGroup the first time.</summary>
+        private CanvasGroup BannerGroup()
+        {
+            if (_banner == null) _banner = FindAnyObjectByType<CombatPhaseBannerView>();
+            if (_banner == null) return null;
+            return _banner.TryGetComponent(out CanvasGroup group) ? group : _banner.gameObject.AddComponent<CanvasGroup>();
         }
 
         /// <summary>A UI element's rect in the root's local space, whatever canvas it lives in (world-space plates included).</summary>

@@ -158,9 +158,9 @@ namespace DescensoCartas3D.Combat
                 1,
                 "Golpe del Veredicto",
                 new BossPhaseDefinition("Veredicto final", 0.5f, new DiceSpec(3, 8), 2, quakeOnEnter: true, cardsOnSpecial: 0,
-                    chainOnEnter: true))
-                .WithLifeEvents(new BossLifeEventDefinition("Fuego del Veredicto", 0.3f, quake: true, burnPerSection: 2,
-                    burnSpecialsPerSection: 1));
+                    chainOnEnter: true, multiplierPercent: 20))
+                .WithLifeEvents(new BossLifeEventDefinition("Sentencia", 0.3f, quake: true, burnPerSection: 2,
+                    burnSpecialsPerSection: 1, multiplierPercent: 25));
         }
 
         private static SlotEffectDefinition[] CreateDefaultSlotEffects()

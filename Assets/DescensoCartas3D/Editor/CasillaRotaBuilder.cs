@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using DescensoCartas3D.Entorno;
-using DescensoCartas3D.Vfx;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -9,40 +7,28 @@ using UnityEngine.Rendering;
 namespace DescensoCartas3D.EditorTools
 {
     /// <summary>
-    /// Crea lo que ve el jugador cuando el fuego del Juez rompe una casilla (DAI-28): la malla agrietada, su material, el prefab
-    /// del fuego y el hijo <c>Rota</c> de <c>Casilla.prefab</c>. Solo crea lo que falta: lo que ya existe se edita en el
-    /// Inspector y no se toca. Las grietas son huecos de verdad entre trozos con volumen, sin texturas ni dibujos (DAI-24).
+    /// Crea la casilla rota que ve el jugador cuando un mazo del Juez la golpea (DAI-28): la malla hundida, su material y el hijo
+    /// <c>Rota</c> de <c>Casilla.prefab</c>. Solo crea lo que falta: lo que ya existe se edita en el Inspector y no se toca. Las
+    /// grietas son huecos de verdad entre trozos con volumen, sin texturas ni dibujos (DAI-24). El mazo lo hace
+    /// <see cref="VfxVolumenBuilder.RehacerMartillo"/>.
     /// Batch: <c>-executeMethod DescensoCartas3D.EditorTools.CasillaRotaBuilder.Crear</c>.
     /// </summary>
     public static class CasillaRotaBuilder
     {
         private const string Raiz = "Assets/DescensoCartas3D/";
         private const string RutaCasilla = Raiz + "Prefabs/Casilla.prefab";
-        private const string RutaFuego = Raiz + "Prefabs/Vfx/Vfx_Fuego_Casilla.prefab";
         private const string RutaMaterial = Raiz + "Materials/Entorno/M_Casilla_Rota.mat";
         private const string CarpetaMallas = Raiz + "Models/Generated/Entorno/";
         // Medio lado de la casilla en metros: 0,11 de la malla Casilla_Plana por la escala de la raíz del prefab (3,7 y 4,3).
         private const float MedioX = 0.407f, MedioZ = 0.473f;
         private const float Fondo = 0.021f;
 
-        /// <summary>Crea los assets que falten y los engancha en la casilla.</summary>
+        /// <summary>Crea los assets que falten y engancha la casilla rota en la entera.</summary>
         public static void Crear()
         {
-            Mesh malla = Malla("Casilla_Rota", Agrietada);
-            Material material = MaterialRoto();
-            FuegoCasilla fuego = Fuego();
-            Enganchar(malla, material, fuego);
+            Enganchar(Malla("Casilla_Rota", Hundida), MaterialRoto());
             AssetDatabase.SaveAssets();
             Debug.Log("[CasillaRotaBuilder] Casilla rota lista");
-        }
-
-        /// <summary>Las otras dos versiones de la malla, solo para compararlas en capturas.</summary>
-        public static void CrearVersiones()
-        {
-            Crear();
-            Malla("Casilla_Rota_B", Hundida);
-            Malla("Casilla_Rota_C", Escombros);
-            AssetDatabase.SaveAssets();
         }
 
         // ------------------------------------------------------------------ mallas
@@ -58,16 +44,7 @@ namespace DescensoCartas3D.EditorTools
             return malla;
         }
 
-        /// <summary>Versión A: la losa entera partida en trozos casi planos, separados por grietas anchas.</summary>
-        private static void Agrietada(MallaCel m)
-        {
-            var azar = new System.Random(28);
-            Suelo(m);
-            foreach (Trozo t in Trozos(azar, 9, 0.032f))
-                Losa(m, t, Entre(azar, 0.036f, 0.056f), new Vector2(Entre(azar, -0.05f, 0.05f), Entre(azar, -0.05f, 0.05f)), Entre(azar, 0.8f, 1f));
-        }
-
-        /// <summary>Versión B: el centro falta y los trozos de alrededor se vencen hacia el hueco.</summary>
+        /// <summary>El centro falta, donde cayó el mazo, y los trozos de alrededor se vencen hacia el hueco.</summary>
         private static void Hundida(MallaCel m)
         {
             var azar = new System.Random(41);
@@ -76,26 +53,6 @@ namespace DescensoCartas3D.EditorTools
             trozos.Sort((a, b) => a.Centro.sqrMagnitude.CompareTo(b.Centro.sqrMagnitude));
             for (int i = 1; i < trozos.Count; i++)
                 Losa(m, trozos[i], 0.034f + trozos[i].Centro.magnitude * 0.1f, trozos[i].Centro.normalized * 0.2f, Entre(azar, 0.8f, 1f));
-        }
-
-        /// <summary>Versión C: faltan varios trozos, los que quedan están desencajados y hay cascotes encima.</summary>
-        private static void Escombros(MallaCel m)
-        {
-            var azar = new System.Random(63);
-            Suelo(m);
-            List<Trozo> trozos = Trozos(azar, 13, 0.034f);
-            for (int i = 0; i < trozos.Count; i++)
-            {
-                if (i % 4 == 1) continue;
-                Losa(m, trozos[i], Entre(azar, 0.04f, 0.08f), new Vector2(Entre(azar, -0.16f, 0.16f), Entre(azar, -0.16f, 0.16f)), Entre(azar, 0.75f, 1f));
-            }
-            for (int i = 0; i < 7; i++)
-            {
-                float lado = Entre(azar, 0.03f, 0.065f);
-                m.Tono = Color.white * Entre(azar, 0.75f, 1f);
-                m.Roca(new Vector3(Entre(azar, -0.3f, 0.3f), 0.07f, Entre(azar, -0.36f, 0.36f)),
-                    new Vector3(lado, lado * 0.75f, lado * 0.9f), 100 + i, 0, 0.3f);
-            }
         }
 
         private struct Trozo
@@ -205,55 +162,21 @@ namespace DescensoCartas3D.EditorTools
             return go;
         }
 
-        private static FuegoCasilla Fuego()
-        {
-            var existente = AssetDatabase.LoadAssetAtPath<GameObject>(RutaFuego);
-            if (existente != null) return existente.GetComponent<FuegoCasilla>();
-            var plano = AssetDatabase.LoadAssetAtPath<Mesh>(CarpetaMallas + "Plano_Llama.asset");
-            var llama = AssetDatabase.LoadAssetAtPath<Material>(Raiz + "Materials/EfectosCel/M_Cel_LlamaPlana_Sangre_Mundo.mat");
-            var raiz = new GameObject("Vfx_Fuego_Casilla");
-            try
-            {
-                // x, z y alto de cada llama, en metros: tres que llenan la casilla y una pequeña delante.
-                Vector3[] puestos = { new Vector3(-0.2f, 0.06f, 0.8f), new Vector3(0.2f, 0.02f, 0.7f), new Vector3(0.02f, 0.26f, 0.95f), new Vector3(0f, -0.24f, 0.55f) };
-                var llamas = new List<Renderer>();
-                for (int i = 0; i < puestos.Length; i++)
-                {
-                    GameObject go = Pieza("Llama_" + i, plano, llama, raiz.transform);
-                    go.transform.localPosition = new Vector3(puestos[i].x, 0f, puestos[i].y);
-                    go.transform.localScale = new Vector3(puestos[i].z * 1.4f, puestos[i].z, 1f);
-                    go.AddComponent<MirarCamara>();
-                    llamas.Add(go.GetComponent<Renderer>());
-                }
-                var so = new SerializedObject(raiz.AddComponent<FuegoCasilla>());
-                SerializedProperty lista = so.FindProperty("llamas");
-                lista.arraySize = llamas.Count;
-                for (int i = 0; i < llamas.Count; i++) lista.GetArrayElementAtIndex(i).objectReferenceValue = llamas[i];
-                so.ApplyModifiedPropertiesWithoutUndo();
-                return PrefabUtility.SaveAsPrefabAsset(raiz, RutaFuego).GetComponent<FuegoCasilla>();
-            }
-            finally { UnityEngine.Object.DestroyImmediate(raiz); }
-        }
-
-        /// <summary>Añade a la casilla el hijo <c>Rota</c> (apagado) y las dos referencias, si faltan.</summary>
-        private static void Enganchar(Mesh malla, Material material, FuegoCasilla fuego)
+        /// <summary>Añade a la casilla el hijo <c>Rota</c> (apagado) y su referencia, si falta.</summary>
+        private static void Enganchar(Mesh malla, Material material)
         {
             GameObject casilla = PrefabUtility.LoadPrefabContents(RutaCasilla);
             try
             {
                 var so = new SerializedObject(casilla.GetComponent<BoardSlot>());
-                SerializedProperty rota = so.FindProperty("rota"), prefabFuego = so.FindProperty("fuego");
-                if (rota.objectReferenceValue != null && prefabFuego.objectReferenceValue != null) return;
-                if (rota.objectReferenceValue == null)
-                {
-                    GameObject pieza = Pieza("Rota", malla, material, casilla.transform);
-                    // La malla está en metros: se deshace la escala de la raíz, que no es uniforme.
-                    Vector3 escala = casilla.transform.localScale;
-                    pieza.transform.localScale = new Vector3(1f / escala.x, 1f / escala.y, 1f / escala.z);
-                    pieza.SetActive(false);
-                    rota.objectReferenceValue = pieza;
-                }
-                if (prefabFuego.objectReferenceValue == null) prefabFuego.objectReferenceValue = fuego;
+                SerializedProperty rota = so.FindProperty("rota");
+                if (rota.objectReferenceValue != null) return;
+                GameObject pieza = Pieza("Rota", malla, material, casilla.transform);
+                // La malla está en metros: se deshace la escala de la raíz, que no es uniforme.
+                Vector3 escala = casilla.transform.localScale;
+                pieza.transform.localScale = new Vector3(1f / escala.x, 1f / escala.y, 1f / escala.z);
+                pieza.SetActive(false);
+                rota.objectReferenceValue = pieza;
                 so.ApplyModifiedPropertiesWithoutUndo();
                 PrefabUtility.SaveAsPrefabAsset(casilla, RutaCasilla);
             }

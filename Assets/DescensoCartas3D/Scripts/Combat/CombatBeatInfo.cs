@@ -40,7 +40,7 @@ namespace DescensoCartas3D.Combat
         Outcome,
         /// <summary>The Judge strikes the ground and the cards fly to new slots: the whole table is in play.</summary>
         Quake,
-        /// <summary>The Judge's fire breaks slots of every section (DAI-28): the whole table is in play.</summary>
+        /// <summary>The Judge's gavels break slots of every section (DAI-28): the whole table is in play.</summary>
         Burn
     }
 

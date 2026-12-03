@@ -9,7 +9,7 @@ using static DescensoCartas3D.Tests.EditMode.CombatTestKit;
 namespace DescensoCartas3D.Tests.EditMode
 {
     /// <summary>
-    /// DAI-28: al 30 % de vida el Juez golpea el suelo otra vez y rompe casillas con fuego. Primero la regla pura
+    /// DAI-28: al 30 % de vida el Juez golpea el suelo otra vez y rompe casillas con sus mazos. Primero la regla pura
     /// (<see cref="BossBurnRule"/>), luego su momento en <see cref="CombatSession"/> sobre un tablero en memoria
     /// (<see cref="QuakeBoard"/>) y por último el tablero de verdad (<see cref="BoardCombatAdapter"/>, <see cref="BoardSlot"/>).
     /// </summary>
@@ -153,7 +153,7 @@ namespace DescensoCartas3D.Tests.EditMode
                 // Act
                 BossBurnRule.TryPlan(slots, 2, 1, 0, new SeededRandom(seed), burned);
 
-                // Assert: arde la que hay.
+                // Assert: se rompe la que hay.
                 Assert.That(burned, Is.EqualTo(new[] { 3 }), "semilla " + seed);
             }
         }
@@ -187,13 +187,13 @@ namespace DescensoCartas3D.Tests.EditMode
             // Assert
             Assert.That(planned, Is.True);
             Assert.That(burned.Count, Is.EqualTo(1));
-            Assert.That(none, Is.False, "Sin sitio de sobra no arde nada.");
+            Assert.That(none, Is.False, "Sin sitio de sobra no se rompe nada.");
         }
 
         // ------------------------------------------------------------------ sesión
 
         private static BossLifeEventDefinition Event30(bool quake = true)
-            => new BossLifeEventDefinition("Fuego de prueba", 0.3f, quake, 2, 1);
+            => new BossLifeEventDefinition("Sentencia de prueba", 0.3f, quake, 2, 1);
 
         private static BossDefinition Judge(params BossPhaseDefinition[] phases)
             => new BossDefinition("jefe_prueba", "Jefe de prueba", JudgeHealth, new DiceSpec(2, 8), "Golpe", 1000, 1, "Golpe de prueba", phases)
@@ -259,7 +259,7 @@ namespace DescensoCartas3D.Tests.EditMode
             PendingBossAction quake = Prepare(session);
             Succeeds(session.ResolvePendingBossAction(quake), "Golpe");
             PendingBossAction burn = Prepare(session);
-            Succeeds(session.ResolvePendingBossAction(burn), "Fuego");
+            Succeeds(session.ResolvePendingBossAction(burn), "Sentencia");
             PendingBossAction after = Prepare(session);
 
             // Assert
@@ -268,7 +268,7 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(burn.Kind, Is.EqualTo(BossActionKind.Burn));
             Assert.That(burn.ActionNumber, Is.EqualTo(0));
             Assert.That(burn.Roll, Is.Null);
-            Assert.That(burn.Purpose, Is.EqualTo("Fuego de prueba"));
+            Assert.That(burn.Purpose, Is.EqualTo("Sentencia de prueba"));
             Assert.That(after, Is.Null);
             Assert.That(session.Phase, Is.EqualTo(CombatPhase.PlayerAction));
             Assert.That(session.CurrentHero, Is.SameAs(party[1]));
@@ -279,7 +279,7 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(board.Broken.Count, Is.EqualTo(6));
             for (int i = 0; i < party.Count; i++)
             {
-                Assert.That(board.Broken, Has.No.Member(board.SlotOf(party[i])), "No arde una casilla con carta.");
+                Assert.That(board.Broken, Has.No.Member(board.SlotOf(party[i])), "No se rompe una casilla con carta.");
                 Assert.That(party[i].Health, Is.EqualTo(party[i].MaxHealth));
                 Assert.That(party[i].Shield, Is.EqualTo(0));
             }
@@ -454,7 +454,7 @@ namespace DescensoCartas3D.Tests.EditMode
         [Test]
         public void SpecialSlotThatBurns_LosesItsEffectWithoutAnybodyReceivingIt()
         {
-            // Arrange: solo hay especiales libres, así que arde una por sección.
+            // Arrange: solo hay especiales libres, así que se rompe una por sección.
             List<HeroCombatantState> party = DefaultParty();
             QuakeBoard board = BoardFor(party);
             for (int id = 0; id < SlotCount; id++)
@@ -507,7 +507,7 @@ namespace DescensoCartas3D.Tests.EditMode
                 Assert.That(lifeEvent.CardsOnSpecial, Is.EqualTo(0));
                 Assert.That(lifeEvent.BurnPerSection, Is.EqualTo(2));
                 Assert.That(lifeEvent.BurnSpecialsPerSection, Is.EqualTo(1));
-                Assert.That(lifeEvent.BurnName, Is.EqualTo("Fuego del Veredicto"));
+                Assert.That(lifeEvent.BurnName, Is.EqualTo("Sentencia"));
             }
         }
 
@@ -548,7 +548,7 @@ namespace DescensoCartas3D.Tests.EditMode
             Assert.That(acceptedBefore, Is.True);
             Assert.That(broken, Is.EqualTo(1), "Romper dos veces la misma casilla cuenta una.");
             Assert.That(slots[special].IsBroken, Is.True);
-            Assert.That(slots[special].LooksBroken, Is.False, "El aspecto cambia con el fuego, no con la regla.");
+            Assert.That(slots[special].LooksBroken, Is.False, "El aspecto cambia con el mazo, no con la regla.");
             Assert.That(slots[special].CanAccept(card), Is.False);
             Assert.That(board.TryPlace(card, slots[special]), Is.False);
             Assert.That(snapshot.Single(s => s.Id == special).IsBlocked, Is.True);
@@ -564,9 +564,9 @@ namespace DescensoCartas3D.Tests.EditMode
         }
 
         [Test]
-        public void AfterTheFire_MovingToASpecialSlot_LeavesTheOtherSpecialOnesWithTheirEffectAndColour()
+        public void AfterTheGavels_MovingToASpecialSlot_LeavesTheOtherSpecialOnesWithTheirEffectAndColour()
         {
-            // Arrange: dos secciones de cuatro casillas con dos especiales cada una; arden dos por sección.
+            // Arrange: dos secciones de cuatro casillas con dos especiales cada una; se rompen dos por sección.
             BoardManager3D board = Make<BoardManager3D>("Tablero");
             var slots = new List<BoardSlot>();
             foreach (string name in new[] { "Seccion_A", "Seccion_B" })
@@ -604,7 +604,7 @@ namespace DescensoCartas3D.Tests.EditMode
             SlotEffectDefinition taken = adapter.ConsumeEffect(hero);
 
             // Assert
-            Assert.That(special.Count, Is.EqualTo(2), "Una especial por sección sigue entera tras el fuego.");
+            Assert.That(special.Count, Is.EqualTo(2), "Una especial por sección sigue entera tras los mazos.");
             Assert.That(moved, Is.True);
             Assert.That(taken, Is.Not.Null);
             Assert.That(special[0].HasSpecialEffect, Is.False);

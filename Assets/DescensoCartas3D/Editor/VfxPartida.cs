@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DescensoCartas3D.Combat;
+using DescensoCartas3D.Vfx;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -24,7 +25,7 @@ namespace DescensoCartas3D.EditorTools
     /// <c>-executeMethod DescensoCartas3D.EditorTools.VfxPartida.Grabar</c> (sale con 1 si hubo errores).
     /// <c>VfxPartida.GrabarMarcas</c> es más corta: pone todas las marcas y chips de las placas y captura el tooltip de cada
     /// una en mk_*.png (DAI-44). <c>VfxPartida.GrabarCasillasRotas</c> lleva al Juez a su segunda fase y luego al 30 % de su
-    /// vida, y captura el golpe, el fuego, las casillas rotas y su tooltip en cr_*.png (DAI-28).
+    /// vida, y captura el golpe, los mazos, las casillas rotas y su tooltip en cr_*.png (DAI-28).
     /// </summary>
     [InitializeOnLoad]
     public static class VfxPartida
@@ -44,6 +45,8 @@ namespace DescensoCartas3D.EditorTools
         private static string _fase = "sin provocar";
         private static string _marcas = "sin probar";
         private static string _rotas = "sin probar";
+        // Los mazos del Juez que se llegaron a ver a la vez.
+        private static int _mazos;
 
         static VfxPartida()
         {
@@ -83,6 +86,7 @@ namespace DescensoCartas3D.EditorTools
             _fase = "sin provocar";
             _marcas = "sin probar";
             _rotas = "sin probar";
+            _mazos = 0;
             Application.logMessageReceived -= AlRegistrar;
             Application.logMessageReceived += AlRegistrar;
             Rutinas.Clear();
@@ -284,10 +288,10 @@ namespace DescensoCartas3D.EditorTools
 
         /// <summary>
         /// DAI-28: un turno lleva al Juez a la fase 2 y el siguiente al 30 %. Captura el tablero antes, un cuadro cada 0,4 s
-        /// hasta que vuelve a jugar un héroe, las casillas rotas, su tooltip y, si existen las mallas de comparación
-        /// (Casilla_Rota_B y _C), el tablero con cada versión. Antes y después del evento, un héroe se mueve a una casilla
-        /// especial (<see cref="MoverAEspecial"/>). Falla si no arde ninguna casilla, si una rota tiene carta o si una sección
-        /// con especiales no pierde justo una.
+        /// hasta que vuelve a jugar un héroe (más seguidos mientras hay mazos en la mesa), las casillas rotas y su tooltip. Antes
+        /// y después del evento, un héroe se mueve a una casilla especial (<see cref="MoverAEspecial"/>). Falla si no se rompe
+        /// ninguna casilla, si una rota tiene carta, si una sección con especiales no pierde justo una, si el mazo no aparece o si
+        /// las tiradas del Juez no valen lo que dice el catálogo en cada tramo.
         /// </summary>
         private static IEnumerator CasillasRotas()
         {
@@ -300,9 +304,11 @@ namespace DescensoCartas3D.EditorTools
             BossCombatantState juez = controlador.Session.Boss;
 
             juez.SetHealth(juez.MaxHealth / 2 + 1);
-            yield return Accion(controlador, true, "cr_fase", Array.Empty<float>());
+            // El golpe del héroe y el anuncio de la fase, con sus etiquetas sobre el Juez.
+            yield return Accion(controlador, true, "cr_fase", new[] { 1.5f, 2.2f, 2.9f, 3.6f, 4.3f, 5f });
             yield return TerminarTurno(controlador, null);
             yield return HastaUnHeroe(controlador, null);
+            int enFase = juez.MultiplierPercent;
             yield return MoverAEspecial(controlador, tablero, "cr_80_mover_antes");
 
             List<BoardSlot> especiales = tablero.Slots.Where(s => controlador.TryGetSlotEffect(s, out _)).ToList();
@@ -317,24 +323,20 @@ namespace DescensoCartas3D.EditorTools
             if (rotas.Any(s => s.IsOccupied || !s.LooksBroken)) throw new InvalidOperationException("Una casilla rota tiene carta o no se ve rota");
             foreach (IGrouping<BoardSection, BoardSlot> seccion in tablero.Slots.Where(s => s != null && s.Section != null).GroupBy(s => s.Section))
             {
-                int habia = seccion.Count(especiales.Contains), arden = seccion.Count(s => s.IsBroken && especiales.Contains(s));
-                if (arden != Mathf.Min(1, habia)) throw new InvalidOperationException($"{seccion.Key.name}: ardieron {arden} especiales de {habia}");
+                int habia = seccion.Count(especiales.Contains), perdidas = seccion.Count(s => s.IsBroken && especiales.Contains(s));
+                if (perdidas != Mathf.Min(1, habia)) throw new InvalidOperationException($"{seccion.Key.name}: se rompieron {perdidas} especiales de {habia}");
             }
             BelmontBatch.Capture("cr_90_rotas");
             bool abierto = false;
             BelmontBatch.Capture("cr_91_tooltip", true, () => abierto = tooltip.ExplainAt(Camera.main.WorldToScreenPoint(rotas[0].PlacePoint)));
             if (!abierto) throw new InvalidOperationException("La casilla rota no abre su tooltip");
-            _rotas = string.Join(", ", rotas.GroupBy(s => s.Section != null ? s.Section.name : "sin sección")
+            if (_mazos == 0) throw new InvalidOperationException("No se vio ningún mazo");
+            int enElEvento = juez.Definition.LifeEvents[0].MultiplierPercent;
+            if (enFase != juez.Definition.Phases[0].MultiplierPercent || juez.MultiplierPercent != enElEvento)
+                throw new InvalidOperationException($"Las tiradas del Juez valen un {enFase} % y un {juez.MultiplierPercent} % más");
+            _rotas = $"mazos {_mazos}, tiradas +{enFase} % y +{juez.MultiplierPercent} %; " + string.Join(", ", rotas.GroupBy(s => s.Section != null ? s.Section.name : "sin sección")
                 .Select(g => $"{g.Key} {g.Count()} ({g.Count(especiales.Contains)} especial)"));
             for (int i = 1; i <= 3; i++) yield return MoverAEspecial(controlador, tablero, "cr_95_mover_despues_" + i);
-            foreach (string version in new[] { "B", "C" })
-            {
-                var malla = AssetDatabase.LoadAssetAtPath<Mesh>($"Assets/DescensoCartas3D/Models/Generated/Entorno/Casilla_Rota_{version}.asset");
-                if (malla == null) continue;
-                foreach (BoardSlot casilla in rotas) casilla.transform.Find("Rota").GetComponent<MeshFilter>().sharedMesh = malla;
-                yield return 0.2f;
-                BelmontBatch.Capture("cr_92_version_" + version);
-            }
         }
 
         /// <summary>
@@ -413,18 +415,32 @@ namespace DescensoCartas3D.EditorTools
             }
         }
 
-        /// <summary>Espera a que vuelva a jugar un héroe; con <paramref name="prefijo"/>, captura un cuadro cada 0,4 s.</summary>
+        /// <summary>
+        /// Espera a que vuelva a jugar un héroe; con <paramref name="prefijo"/>, captura un cuadro cada 0,4 s y, mientras haya
+        /// mazos del Juez en la mesa, uno cada 0,1 s.
+        /// </summary>
         private static IEnumerator HastaUnHeroe(CombatController controlador, string prefijo)
         {
             float inicio = Time.time;
             float limite = Time.realtimeSinceStartup + 180f;
-            int cuadro = 0;
+            int cuadro = 0, cuadroMazo = 0;
+            float ultimoMazo = float.MinValue;
             yield return 0.1f;
             while (controlador.Session.Phase == CombatPhase.BossTurn || controlador.IsPresentationBusy)
             {
                 AceptarGolpe(controlador);
                 if (Time.realtimeSinceStartup > limite) throw new TimeoutException("El evento del Juez no termina");
-                if (prefijo != null && cuadro < 40 && Time.time - inicio > cuadro * 0.4f) BelmontBatch.Capture($"{prefijo}_{++cuadro:00}");
+                if (prefijo != null)
+                {
+                    int enLaMesa = Object.FindObjectsByType<MartilloJuez>(FindObjectsSortMode.None).Length;
+                    _mazos = Mathf.Max(_mazos, enLaMesa);
+                    if (enLaMesa > 0 && cuadroMazo < 60 && Time.time - ultimoMazo > 0.1f)
+                    {
+                        ultimoMazo = Time.time;
+                        BelmontBatch.Capture($"{prefijo}_mazo_{++cuadroMazo:00}");
+                    }
+                    else if (cuadro < 40 && Time.time - inicio > cuadro * 0.4f) BelmontBatch.Capture($"{prefijo}_{++cuadro:00}");
+                }
                 yield return null;
             }
         }

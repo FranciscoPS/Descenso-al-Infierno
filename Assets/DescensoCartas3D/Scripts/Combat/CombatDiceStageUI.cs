@@ -331,11 +331,12 @@ namespace DescensoCartas3D.Combat
         public static string ResultLabel(DiceRoll roll) => roll != null ? "RESULTADO  " + roll.FaceTotal : string.Empty;
 
         /// <summary>
-        /// Under the faces' sum: what they come to once multiplied ("×10 = 80"), also for the Judge's rolls. Only the dice and the
-        /// multiplier in force, never bonuses or the minimum, which still wait for the result window (DAI-33).
+        /// Under the faces' sum: what they come to once multiplied ("×10 = 80"), also for the Judge's rolls, with the percentage
+        /// of his phase already in it ("×12 = 96"). Only the dice and the multiplier in force, never bonuses or the minimum,
+        /// which still wait for the result window (DAI-33).
         /// </summary>
         public static string MultiplierLine(DiceRoll roll)
-            => roll != null ? $"×{roll.Multiplier} = {roll.FaceTotal * roll.Multiplier}" : string.Empty;
+            => roll != null ? $"×{roll.MultiplierText} = {roll.FaceResult}" : string.Empty;
 
         /// <summary>The dice thrown, without the roll's bonus or modifiers ("2D6").</summary>
         public static string DiceLabel(DiceRoll roll) => roll != null ? $"{roll.Spec.Count}D{roll.Spec.Sides}" : string.Empty;

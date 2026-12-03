@@ -15,7 +15,8 @@ pecadores (README, "Carta y jefe").
 
 Desde el feedback de playtest del 2026-11-28, la épica cubre también **mecánicas nuevas del
 Juez en su segunda fase**: romper la posición que armó el jugador (DAI-27) y, al 30 % de
-vida, repetir el golpe y romper casillas con fuego (DAI-28). Las reglas que ya existían (acciones n−1, cadenas, golpe cargado, fase
+vida, repetir el golpe y romper casillas con sus mazos (DAI-28). Con cada una, sus tiradas
+valen más: +20 % en la segunda fase y +25 % desde el 30 %. Las reglas que ya existían (acciones n−1, cadenas, golpe cargado, fase
 Veredicto final) están cubiertas por `BossCycleTests`. Lo nuevo entra en el turno del Juez
 como pasos que no gastan acciones, igual que Encadenar.
 

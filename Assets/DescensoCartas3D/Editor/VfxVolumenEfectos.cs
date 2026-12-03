@@ -19,7 +19,8 @@ namespace DescensoCartas3D.EditorTools
     /// Ofrenda: una columna de luz, almas de luz verde que vuelan a cada aliado y una espiral de curación en cada uno.</item>
     /// <item>El Golem (piedra): arranca una roca de la mesa y la lanza en parábola; revienta en cascotes que rebotan y
     /// polvo. Muralla de Piedra: pisotón con runas, una onda de tierra hacia el aliado y losas que brotan alrededor.</item>
-    /// <item>El Juez (sangre): una espada carmesí que vuela de punta y se clava; carga un vórtice oscuro y estalla.</item>
+    /// <item>El Juez (sangre): una espada carmesí que vuela de punta y se clava; carga un vórtice oscuro y estalla. Su mazo
+    /// rompe casillas.</item>
     /// <item>Lo que le pasa a quien recibe: sangre o icor en la dirección del golpe, una cúpula que se agrieta al bloquear,
     /// la cúpula del escudo, la espiral de la curación, la muerte (humo, ceniza, el alma que sube y la carta tachada).</item>
     /// </list>
@@ -48,6 +49,7 @@ namespace DescensoCartas3D.EditorTools
             CrearReacciones();
             CrearCadenas();
             CrearDesprendimiento();
+            CrearMartillo();
         }
 
         // ================================================================ ayudas
@@ -736,6 +738,7 @@ namespace DescensoCartas3D.EditorTools
             catalogo.muerte = Poner(catalogo.muerte, "Vol_Muerte");
             catalogo.ondaPolvo = Poner(catalogo.ondaPolvo, "Vol_Polvo");
             catalogo.grieta = Poner(catalogo.grieta, "Vol_Grieta");
+            AsignarMartillo(catalogo);
             EditorUtility.SetDirty(catalogo);
         }
     }

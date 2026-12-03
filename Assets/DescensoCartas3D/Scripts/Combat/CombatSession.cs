@@ -448,7 +448,7 @@ namespace DescensoCartas3D.Combat
             }
             // The ground strike and the entry chain normally end the turn of the hero who entered the phase
             // (FinishHeroTurn). A phase entered during the Judge's own turn would play them here as free steps
-            // (ActionNumber 0); nothing does that today. DAI-28: the fire of an event by health comes after the strike.
+            // (ActionNumber 0); nothing does that today. DAI-28: the gavels of an event by health come after the strike.
             if (TryPreparePhaseEntryStep()) return CombatCommandResult.Success();
             if (_bossActionsExecuted >= _bossActionBudget)
             {
@@ -1516,7 +1516,7 @@ namespace DescensoCartas3D.Combat
             // DAI-43: the turn that entered a striking phase ends with the Judge's ground strike, after the reward
             // and the movement of that turn and before the next turn begins. DAI-45: a phase that chains on entry
             // chains right after the strike, or on its own when there is no strike.
-            // DAI-28: the fire of an event by health goes between the strike and the chain.
+            // DAI-28: the gavels of an event by health go between the strike and the chain.
             if (OwesEntrySteps && !CheckTerminalState() && TryPreparePhaseEntryStep())
             {
                 BeginQuakeInterrupt();
@@ -1566,6 +1566,7 @@ namespace DescensoCartas3D.Combat
         private DiceRoll CreateBossAttackRoll()
         {
             DiceRoll roll = CreateRoll(Boss.AttackDice, _physicalBossRolls);
+            roll.SetMultiplierPercent(Boss.MultiplierPercent);
             if (Boss.AttackBonus != 0) roll.AddModifier("Fase", Boss.AttackBonus);
             if (_nextBossRollModifier != 0)
                 roll.AddModifier(PoisonItemBehavior.RollLabel, _nextBossRollModifier);
@@ -1619,7 +1620,7 @@ namespace DescensoCartas3D.Combat
         private bool OwesEntrySteps => _quakePending || _burnsPending.Count > 0 || _phaseChainPending;
 
         /// <summary>
-        /// The next free step owed by a threshold just crossed: the ground strike first, then the fire (DAI-28), then the entry
+        /// The next free step owed by a threshold just crossed: the ground strike first, then the gavels (DAI-28), then the entry
         /// chain of the phase (DAI-45). A step with nothing to do is dropped and the next one follows.
         /// </summary>
         private bool TryPreparePhaseEntryStep()
@@ -1631,8 +1632,8 @@ namespace DescensoCartas3D.Combat
         }
 
         /// <summary>
-        /// Plans the fire (DAI-28) with the cards already on the slots the strike gave them. The board keeps at least one empty
-        /// slot per living hero. False when nothing can burn.
+        /// Plans which slots the gavels break (DAI-28) with the cards already on the slots the strike gave them. The board keeps
+        /// at least one empty slot per living hero. False when nothing can break.
         /// </summary>
         private bool TryPrepareBurn(BossLifeEventDefinition lifeEvent)
         {
@@ -1684,7 +1685,7 @@ namespace DescensoCartas3D.Combat
             int broken = _spatial.BreakSlots(pending.BurnedSlots);
             if (broken <= 0) return;
             Publish(CombatEventType.BossBurn,
-                $"{Boss.DisplayName} descarga {pending.Purpose}: {broken} casilla(s) rotas hasta el final del combate.",
+                $"{Boss.DisplayName} dicta {pending.Purpose}: {broken} casilla(s) rotas hasta el final del combate.{BossMultiplierNote}",
                 Boss, amount: broken);
         }
 
@@ -1813,12 +1814,17 @@ namespace DescensoCartas3D.Combat
                     if (phase.ChainOnEnter) _phaseChainPending = true;
                     Publish(
                         CombatEventType.PhaseChange,
-                        $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Ataca con {phase.AttackDice.Notation} y encadena a {phase.ChainTargets}.",
+                        $"{Boss.DisplayName} entra en fase {nextIndex + 2}: {phase.DisplayName}. Ataca con {phase.AttackDice.Notation} y encadena a {phase.ChainTargets}."
+                        + BossMultiplierNote,
                         Boss);
                 }
                 nextIndex++;
             }
         }
+
+        /// <summary>What the log adds to the steps that make the Judge's rolls worth more; empty while they are worth what they always were.</summary>
+        private string BossMultiplierNote
+            => Boss.MultiplierPercent > 0 ? $" Sus tiradas valen un {Boss.MultiplierPercent}% más." : string.Empty;
 
         /// <summary>
         /// DAI-28: marks as owed every event by health whose threshold was just reached, once per combat. A phase entered by the
@@ -1838,6 +1844,7 @@ namespace DescensoCartas3D.Combat
                     _quakePending = true;
                 }
                 if (lifeEvent.BurnPerSection > 0) _burnsPending.Enqueue(lifeEvent);
+                Boss.RaiseMultiplierPercent(lifeEvent.MultiplierPercent);
             }
         }
 

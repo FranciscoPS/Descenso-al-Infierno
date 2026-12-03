@@ -1,4 +1,5 @@
 using System;
+using DescensoCartas3D.Vfx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -79,13 +80,23 @@ namespace DescensoCartas3D.Combat
         [Tooltip("Pausa tras el último aterrizaje para ver dónde cayó cada carta.")]
         [Min(0f)] public float quakeLandHold = 1f;
 
-        [Header("Fuego que rompe casillas (DAI-28)")]
-        [Tooltip("Segundos que arde el fuego sobre cada casilla antes de empezar a deshacerse.")]
-        [Min(0.5f)] public float burnSeconds = 2f;
-        [Tooltip("Segundos que tarda el fuego en deshacerse. La casilla rota aparece debajo al empezar.")]
-        [Min(0.1f)] public float burnDissolve = 0.8f;
-        [Tooltip("Pausa al final para ver qué casillas quedaron rotas.")]
-        [Min(0f)] public float burnHold = 0.8f;
+        [Header("Mazos que rompen casillas (DAI-28)")]
+        [Tooltip("Segundos que tarda cada mazo en aparecer en el centro de su casilla.")]
+        [Min(0.05f)] public float gavelAppear = 0.22f;
+        [Tooltip("Segundos que tarda en inclinarse hacia arriba.")]
+        [Min(0.05f)] public float gavelRaise = 0.35f;
+        [Tooltip("Segundos que espera arriba antes de caer.")]
+        [Min(0f)] public float gavelPause = 0.5f;
+        [Tooltip("Segundos que tarda en caer de golpe. Bastante menos que la subida: cae más rápido de lo que se levantó.")]
+        [Min(0.02f)] public float gavelFall = 0.12f;
+        [Tooltip("Segundos que se queda sobre la casilla rota después del golpe.")]
+        [Min(0f)] public float gavelRest = 0.28f;
+        [Tooltip("Segundos que tarda en desaparecer.")]
+        [Min(0.02f)] public float gavelLeave = 0.15f;
+        [Tooltip("Retraso entre un mazo y el siguiente. 0 = todos a la vez. Si baja de lo que un mazo reposa más lo que tarda en desaparecer, los de dos casillas vecinas pueden cruzarse.")]
+        [Min(0f)] public float gavelStagger = 0.45f;
+        [Tooltip("Pausa cuando se va el último mazo, para ver qué casillas quedaron rotas.")]
+        [Min(0f)] public float gavelHold = 0.8f;
 
         [Header("Reacción al golpe del Juez")]
         [Tooltip("Segundos de tiempo real que tarda todo en frenar, desde la velocidad normal hasta quedar quieto, mientras el proyectil del Juez vuela hacia el héroe. Si el vuelo es demasiado corto para tanto freno, se acorta solo.")]
@@ -129,12 +140,13 @@ namespace DescensoCartas3D.Combat
         public static int QuakeFlips { get; private set; } = 2;
         public static int QuakeSpins { get; private set; } = 1;
         public static float QuakeLandHold { get; private set; } = 1f;
-        /// <summary>How long the Judge's fire burns on a slot before it starts to come apart (DAI-28).</summary>
-        public static float BurnSeconds { get; private set; } = 2f;
-        /// <summary>How long the fire takes to come apart, with the broken tile already under it (DAI-28).</summary>
-        public static float BurnDissolve { get; private set; } = 0.8f;
-        /// <summary>The pause at the end to read which slots broke (DAI-28).</summary>
-        public static float BurnHold { get; private set; } = 0.8f;
+        /// <summary>How long each part of a blow of the Judge's gavels lasts: it appears, tilts up, waits, drops, rests and vanishes (DAI-28).</summary>
+        public static MartilloJuez.Ritmo GavelTiming { get; private set; }
+            = new MartilloJuez.Ritmo { Aparece = 0.22f, Sube = 0.35f, Espera = 0.5f, Cae = 0.12f, Reposa = 0.28f, Sale = 0.15f };
+        /// <summary>The delay between one gavel and the next; 0: all at once (DAI-28).</summary>
+        public static float GavelStagger { get; private set; } = 0.45f;
+        /// <summary>The pause once the last gavel is gone, to read which slots broke (DAI-28).</summary>
+        public static float GavelHold { get; private set; } = 0.8f;
         /// <summary>Real seconds the scene takes to brake to a standstill while the Judge's projectile flies (DAI-37).</summary>
         public static float ReactionSlowSeconds { get; private set; } = 0.8f;
         /// <summary>Real seconds the scene takes to get back to normal speed when the player accepts the strike (DAI-37).</summary>
@@ -171,9 +183,14 @@ namespace DescensoCartas3D.Combat
             QuakeFlips = Mathf.Clamp(profile.quakeFlips, 0, 6);
             QuakeSpins = Mathf.Clamp(profile.quakeSpins, 0, 6);
             QuakeLandHold = Mathf.Max(0f, profile.quakeLandHold);
-            BurnSeconds = Mathf.Max(0.5f, profile.burnSeconds);
-            BurnDissolve = Mathf.Max(0.1f, profile.burnDissolve);
-            BurnHold = Mathf.Max(0f, profile.burnHold);
+            GavelTiming = new MartilloJuez.Ritmo
+            {
+                Aparece = Mathf.Max(0.05f, profile.gavelAppear), Sube = Mathf.Max(0.05f, profile.gavelRaise),
+                Espera = Mathf.Max(0f, profile.gavelPause), Cae = Mathf.Max(0.02f, profile.gavelFall),
+                Reposa = Mathf.Max(0f, profile.gavelRest), Sale = Mathf.Max(0.02f, profile.gavelLeave)
+            };
+            GavelStagger = Mathf.Max(0f, profile.gavelStagger);
+            GavelHold = Mathf.Max(0f, profile.gavelHold);
             ReactionSlowSeconds = Mathf.Max(0.1f, profile.reactionSlowSeconds);
             ReactionResumeSeconds = Mathf.Max(0.05f, profile.reactionResumeSeconds);
             ReactionStopAt = Mathf.Clamp(profile.reactionStopAt, 0.3f, 0.95f);

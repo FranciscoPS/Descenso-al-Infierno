@@ -292,6 +292,8 @@ namespace DescensoCartas3D.Combat
         [SerializeField, Min(0)] private int cardsOnSpecial;
         [Tooltip("Al entrar en esta fase, el Juez encadena en el acto, justo después de su golpe al suelo (o al terminar el turno del héroe que la provocó, si no hay golpe). Los ya encadenados siguen y se suman otros hasta las cadenas de la fase. Su siguiente turno abre con el golpe cargado y el ciclo sigue desde ahí (DAI-45).")]
         [SerializeField] private bool chainOnEnter;
+        [Tooltip("Cuánto más valen todas las tiradas del Juez desde que entra en esta fase, en % de su multiplicador (20 = ×10 pasa a ×12). No se suma al de otra fase ni baja: manda el mayor. 0 = no cambia.")]
+        [SerializeField, Min(0)] private int multiplierPercent;
 
         public string DisplayName => displayName;
         public bool QuakeOnEnter => quakeOnEnter;
@@ -302,6 +304,8 @@ namespace DescensoCartas3D.Combat
         public DiceSpec AttackDice => attackDice;
         public int AttackBonus => attackBonus;
         public int ChainTargets => Mathf.Max(1, chainTargets);
+        /// <summary>How much more every roll of the boss is worth from this phase on, in percent (20 = ×10 becomes ×12). 0: no change.</summary>
+        public int MultiplierPercent => Mathf.Max(0, multiplierPercent);
 
         /// <summary>
         /// Needed by serialization: phases saved before the ground strike existed get <c>cardsOnSpecial = 0</c>, and those
@@ -310,8 +314,9 @@ namespace DescensoCartas3D.Combat
         public BossPhaseDefinition() { }
 
         public BossPhaseDefinition(string displayName, float healthThreshold, DiceSpec attackDice, int chainTargets, int attackBonus = 0,
-            bool quakeOnEnter = false, int cardsOnSpecial = 0, bool chainOnEnter = false)
+            bool quakeOnEnter = false, int cardsOnSpecial = 0, bool chainOnEnter = false, int multiplierPercent = 0)
         {
+            this.multiplierPercent = Mathf.Max(0, multiplierPercent);
             this.quakeOnEnter = quakeOnEnter;
             this.cardsOnSpecial = Mathf.Max(0, cardsOnSpecial);
             this.chainOnEnter = chainOnEnter;
@@ -325,37 +330,43 @@ namespace DescensoCartas3D.Combat
 
     /// <summary>
     /// Something the boss does once when its health falls to a threshold, without changing phase (DAI-28): same dice, same
-    /// chains, no announcement. It plays when the turn of the hero who caused it ends: the ground strike first, then the fire.
+    /// chains, no announcement. It plays when the turn of the hero who caused it ends: the ground strike first, then the gavels
+    /// that break slots.
     /// </summary>
     [Serializable]
     public sealed class BossLifeEventDefinition
     {
-        [Tooltip("Nombre del fuego que rompe casillas (título de una línea).")]
+        [Tooltip("Lo que el Juez dicta mientras sus mazos rompen casillas: el título dice «EL JUEZ DICTA» y este nombre.")]
         [SerializeField] private string burnName;
         [Tooltip("Parte de la vida máxima a la que ocurre (0,3 = al quedar en 30 % o menos). Una vez por combate.")]
         [SerializeField, Range(0.01f, 1f)] private float healthThreshold;
-        [Tooltip("Golpe al suelo antes del fuego: las cartas de héroes vivos caen en otra casilla, como al cambiar de fase.")]
+        [Tooltip("Golpe al suelo antes de los mazos: las cartas de héroes vivos caen en otra casilla, como al cambiar de fase.")]
         [SerializeField] private bool quake;
         [Tooltip("Cuántas cartas pueden caer en una casilla especial con efecto en ese golpe. 0: todas en casillas normales.")]
         [SerializeField, Min(0)] private int cardsOnSpecial;
-        [Tooltip("Cuántas casillas libres arden en cada sección. Quedan rotas hasta el final del combate. 0: no hay fuego.")]
+        [Tooltip("Cuántas casillas libres se rompen en cada sección. Quedan rotas hasta el final del combate. 0: no hay mazos.")]
         [SerializeField, Min(0)] private int burnPerSection;
-        [Tooltip("De las que arden en cada sección, cuántas son especiales: arden siempre que la sección las tenga libres, y nunca más. Pierden su efecto.")]
+        [Tooltip("De las que se rompen en cada sección, cuántas son especiales: siempre que la sección las tenga libres, y nunca más. Pierden su efecto.")]
         [SerializeField, Min(0)] private int burnSpecialsPerSection;
+        [Tooltip("Cuánto más valen todas las tiradas del Juez desde que baja a esta vida, en % de su multiplicador (25 = ×10 pasa a ×12,5). No se suma al de la fase ni baja: manda el mayor. 0 = no cambia.")]
+        [SerializeField, Min(0)] private int multiplierPercent;
 
-        public string BurnName => string.IsNullOrWhiteSpace(burnName) ? "Fuego" : burnName;
+        public string BurnName => string.IsNullOrWhiteSpace(burnName) ? "Sentencia" : burnName;
         public float HealthThreshold => Mathf.Clamp01(healthThreshold);
         public bool Quake => quake;
         public int CardsOnSpecial => Mathf.Max(0, cardsOnSpecial);
         public int BurnPerSection => Mathf.Max(0, burnPerSection);
         public int BurnSpecialsPerSection => Mathf.Max(0, burnSpecialsPerSection);
+        /// <summary>How much more every roll of the boss is worth from this health on, in percent (25 = ×10 becomes ×12.5). 0: no change.</summary>
+        public int MultiplierPercent => Mathf.Max(0, multiplierPercent);
 
         /// <summary>Needed by serialization.</summary>
         public BossLifeEventDefinition() { }
 
         public BossLifeEventDefinition(string burnName, float healthThreshold, bool quake, int burnPerSection,
-            int burnSpecialsPerSection, int cardsOnSpecial = 0)
+            int burnSpecialsPerSection, int cardsOnSpecial = 0, int multiplierPercent = 0)
         {
+            this.multiplierPercent = Mathf.Max(0, multiplierPercent);
             this.burnName = burnName;
             this.healthThreshold = Mathf.Clamp01(healthThreshold);
             this.quake = quake;
@@ -388,7 +399,7 @@ namespace DescensoCartas3D.Combat
         [Tooltip("Nombre del golpe al suelo que reacomoda las cartas al cambiar de fase (título de una línea).")]
         [SerializeField] private string quakeName = "Golpe del Veredicto";
         [SerializeField] private BossPhaseDefinition[] phases;
-        [Tooltip("Lo que hace una vez al bajar a cierta vida, aparte de las fases: golpe al suelo y casillas que arden (DAI-28).")]
+        [Tooltip("Lo que hace una vez al bajar a cierta vida, aparte de las fases: golpe al suelo, casillas que se rompen y tiradas que valen más (DAI-28).")]
         [SerializeField] private BossLifeEventDefinition[] lifeEvents;
 
         public string Id => id;

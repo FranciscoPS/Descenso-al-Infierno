@@ -133,6 +133,12 @@ namespace DescensoCartas3D.Vfx
         public VfxCel ondaPolvo;
         public VfxCel grieta;
 
+        [Header("El mazo del Juez (DAI-28)")]
+        [Tooltip("El mazo que rompe una casilla: aparece uno por cada una. Vacío = las casillas se rompen sin él.")]
+        public MartilloJuez martillo;
+        [Tooltip("En la casilla, cuando el mazo la golpea. Vacío = solo tiembla la cámara.")]
+        public VfxCel martillazo;
+
         private static VfxCatalogo _cached;
 
         public static VfxCatalogo Cargar()

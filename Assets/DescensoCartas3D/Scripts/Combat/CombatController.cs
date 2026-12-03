@@ -93,7 +93,7 @@ namespace DescensoCartas3D.Combat
             => CanChoosePrimaryAction ? _session.CurrentHero?.AbilityCooldownRemaining ?? 0 : 0;
         public bool CanMoveActiveCard => !IsPresentationBusy && _session != null && _session.CanCurrentHeroMove;
         public bool HasActiveSlotEffect => _spatial != null && _spatial.HasActiveSlotEffect;
-        /// <summary>The Judge's fire has broken some slot of the board (DAI-28).</summary>
+        /// <summary>The Judge's gavels have broken some slot of the board (DAI-28).</summary>
         public bool HasBrokenSlots => _spatial != null && _spatial.BrokenSlots.Count > 0;
         /// <summary>The pointer is on a mark or chip of a plate and its tooltip is open: the card and slot tooltips step aside (DAI-44).</summary>
         public bool IsExplainingMark => _markTooltip != null && _markTooltip.IsShowing;
@@ -960,7 +960,7 @@ namespace DescensoCartas3D.Combat
         private IEnumerator RunBossTurn()
         {
             _bossPresentationActive = true;
-            // A fire whose presentation was cut short leaves its slots broken in the rules: they look it from here on.
+            // Gavels whose presentation was cut short leave their slots broken in the rules: they look it from here on.
             _spatial?.ShowBrokenSlots();
             yield return null;
             while (_session != null && _session.Phase == CombatPhase.BossTurn)
@@ -1010,7 +1010,7 @@ namespace DescensoCartas3D.Combat
                 if (!IsCurrentBossAction(session, action)) break;
                 Report(session.ResolvePendingBossAction(action));
                 _presentedBossAction = null;
-                // The rules already moved the cards; they now fly (visually only) to their new slots. The fire (DAI-28) is
+                // The rules already moved the cards; they now fly (visually only) to their new slots. The gavels (DAI-28) are
                 // presented the same way, one iteration of this loop later: the slots are already broken in the rules.
                 if (_feedback != null && action.Kind == BossActionKind.Quake)
                     yield return _feedback.QuakeFlight(action.Targets);

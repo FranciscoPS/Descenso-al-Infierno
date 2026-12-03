@@ -324,7 +324,6 @@ MonoBehaviour:
   cuerpo: {fileID: 4555452055585421809}
   halo: {fileID: 1601875705093525939}
   rota: {fileID: 1307323420367693903}
-  fuego: {fileID: 8590073373088856865, guid: 786aa262e9272b14d99530353298c3e1, type: 3}
   restHeight: 0.06
   section: {fileID: 0}
   gridPosition: {x: 0, y: 0}

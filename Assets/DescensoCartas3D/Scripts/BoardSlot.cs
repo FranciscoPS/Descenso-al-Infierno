@@ -1,4 +1,3 @@
-using DescensoCartas3D.Vfx;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -44,10 +43,8 @@ namespace DescensoCartas3D
         [SerializeField] private Renderer halo;
 
         [Header("Casilla rota (DAI-28)")]
-        [Tooltip("La casilla agrietada: un hijo apagado del prefab que sustituye al cuerpo cuando el fuego del Juez la rompe.")]
+        [Tooltip("La casilla agrietada: un hijo apagado del prefab que sustituye al cuerpo cuando el mazo del Juez la rompe.")]
         [SerializeField] private GameObject rota;
-        [Tooltip("Prefab del fuego que arde encima antes de que aparezca rota. Vacío = se rompe sin fuego.")]
-        [SerializeField] private FuegoCasilla fuego;
 
         [Header("Colocación")]
         [SerializeField, Min(0f)] private float restHeight = 0.06f;
@@ -68,9 +65,9 @@ namespace DescensoCartas3D
         public bool HasGridPosition => _initialized || section != null;
         public bool HasSpecialEffect { get; private set; }
         public Color ActiveSpecialEffectColor { get; private set; }
-        /// <summary>The Judge's fire broke this slot (DAI-28): no card stands here again in this combat. A rule, set at once.</summary>
+        /// <summary>The Judge's gavel broke this slot (DAI-28): no card stands here again in this combat. A rule, set at once.</summary>
         public bool IsBroken { get; private set; }
-        /// <summary>The broken tile is already on screen (the fire has been shown).</summary>
+        /// <summary>The broken tile is already on screen (its gavel has struck it).</summary>
         public bool LooksBroken { get; private set; }
 
         private Renderer _renderer;
@@ -184,22 +181,14 @@ namespace DescensoCartas3D
         internal void SetOccupant(Card3D card) => Occupant = card;
 
         /// <summary>
-        /// Breaks the slot until the scene is loaded again (DAI-28). Only the rule changes here: the tile keeps its look until
-        /// <see cref="Ignite"/> and <see cref="ShowBroken"/>.
+        /// Breaks the slot until the scene is loaded again (DAI-28). Only the rule changes here: the tile keeps its look, and
+        /// its glow if it was a special one, until <see cref="ShowBroken"/>.
         /// </summary>
         internal void Break()
         {
             if (IsBroken) return;
             IsBroken = true;
             if (Board != null) Board.OnSlotAvailabilityChanged(this);
-        }
-
-        /// <summary>Lights the fire over a broken slot, which stops glowing as a special one.</summary>
-        internal void Ignite(float burn, float dissolve)
-        {
-            if (!IsBroken || LooksBroken) return;
-            ClearSpecialEffect();
-            if (fuego != null) Instantiate(fuego, PlacePoint, Quaternion.identity, transform.parent).Arder(burn, dissolve);
         }
 
         /// <summary>The cracked tile takes the place of the slot: still, with no glow, pulse or highlight. Does nothing on a whole slot.</summary>

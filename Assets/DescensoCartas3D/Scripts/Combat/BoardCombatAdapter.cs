@@ -60,7 +60,7 @@ namespace DescensoCartas3D.Combat
 
         public bool HasActiveSlotEffect => _activeEffects.Count > 0;
 
-        /// <summary>The slots the Judge's fire has broken in this combat (DAI-28).</summary>
+        /// <summary>The slots the Judge's gavels have broken in this combat (DAI-28).</summary>
         public IReadOnlyList<BoardSlot> BrokenSlots => _brokenSlots;
 
         public bool TryGetSlotEffect(BoardSlot slot, out SlotEffectDefinition effect)
@@ -198,7 +198,7 @@ namespace DescensoCartas3D.Combat
 
         /// <summary>
         /// Breaks these slots of the last snapshot (DAI-28). One that is gone, already broken or taken by a card meanwhile is
-        /// skipped. The effect of a special one is dropped without being consumed. The tiles change look later, with the fire.
+        /// skipped. The effect of a special one is dropped without being consumed. The tiles change look later, when the gavel lands.
         /// </summary>
         public int BreakSlots(IReadOnlyList<int> slotIds)
         {
@@ -217,7 +217,7 @@ namespace DescensoCartas3D.Combat
             return broken;
         }
 
-        /// <summary>Every broken slot looks broken from here on, whether or not its fire was shown.</summary>
+        /// <summary>Every broken slot looks broken from here on, whether or not its gavel was shown.</summary>
         public void ShowBrokenSlots()
         {
             for (int i = 0; i < _brokenSlots.Count; i++)
