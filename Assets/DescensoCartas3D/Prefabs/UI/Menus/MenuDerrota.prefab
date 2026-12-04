@@ -508,7 +508,7 @@ MonoBehaviour:
   ambienceMin: 0.5
   ambienceMax: 1
   gameScene: MesaAuto
-  menuScene: Flujo de Pantallas
+  menuScene: MesaAuto
   options: {fileID: 0}
 --- !u!1 &3012336810864412815
 GameObject:

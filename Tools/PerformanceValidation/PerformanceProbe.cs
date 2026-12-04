@@ -231,6 +231,10 @@ public sealed class PerformanceProbe : MonoBehaviour
     /// <summary>Before READY the special slots are dealt one by one and the camera visits each: the table rests only after that.</summary>
     private IEnumerator WaitForSlotIntro()
     {
+        // MesaAuto opens with the main menu over the table (03-12-2026): the probe goes straight to the match, and the
+        // special slots are dealt from here.
+        var intro = Object.FindAnyObjectByType<DescensoCartas3D.Menus.MainMenuIntro>();
+        if (intro != null) intro.EnterGameImmediately();
         yield return Delay(2f);
         controller = Object.FindAnyObjectByType<CombatController>();
         var director = Object.FindAnyObjectByType<CombatCameraDirector>();

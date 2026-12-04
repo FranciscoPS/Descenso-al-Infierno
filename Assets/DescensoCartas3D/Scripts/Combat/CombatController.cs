@@ -64,11 +64,35 @@ namespace DescensoCartas3D.Combat
         private bool _hideBossAfterFeedback;
         private bool _regenerateSlotEffectsAfterFeedback;
         private bool _lockedForSlotIntro;
+        private bool _started;
 
         public event Action<CombatEvent> EventRaised;
         public event Action ViewStateChanged;
 
         public CombatSession Session => _session;
+
+        /// <summary>
+        /// The main menu sits over this table (MesaAuto, since 03-12-2026): until <see cref="StartPreparation"/> the plates
+        /// stay hidden, the special slots are not dealt and the hero cards cannot be inspected. Set it before <c>Start</c>
+        /// (<c>MainMenuIntro</c> does, in its <c>Awake</c>).
+        /// </summary>
+        public bool DeferPreparation { get; set; }
+
+        /// <summary>
+        /// Ends <see cref="DeferPreparation"/>: the plates appear and the special slots are dealt, as when a match starts
+        /// without the menu. Does nothing when nothing was deferred.
+        /// </summary>
+        public void StartPreparation()
+        {
+            if (!DeferPreparation) return;
+            DeferPreparation = false;
+            // Called before Start: Start prepares as usual.
+            if (!_started) return;
+            InitializeCardStatusViews();
+            PrepareFirstRoundEffect();
+            _actionMenu?.SetInspectionEnabled(CanInspectHeroCards);
+        }
+
         /// <summary>The catalog's base multiplier (×10 in the game), for the views that word a change to it as a share ("+50%").</summary>
         public int BaseMultiplier => catalog != null ? catalog.BaseMultiplier : CombatCatalog.DefaultBaseMultiplier;
         /// <summary>
@@ -104,7 +128,7 @@ namespace DescensoCartas3D.Combat
             get
             {
                 if (IsPresentationBusy) return false;
-                if (_session == null) return catalog != null;
+                if (_session == null) return catalog != null && !DeferPreparation;
                 if (_session.IsTerminal) return false;
                 return _session.Phase == CombatPhase.PlayerAction
                        || _session.Phase == CombatPhase.PostAction
@@ -161,9 +185,13 @@ namespace DescensoCartas3D.Combat
 
         private void Start()
         {
+            _started = true;
             Emit(CombatEventType.Session, "Sistema listo. Coloca 3 héroes y pulsa READY.");
-            InitializeCardStatusViews();
-            PrepareFirstRoundEffect();
+            if (!DeferPreparation)
+            {
+                InitializeCardStatusViews();
+                PrepareFirstRoundEffect();
+            }
             if (readyController == null)
                 Emit(CombatEventType.Warning, "No se encontró ReadyController en la escena.");
         }

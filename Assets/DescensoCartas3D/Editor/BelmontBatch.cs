@@ -378,24 +378,8 @@ namespace DescensoCartas3D.EditorTools
         {
             SessionState.SetBool(CaptureFlag, true);
             SessionState.SetBool(ExitFlag, exitWhenDone);
-            CaptureMenuStill();
             EditorSceneManager.OpenScene(BelmontStyleBuilder.MesaScenePath, OpenSceneMode.Single);
             EditorApplication.isPlaying = true;
-        }
-
-        /// <summary>A still of the main menu in edit mode, so the dressed menu can be reviewed next to the match.</summary>
-        private static void CaptureMenuStill()
-        {
-            try
-            {
-                Directory.CreateDirectory(OutputDir);
-                EditorSceneManager.OpenScene("Assets/DescensoCartas3D/Scenes/Flujo de Pantallas.unity", OpenSceneMode.Single);
-                Capture("00_menu");
-            }
-            catch (Exception exception)
-            {
-                Debug.LogWarning("[BelmontBatch] No se pudo capturar el menú: " + exception.Message);
-            }
         }
 
         private static void OnPlayModeChanged(PlayModeStateChange state)
@@ -456,6 +440,11 @@ namespace DescensoCartas3D.EditorTools
         private static IEnumerator Run()
         {
             Directory.CreateDirectory(OutputDir);
+            // MesaAuto opens with the main menu over the table (03-12-2026): one still of it, then straight to the match.
+            yield return 2f;
+            Capture("00_menu");
+            DescensoCartas3D.Menus.MainMenuIntro intro = Object.FindAnyObjectByType<DescensoCartas3D.Menus.MainMenuIntro>();
+            if (intro != null) intro.EnterGameImmediately();
             yield return 1.5f;
             Capture("01_preparacion");
 

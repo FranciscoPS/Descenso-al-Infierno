@@ -22,8 +22,8 @@ namespace DescensoCartas3D.Menus
     /// <para>Antes de pausar respeta los usos que Escape ya tenía en el combate: cerrar el detalle de una carta,
     /// soltar la carta que se sostiene (al colocarla o al moverla) y cancelar la elección de héroe de un objeto, también
     /// la de un objeto usado en la reacción al golpe del Juez (DAI-37). En esos casos Escape hace eso y no pausa. Con la
-    /// reacción abierta y nada que elegir, Escape abre la pausa: nunca acepta el golpe. Con la derrota o la victoria en
-    /// pantalla no hace nada.</para>
+    /// reacción abierta y nada que elegir, Escape abre la pausa: nunca acepta el golpe. Con la derrota, la victoria o el
+    /// menú principal en pantalla no hace nada (salvo cerrar Opciones).</para>
     /// <para>Va en un objeto siempre activo (el canvas de la escena) y corre antes que el resto de scripts, para
     /// decidir con el estado de antes de la pulsación. La decisión es <see cref="Decide"/>, probada en EditMode.</para>
     /// </summary>
@@ -35,7 +35,7 @@ namespace DescensoCartas3D.Menus
         [SerializeField] private MenuScreen pauseMenu;
         [Tooltip("El panel de Opciones: si está abierto, Escape lo cierra primero.")]
         [SerializeField] private OptionsPanel options;
-        [Tooltip("Pantallas que, abiertas, dejan Escape sin efecto (la derrota y la victoria).")]
+        [Tooltip("Pantallas que, abiertas, dejan Escape sin efecto (la derrota, la victoria y el menú principal encima de la mesa); Opciones se sigue cerrando.")]
         [SerializeField] private MenuScreen[] blockers = new MenuScreen[0];
 
         private bool _searched;

@@ -24,11 +24,14 @@ namespace DescensoCartas3D.EditorTools
     /// <c>MenuVictoria</c>) y <c>Resources/UI/ContadorFPS</c>, y pone en <c>RegistroCombate</c> el componente que lo
     /// baja cuando se ve el contador; a un <c>Opciones</c> anterior al 27-11-2026 le añade la fila de antialiasing
     /// sin rehacerlo;</item>
-    /// <item><b>Flujo de Pantallas:</b> el canvas escala igual en cualquier proporción, el menú principal nuevo (Jugar
-    /// entra directo a <c>MesaAuto</c>), Opciones (Escape lo cierra), y la selección de personajes queda apagada;</item>
+    /// <item><b>Flujo de Pantallas</b> (fuera del build desde el 03-12-2026, el archivo se conserva): el canvas escala
+    /// igual en cualquier proporción, el menú principal nuevo, Opciones (Escape lo cierra), y la selección de personajes
+    /// queda apagada;</item>
     /// <item><b>MesaAuto:</b> el canvas <c>UI</c> escala igual, la pausa, la derrota y la victoria nuevas (con sus
     /// enlaces: <c>DefeatScreenUI</c>, <c>VictoryScreenUI</c>), Opciones y la tecla Escape (<see cref="MenuEscapeKey"/>),
-    /// que abre y cierra la pausa: el botón de pausa se quita.</item>
+    /// que abre y cierra la pausa: el botón de pausa se quita. Desde el 03-12-2026 también el <b>menú principal encima
+    /// de la mesa</b>: <c>UI/MainMenu</c> (canvas propio, cortina gris en vez de viñeta), los <c>CanvasGroup</c> del HUD
+    /// y el objeto <c>MenuInicial</c> con <see cref="MainMenuIntro"/> (la órbita y la bajada a la mesa).</item>
     /// </list>
     /// Solo crea lo que falta: un prefab que ya existe no se rehace (se edita en el Inspector) y un menú que ya es el
     /// nuevo no se vuelve a colocar. <b>Rehacer los prefabs de menús</b> los regenera desde el código conservando sus
@@ -61,6 +64,12 @@ namespace DescensoCartas3D.EditorTools
         internal static float OptionsRowY(int index) => -210f - 88f * index;
         private const int PauseOrder = 200;
         private const int EndOrder = 210;
+        /// <summary>El menú principal sobre la mesa: encima de la pausa y de los finales, debajo de Opciones.</summary>
+        private const int MainMenuOrder = 250;
+        /// <summary>Cortina del menú principal sobre la mesa: gris, deja ver la isla girando detrás.</summary>
+        private static readonly Color TableMenuCurtain = new Color(0.16f, 0.16f, 0.18f, 0.55f);
+        /// <summary>Lo que tarda en irse el menú principal al pulsar Jugar, mientras la cámara ya baja.</summary>
+        private const float TableMenuCloseSeconds = 0.6f;
         private const int CounterOrder = 1000;
         /// <summary>Lo que baja el registro de combate con el contador visible (unidades 1600 × 900, las de CombatUI).</summary>
         private const float LogClearance = 66f;
@@ -94,6 +103,23 @@ namespace DescensoCartas3D.EditorTools
 
         /// <summary>Entrada para -executeMethod que regenera los prefabs.</summary>
         public static void RehacerBatch() => Aplicar(true);
+
+        /// <summary>
+        /// Solo MesaAuto (sin prefabs nuevos ni Flujo de Pantallas): el menú principal encima de la mesa y lo demás que le
+        /// falte a la escena. Entrada para -executeMethod.
+        /// </summary>
+        public static void InstalarMenuEnMesaBatch()
+        {
+            var kit = new Kit();
+            if (!kit.Ready)
+            {
+                Debug.LogError("[Menús] Faltan " + string.Join(", ", kit.Missing()) + ": no se cambia nada.");
+                return;
+            }
+            int mesa = InstallInMesaAuto(kit, false);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Menús] MesaAuto: {mesa} cambios.");
+        }
 
         /// <summary>
         /// Solo añade la fila de antialiasing a un prefab <c>Opciones</c> anterior al 27-11-2026, sin abrir ni tocar
@@ -1158,6 +1184,11 @@ namespace DescensoCartas3D.EditorTools
             MenuScreen pause = InstallMenu(ui.transform, "PauseMenu", "MenuPausa", force, ref changes);
             MenuScreen defeat = InstallMenu(ui.transform, "DefeatMenu", "MenuDerrota", force, ref changes);
             MenuScreen victory = InstallMenu(ui.transform, "VictoryMenu", "MenuVictoria", force, ref changes);
+            // El menú principal va encima de la mesa (03-12-2026): la isla gira de fondo tras una cortina gris.
+            Transform existingMain = ui.transform.Find("MainMenu");
+            bool mainMenuIsNew = force || existingMain == null || existingMain.GetComponent<MenuScreen>() == null;
+            MenuScreen mainMenu = InstallMenu(ui.transform, "MainMenu", "MenuPrincipal", force, ref changes);
+            if (mainMenuIsNew) DressMainMenuOverTable(mainMenu);
             Transform options = ui.transform.Find("Opciones");
             if (options == null || options.GetComponent<OptionsPanel>() == null || force)
             {
@@ -1178,11 +1209,88 @@ namespace DescensoCartas3D.EditorTools
                 Object.DestroyImmediate(pauseButton.gameObject);
                 changes++;
             }
-            changes += InstallEscapeKey(ui.gameObject, pause, options.GetComponent<OptionsPanel>(), new[] { defeat, victory });
+            // Con el menú principal abierto Escape no pausa (solo cierra Opciones).
+            changes += InstallEscapeKey(ui.gameObject, pause, options.GetComponent<OptionsPanel>(), new[] { defeat, victory, mainMenu });
+            changes += InstallMainMenuIntro(scene, ui, mainMenu);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             return changes;
+        }
+
+        /// <summary>
+        /// La instancia de <c>MenuPrincipal</c> recién puesta en MesaAuto: canvas propio, la viñeta pasa a una cortina gris
+        /// uniforme que recibe el clic (nada de la mesa responde detrás) y un cierre más lento. Solo al crearla: después se
+        /// edita en el Inspector.
+        /// </summary>
+        private static void DressMainMenuOverTable(MenuScreen menu)
+        {
+            OwnCanvas(menu.gameObject, MainMenuOrder);
+            Transform veilObject = menu.transform.Find("Velo_Darken");
+            Image veil = veilObject != null ? veilObject.GetComponent<Image>() : null;
+            if (veil != null)
+            {
+                veil.sprite = null;
+                veil.color = TableMenuCurtain;
+                veil.raycastTarget = true;
+                Touch(veil);
+            }
+            SetFloat(menu, "closeSeconds", TableMenuCloseSeconds);
+        }
+
+        /// <summary>
+        /// Los <c>CanvasGroup</c> del HUD (CombatUI, el contador y READY) y el objeto <c>MenuInicial</c> con
+        /// <see cref="MainMenuIntro"/>. Crea lo que falte y rellena los enlaces vacíos; los que ya tienen algo se respetan.
+        /// </summary>
+        private static int InstallMainMenuIntro(Scene scene, Canvas ui, MenuScreen mainMenu)
+        {
+            int changes = 0;
+            var hud = new List<Object>();
+            GameObject combatUi = FindRoot(scene, "CombatUI");
+            Transform[] parts = { combatUi != null ? combatUi.transform : null, ui.transform.Find("Contador"), ui.transform.Find("ReadyButton") };
+            foreach (Transform part in parts)
+            {
+                if (part == null) continue;
+                CanvasGroup group = part.GetComponent<CanvasGroup>();
+                if (group == null)
+                {
+                    group = part.gameObject.AddComponent<CanvasGroup>();
+                    changes++;
+                }
+                hud.Add(group);
+            }
+
+            GameObject host = FindRoot(scene, "MenuInicial");
+            if (host == null)
+            {
+                host = new GameObject("MenuInicial");
+                if (host.scene != scene) SceneManager.MoveGameObjectToScene(host, scene);
+                changes++;
+            }
+            MainMenuIntro intro = host.GetComponent<MainMenuIntro>();
+            if (intro == null)
+            {
+                intro = host.AddComponent<MainMenuIntro>();
+                changes++;
+            }
+            GameObject cameraObject = FindRoot(scene, "Main Camera");
+            SetIfEmpty(intro, "menu", mainMenu);
+            SetIfEmpty(intro, "controller", Object.FindAnyObjectByType<CombatController>(FindObjectsInactive.Include));
+            SetIfEmpty(intro, "table", Object.FindAnyObjectByType<TableInteractionController>(FindObjectsInactive.Include));
+            SetIfEmpty(intro, "targetCamera", cameraObject != null ? cameraObject.GetComponent<Camera>() : null);
+            var so = new SerializedObject(intro);
+            if (so.FindProperty("hud").arraySize == 0) SetArray(intro, "hud", hud);
+            return changes;
+        }
+
+        private static void SetIfEmpty(Object target, string property, Object value)
+        {
+            var so = new SerializedObject(target);
+            SerializedProperty p = so.FindProperty(property);
+            if (p == null) throw new InvalidDataException($"{target.GetType().Name} no tiene el campo {property}");
+            if (p.objectReferenceValue != null || value == null) return;
+            p.objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static MenuScreen InstallMenu(Transform parent, string name, string prefabName, bool force, ref int changes)

@@ -29,6 +29,10 @@ namespace DescensoCartas3D.EditorTools
     /// una en mk_*.png (DAI-44). <c>VfxPartida.GrabarCasillasRotas</c> lleva al Juez a su segunda fase y luego al 30 % de su
     /// vida, y captura el golpe, los mazos, las casillas rotas y su tooltip en cr_*.png (DAI-28). <c>VfxPartida.GrabarReaccion</c>
     /// usa objetos contra el golpe del Juez con clics en la interfaz y captura su ventana de confirmación en rx_*.png (DAI-37).
+    /// <c>VfxPartida.GrabarPantallas</c> captura lo que una partida guiada no muestra: el abismo de lejos y de lado, la pausa,
+    /// Opciones, la victoria y la derrota, en pn_*.png. <c>VfxPartida.GrabarMenuInicial</c> prueba el menú principal
+    /// encima de la mesa: la isla girando, Jugar y la bajada de la cámara, Menú principal desde la pausa y Reiniciar, en
+    /// mi_*.png. Las demás partidas quitan el menú al empezar (<see cref="MainMenuIntro.EnterGameImmediately"/>).
     /// </summary>
     [InitializeOnLoad]
     public static class VfxPartida
@@ -48,6 +52,7 @@ namespace DescensoCartas3D.EditorTools
         private static string _marcas = "sin probar";
         private static string _rotas = "sin probar";
         private static string _reaccion = "sin probar";
+        private static string _menuInicial = "sin probar";
         // Los mazos del Juez que se llegaron a ver a la vez.
         private static int _mazos;
 
@@ -71,6 +76,12 @@ namespace DescensoCartas3D.EditorTools
         /// <summary>Entrada para -executeMethod: solo la reacción al golpe del Juez y la ventana que confirma sus objetos.</summary>
         public static void GrabarReaccion() => Entrar(nameof(Reaccion));
 
+        /// <summary>Entrada para -executeMethod: el abismo de lejos, la pausa, Opciones, la victoria y la derrota.</summary>
+        public static void GrabarPantallas() => Entrar(nameof(Pantallas));
+
+        /// <summary>Entrada para -executeMethod: el menú principal sobre la mesa, Jugar, volver al menú y Reiniciar.</summary>
+        public static void GrabarMenuInicial() => Entrar(nameof(MenuInicial));
+
         private static void Entrar(string guion)
         {
             SessionState.SetString(BanderaGuion, guion);
@@ -92,6 +103,7 @@ namespace DescensoCartas3D.EditorTools
             _marcas = "sin probar";
             _rotas = "sin probar";
             _reaccion = "sin probar";
+            _menuInicial = "sin probar";
             _mazos = 0;
             Application.logMessageReceived -= AlRegistrar;
             Application.logMessageReceived += AlRegistrar;
@@ -106,6 +118,8 @@ namespace DescensoCartas3D.EditorTools
                 case nameof(Marcas): return Marcas();
                 case nameof(CasillasRotas): return CasillasRotas();
                 case nameof(Reaccion): return Reaccion();
+                case nameof(Pantallas): return Pantallas();
+                case nameof(MenuInicial): return MenuInicial();
                 default: return Partida();
             }
         }
@@ -159,7 +173,7 @@ namespace DescensoCartas3D.EditorTools
             string juez = _jefeMedido != null && _tableroMedido != null
                 ? $"desfase final del Juez respecto de la isla: {((_jefeMedido.position.y - _tableroMedido.position.y) - _jefeSobreIsla) * 100f:F1} cm"
                 : "desfase del Juez: sin medir";
-            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\n{juez}\nfase 2 del Juez: {_fase}\nmarcas de las placas: {_marcas}\ncasillas rotas: {_rotas}\nreacción: {_reaccion}\n\n" + string.Join("\n\n", Errores);
+            string informe = (bien ? "OK" : "FALLO") + $" · errores de ejecución: {Errores.Count}\n{flota}\n{juez}\nfase 2 del Juez: {_fase}\nmarcas de las placas: {_marcas}\ncasillas rotas: {_rotas}\nreacción: {_reaccion}\nmenú inicial: {_menuInicial}\n\n" + string.Join("\n\n", Errores);
             File.WriteAllText(Path.Combine(Salida, "vfx_partida.txt"), informe);
             Debug.Log("[VfxPartida] " + informe.Split('\n')[0]);
             EditorApplication.Exit(bien && Errores.Count == 0 ? 0 : 1);
@@ -234,6 +248,9 @@ namespace DescensoCartas3D.EditorTools
 
         private static IEnumerator Empezar(CombatController controlador, BoardManager3D tablero)
         {
+            // MesaAuto abre con el menú principal encima: se quita, y el reparto de casillas especiales empieza ahora (sin
+            // menú empezaba al cargar la escena), así que se le da el mismo margen de antes.
+            if (SaltarMenu()) yield return 1.5f;
             Colocar(tablero);
             yield return 0.4f;
             ReadyController listo = Object.FindAnyObjectByType<ReadyController>();
@@ -451,6 +468,220 @@ namespace DescensoCartas3D.EditorTools
             foreach (BossHitPreview previsto in previstos)
                 Exigir(previsto.Hero.Health == previsto.FinalHealth, $"El golpe dejó a {previsto.Hero.DisplayName} con {previsto.Hero.Health} PV y decía {previsto.FinalHealth}");
             _reaccion = "ventana abierta, cerrada (Escape, CANCELAR y clic afuera) y confirmada; decía: " + System.Text.RegularExpressions.Regex.Replace(decia, "<[^>]+>", string.Empty);
+        }
+
+        // ================================================================= pantallas
+        /// <summary>
+        /// Lo que una partida guiada no muestra (pn_*.png): el abismo de lejos y de lado, sin interfaz y con los encuadres de
+        /// <c>BelmontBatch.QuickLook</c> (q_lejos, q_lateral); la pausa y Opciones, abiertas como con Escape; y la victoria y
+        /// la derrota de verdad: el Juez con 1 PV recibe el ataque del primer héroe, y después, con la mesa recargada, el Juez
+        /// golpea a los héroes con 1 PV hasta que caen todos. Falla si alguna pantalla no se abre.
+        /// </summary>
+        private static IEnumerator Pantallas()
+        {
+            yield return 1.5f;
+            CombatController controlador = Object.FindAnyObjectByType<CombatController>();
+            BoardManager3D tablero = Object.FindAnyObjectByType<BoardManager3D>();
+            if (controlador == null || tablero == null) throw new InvalidOperationException("Sin CombatController o BoardManager3D en MesaAuto");
+            yield return Empezar(controlador, tablero);
+            yield return 2f;
+
+            CapturarDesde("pn_lejos", new Vector3(0f, 21f, -27f), Quaternion.Euler(40f, 0f, 0f), 50f);
+            CapturarDesde("pn_lateral", new Vector3(-14f, 4f, -9f), Quaternion.Euler(18f, 52f, 0f), 50f);
+
+            MenuEscapeKey escape = Object.FindAnyObjectByType<MenuEscapeKey>();
+            Exigir(escape != null, "MesaAuto no tiene MenuEscapeKey");
+            Exigir(escape.Press() == EscapeAction.OpenPause, "Escape no abrió la pausa");
+            yield return 1.5f;
+            MenuScreen pausa = Object.FindObjectsByType<MenuScreen>(FindObjectsSortMode.None).FirstOrDefault(m => m.IsOpen);
+            Exigir(pausa != null, "La pausa no quedó abierta");
+            BelmontBatch.Capture("pn_pausa");
+            pausa.OpenOptions();
+            yield return 1.5f;
+            OptionsPanel opciones = Object.FindAnyObjectByType<OptionsPanel>();
+            Exigir(opciones != null && opciones.IsOpen, "Opciones no se abrió");
+            BelmontBatch.Capture("pn_opciones");
+            escape.Press();
+            yield return 0.8f;
+            escape.Press();
+            yield return 0.8f;
+            Exigir(!opciones.IsOpen && !pausa.IsOpen, "Escape no cerró Opciones y la pausa");
+
+            // Victoria: el Juez con 1 PV recibe el ataque del primer héroe.
+            yield return Esperar(controlador, 120f);
+            Exigir(controlador.Session.CurrentHero != null, "Tras la preparación no juega ningún héroe");
+            controlador.Session.Boss.SetHealth(1);
+            yield return Accion(controlador, true, "pn_golpe_final", new[] { 0.35f, 0.85f, 1.25f, 1.7f });
+            yield return HastaElFin(controlador, CombatPhase.Victory, "pn_victoria");
+
+            // Derrota: la mesa se recarga y el Juez golpea a los héroes con 1 PV y sin escudo hasta que caen todos.
+            UnityEngine.SceneManagement.SceneManager.LoadScene(Path.GetFileNameWithoutExtension(RutaEscena));
+            yield return 2f;
+            controlador = Object.FindAnyObjectByType<CombatController>();
+            tablero = Object.FindAnyObjectByType<BoardManager3D>();
+            if (controlador == null || tablero == null) throw new InvalidOperationException("Sin CombatController o BoardManager3D al recargar MesaAuto");
+            yield return Empezar(controlador, tablero);
+            float limite = Time.realtimeSinceStartup + 300f;
+            while (!controlador.Session.IsTerminal)
+            {
+                if (Time.realtimeSinceStartup > limite) throw new TimeoutException("Los héroes no caen");
+                foreach (HeroCombatantState heroe in controlador.Session.Heroes)
+                {
+                    if (!heroe.IsAlive) continue;
+                    heroe.SetHealth(1);
+                    heroe.SetShield(0);
+                }
+                if (controlador.Session.CurrentHero != null && controlador.Session.Phase != CombatPhase.BossTurn)
+                    yield return TerminarTurno(controlador, null);
+                else
+                {
+                    AceptarGolpe(controlador);
+                    if (!controlador.IsPresentationBusy && controlador.Session.Phase == CombatPhase.ItemReward) controlador.AcceptItemReward(0);
+                    yield return null;
+                }
+            }
+            yield return HastaElFin(controlador, CombatPhase.Defeat, "pn_derrota");
+        }
+
+        // ================================================================= menú inicial
+        /// <summary>
+        /// El menú principal encima de la mesa (mi_*.png). Al abrir MesaAuto el menú está en pantalla, la isla gira detrás
+        /// (dos cuadros separados por 5 s; el segundo también sin interfaz), Escape no hace nada y no hay casillas especiales.
+        /// Jugar: cinco cuadros de la bajada de la cámara, la llegada y la mesa tras el reparto, que ya tiene casillas
+        /// especiales. Después, Menú principal desde la pausa vuelve al menú sobre la mesa y Reiniciar entra directo, sin
+        /// menú. Falla si algo de eso no pasa.
+        /// </summary>
+        private static IEnumerator MenuInicial()
+        {
+            yield return 1.2f;
+            MainMenuIntro intro = Object.FindAnyObjectByType<MainMenuIntro>();
+            CombatController controlador = Object.FindAnyObjectByType<CombatController>();
+            MenuEscapeKey escape = Object.FindAnyObjectByType<MenuEscapeKey>();
+            Exigir(intro != null && controlador != null && escape != null, "MesaAuto no tiene MainMenuIntro, CombatController o MenuEscapeKey");
+            MenuScreen menu = PantallaAbierta();
+            Exigir(intro.IsShowingMenu && menu != null, "MesaAuto no abrió con el menú principal");
+            Exigir(!controlador.HasActiveSlotEffect, "Las casillas especiales se repartieron con el menú abierto");
+            Exigir(escape.Press() == EscapeAction.None, "Escape hizo algo con el menú principal abierto");
+            yield return 0.5f;
+            Exigir(menu.IsOpen && PantallasAbiertas() == 1, "Escape cambió algo con el menú principal abierto");
+            BelmontBatch.Capture("mi_menu_1");
+            yield return 5f;
+            BelmontBatch.Capture("mi_menu_2");
+            BelmontBatch.Capture("mi_menu_2_sin_ui", false);
+
+            // Jugar, como el botón: el menú se va, la cámara baja a la mesa y aparece el HUD.
+            menu.Play();
+            Exigir(intro.IsEntering, "Jugar no empezó la entrada a la mesa");
+            float[] instantes = { 0.3f, 0.75f, 1.2f, 1.65f, 2.05f };
+            float antes = 0f;
+            for (int i = 0; i < instantes.Length; i++)
+            {
+                yield return instantes[i] - antes;
+                antes = instantes[i];
+                BelmontBatch.Capture($"mi_jugar_{i + 1}");
+            }
+            yield return 0.5f;
+            Exigir(intro.HasEntered, "La cámara no llegó a la mesa");
+            Exigir(!menu.isActiveAndEnabled, "El menú principal sigue en pantalla tras Jugar");
+            BelmontBatch.Capture("mi_jugar_llegada");
+            float limite = Time.realtimeSinceStartup + 40f;
+            while (controlador.IsPresentationBusy)
+            {
+                if (Time.realtimeSinceStartup > limite) throw new TimeoutException("El reparto de casillas especiales no termina");
+                yield return null;
+            }
+            yield return 1f;
+            Exigir(controlador.HasActiveSlotEffect, "Tras Jugar no se repartieron las casillas especiales");
+            BelmontBatch.Capture("mi_mesa");
+
+            // Menú principal desde la pausa: la mesa se recarga con el menú encima.
+            Exigir(escape.Press() == EscapeAction.OpenPause, "Escape no abrió la pausa en la preparación");
+            yield return 1f;
+            MenuScreen pausa = PantallaAbierta();
+            Exigir(pausa != null, "La pausa no quedó abierta");
+            pausa.GoToMenu();
+            yield return 2.5f;
+            intro = Object.FindAnyObjectByType<MainMenuIntro>();
+            Exigir(intro != null && intro.IsShowingMenu && PantallaAbierta() != null, "Menú principal no volvió al menú sobre la mesa");
+            BelmontBatch.Capture("mi_volver_al_menu");
+
+            // Reiniciar desde la pausa: la mesa se recarga y se entra directo, sin menú.
+            intro.EnterGameImmediately();
+            yield return 1f;
+            escape = Object.FindAnyObjectByType<MenuEscapeKey>();
+            Exigir(escape != null && escape.Press() == EscapeAction.OpenPause, "Escape no abrió la pausa tras entrar");
+            yield return 1f;
+            pausa = PantallaAbierta();
+            Exigir(pausa != null, "La pausa no quedó abierta");
+            pausa.Restart();
+            yield return 2.5f;
+            intro = Object.FindAnyObjectByType<MainMenuIntro>();
+            Exigir(intro != null && intro.HasEntered && PantallaAbierta() == null, "Reiniciar mostró el menú principal");
+            BelmontBatch.Capture("mi_reiniciar");
+            _menuInicial = "OK (menú sobre la mesa, Jugar, Menú principal y Reiniciar)";
+        }
+
+        private static MenuScreen PantallaAbierta()
+            => Object.FindObjectsByType<MenuScreen>(FindObjectsSortMode.None).FirstOrDefault(m => m.IsOpen);
+
+        private static int PantallasAbiertas()
+            => Object.FindObjectsByType<MenuScreen>(FindObjectsSortMode.None).Count(m => m.IsOpen);
+
+        /// <summary>Quita el menú principal sin transición si está en pantalla; true si lo quitó.</summary>
+        private static bool SaltarMenu()
+        {
+            MainMenuIntro intro = Object.FindAnyObjectByType<MainMenuIntro>();
+            if (intro == null || intro.HasEntered) return false;
+            intro.EnterGameImmediately();
+            return true;
+        }
+
+        /// <summary>Captura sin interfaz con la cámara del juego en otra pose, y la devuelve a la suya.</summary>
+        private static void CapturarDesde(string captura, Vector3 posicion, Quaternion giro, float campo)
+        {
+            Camera camara = Camera.main;
+            Exigir(camara != null, "MesaAuto no tiene Main Camera");
+            Vector3 posicionAntes = camara.transform.position;
+            Quaternion giroAntes = camara.transform.rotation;
+            float campoAntes = camara.fieldOfView;
+            try
+            {
+                camara.transform.SetPositionAndRotation(posicion, giro);
+                camara.fieldOfView = campo;
+                BelmontBatch.Capture(captura, false);
+            }
+            finally
+            {
+                camara.transform.SetPositionAndRotation(posicionAntes, giroAntes);
+                camara.fieldOfView = campoAntes;
+            }
+        }
+
+        /// <summary>
+        /// Espera al desenlace <paramref name="fin"/>: captura el título mientras dura la presentación (uno cada 0,6 s, seis
+        /// como mucho) y la pantalla de fin cuando ha terminado de entrar. Falla si la pantalla no se abre.
+        /// </summary>
+        private static IEnumerator HastaElFin(CombatController controlador, CombatPhase fin, string prefijo)
+        {
+            float limite = Time.realtimeSinceStartup + 120f;
+            while (controlador.Session.Phase != fin)
+            {
+                AceptarGolpe(controlador);
+                if (Time.realtimeSinceStartup > limite) throw new TimeoutException("El combate no llega a " + fin);
+                yield return null;
+            }
+            float inicio = Time.realtimeSinceStartup;
+            int cuadro = 0;
+            while (controlador.IsPresentationBusy)
+            {
+                if (Time.realtimeSinceStartup > limite) throw new TimeoutException("La presentación de " + fin + " no termina");
+                if (cuadro < 6 && Time.realtimeSinceStartup - inicio > cuadro * 0.6f) BelmontBatch.Capture($"{prefijo}_titulo_{++cuadro}");
+                yield return null;
+            }
+            yield return 2.5f;
+            MenuScreen pantalla = Object.FindObjectsByType<MenuScreen>(FindObjectsSortMode.None).FirstOrDefault(m => m.IsOpen);
+            Exigir(pantalla != null, "La pantalla de " + fin + " no se abrió");
+            BelmontBatch.Capture(prefijo);
         }
 
         private static void Exigir(bool condicion, string fallo)

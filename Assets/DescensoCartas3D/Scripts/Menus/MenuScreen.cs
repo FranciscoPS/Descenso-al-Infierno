@@ -15,6 +15,9 @@ namespace DescensoCartas3D.Menus
     /// <para>Los botones del prefab llaman a <see cref="Play"/>, <see cref="Resume"/>, <see cref="Restart"/>,
     /// <see cref="GoToMenu"/>, <see cref="OpenOptions"/> o <see cref="Quit"/>. Todo va con tiempo real y los tiempos
     /// se editan en el prefab.</para>
+    /// <para>Desde el 03-12-2026 el menú principal está encima de la mesa (<c>MesaAuto</c>): Jugar avisa a
+    /// <see cref="MainMenuIntro"/> (<see cref="PlayRequested"/>) y no cambia de escena; Menú principal recarga
+    /// <c>MesaAuto</c> con el menú, y Reiniciar la recarga entrando directo a la partida.</para>
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class MenuScreen : MonoBehaviour
@@ -65,8 +68,8 @@ namespace DescensoCartas3D.Menus
         [Header("Escenas")]
         [Tooltip("Escena de la partida (Jugar y Reiniciar).")]
         [SerializeField] private string gameScene = "MesaAuto";
-        [Tooltip("Escena del menú principal.")]
-        [SerializeField] private string menuScene = "Flujo de Pantallas";
+        [Tooltip("Escena del menú principal (botón Menú principal). Es la misma mesa: MesaAuto se abre con el menú encima.")]
+        [SerializeField] private string menuScene = "MesaAuto";
 
         [Header("Opciones")]
         [Tooltip("El panel de Opciones que abre el botón Opciones. Vacío = el que haya en la escena.")]
@@ -89,10 +92,17 @@ namespace DescensoCartas3D.Menus
         private float _closingAt = -1f;
         private float _leavingAt = -1f;
         private string _leaveTo;
+        private bool _directStart;
         private bool _quitting;
 
         /// <summary>Si está abierta y no se está cerrando.</summary>
         public bool IsOpen => isActiveAndEnabled && _closingAt < 0f;
+
+        /// <summary>
+        /// Jugar con el menú encima de la partida: quien escucha (<see cref="MainMenuIntro"/>) entra a la mesa sin cambiar
+        /// de escena. Sin nadie escuchando, Jugar carga la escena de la partida y entra directo.
+        /// </summary>
+        public event System.Action PlayRequested;
 
         private void Capture()
         {
@@ -135,6 +145,7 @@ namespace DescensoCartas3D.Menus
             _closingAt = -1f;
             _leavingAt = -1f;
             _leaveTo = null;
+            _directStart = false;
             _quitting = false;
             _group.alpha = 1f;
             _group.interactable = true;
@@ -175,13 +186,25 @@ namespace DescensoCartas3D.Menus
         /// <summary>Botón Continuar: cierra la pausa.</summary>
         public void Resume() => Close();
 
-        /// <summary>Botón Jugar: entra directo a la partida.</summary>
-        public void Play() => Leave(gameScene);
+        /// <summary>
+        /// Botón Jugar: con el menú encima de la mesa, la cámara baja a la partida (<see cref="PlayRequested"/>); si no,
+        /// carga la escena de la partida y entra directo, sin su menú.
+        /// </summary>
+        public void Play()
+        {
+            if (!isActiveAndEnabled || _closingAt >= 0f || _leavingAt >= 0f) return;
+            if (PlayRequested != null)
+            {
+                PlayRequested.Invoke();
+                return;
+            }
+            Leave(gameScene, true);
+        }
 
-        /// <summary>Botón Reiniciar: vuelve a empezar la partida.</summary>
-        public void Restart() => Leave(gameScene);
+        /// <summary>Botón Reiniciar: recarga la partida y entra directo, sin el menú principal.</summary>
+        public void Restart() => Leave(gameScene, true);
 
-        /// <summary>Botón Menú principal.</summary>
+        /// <summary>Botón Menú principal: recarga la mesa con el menú encima.</summary>
         public void GoToMenu() => Leave(menuScene);
 
         /// <summary>Botón Salir: funde a negro y cierra el juego (en el editor, sale de Play).</summary>
@@ -204,10 +227,11 @@ namespace DescensoCartas3D.Menus
             target.Open();
         }
 
-        private void Leave(string scene)
+        private void Leave(string scene, bool directStart = false)
         {
             if (!isActiveAndEnabled || _leavingAt >= 0f) return;
             _leaveTo = scene;
+            _directStart = directStart;
             _group.interactable = false;
             if (fade == null)
             {
@@ -229,7 +253,9 @@ namespace DescensoCartas3D.Menus
 #endif
                 return;
             }
-            if (!string.IsNullOrEmpty(_leaveTo)) SceneManager.LoadScene(_leaveTo);
+            if (string.IsNullOrEmpty(_leaveTo)) return;
+            if (_directStart) MainMenuIntro.RequestDirectStart();
+            SceneManager.LoadScene(_leaveTo);
         }
 
         private void Update()
